@@ -47,10 +47,11 @@ test('the Update button fits beside the actions', async ({ openPanel }) => {
   await panel.fits('Update button');
   const box = await page.locator('#updateButton').boundingBox();
   const width = page.viewportSize()!.width;
-  // The action bar's buttons are transparent: this one must stand out as the editor's main button.
+  // The action bar's buttons are transparent: this one must stand out as the editor's main button, filled with
+  // Dark Modern's button background, #0078d4.
   await expect(page.locator('#updateButton'), 'the button keeps its fill').toHaveCSS(
     'background-color',
-    'rgb(14, 99, 156)',
+    'rgb(0, 120, 212)',
   );
   expect(box && box.x >= 0 && box.x + box.width <= width, `the button is in reach: ${JSON.stringify(box)}`).toBe(true);
 });

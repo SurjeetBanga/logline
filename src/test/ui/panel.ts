@@ -10,9 +10,25 @@ import { snapshot } from './data';
 // panel posts to the extension host.
 
 const media = join(__dirname, '..', '..', '..', 'media');
+const themes = join(__dirname, 'themes');
 const origin = 'https://logline.test';
 // VS Code puts its own default styles ahead of the page's, the body's side padding among them.
-const VSCODE_DEFAULTS = 'body { margin: 0; padding: 0 20px; }';
+const VSCODE_DEFAULTS = readFileSync(join(themes, 'webview-defaults.css'), 'utf8');
+
+/** VS Code's default themes, as scripts/capture-themes.mjs captured them from a real VS Code. */
+export const THEMES = ['dark-modern', 'light-modern', 'dark-high-contrast', 'light-high-contrast'] as const;
+export type ThemeName = (typeof THEMES)[number];
+
+interface Theme {
+  theme: string;
+  bodyClass: string[];
+  attributes: Record<string, string>;
+  variables: Record<string, string>;
+}
+
+export function loadTheme(name: ThemeName): Theme {
+  return JSON.parse(readFileSync(join(themes, `${name}.json`), 'utf8')) as Theme;
+}
 const html = readFileSync(join(media, 'viewer.html'), 'utf8')
   .replace('<head>', `<head><link rel="stylesheet" href="${origin}/vscode-defaults.css" />`)
   .replace(
@@ -45,8 +61,10 @@ export interface OpenOptions {
   first?: unknown;
 }
 
-export const test = base.extend<{ openPanel: (options?: OpenOptions) => Promise<Panel> }>({
-  openPanel: async ({ page }, use) => {
+export const test = base.extend<{ theme: ThemeName; openPanel: (options?: OpenOptions) => Promise<Panel> }>({
+  // The theme the panel is shown in; a project in playwright.config.ts may choose another.
+  theme: ['dark-modern', { option: true }],
+  openPanel: async ({ page, theme }, use) => {
     // Any script error or console error fails the test, after whatever it was checking.
     const errors: string[] = [];
     page.on('pageerror', (error) => errors.push(error.message));
@@ -81,6 +99,19 @@ export const test = base.extend<{ openPanel: (options?: OpenOptions) => Promise<
         });
       },
     };
+    // As VS Code does, the theme's colours go on <html> as properties, and its kind on the body, before the
+    // panel's script runs. A style attribute in the markup would break the panel's Content Security Policy.
+    await page.addInitScript(({ bodyClass, attributes, variables }) => {
+      const observer = new MutationObserver(() => {
+        const { documentElement: root, body } = document;
+        if (!root || !body) return;
+        for (const [name, value] of Object.entries(variables)) root.style.setProperty(name, value);
+        body.classList.add(...bodyClass);
+        for (const [name, value] of Object.entries(attributes)) body.setAttribute(name, value);
+        observer.disconnect();
+      });
+      observer.observe(document, { childList: true, subtree: true });
+    }, loadTheme(theme));
     await use(async ({ saved, first = snapshot } = {}) => {
       await page.addInitScript((state) => {
         const posted: unknown[] = [];

@@ -1842,6 +1842,7 @@
     "screenshots": "node scripts/screenshots.mjs",
     "test:layout": "npm run compile && playwright test",
     "test:e2e": "npm run compile && playwright test -c src/test/e2e/playwright.config.ts",
+    "test:themes": "tsc -p tsconfig.test.json && node scripts/capture-themes.mjs",
     "test:browser": "npm run compile && tsc -p tsconfig.test.json && node --test out-tests/test/browser-real.js",
     "lint": "oxlint --type-aware --tsconfig tsconfig.test.json src",
     "format": "prettier --write .",
