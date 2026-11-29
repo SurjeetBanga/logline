@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { missingOtelVariables, otelDefaults } from '../core/otel-environment';
+import { missingOtelVariables, otelDefaults } from '../core/otel/otel-environment';
 import { LogStore } from '../core/log-store';
 import { SessionRegistry } from '../capture/session-registry';
-import { SpanStore } from '../core/traces';
+import { SpanStore } from '../core/otel/traces';
 import { parseLogLine } from '../core/log-event';
 import type * as vscode from 'vscode';
 import { fakeContext, fakeVscode } from '../test/vscode-fake';
@@ -46,7 +46,7 @@ test('OpenTelemetry defaults never replace a configured destination or set value
 test('span rows shown in Logs do not use up the logs an agent reads for a trace', async () => {
   const { AgentLogAccess } = withVscode(
     fakeVscode().vscode,
-    () => require('./agent-access') as typeof import('./agent-access'),
+    () => require('./agent/agent-access') as typeof import('./agent/agent-access'),
   );
   const store = new LogStore();
   const spans = new SpanStore();
@@ -80,7 +80,7 @@ test('span rows shown in Logs do not use up the logs an agent reads for a trace'
 test('agent traces include only spans and logs from shared sources, redacted', async () => {
   const { AgentLogAccess } = withVscode(
     fakeVscode().vscode,
-    () => require('./agent-access') as typeof import('./agent-access'),
+    () => require('./agent/agent-access') as typeof import('./agent/agent-access'),
   );
   const store = new LogStore();
   const registry = new SessionRegistry();
@@ -169,7 +169,7 @@ test('agent traces include only spans and logs from shared sources, redacted', a
 test('agents read AI calls only from shared services, redacted and within the result budget', () => {
   const { AgentLogAccess } = withVscode(
     fakeVscode().vscode,
-    () => require('./agent-access') as typeof import('./agent-access'),
+    () => require('./agent/agent-access') as typeof import('./agent/agent-access'),
   );
   const spans = new SpanStore();
   // Secret-shaped values are built here so the repository holds no literal secret.

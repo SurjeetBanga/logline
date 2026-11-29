@@ -1,5 +1,5 @@
-import { cloudwatchEndpoint, type CloudWatchConnection } from '../../core/connections';
-import { cloudwatchQuery } from '../../core/cloudwatch-query';
+import { cloudwatchEndpoint, type CloudWatchConnection } from '../../core/connections/connections';
+import { cloudwatchQuery } from '../../core/query/cloudwatch-query';
 import { resolveCredentials, signRequest, type AwsCredentials } from './aws-auth';
 import { object, requestJson, retryAfter, type Fetch, type Json } from './http';
 import { readPages } from './paging';

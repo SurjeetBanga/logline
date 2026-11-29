@@ -2,7 +2,7 @@
 // that most affect debugging: a service name, low-cardinality span names, the
 // HTTP route, error status on failed requests, current attribute names, and
 // units kept out of metric names.
-import type { AttrValue, Span } from './otlp';
+import type { AttrValue, Span } from './otel/otlp';
 
 export type TelemetryCode =
   'unnamed-service' | 'span-name-ids' | 'missing-route' | 'unmarked-error' | 'old-attributes' | 'unit-in-name';

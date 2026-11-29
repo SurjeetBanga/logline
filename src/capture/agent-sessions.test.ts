@@ -3,7 +3,7 @@ import { appendFileSync, mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSy
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { claudeProjectDir } from '../core/agent-session';
+import { claudeProjectDir } from '../core/agents/agent-session';
 import { LogStore } from '../core/log-store';
 import {
   AGENT_HINT_SCAN_MS,

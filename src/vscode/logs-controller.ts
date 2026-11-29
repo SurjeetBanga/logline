@@ -11,9 +11,9 @@ import {
   type GenAiCallDetail,
   type GenAiContentOptions,
   type GenAiSummary,
-} from '../core/gen-ai';
+} from '../core/otel/gen-ai';
 import { localUrls } from '../core/browser-events';
-import { MetricStore, type MetricSeriesView } from '../core/metrics';
+import { MetricStore, type MetricSeriesView } from '../core/otel/metrics';
 import { createRedactor } from '../core/redaction';
 import { telemetryFindings, type TelemetryFinding } from '../core/telemetry-findings';
 import {
@@ -25,18 +25,18 @@ import {
   type SpanDetail,
   type TraceSummary,
   type TraceView,
-} from '../core/traces';
+} from '../core/otel/traces';
 import { OtelIntegration } from './otel-integration';
 import { BrowserCapture } from '../capture/browser-capture';
 import { AgentSessionCapture } from '../capture/agent-sessions';
-import { AGENT_NAMES, agentSource, type AgentName } from '../core/agent-session';
+import { AGENT_NAMES, agentSource, type AgentName } from '../core/agents/agent-session';
 import type { BrowserLauncher } from './browser';
 import { FileFollower } from '../capture/file-follower';
 import { TestRuns } from '../capture/test-runs';
 import { RemoteSource } from '../capture/remote-source';
 import { RemoteMetrics } from '../capture/remote-metrics';
-import { ConnectionManager } from './connections';
-import { ProductionCompare } from './production-compare';
+import { ConnectionManager } from './connections/connections';
+import { ProductionCompare } from './agent/production-compare';
 import { Ingestion } from '../capture/ingestion';
 import { ProcessRunner } from '../capture/process-runner';
 import { RuntimeState } from '../capture/runtime-state';
@@ -50,8 +50,8 @@ import { LogTransfer } from './log-transfer';
 import { handleMessage } from './message-router';
 import { buildSnapshot } from './snapshot';
 import { TaskLifecycle } from './tasks/lifecycle';
-import { ViewNotifications } from './view-notifications';
-import type { FormOpen } from './connection-session';
+import { ViewNotifications } from './onboarding/view-notifications';
+import type { FormOpen } from './connections/connection-session';
 import { TerminalCapture } from './terminal-capture';
 import {
   GUIDE_SEEN_KEY,
@@ -61,7 +61,7 @@ import {
   unseenNewSections,
   type GuideProgress,
   type GuideSeen,
-} from './guide-content';
+} from './onboarding/guide-content';
 
 /** The guide's Get started steps done in this profile. */
 const PROGRESS_KEY = 'logline.onboarding.progress';
@@ -69,14 +69,14 @@ const PROGRESS_KEY = 'logline.onboarding.progress';
 const WELCOME_KEY = 'logline.onboarding.welcomed';
 /** What Logline stores by itself on any start, so it says nothing about whether someone used it before. */
 const AUTOMATIC_KEYS = /^logline\.(?:usage\.|rating$|feedbackPrompt$|update$)/;
-import { AgentAccessError, AgentLogAccess } from './agent-access';
-import { ChangedLines, ChangeScope } from '../core/changed-lines';
-import { eventLocation, LogSiteIndex, LogSiteTracker } from '../core/log-sites';
+import { AgentAccessError, AgentLogAccess } from './agent/agent-access';
+import { ChangedLines, ChangeScope } from '../core/code/changed-lines';
+import { eventLocation, LogSiteIndex, LogSiteTracker } from '../core/code/log-sites';
 import { errorLine } from '../core/investigation';
 import { isErrorEvent, normalizeMessage, templateQuery } from '../core/log-analysis';
-import { getField } from '../core/query';
-import { extractExceptions } from '../core/exceptions';
-import { testFailureFrames } from '../core/runtime-errors';
+import { getField } from '../core/query/query';
+import { extractExceptions } from '../core/errors/exceptions';
+import { testFailureFrames } from '../core/errors/runtime-errors';
 import type { LogEvent, SessionSummary } from '../core/types';
 import type {
   AgentHintView,
@@ -87,14 +87,14 @@ import type {
   DoctorAction,
   RowEvent,
 } from '../protocol/messages';
-import type { LogBreakpoints } from './log-breakpoints';
-import { doctorMode, type LogDoctor } from './log-doctor';
-import type { RuntimeErrors } from './runtime-errors';
-import type { InvestigateFrom, Investigator } from './investigate';
+import type { LogBreakpoints } from './editor/log-breakpoints';
+import { doctorMode, type LogDoctor } from './editor/log-doctor';
+import type { RuntimeErrors } from './editor/runtime-errors';
+import type { InvestigateFrom, Investigator } from './agent/investigate';
 import { SensitiveScanner, type SourceSensitive } from '../core/log-findings';
-import type { GitChanges } from './git-changes';
-import type { LogLens } from './log-lens';
-import type { AgentBridge } from './agent-bridge';
+import type { GitChanges } from './editor/git-changes';
+import type { LogLens } from './editor/log-lens';
+import type { AgentBridge } from './agent/agent-bridge';
 import {
   agentLaunch,
   agentsWithSkills,
@@ -103,16 +103,16 @@ import {
   readyAgents,
   shellKind,
   type AgentSetup,
-} from './agent-setup';
-import { AGENT_FIRST_PROMPT, detectAgent, setupSummary, type DetectedAgent } from './agent-onboarding';
+} from './agent/agent-setup';
+import { AGENT_FIRST_PROMPT, detectAgent, setupSummary, type DetectedAgent } from './agent/agent-onboarding';
 import { mcpScriptPath } from '../protocol/agent-bridge';
-import { openSourceLocation } from './source-navigation';
-import { parseQuery } from '../core/query';
+import { openSourceLocation } from './editor/source-navigation';
+import { parseQuery } from '../core/query/query';
 import { CONNECTION_TYPES, queryFeatures, shellVariant, type AgentOnboardingStep } from '../core/usage-events';
 import type { Usage, UsageSummarySource } from './usage';
 import type { FeedbackOpen } from '../core/feedback';
-import type { UpdateCheck } from './update-check';
-import { feedbackSendable, sendFeedback } from './feedback';
+import type { UpdateCheck } from './onboarding/update-check';
+import { feedbackSendable, sendFeedback } from './onboarding/feedback';
 
 const SHARE_ALL_CONFIRMED_KEY = 'logline.shareAllLogsConfirmed.v1';
 /** `<agent> <folder>` for each folder where the rail's offer of an agent's sessions was dismissed. */

@@ -1,7 +1,7 @@
 import type { HostMessage } from '../../protocol/messages';
-import { completeQuery } from '../../core/query-completion';
-import { queryError } from '../../core/query-validation';
-import { queryTokens } from '../../core/query-tokens';
+import { completeQuery } from '../../core/query/query-completion';
+import { queryError } from '../../core/query/query-validation';
+import { queryTokens } from '../../core/query/query-tokens';
 import type { SavedSearch } from '../../storage/saved-searches';
 import type { Elements } from '../dom';
 import { emptyMessage, setLabel } from '../dom';

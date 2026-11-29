@@ -2,7 +2,7 @@ import type { Ingestion } from '../capture/ingestion';
 import type { RuntimeState } from '../capture/runtime-state';
 import type { SessionRegistry } from '../capture/session-registry';
 import type { LogStore } from '../core/log-store';
-import { getField, parseQuery, usesChangedScope } from '../core/query';
+import { getField, parseQuery, usesChangedScope } from '../core/query/query';
 import type { Settings } from '../core/settings';
 import type { LogEvent } from '../core/types';
 import type {
@@ -17,7 +17,7 @@ import type {
 } from '../protocol/messages';
 import type { LogPersistence } from '../storage/log-persistence';
 import type { SavedSearches } from '../storage/saved-searches';
-import type { AgentLogAccess } from './agent-access';
+import type { AgentLogAccess } from './agent/agent-access';
 import type { ReceiverStatus } from '../capture/otlp-receiver';
 
 function pickColumns(event: LogEvent, columns: string[]): LogEvent['fields'] {

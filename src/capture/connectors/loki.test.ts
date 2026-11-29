@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import type { LokiConnection } from '../../core/connections';
+import type { LokiConnection } from '../../core/connections/connections';
 import { CONTRACT_START, describeConnector, type ContractLog } from '../../test/connector-contract';
 import { startFakeLoki, type FakeLine } from '../../test/fake-loki';
 import { LokiConnector, lokiLine } from './loki';

@@ -1,6 +1,6 @@
-import { datadogApiBase, type DatadogConnection } from '../../core/connections';
-import { datadogQuery } from '../../core/datadog-query';
-import { boundSeries, datadogSeries } from '../../core/metric-query';
+import { datadogApiBase, type DatadogConnection } from '../../core/connections/connections';
+import { datadogQuery } from '../../core/query/datadog-query';
+import { boundSeries, datadogSeries } from '../../core/query/metric-query';
 import { object, requestJson, retryAfter, type Fetch, type Json } from './http';
 import { readPages } from './paging';
 import { LogFields } from './record';

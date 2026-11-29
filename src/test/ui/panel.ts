@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test as base, type Page } from '@playwright/test';
-import { emptyDraft } from '../../core/connection-form';
+import { emptyDraft } from '../../core/connections/connection-form';
 import { snapshot } from './data';
 
 // The Logs panel in a real browser, to catch what the fake DOM of the unit tests cannot: layout, focus, and

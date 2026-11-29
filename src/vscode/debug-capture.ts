@@ -5,8 +5,8 @@ import {
   type SnapshotFrame,
   type SnapshotInput,
   type SnapshotVariable,
-} from '../core/exception-snapshot';
-import { isAppFile } from '../core/runtime-errors';
+} from '../core/errors/exception-snapshot';
+import { isAppFile } from '../core/errors/runtime-errors';
 import { displayText } from '../core/display-text';
 
 type SessionLike = Pick<vscode.DebugSession, 'id' | 'name' | 'type' | 'configuration'> & {

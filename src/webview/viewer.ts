@@ -3,7 +3,7 @@ import type { UpdateStatus } from '../protocol/messages';
 import type { HostMessage, Snapshot } from '../protocol/messages';
 import { createAnalysis } from './analysis/charts';
 import { addFilterTerm, cellFilterQuery } from './search/cell-filter';
-import { hasChangedScope, withChangedScope } from '../core/changed-query';
+import { hasChangedScope, withChangedScope } from '../core/query/changed-query';
 import { SnapshotBridge } from './bridge';
 import { getElements, setLabel } from './dom';
 import { createTooltips } from './tooltip';

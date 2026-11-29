@@ -1,4 +1,4 @@
-import type { MetricSeriesData } from '../../core/metric-query';
+import type { MetricSeriesData } from '../../core/query/metric-query';
 import type { ConnectionView, HostMessage } from '../../protocol/messages';
 import type { Elements } from '../dom';
 import type { EventScope } from '../event-scope';

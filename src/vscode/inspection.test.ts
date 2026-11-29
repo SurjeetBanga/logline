@@ -44,7 +44,7 @@ fake.prompts.pick = (items) => {
 const notices = fake.messages.info;
 const { LogsController, openSource } = withVscode(fake.vscode, () => ({
   ...(require('./logs-controller') as typeof import('./logs-controller')),
-  ...(require('./source-navigation') as typeof import('./source-navigation')),
+  ...(require('./editor/source-navigation') as typeof import('./editor/source-navigation')),
 }));
 
 function setup(stack = 'Error: Failed\n    at run (src/main.ts:42:9)') {

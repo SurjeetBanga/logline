@@ -1,5 +1,5 @@
-import { extractExceptions } from './exceptions';
-import { canonicalField, getField } from './query';
+import { extractExceptions } from './errors/exceptions';
+import { canonicalField, getField } from './query/query';
 import type { LogEvent } from './types';
 
 interface AnalysisOptions {

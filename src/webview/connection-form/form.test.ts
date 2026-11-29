@@ -6,7 +6,7 @@ import {
   emptyDraft,
   type FormRequest,
   type FormUpdate,
-} from '../../core/connection-form';
+} from '../../core/connections/connection-form';
 
 // A minimal DOM adapter, enough for the form's elements, events, and selectors. It does not
 // simulate layout; the page's look still needs a real webview.

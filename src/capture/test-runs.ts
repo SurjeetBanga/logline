@@ -1,4 +1,4 @@
-import { testFailures } from '../core/ci-log';
+import { testFailures } from '../core/connections/ci-log';
 import type { LogStore } from '../core/log-store';
 import type { SessionSummary } from '../core/types';
 import { looksLikeTestRun } from './dev-command';

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import type { MongoConnection } from '../../core/connections';
+import type { MongoConnection } from '../../core/connections/connections';
 import { MongoConnector, plainDocument, sampleFields, type MongoModule } from './mongo';
 
 type Doc = Record<string, unknown>;

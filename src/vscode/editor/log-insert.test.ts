@@ -1,0 +1,206 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import type * as vscode from 'vscode';
+import { fakeVscode, partial, Position, Range, Selection, Uri } from '../../test/vscode-fake';
+import { withVscode } from '../../test/vscode-mock';
+
+// A document whose edits splice its lines, enough for line inserts and deletes.
+class Document {
+  isDirty = false;
+  saved = 0;
+  readonly eol = 1;
+  constructor(
+    readonly uri: Uri,
+    public lines: string[],
+  ) {}
+  get lineCount() {
+    return this.lines.length;
+  }
+  getText(range?: Range) {
+    if (!range) return this.lines.join('\n');
+    return this.lines[range.start.line].slice(range.start.character, range.end.character);
+  }
+  lineAt(line: number) {
+    return {
+      text: this.lines[line],
+      range: { end: new Position(line, this.lines[line].length) },
+      rangeIncludingLineBreak: new Range(new Position(line, 0), new Position(line + 1, 0)),
+    };
+  }
+  getWordRangeAtPosition(position: Position, pattern: RegExp) {
+    const text = this.lines[position.line];
+    for (const match of text.matchAll(new RegExp(pattern.source, 'g'))) {
+      const end = match.index + match[0].length;
+      if (match.index <= position.character && position.character <= end)
+        return new Range(new Position(position.line, match.index), new Position(position.line, end));
+    }
+    return undefined;
+  }
+  apply(inserts: { at: Position; text: string }[], deletes: Range[]) {
+    for (const range of [...deletes].sort((a, b) => b.start.line - a.start.line)) {
+      this.lines.splice(range.start.line, range.end.line - range.start.line);
+    }
+    for (const { at, text } of [...inserts].sort((a, b) => b.at.line - a.at.line)) {
+      const added = text.replace(/\n$/, '').split('\n');
+      if (at.character === 0) this.lines.splice(at.line, 0, ...added);
+      else this.lines.splice(at.line + 1, 0, ...added.slice(1));
+    }
+    this.isDirty = true;
+  }
+  async save() {
+    this.saved++;
+    this.isDirty = false;
+    return true;
+  }
+}
+
+function harness(documents: Document[], answer: string | undefined = 'Remove') {
+  const byUri = (uri: vscode.Uri) => documents.find((document) => document.uri.toString() === uri.toString())!;
+  class WorkspaceEdit {
+    readonly deletes: { uri: vscode.Uri; range: vscode.Range }[] = [];
+    delete(uri: vscode.Uri, range: vscode.Range) {
+      this.deletes.push({ uri, range });
+    }
+  }
+  const fake = fakeVscode({
+    WorkspaceEdit,
+    workspace: {
+      textDocuments: documents as unknown as vscode.TextDocument[],
+      findFiles: async () => documents.map((document) => document.uri),
+      openTextDocument: async (uri: vscode.Uri) => byUri(uri) as unknown as vscode.TextDocument,
+      applyEdit: async (edit: vscode.WorkspaceEdit) => {
+        for (const document of documents) {
+          const ranges = (edit as unknown as WorkspaceEdit).deletes
+            .filter((item) => item.uri === document.uri)
+            .map((item) => item.range as Range);
+          if (ranges.length) document.apply([], ranges);
+        }
+        return true;
+      },
+      fs: {},
+    },
+  });
+  fake.workspace.folders = ['/w'];
+  fake.messages.answer = (notice) => (notice.severity === 'warning' ? answer : undefined);
+  const window = fake.vscode.window;
+  // Each harness loads the module afresh against its own VS Code.
+  delete require.cache[require.resolve('./log-insert')];
+  const module = withVscode(fake.vscode, () => require('./log-insert') as typeof import('./log-insert'));
+  // What usage counts were told: never the expression or the file, only the language and whether the file's logger was used.
+  const recorded: [string, unknown][] = [];
+  const usage = {
+    command() {},
+    milestone: (name: string) => recorded.push(['milestone', name]),
+    record: (event: string, properties: unknown) => recorded.push([event, properties]),
+  };
+  const inserter = new module.LogInserter(usage as never);
+  const edit = (document: Document, selections: Selection[]) => {
+    window.activeTextEditor = partial<vscode.TextEditor>({
+      document: document as unknown as vscode.TextDocument,
+      selections,
+      edit: async (build: (builder: vscode.TextEditorEdit) => void) => {
+        const inserts: { at: Position; text: string }[] = [];
+        const deletes: Range[] = [];
+        build(
+          partial<vscode.TextEditorEdit>({
+            insert: (at: vscode.Position, text: string) => void inserts.push({ at: at as Position, text }),
+            delete: (range: vscode.Range | vscode.Selection) => void deletes.push(range as Range),
+          }),
+        );
+        document.apply(inserts, deletes);
+        return true;
+      },
+    });
+  };
+  return {
+    inserter,
+    commands: fake.commands.registered,
+    /** Each value Logline gave the context key that offers to remove inserted logs. */
+    get contexts() {
+      return fake.commands.calls.filter(([id]) => id === 'setContext').map(([, , value]) => value);
+    },
+    messages: fake.messages.said,
+    edit,
+    module,
+    recorded,
+  };
+}
+
+const cursor = (line: number, character: number) =>
+  new Selection(new Position(line, character), new Position(line, character));
+
+test('Insert Log writes a line for the name at each cursor, and the file can be cleaned again', async () => {
+  const document = new Document(Uri.file('/w/src/checkout.ts'), [
+    'export function checkout(req) {',
+    '  const order = load(req.params.id);',
+    '  const total = order.total;',
+    '  return total;',
+    '}',
+  ]);
+  const h = harness([document]);
+  h.edit(document, [cursor(1, 9), cursor(2, 18)]);
+  assert.equal(await h.commands.get('logline.insertLog')!(), true);
+  assert.deepEqual(document.lines, [
+    'export function checkout(req) {',
+    '  const order = load(req.params.id);',
+    '  console.log("checkout: order", order); // logline',
+    '  const total = order.total;',
+    '  console.log("checkout: order.total", order.total); // logline',
+    '  return total;',
+    '}',
+  ]);
+  assert.equal(h.contexts.at(-1), true, 'Source Control offers to remove them');
+  assert.deepEqual(h.recorded, [
+    ['log_inserted', { language: 'js', styled: false }],
+    ['milestone', 'first_insert_log'],
+  ]);
+  assert.equal(await h.commands.get('logline.removeInsertedLogsInFile')!(), 2);
+  assert.equal(document.lines.length, 5);
+  assert.equal(h.contexts.at(-1), false);
+  h.inserter.dispose();
+});
+
+test('a selection is logged as written, and keywords at the cursor log that the line ran', async () => {
+  const document = new Document(Uri.file('/w/a.py'), ['def run(items):', '    n = len(items) + 1']);
+  const h = harness([document]);
+  assert.equal(
+    h.module.expressionAt(document as never, new Selection(new Position(1, 8), new Position(1, 22)) as never),
+    'len(items) + 1',
+  );
+  assert.equal(h.module.expressionAt(document as never, cursor(0, 1) as never), '');
+  h.edit(document, [cursor(0, 1)]);
+  await h.commands.get('logline.insertLog')!();
+  assert.equal(document.lines[1], '    print("run: reached line 2") # logline');
+  h.inserter.dispose();
+});
+
+test('languages Insert Log does not write say so', async () => {
+  const document = new Document(Uri.file('/w/main.c'), ['int main() {}']);
+  const h = harness([document]);
+  h.edit(document, [cursor(0, 0)]);
+  assert.equal(await h.commands.get('logline.insertLog')!(), false);
+  assert.match(h.messages[0], /JavaScript, TypeScript, Python/);
+  h.inserter.dispose();
+});
+
+test('removing in the workspace confirms, removes marked lines, and saves files that were saved', async () => {
+  const saved = new Document(Uri.file('/w/a.ts'), ['x();', 'console.log("a: x", x); // logline', 'y();']);
+  const unsaved = new Document(Uri.file('/w/b.py'), ['print("b: y") # logline', 'z()']);
+  unsaved.isDirty = true;
+  const untouched = new Document(Uri.file('/w/c.ts'), ['// not logline here', 'w();']);
+  const declined = harness([saved, unsaved, untouched], 'Cancel');
+  assert.equal(await declined.commands.get('logline.removeInsertedLogs')!(), 0);
+  assert.match(declined.messages[0], /Remove 2 inserted log lines from 2 files\?/);
+  assert.equal(saved.lines.length, 3);
+  declined.inserter.dispose();
+
+  const h = harness([saved, unsaved, untouched]);
+  assert.equal(await h.commands.get('logline.removeInsertedLogs')!(), 2);
+  assert.deepEqual(saved.lines, ['x();', 'y();']);
+  assert.deepEqual(unsaved.lines, ['z()']);
+  assert.deepEqual(untouched.lines, ['// not logline here', 'w();']);
+  assert.deepEqual([saved.saved, unsaved.saved], [1, 0], 'a file with unsaved changes is left for its owner to save');
+  assert.equal(await h.commands.get('logline.removeInsertedLogs')!(), 0);
+  assert.match(h.messages.at(-1)!, /No inserted logs/);
+  h.inserter.dispose();
+});

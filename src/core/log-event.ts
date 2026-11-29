@@ -1,5 +1,5 @@
 import type { LogEvent } from './types';
-import { isPlainCrash, plainHeadline } from './exceptions';
+import { isPlainCrash, plainHeadline } from './errors/exceptions';
 import { parseLogfmt } from './logfmt';
 import { terminalLevel } from './terminal-level';
 import { displayText } from './display-text';

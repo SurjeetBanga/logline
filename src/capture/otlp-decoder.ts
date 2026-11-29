@@ -1,8 +1,8 @@
 import * as path from 'node:path';
 import { Worker } from 'node:worker_threads';
-import { decodeLogsRequest, decodeMetricsRequest, decodeTraceRequest, ProtoError } from '../core/otlp-proto';
-import { readMetrics, type MetricPoint } from '../core/metrics';
-import { readLogs, readSpans, type OtlpLog, type Span } from '../core/otlp';
+import { decodeLogsRequest, decodeMetricsRequest, decodeTraceRequest, ProtoError } from '../core/otel/otlp-proto';
+import { readMetrics, type MetricPoint } from '../core/otel/metrics';
+import { readLogs, readSpans, type OtlpLog, type Span } from '../core/otel/otlp';
 
 export type OtlpSignal = 'logs' | 'traces' | 'metrics';
 export type Decoded = { logs: OtlpLog[] } | { spans: Span[] } | { metrics: MetricPoint[] };

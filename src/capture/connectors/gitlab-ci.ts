@@ -1,5 +1,5 @@
-import type { CiJob } from '../../core/ci-log';
-import type { GitLabCiConnection } from '../../core/connections';
+import type { CiJob } from '../../core/connections/ci-log';
+import type { GitLabCiConnection } from '../../core/connections/connections';
 import { CiConnector, count, safeJson, text, type CiRun } from './ci';
 import { object, requestJson, retryAfter, type Fetch, type Json } from './http';
 

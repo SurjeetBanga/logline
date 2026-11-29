@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import type { ElasticConnection, LogTableMapping } from '../../core/connections';
+import type { ElasticConnection, LogTableMapping } from '../../core/connections/connections';
 import { CONTRACT_START, describeConnector, type ContractLog } from '../../test/connector-contract';
 import { startFakeElastic, type FakeDocument } from '../../test/fake-elastic';
 import { ElasticConnector, elasticLine } from './elastic';

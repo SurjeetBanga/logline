@@ -24,8 +24,8 @@ import {
   type UsageVocabulary,
 } from '../core/usage-events';
 import type { TelemetryCode } from '../core/telemetry-findings';
-import type { FindingCode } from './log-doctor';
-import type { AgentErrorCode } from './agent-access';
+import type { FindingCode } from './editor/log-doctor';
+import type { AgentErrorCode } from './agent/agent-access';
 import type { AGENT_ERROR_CODES } from '../core/usage-events';
 
 // Every kind of Log Doctor finding is one usage counts can name; a new kind fails to compile until it is added.

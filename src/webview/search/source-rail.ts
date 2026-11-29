@@ -1,5 +1,5 @@
-import { connectionKind } from '../../core/connection-types';
-import { connectionIdOf } from '../../core/connections';
+import { connectionKind } from '../../core/connections/connection-types';
+import { connectionIdOf } from '../../core/connections/connections';
 import type { AgentHintView, ConnectionView, Snapshot } from '../../protocol/messages';
 import type { Elements } from '../dom';
 import type { EventScope } from '../event-scope';

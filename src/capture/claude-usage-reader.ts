@@ -1,7 +1,7 @@
 import { promises as fs } from 'node:fs';
 import { join } from 'node:path';
-import { ClaudeUsageTally, readClaudeUsageLine, type ClaudeUsage } from '../core/claude-usage';
-import { startOfDay } from '../core/codex-usage';
+import { ClaudeUsageTally, readClaudeUsageLine, type ClaudeUsage } from '../core/agents/claude-usage';
+import { startOfDay } from '../core/agents/codex-usage';
 import { CODEX_POLL_BYTES, CODEX_SCAN_MS } from './codex-usage-reader';
 import { JsonlTail, listFolder } from './jsonl-tail';
 
