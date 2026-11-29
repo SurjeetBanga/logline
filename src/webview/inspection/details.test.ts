@@ -33,6 +33,7 @@ class Node {
 };
 
 import { agentCallActions, buildEventFields } from './details';
+import { Element, clickOn, rowButton, viewer } from '../../test/webview-harness';
 
 const fields = (text: string | undefined) => buildEventFields(text) as unknown as Node | undefined;
 
@@ -94,4 +95,225 @@ test('an agent tool call offers its logs, transcript, and command, and a prompt 
   );
   assert.deepEqual(calls({ kind: 'http' }), []);
   assert.deepEqual(calls(undefined), []);
+});
+
+test('the details reply rebuilds the inspector body for the selected event and ignores other ids', () => {
+  const { get, receive } = viewer();
+  const raw = () => get('inspectorBody').children[0].children.at(-1)?.textContent;
+  get('logs').listeners.get('click')!(clickOn('.message-button', rowButton(get, 42)));
+  assert.equal(raw(), 'Loading…');
+  receive({ type: 'details', id: 7, text: 'someone else', exceptions: [] });
+  assert.equal(raw(), 'Loading…', 'another id is ignored');
+  receive({ type: 'details', id: 42, text: 'the full text', exceptions: [] });
+  assert.equal(raw(), 'the full text');
+  assert.equal(get('inspectorBody').querySelector('.detail-hint')?.classList.contains('detail-hint'), true);
+  get('inspectorClose').listeners.get('click')!();
+  receive({ type: 'details', id: 42, text: 'late', exceptions: [] });
+  assert.equal(get('inspectorBody').children.length, 0, 'a reply after closing does not reopen or fill it');
+  assert.equal(get('inspector').hidden, true);
+});
+
+test('a JSON event lists its fields, and each field adds or excludes its value in the search', () => {
+  const { get, receive, messages } = viewer();
+  get('logs').listeners.get('click')!(clickOn('.message-button', rowButton(get, 42)));
+  assert.equal(get('inspectorBody').querySelector('.event-fields'), undefined, 'no list while the text loads');
+  receive({
+    type: 'details',
+    id: 42,
+    text: JSON.stringify({ user: 'ana', count: 3, nested: { a: 1 }, empty: '' }),
+    exceptions: [],
+  });
+  const rows = get('inspectorBody').querySelectorAll('.event-field');
+  assert.deepEqual(
+    rows.map((row) => row.querySelector('.event-field-name')!.textContent),
+    ['user', 'count', 'nested', 'empty'],
+  );
+  const buttons = get('inspectorBody').querySelectorAll('.field-filter');
+  assert.equal(buttons.length, 4, 'a nested or empty value has no filter buttons');
+  const [include, exclude] = buttons;
+  const click = (button: Element) => get('inspectorBody').listeners.get('click')!(clickOn('.field-filter', button));
+  click(include);
+  assert.equal(get('search').value, 'timeout user:"ana"');
+  assert.equal(messages.at(-1)?.type, 'snapshot');
+  assert.equal(messages.at(-1)?.query, 'timeout user:"ana"');
+  click(exclude);
+  assert.equal(get('search').value, 'timeout user:"ana" -user:"ana"');
+  // A field name the search cannot express explains itself instead.
+  const odd = buttons[0].cloneNode();
+  odd.dataset.field = 'bad-key';
+  odd.dataset.value = 'x';
+  click(odd);
+  assert.equal(get('search').value, 'timeout user:"ana" -user:"ana"');
+  assert.match(odd.title, /cannot be used/);
+});
+
+test('an open event explains log doctor findings on its statement', () => {
+  const { renderDetails } = viewer();
+  const details = renderDetails(42, 'raw', [], {
+    site: 'src/pay.ts:4',
+    findings: [
+      {
+        siteId: 's',
+        code: 'secret',
+        severity: 'warning',
+        message: 'Logged a bearer token.',
+        file: 'src/pay.ts',
+        line: 4,
+      },
+    ],
+  });
+  const banner = details.querySelector('.event-finding')!;
+  assert.match(banner.className, /severity-warning/);
+  assert.deepEqual(
+    banner
+      .querySelectorAll('.doctor-action')
+      .map((button) => [button.textContent, button.dataset.doctorAction, button.dataset.siteId]),
+    [
+      ['Fix…', 'fix', 's'],
+      ['Show events', 'showEvents', 's'],
+    ],
+  );
+  assert.equal(renderDetails(42, 'raw', []).querySelector('.event-finding'), undefined);
+});
+
+test('the inspector links the event to its log statement and the trace', () => {
+  const { get, app, dom, renderDetails, messages, receive } = viewer();
+  get('logs').listeners.get('click')!(clickOn('.message-button', rowButton(get, 42)));
+  receive({ type: 'details', id: 42, text: 'raw', exceptions: [], site: 'src/auth.ts:18', traceId: 'abc123' });
+  const details = get('inspectorBody').querySelector('.event-details')!;
+  const site = details.querySelector('.log-site-button')!;
+  const trace = details.querySelector('.trace-button')!;
+  assert.equal(site.querySelector('.event-action-label')!.textContent, 'Open code · auth.ts:18');
+  assert.match(site.title, /src\/auth\.ts:18/);
+  assert.equal(trace.dataset.traceId, 'abc123');
+  const click = (target: Element, selector: string) =>
+    get('inspectorBody').listeners.get('click')!(clickOn(selector, target));
+  click(site, '.log-site-button');
+  assert.deepEqual(JSON.parse(JSON.stringify(messages.at(-1))), { type: 'openLogSite', id: 42 });
+  click(trace, '.trace-button');
+  assert.equal(app.views.active(), 'traces', 'the trace opens in the Traces tab');
+  assert.equal(dom.body.dataset.inspector, 'trace', 'the trace replaces the event in the inspector');
+  assert.equal(app.state.selected, undefined, 'the event is no longer selected');
+  assert.deepEqual(JSON.parse(JSON.stringify(messages.at(-1))), { type: 'trace', traceId: 'abc123' });
+  // Actions that do not apply stay visible, explain why, and do nothing when clicked.
+  const plain = renderDetails(43, 'raw', []);
+  const unavailable = plain.querySelector('.trace-button')!;
+  assert.match(String(unavailable.dataset.unavailable), /No trace id/);
+  assert.equal(unavailable.attributes['aria-disabled'], 'true');
+  assert.match(String(plain.querySelector('.log-site-button')!.dataset.unavailable), /No code location/);
+  const sent = messages.length;
+  get('inspectorBody').listeners.get('click')!(clickOn('.event-action', plain.querySelector('.log-site-button')));
+  assert.equal(messages.length, sent);
+  assert.equal(dom.body.dataset.inspector, 'trace', 'unchanged');
+  assert.match(
+    String(renderDetails(44, undefined, []).querySelector('.trace-button')!.dataset.unavailable),
+    /Checking/,
+    'unknown while details load',
+  );
+});
+
+test('a JSON error shows the crash that followed it, and the crash links back', () => {
+  const { renderDetails } = viewer();
+  const exceptions = [
+    {
+      title: 'Exception',
+      lines: [
+        { text: 'TypeError: x' },
+        { text: '    at f (/srv/a.js:3:7)', source: { file: '/srv/a.js', line: 3, column: 7 } },
+      ],
+    },
+  ];
+  const error = renderDetails(42, '{"level":"error"}', [], { crash: { id: 43, message: 'TypeError: x', exceptions } });
+  const note = error.querySelector('.event-attachment')!;
+  assert.equal(note.children[1].children[0].textContent, 'A crash followed this error: ');
+  assert.equal(note.querySelector('.context-button')!.dataset.id, '43');
+  // Frames open from the crash event, which owns them.
+  const frame = error.querySelector('.source-link')!;
+  assert.deepEqual([frame.dataset.id, frame.dataset.block, frame.dataset.line], ['43', '0', '1']);
+  const crash = renderDetails(43, 'TypeError: x', exceptions, { attachedTo: { id: 42, message: 'checkout failed' } });
+  const back = crash.querySelector('.event-attachment')!;
+  assert.equal(back.children[1].children[0].textContent, 'This crash followed a JSON error: ');
+  assert.equal(back.querySelector('.context-button')!.dataset.id, '42');
+});
+
+test('an open JSON error shows its crash in the inspector, and the crash row links back', () => {
+  const { get, receive, messages } = viewer();
+  receive({
+    type: 'snapshot',
+    generation: 1,
+    newest: 2,
+    status: 'Running',
+    command: 'npm run dev',
+    running: true,
+    total: 2,
+    retained: 2,
+    discarded: 0,
+    bytes: 100,
+    maxBytes: 10000,
+    truncated: 0,
+    events: [
+      { id: 1, message: 'checkout failed', level: 'error', timestamp: '12:01', stream: 'terminal' },
+      { id: 2, message: 'TypeError: x', level: 'error', timestamp: '12:01', stream: 'terminal', attachedTo: 1 },
+    ],
+    columns: [],
+    page: 0,
+    pages: 1,
+    matched: 2,
+  });
+  const rows = get('logs').querySelectorAll('.event-row');
+  const crashRow = rows.find((item) => String(item.dataset.id) === '2')!;
+  const back = crashRow.querySelector('.row-attached-button')!;
+  assert.equal(back.dataset.id, '1');
+  get('logs').listeners.get('click')!({
+    target: { closest: (wanted: string) => (wanted === '.row-icon, .row-action' ? back : undefined) },
+  });
+  assert.deepEqual(JSON.parse(JSON.stringify(messages.at(-1))), { type: 'context', id: 1 });
+  const errorRow = rows.find((item) => String(item.dataset.id) === '1')!;
+  get('logs').listeners.get('click')!({
+    target: {
+      closest: (wanted: string) =>
+        wanted === '.message-button' ? errorRow.querySelector('.message-button') : undefined,
+    },
+  });
+  const exceptions = [
+    {
+      title: 'Exception',
+      lines: [
+        { text: 'TypeError: x' },
+        { text: '    at f (/srv/a.js:3:7)', source: { file: '/srv/a.js', line: 3, column: 7 } },
+      ],
+    },
+  ];
+  receive({
+    type: 'details',
+    id: 1,
+    text: '{"level":"error"}',
+    target: 'main',
+    exceptions: [],
+    crash: { id: 2, message: 'TypeError: x', exceptions },
+  });
+  assert.equal(
+    get('inspectorBody').querySelector('.event-attachment')?.querySelector('.context-button')?.dataset.id,
+    '2',
+  );
+  assert.equal(get('inspectorBody').querySelector('.source-link')?.dataset.id, '2');
+});
+
+test('the inspector hands the open error to an agent with Investigate', () => {
+  const { get, messages, receive } = viewer();
+  get('logs').listeners.get('click')!(clickOn('.message-button', rowButton(get, 42)));
+  receive({ type: 'details', id: 42, text: 'raw', exceptions: [] });
+  const notError = get('inspectorBody').querySelector('.event-details')!.querySelector('.investigate-button')!;
+  assert.equal(
+    notError.getAttribute('aria-disabled'),
+    'true',
+    'an event that is not an error has nothing to watch for',
+  );
+  assert.match(notError.title, /not an error/);
+  receive({ type: 'details', id: 42, text: 'raw', exceptions: [], error: true });
+  const button = get('inspectorBody').querySelector('.event-details')!.querySelector('.investigate-button')!;
+  assert.equal(button.querySelector('.event-action-label')?.textContent, 'Investigate');
+  assert.equal(button.getAttribute('aria-disabled'), null);
+  get('inspectorBody').listeners.get('click')!(clickOn('.investigate-button', button));
+  assert.deepEqual(JSON.parse(JSON.stringify(messages.at(-1))), { type: 'investigate', id: 42, from: 'inspector' });
 });
