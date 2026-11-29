@@ -12,8 +12,13 @@ const SIZES = [
   { name: 'narrowest side bar', width: 220, height: 600 },
 ];
 
+// Screenshots are compared only against Linux references, since text renders differently on each platform.
+// Elsewhere the visual project runs only when UPDATE_SNAPSHOTS is set, to look at the pictures.
+const VISUAL = process.platform === 'linux' || Boolean(process.env.UPDATE_SNAPSHOTS);
+
 export default defineConfig({
   testDir: 'src/test/ui',
+  snapshotPathTemplate: '{testDir}/__screenshots__/{platform}/{arg}{ext}',
   fullyParallel: true,
   forbidOnly: Boolean(process.env.CI),
   retries: process.env.CI ? 1 : 0,
@@ -38,5 +43,17 @@ export default defineConfig({
       testMatch: /a11y\.spec\.ts/,
       use: { theme: theme satisfies ThemeName, viewport: { width: 1400, height: 600 } },
     })),
+    // Screenshots of the key states, compared with src/test/ui/__screenshots__/linux.
+    ...(VISUAL
+      ? [
+          {
+            name: 'visual',
+            testMatch: /visual\.spec\.ts/,
+            retries: 0, // a retry would find the reference a first run wrote, and pass
+            // Times show in the browser's zone and language, so fix them.
+            use: { viewport: { width: 1400, height: 600 }, timezoneId: 'UTC', locale: 'en-US' },
+          },
+        ]
+      : []),
   ],
 });

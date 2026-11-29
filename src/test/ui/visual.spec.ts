@@ -1,0 +1,101 @@
+import type { Page } from '@playwright/test';
+import { analysis, snapshot, spanDetail, traceDetail, traces } from './data';
+import { THEMES, expect, test, type Panel } from './panel';
+
+// Screenshots of the Logs panel's key states, compared with references committed in __screenshots__/linux.
+// Only Linux references are kept, because fonts and text rendering differ by platform: playwright.config.ts
+// runs this project on Linux, or elsewhere when UPDATE_SNAPSHOTS is set. See "Screenshots" in CONTRIBUTING.md
+// for refreshing them. Animations and the caret are off, and the data is fixed, so nothing here depends on the
+// time of the run.
+
+const shot = { maxDiffPixelRatio: 0.002, animations: 'disabled', caret: 'hide' } as const;
+
+async function compare(panel: Panel, name: string): Promise<void> {
+  const { page } = panel;
+  // Hover from the last click would show in the picture; move the pointer away, and let fonts load.
+  await page.mouse.move(0, 0);
+  await page.evaluate(() => document.fonts.ready);
+  await expect(page).toHaveScreenshot(`${name}.png`, shot);
+}
+
+const firstRow = (page: Page, table: string) => page.getByRole('table', { name: table }).getByRole('row').nth(1);
+
+test('the Logs tab', async ({ openPanel }) => {
+  await compare(await openPanel(), 'logs');
+});
+
+test('an event in the inspector', async ({ openPanel }) => {
+  const panel = await openPanel();
+  const { page } = panel;
+  await page.getByRole('button', { name: 'GET /api/items/0 200' }).click();
+  await panel.post({
+    type: 'details',
+    id: 20,
+    target: 'main',
+    text: '{"level":"error","msg":"x","service":"api"}',
+    exceptions: [],
+  });
+  await expect(page.getByRole('complementary', { name: 'GET /api/items/0 200' })).toBeVisible();
+  await compare(panel, 'inspector');
+});
+
+test('a trace waterfall with a span open', async ({ openPanel }) => {
+  const panel = await openPanel();
+  const { page } = panel;
+  await page.getByRole('tab', { name: 'Traces' }).click();
+  await panel.post(traces);
+  await firstRow(page, 'Recent traces').click();
+  await panel.post(traceDetail);
+  await page.locator('#traceRows tr.trace-span[data-span-id="b"]').click();
+  await panel.post(spanDetail);
+  await expect(page.locator('#traceRows tr.trace-detail')).toBeVisible();
+  await compare(panel, 'trace-span');
+});
+
+test('the Analyze view', async ({ openPanel }) => {
+  const panel = await openPanel();
+  await panel.page.getByRole('tab', { name: 'Analyze' }).click();
+  await panel.post(analysis);
+  await compare(panel, 'analyze');
+});
+
+test('the Connection form', async ({ openPanel }) => {
+  const panel = await openPanel();
+  await panel.openForm(1, 'add');
+  await expect(panel.page.getByRole('tabpanel', { name: 'Add connection' })).toBeVisible();
+  await compare(panel, 'connection-form');
+});
+
+test('the Add logs menu', async ({ openPanel }) => {
+  const panel = await openPanel();
+  await panel.page.getByRole('button', { name: 'Add logs', exact: true }).click();
+  await expect(panel.page.getByRole('menu', { name: 'Add logs' })).toBeVisible();
+  await compare(panel, 'add-logs-menu');
+});
+
+test('the status panel', async ({ openPanel }) => {
+  const findings = [
+    { siteId: 's1', code: 'secret', severity: 'error', message: 'Logged a bearer token', file: 'src/a.ts', line: 3 },
+    { code: 'unattributed', severity: 'warning', message: 'Output no statement accounts for', source: 'api' },
+  ];
+  const panel = await openPanel({ first: { ...snapshot, doctor: { revision: 1, total: 2, findings } } });
+  await panel.page.getByRole('button', { name: 'Status', exact: true }).click();
+  await expect(panel.page.getByRole('dialog', { name: 'Status' })).toBeVisible();
+  await compare(panel, 'status');
+});
+
+test('the narrowest side bar', async ({ openPanel }) => {
+  const panel = await openPanel();
+  await panel.page.setViewportSize({ width: 220, height: 600 });
+  await compare(panel, 'narrowest-side-bar');
+});
+
+// The Logs tab in each of VS Code's default themes.
+for (const theme of THEMES) {
+  test.describe(theme, () => {
+    test.use({ theme });
+    test('the Logs tab', async ({ openPanel }) => {
+      await compare(await openPanel(), `logs-${theme}`);
+    });
+  });
+}

@@ -4,3 +4,4 @@
 *.gif binary
 *.vsix binary
 *.wasm binary
+src/test/ui/__screenshots__/**/*.png binary
