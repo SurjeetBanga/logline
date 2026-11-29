@@ -4,6 +4,8 @@ import { describeRule, LogBreakpointRules } from '../core/log-breakpoints';
 import { parseLogLine } from '../core/log-event';
 import { LogSiteIndex, extractLogSites } from '../core/log-sites';
 import { LogStore } from '../core/log-store';
+import type * as vscode from 'vscode';
+import { fakeVscode, Uri, type SourceBreakpoint } from '../test/vscode-fake';
 import { withVscode } from '../test/vscode-mock';
 
 const event = (id: number, line: string) => parseLogLine(line, 'stdout', id, new Date(0));
@@ -28,105 +30,51 @@ test('log breakpoint rules match by search and level, and pause at most once per
   assert.equal(rules.size, 0);
 });
 
-class Uri {
-  constructor(readonly path: string) {}
-  get fsPath() {
-    return this.path;
-  }
-  toString() {
-    return `file://${this.path}`;
-  }
-  static file(path: string) {
-    return new Uri(path);
-  }
-}
-class Position {
-  constructor(
-    readonly line: number,
-    readonly character: number,
-  ) {}
-}
-class Range {
-  constructor(
-    readonly start: Position,
-    readonly end: Position,
-  ) {}
-}
-class Location {
-  readonly range: Range;
-  constructor(
-    readonly uri: Uri,
-    position: Position,
-  ) {
-    this.range = new Range(position, position);
-  }
-}
-class SourceBreakpoint {
-  constructor(readonly location: Location) {}
-}
-
-test('breakpoints go on the statement that logged an event, and matching debug output pauses the session', async () => {
-  const commands = new Map<string, (...args: unknown[]) => unknown>();
+/** A VS Code with debugging, whose status bar item, notices, and breakpoints the test reads. */
+function host(
+  options: {
+    openTextDocument?: () => Promise<never>;
+    breakpointsChanged?: (listener: (change: { removed: SourceBreakpoint[] }) => unknown) => void;
+  } = {},
+) {
   const breakpoints: SourceBreakpoint[] = [];
-  const messages: string[] = [];
-  let status = { text: '', shown: false };
-  const mock = {
-    Uri,
-    Position,
-    Range,
-    Location,
-    SourceBreakpoint,
-    StatusBarAlignment: { Left: 1 },
-    commands: {
-      registerCommand(name: string, callback: (...args: unknown[]) => unknown) {
-        commands.set(name, callback);
+  const fake = fakeVscode({
+    debug: {
+      get breakpoints() {
+        return breakpoints as unknown as vscode.Breakpoint[];
+      },
+      addBreakpoints(added: readonly vscode.Breakpoint[]) {
+        breakpoints.push(...(added as unknown as SourceBreakpoint[]));
+      },
+      onDidChangeBreakpoints: (listener: (change: vscode.BreakpointsChangeEvent) => unknown) => {
+        options.breakpointsChanged?.(listener as never);
         return { dispose() {} };
       },
     },
-    debug: {
-      get breakpoints() {
-        return breakpoints;
-      },
-      addBreakpoints(added: SourceBreakpoint[]) {
-        breakpoints.push(...added);
-      },
-      onDidChangeBreakpoints: () => ({ dispose() {} }),
-    },
-    window: {
-      createStatusBarItem: () => {
-        status = { text: '', shown: false };
-        return {
-          set text(value: string) {
-            status.text = value;
-          },
-          tooltip: '',
-          name: '',
-          command: '',
-          show() {
-            status.shown = true;
-          },
-          hide() {
-            status.shown = false;
-          },
-          dispose() {},
-        };
-      },
-      showInformationMessage: async (message: string) => {
-        messages.push(message);
-        return undefined;
-      },
-      showWarningMessage: async (message: string) => {
-        messages.push(message);
-        return undefined;
-      },
-      showTextDocument: async () => undefined,
-    },
+    window: { showTextDocument: async () => ({}) },
     workspace: {
-      asRelativePath: (uri: Uri) => uri.path.replace(/^\/w\//, ''),
-      openTextDocument: async (uri: Uri) => ({ uri, lineCount: 20 }),
+      openTextDocument: async (uri: vscode.Uri) =>
+        options.openTextDocument ? options.openTextDocument() : { uri, lineCount: 20 },
+    },
+  });
+  fake.workspace.folders = ['/w'];
+  const status = {
+    get text() {
+      return fake.statusBar.items.at(-1)?.text ?? '';
+    },
+    get shown() {
+      return fake.statusBar.items.at(-1)?.shown ?? false;
     },
   };
-  const { LogBreakpoints } = withVscode(mock, () => require('./log-breakpoints') as typeof import('./log-breakpoints'));
+  return { fake, breakpoints, status, commands: fake.commands.registered, messages: fake.messages.said };
+}
+
+test('breakpoints go on the statement that logged an event, and matching debug output pauses the session', async () => {
+  const { fake, breakpoints, status, commands, messages } = host();
+  const { LogBreakpoints } = withVscode(
+    fake.vscode,
+    () => require('./log-breakpoints') as typeof import('./log-breakpoints'),
+  );
   const store = new LogStore();
   const index = new LogSiteIndex();
   index.setFile(
@@ -197,74 +145,22 @@ test('breakpoints go on the statement that logged an event, and matching debug o
 });
 
 test('log breakpoints explain what they cannot do, and are managed from notices and the status bar', async () => {
-  const commands = new Map<string, (...args: unknown[]) => unknown>();
-  const breakpoints: SourceBreakpoint[] = [];
-  const messages: string[] = [];
   const answers: { input?: string; notice?: string; pick?: (items: { label: string; id?: number }[]) => unknown } = {};
-  let breakpointsChanged: ((change: { removed: SourceBreakpoint[] }) => void) | undefined;
-  const status = { text: '', shown: false };
-  const mock = {
-    Uri,
-    Position,
-    Range,
-    Location,
-    SourceBreakpoint,
-    StatusBarAlignment: { Left: 1 },
-    commands: {
-      registerCommand(name: string, callback: (...args: unknown[]) => unknown) {
-        commands.set(name, callback);
-        return { dispose() {} };
-      },
+  let breakpointsChanged: ((change: { removed: SourceBreakpoint[] }) => unknown) | undefined;
+  const { fake, breakpoints, status, commands, messages } = host({
+    openTextDocument: async () => {
+      throw new Error('deleted since');
     },
-    debug: {
-      get breakpoints() {
-        return breakpoints;
-      },
-      addBreakpoints(added: SourceBreakpoint[]) {
-        breakpoints.push(...added);
-      },
-      onDidChangeBreakpoints: (listener: typeof breakpointsChanged) => {
-        breakpointsChanged = listener;
-        return { dispose() {} };
-      },
-    },
-    window: {
-      createStatusBarItem: () => ({
-        set text(value: string) {
-          status.text = value;
-        },
-        tooltip: '',
-        name: '',
-        command: '',
-        show() {
-          status.shown = true;
-        },
-        hide() {
-          status.shown = false;
-        },
-        dispose() {},
-      }),
-      showInformationMessage: async (message: string, ...actions: string[]) => {
-        messages.push(message);
-        return actions.includes(answers.notice!) ? answers.notice : undefined;
-      },
-      showWarningMessage: async (message: string) => {
-        messages.push(message);
-        return undefined;
-      },
-      showInputBox: async () => answers.input,
-      showQuickPick: async (items: { label: string; id?: number }[]) => answers.pick?.(items),
-      showTextDocument: async () => undefined,
-    },
-    workspace: {
-      asRelativePath: (uri: Uri) => uri.path.replace(/^\/w\//, ''),
-      openTextDocument: async () => {
-        throw new Error('deleted since');
-      },
-    },
-  };
+    breakpointsChanged: (listener) => (breakpointsChanged = listener),
+  });
+  fake.messages.answer = (notice) => (notice.severity === 'info' ? answers.notice : undefined);
+  fake.prompts.input = () => answers.input;
+  fake.prompts.pick = (items) => answers.pick?.(items);
   delete require.cache[require.resolve('./log-breakpoints')];
-  const { LogBreakpoints } = withVscode(mock, () => require('./log-breakpoints') as typeof import('./log-breakpoints'));
+  const { LogBreakpoints } = withVscode(
+    fake.vscode,
+    () => require('./log-breakpoints') as typeof import('./log-breakpoints'),
+  );
   const store = new LogStore();
   const index = new LogSiteIndex();
   index.setFile(

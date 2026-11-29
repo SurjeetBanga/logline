@@ -4,55 +4,43 @@ import { tmpdir } from 'node:os';
 import * as path from 'node:path';
 import { test } from 'node:test';
 import type * as vscode from 'vscode';
+import { fakeVscode } from '../../test/vscode-fake';
 import { withVscode } from '../../test/vscode-mock';
 
 let folders: vscode.WorkspaceFolder[] = [];
 let tasks: unknown[] = [];
 let onPick = () => {};
 let provider: vscode.TaskProvider;
-const errors: string[] = [];
+// Information and warnings, in order; errors are apart.
 const notices: string[] = [];
-let trusted = true;
 let fetchError: Error | undefined;
 const disposable = () => ({ dispose() {} });
-const mock = {
+const fake = fakeVscode({
   Task: class {
     constructor(
-      public definition: unknown,
-      public scope: unknown,
+      public definition: vscode.TaskDefinition,
+      public scope: vscode.WorkspaceFolder | vscode.TaskScope,
       public name: string,
       public source: string,
-      public execution: unknown,
+      public execution?: vscode.ProcessExecution | vscode.ShellExecution | vscode.CustomExecution,
     ) {}
   },
   CustomExecution: class {
     constructor(public callback: unknown) {}
   },
-  EventEmitter: class {
-    event = () => disposable();
-    fire() {}
-  },
   workspace: {
-    get isTrusted() {
-      return trusted;
-    },
     get workspaceFolders() {
       return folders;
     },
   },
   window: {
-    showQuickPick: async (items: unknown[]) => {
-      onPick();
-      return items[0];
-    },
-    showInformationMessage: (message: string) => notices.push(message),
-    showWarningMessage: (message: string) => notices.push(message),
-    showErrorMessage: (message: string) => errors.push(message),
+    showInformationMessage: async (message: string) => void notices.push(message),
+    showWarningMessage: async (message: string) => void notices.push(message),
   },
   tasks: {
     fetchTasks: async () => {
       if (fetchError) throw fetchError;
-      return tasks;
+      return tasks as vscode.Task[];
     },
     registerTaskProvider: (_type: string, value: vscode.TaskProvider) => {
       provider = value;
@@ -63,8 +51,13 @@ const mock = {
     onDidEndTaskProcess: disposable,
     onDidEndTask: disposable,
   },
+});
+fake.prompts.pick = (items) => {
+  onPick();
+  return items[0];
 };
-const { convertTask, registerTasks, LogPseudoTerminal } = withVscode(mock, () => ({
+const errors = fake.messages.errors;
+const { convertTask, registerTasks, LogPseudoTerminal } = withVscode(fake.vscode, () => ({
   ...(require('./conversion') as typeof import('./conversion')),
   ...(require('./provider') as typeof import('./provider')),
   ...(require('./terminal') as typeof import('./terminal')),
@@ -87,9 +80,9 @@ function setup() {
     },
   ];
   onPick = () => {};
-  errors.length = 0;
+  fake.messages.clear();
   notices.length = 0;
-  trusted = true;
+  fake.workspace.trusted = true;
   fetchError = undefined;
   return { root, file: path.join(folders[1].uri.fsPath, '.vscode/tasks.json') };
 }
@@ -233,9 +226,9 @@ const written = (file: string) =>
 test('conversion explains why it cannot start or has nothing to do', async () => {
   const { root, file } = setup();
   try {
-    trusted = false;
+    fake.workspace.trusted = false;
     await convertTask();
-    trusted = true;
+    fake.workspace.trusted = true;
     const saved = folders;
     folders = [];
     await convertTask();

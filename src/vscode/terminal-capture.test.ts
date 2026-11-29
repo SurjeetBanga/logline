@@ -4,47 +4,15 @@ import { Ingestion } from '../capture/ingestion';
 import { LogStore } from '../core/log-store';
 import { RuntimeState } from '../capture/runtime-state';
 import { SessionRegistry } from '../capture/session-registry';
+import type * as vscode from 'vscode';
+import { fakeVscode } from '../test/vscode-fake';
 import { withVscode } from '../test/vscode-mock';
 
-let startListener: ((event: unknown) => void) | undefined;
-let endListener: ((event: unknown) => void) | undefined;
-let closeListener: ((terminal: unknown) => void) | undefined;
-const vscodeMock = {
-  window: {
-    terminals: [] as object[],
-    onDidStartTerminalShellExecution(listener: (event: unknown) => void) {
-      startListener = listener;
-      return {
-        dispose() {
-          /* test hook */
-        },
-      };
-    },
-    onDidEndTerminalShellExecution(listener: (event: unknown) => void) {
-      endListener = listener;
-      return {
-        dispose() {
-          /* test hook */
-        },
-      };
-    },
-    onDidCloseTerminal(listener: (terminal: unknown) => void) {
-      closeListener = listener;
-      return {
-        dispose() {
-          /* test hook */
-        },
-      };
-    },
-  },
-};
-
+const fake = fakeVscode();
+const events = fake.events;
 function harness(enabled = true, maxRows = 100000, terminals: object[] = []) {
-  startListener = undefined;
-  endListener = undefined;
-  closeListener = undefined;
-  vscodeMock.window.terminals = terminals;
-  const loaded = withVscode(vscodeMock, () => require('./terminal-capture') as typeof import('./terminal-capture'));
+  fake.vscode.window.terminals = terminals as vscode.Terminal[];
+  const loaded = withVscode(fake.vscode, () => require('./terminal-capture') as typeof import('./terminal-capture'));
   const store = new LogStore(maxRows);
   const registry = new SessionRegistry();
   const capture = new loaded.TerminalCapture(
@@ -57,7 +25,14 @@ function harness(enabled = true, maxRows = 100000, terminals: object[] = []) {
     registry,
     new RuntimeState(() => {}),
   );
-  return { capture, store, registry, start: startListener!, end: endListener! };
+  return {
+    capture,
+    store,
+    registry,
+    start: (event: unknown) =>
+      events.onDidStartTerminalShellExecution.fire(event as vscode.TerminalShellExecutionStartEvent),
+    end: (event: unknown) => events.onDidEndTerminalShellExecution.fire(event as vscode.TerminalShellExecutionEndEvent),
+  };
 }
 
 test('terminal capture stops accepting a running stream when disabled', async () => {
@@ -204,7 +179,7 @@ test('closing a terminal finalizes an active run and removes it from capture man
   };
   h.start({ terminal, execution });
   await new Promise((resolve) => setImmediate(resolve));
-  closeListener!(terminal);
+  events.onDidCloseTerminal.fire(terminal as vscode.Terminal);
   const record = [...h.registry.records.values()][0];
   assert.equal(record.status, 'exited');
   assert.equal(record.exitReason, 'terminal closed');
@@ -319,13 +294,13 @@ test('a terminal without shell integration is said, until it runs a command thro
   // Integration that comes up late shows itself with the terminal's first command.
   h.start({ terminal: plain, execution: { commandLine: { value: 'npm test' }, read: () => undefined } });
   assert.notEqual(h.capture.status().detail, status.detail);
-  closeListener!(plain);
+  events.onDidCloseTerminal.fire(plain as vscode.Terminal);
   assert.equal(h.capture.status().state, 'attention', 'the run it could not read still needs attention');
 
   const other = harness(true, 100000, [{}]);
   t.mock.timers.tick(10_000);
   assert.equal(other.capture.status().state, 'attention');
-  closeListener!(vscodeMock.window.terminals[0]);
+  events.onDidCloseTerminal.fire(fake.vscode.window.terminals[0]);
   assert.equal(other.capture.status().state, 'waiting', 'a closed terminal no longer counts');
   h.capture.dispose();
   other.capture.dispose();

@@ -5,6 +5,8 @@ import { Ingestion } from '../capture/ingestion';
 import { RuntimeState } from '../capture/runtime-state';
 import { SessionRegistry } from '../capture/session-registry';
 import { LogStore } from '../core/log-store';
+import type * as vscode from 'vscode';
+import { fakeVscode, partial } from '../test/vscode-fake';
 import { withVscode } from '../test/vscode-mock';
 
 function harness(settings: Record<string, unknown> = {}, terminalCapture = false) {
@@ -153,26 +155,26 @@ test('the tracker adapter forwards output and lifecycle events for every debug t
   let factory:
     | { createDebugAdapterTracker(session: unknown): { onDidSendMessage(message: unknown): void; onExit(): void } }
     | undefined;
-  let terminate: ((session: { id: string }) => void) | undefined;
+  let terminate: ((session: vscode.DebugSession) => unknown) | undefined;
   const stopped: unknown[] = [];
-  const mock = {
+  const fake = fakeVscode({
     debug: {
-      registerDebugAdapterTrackerFactory(type: string, value: typeof factory) {
+      registerDebugAdapterTrackerFactory(type: string, value: vscode.DebugAdapterTrackerFactory) {
         factoryType = type;
-        factory = value;
+        factory = value as unknown as typeof factory;
         return { dispose() {} };
       },
-      onDidTerminateDebugSession(listener: typeof terminate) {
+      onDidTerminateDebugSession(listener: (session: vscode.DebugSession) => unknown) {
         terminate = listener;
         return { dispose() {} };
       },
-      stopDebugging(value: unknown) {
+      stopDebugging(value?: vscode.DebugSession) {
         stopped.push(value);
         return Promise.resolve();
       },
     },
-  };
-  const loaded = withVscode(mock, () => require('./debug-capture') as typeof import('./debug-capture'));
+  });
+  const loaded = withVscode(fake.vscode, () => require('./debug-capture') as typeof import('./debug-capture'));
   const h = harness();
   assert.equal(loaded.registerDebugCapture(h.capture).length, 2);
   assert.equal(factoryType, '*');
@@ -199,13 +201,13 @@ test('the tracker adapter forwards output and lifecycle events for every debug t
   assert.equal(record.cwd, '/w');
   h.capture.stopSessionById(record.id);
   assert.deepEqual(stopped, [child]);
-  terminate!({ id: 'c' });
+  terminate!(partial<vscode.DebugSession>({ id: 'c' }));
   assert.equal(record.status, 'exited');
 });
 
 test('the tracker adapter is inert when the debug API is unavailable', () => {
   delete require.cache[require.resolve('./debug-capture')];
-  const loaded = withVscode({}, () => require('./debug-capture') as typeof import('./debug-capture'));
+  const loaded = withVscode(fakeVscode().vscode, () => require('./debug-capture') as typeof import('./debug-capture'));
   assert.deepEqual(loaded.registerDebugCapture(harness().capture), []);
 });
 
@@ -282,7 +284,7 @@ function stoppedDebugger() {
 }
 
 test('a snapshot reads the exception and the locals of frames in the program, two levels deep', async () => {
-  const loaded = withVscode({}, () => require('./debug-capture') as typeof import('./debug-capture'));
+  const loaded = withVscode(fakeVscode().vscode, () => require('./debug-capture') as typeof import('./debug-capture'));
   const { request, asked } = stoppedDebugger();
   assert.deepEqual(await loaded.readSnapshot(request, 7), {
     type: 'TypeError',
@@ -306,17 +308,17 @@ test('a snapshot reads the exception and the locals of frames in the program, tw
 test('stopping on an exception records a snapshot in the debug run, and other stops do not', async () => {
   let factory:
     { createDebugAdapterTracker(session: unknown): { onDidSendMessage(message: unknown): void } } | undefined;
-  const mock = {
+  const fake = fakeVscode({
     debug: {
-      registerDebugAdapterTrackerFactory(_type: string, value: typeof factory) {
-        factory = value;
+      registerDebugAdapterTrackerFactory(_type: string, value: vscode.DebugAdapterTrackerFactory) {
+        factory = value as unknown as typeof factory;
         return { dispose() {} };
       },
     },
-  };
+  });
   // Loaded afresh, so it registers with this test's debug API.
   delete require.cache[require.resolve('./debug-capture')];
-  const loaded = withVscode(mock, () => require('./debug-capture') as typeof import('./debug-capture'));
+  const loaded = withVscode(fake.vscode, () => require('./debug-capture') as typeof import('./debug-capture'));
   const settle = () => new Promise((resolve) => setTimeout(resolve, 10));
   const run = async (settings: Record<string, unknown>, body: Record<string, unknown>, terminal = false) => {
     const h = harness(settings, terminal);

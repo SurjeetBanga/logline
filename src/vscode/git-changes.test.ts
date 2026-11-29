@@ -4,22 +4,12 @@ import { mkdtempSync, realpathSync, rmSync, utimesSync, writeFileSync } from 'no
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
+import type * as vscode from 'vscode';
 import { ChangedLines } from '../core/changed-lines';
+import { EventEmitter, fakeVscode, partial, Uri } from '../test/vscode-fake';
 import { withVscode } from '../test/vscode-mock';
 
 type Listener = () => void;
-const event = <T = void>() => {
-  const listeners = new Set<(value: T) => void>();
-  return {
-    fire: (value: T) => {
-      for (const listener of listeners) listener(value);
-    },
-    on: (listener: (value: T) => void) => {
-      listeners.add(listener);
-      return { dispose: () => listeners.delete(listener) };
-    },
-  };
-};
 
 test('git changes follow the working tree of each repository', async () => {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'logline-git-')));
@@ -35,8 +25,8 @@ test('git changes follow the working tree of each repository', async () => {
     writeFileSync(join(root, 'app.ts'), ['one', 'TWO', 'three', 'four'].join('\n') + '\n');
     writeFileSync(join(root, 'new.ts'), 'fresh\n');
 
-    const uri = (file: string) => ({ scheme: 'file', fsPath: join(root, file) });
-    const stateChanged = event();
+    const uri = (file: string) => Uri.file(join(root, file));
+    const stateChanged = new EventEmitter<void>();
     const repository = {
       rootUri: { scheme: 'file', fsPath: root },
       state: {
@@ -44,26 +34,19 @@ test('git changes follow the working tree of each repository', async () => {
         indexChanges: [] as { uri: unknown; status: number }[],
         workingTreeChanges: [{ uri: uri('app.ts'), status: 5 }],
         untrackedChanges: [{ uri: uri('new.ts'), status: 7 }],
-        onDidChange: (listener: Listener) => stateChanged.on(listener),
+        onDidChange: (listener: Listener) => stateChanged.event(listener),
       },
       diffWith: async (ref: string, path: string) => git('diff', ref, '--', path),
     };
-    const saved = event<{ uri: { scheme: string; fsPath: string } }>();
     const api = {
       repositories: [repository],
       onDidOpenRepository: () => ({ dispose() {} }),
       onDidCloseRepository: () => ({ dispose() {} }),
     };
-    const { GitChanges } = withVscode(
-      {
-        extensions: { getExtension: () => ({ isActive: true, exports: { getAPI: () => api } }) },
-        workspace: {
-          onDidSaveTextDocument: (listener: (document: { uri: { scheme: string; fsPath: string } }) => void) =>
-            saved.on(listener),
-        },
-      },
-      () => require('./git-changes') as typeof import('./git-changes'),
-    );
+    const fake = fakeVscode({
+      extensions: { getExtension: () => ({ isActive: true, exports: { getAPI: () => api } }) },
+    });
+    const { GitChanges } = withVscode(fake.vscode, () => require('./git-changes') as typeof import('./git-changes'));
 
     const changes = new ChangedLines();
     let notified: Listener = () => {};
@@ -88,7 +71,7 @@ test('git changes follow the working tree of each repository', async () => {
       // Saving a changed file diffs it again.
       ready = next();
       writeFileSync(join(root, 'app.ts'), ['one', 'TWO', 'three', 'FOUR'].join('\n') + '\n');
-      saved.fire({ uri: uri('app.ts') });
+      fake.events.onDidSaveTextDocument.fire(partial<vscode.TextDocument>({ uri: uri('app.ts') }));
       await ready;
       assert.equal(changes.contains('app.ts', 4), true);
 

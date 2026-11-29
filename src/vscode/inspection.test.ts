@@ -1,80 +1,59 @@
 import assert from 'node:assert/strict';
 import * as path from 'node:path';
 import { test } from 'node:test';
+import type * as vscode from 'vscode';
 import { parseLogLine } from '../core/log-event';
+import { fakeContext, fakeVscode, Position, Range, Uri } from '../test/vscode-fake';
 import { withVscode } from '../test/vscode-mock';
 
 // Exercise the extension's actual message handlers without launching VS Code.
 // Only editor/workspace I/O is replaced; parsing, retention and routing are real.
 const workspaceRoot = path.resolve('inspection-fixture');
-const uri = (file: string) => ({ fsPath: file, path: file.replace(/\\/g, '/'), toString: () => file });
+const uri = (file: string) => Uri.file(file);
 const files = new Set<string>();
-const notices: string[] = [];
 const opened: { document: unknown; options: unknown }[] = [];
-let lookup: ReturnType<typeof uri>[] = [];
+let lookup: Uri[] = [];
 let choices: unknown[] = [];
-class Position {
-  constructor(
-    public line: number,
-    public character: number,
-  ) {}
-}
-class Range {
-  constructor(
-    public start: Position,
-    public end: Position,
-  ) {}
-}
-const mock = {
-  Position,
-  Range,
-  Uri: { file: uri },
-  FileType: { File: 1 },
+const fake = fakeVscode({
   workspace: {
-    workspaceFolders: [{ uri: uri(workspaceRoot) }],
-    onDidChangeConfiguration: () => ({ dispose() {} }),
-    getConfiguration: () => ({ get: (_key: string, fallback: unknown) => fallback }),
     fs: {
-      stat: async (value: ReturnType<typeof uri>) => {
+      stat: async (value: vscode.Uri) => {
         if (!files.has(value.fsPath)) throw new Error('missing');
-        return { type: 1 };
+        return { type: fake.vscode.FileType.File };
       },
     },
     findFiles: async () => lookup,
-    asRelativePath: (value: ReturnType<typeof uri>) => path.relative(workspaceRoot, value.fsPath),
-    openTextDocument: async (value: ReturnType<typeof uri>) => ({
+    openTextDocument: async (value: vscode.Uri) => ({
       uri: value,
       lineCount: 100,
       lineAt: () => ({ text: ' '.repeat(80) }),
     }),
   },
   window: {
-    showInformationMessage: (message: string) => {
-      notices.push(message);
-    },
     showTextDocument: async (document: unknown, options: unknown) => {
       opened.push({ document, options });
-    },
-    showQuickPick: async (items: unknown[]) => {
-      choices = items;
-      return items[0];
+      return {};
     },
   },
+});
+fake.workspace.folders = [workspaceRoot];
+fake.prompts.pick = (items) => {
+  choices = items;
+  return items[0];
 };
-const { LogsController, openSource } = withVscode(mock, () => ({
+const notices = fake.messages.info;
+const { LogsController, openSource } = withVscode(fake.vscode, () => ({
   ...(require('./logs-controller') as typeof import('./logs-controller')),
   ...(require('./source-navigation') as typeof import('./source-navigation')),
 }));
 
 function setup(stack = 'Error: Failed\n    at run (src/main.ts:42:9)') {
-  notices.length = 0;
+  fake.messages.clear();
   opened.length = 0;
   files.clear();
   lookup = [];
   choices = [];
-  const provider = new LogsController({
-    globalState: { get: (_key: string, fallback: unknown) => fallback, update: async () => {} },
-  } as unknown as import('vscode').ExtensionContext);
+  const provider = new LogsController(fakeContext());
   const event = parseLogLine(JSON.stringify({ message: 'Failed', err: { stack } }), 'stderr', 2, new Date());
   provider.store.add({ id: 1, level: 'debug', message: 'Preparing' });
   provider.store.add(event);
@@ -127,7 +106,7 @@ test('source links use the retained frame, not a supplied path or command', asyn
   files.add(path.join(workspaceRoot, 'src/main.ts'));
   await openSource(provider.store, { id: 2, block: 0, line: 1, file: '/other/private.ts', command: 'malicious' });
   assert.equal(opened.length, 1);
-  const result = opened[0] as { document: { uri: ReturnType<typeof uri> }; options: { selection: Range } };
+  const result = opened[0] as { document: { uri: Uri }; options: { selection: Range } };
   assert.equal(result.document.uri.fsPath, path.join(workspaceRoot, 'src/main.ts'));
   assert.deepEqual(result.options.selection.start, new Position(41, 8));
   await openSource(provider.store, { id: 2, block: -1, line: 1 });
