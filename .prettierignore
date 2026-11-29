@@ -13,3 +13,5 @@ coverage/
 performance/
 test-results/
 playwright-report/
+# Written by UPDATE_SNAPSHOTS=1 npm test, and reviewed as a diff.
+src/mcp/tools.snapshot.json
