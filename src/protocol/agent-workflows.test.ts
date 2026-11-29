@@ -10,7 +10,10 @@ import { withVscode } from '../test/vscode-mock';
 
 const temp = () => mkdtempSync(join(tmpdir(), 'logline-skills-'));
 const setup = () =>
-  withVscode(fakeVscode().vscode, () => require('../vscode/agent-setup') as typeof import('../vscode/agent-setup'));
+  withVscode(
+    fakeVscode().vscode,
+    () => require('../vscode/agent/agent-setup') as typeof import('../vscode/agent/agent-setup'),
+  );
 
 test('workflows only name tools Logline declares, and their skill files have the required front matter', () => {
   const manifest = JSON.parse(readFileSync(join(__dirname, '..', '..', 'package.json'), 'utf8')) as {

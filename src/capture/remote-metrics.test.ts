@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { afterEach, mock, test } from 'node:test';
-import { MetricStore } from '../core/metrics';
+import { MetricStore } from '../core/otel/metrics';
 import type { MetricConnector, MetricResult } from './connectors/types';
 import { RemoteMetrics } from './remote-metrics';
 import { RuntimeState } from './runtime-state';

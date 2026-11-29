@@ -8,7 +8,7 @@ import { locateBrowser } from '../capture/browser-locate';
 import { browserSource, browserUrl } from '../core/browser-events';
 import type { Settings } from '../core/settings';
 import type { NudgeStep } from '../core/usage-events';
-import { OfferMemory } from './offer-memory';
+import { OfferMemory } from './onboarding/offer-memory';
 
 /** The address last opened in this workspace, offered again next time. */
 export const BROWSER_URL_KEY = 'logline.browser.lastUrl';

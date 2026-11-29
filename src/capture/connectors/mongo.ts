@@ -6,10 +6,10 @@ import {
   type ColumnInfo,
   type LogTableMapping,
   type MongoConnection,
-} from '../../core/connections';
-import { boundSeries, rowsToSeries } from '../../core/metric-query';
-import { buildMongoLogQuery, checkMongoQuery, filterText, type MongoFilter } from '../../core/mongo-query';
-import { rowRoles, rowToLine, setField, type RowRoles } from '../../core/remote-query';
+} from '../../core/connections/connections';
+import { boundSeries, rowsToSeries } from '../../core/query/metric-query';
+import { buildMongoLogQuery, checkMongoQuery, filterText, type MongoFilter } from '../../core/query/mongo-query';
+import { rowRoles, rowToLine, setField, type RowRoles } from '../../core/query/remote-query';
 import { timedOut, type Connector, type FetchRequest, type FetchResult, type MetricResult } from './types';
 import { displayText } from '../../core/display-text';
 

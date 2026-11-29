@@ -3,7 +3,7 @@
  * that tells, from the runs that follow, whether the error is gone.
  */
 import { isErrorEvent, normalizeMessage } from './log-analysis';
-import { matchesQuery, parseQuery, type ParsedQuery } from './query';
+import { matchesQuery, parseQuery, type ParsedQuery } from './query/query';
 import type { LogEvent, SessionSummary } from './types';
 
 export interface InvestigationTarget {

@@ -1,5 +1,5 @@
-import type { GenAiCall, GenAiCallDetail, GenAiMessage, GenAiPart, GenAiSummary } from '../../core/gen-ai';
-import { roleTitle } from '../../core/gen-ai';
+import type { GenAiCall, GenAiCallDetail, GenAiMessage, GenAiPart, GenAiSummary } from '../../core/otel/gen-ai';
+import { roleTitle } from '../../core/otel/gen-ai';
 import type { Snapshot } from '../../protocol/messages';
 import type { Elements } from '../dom';
 import { cell } from '../dom';

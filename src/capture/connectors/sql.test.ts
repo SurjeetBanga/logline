@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { getEventListeners } from 'node:events';
 import { test } from 'node:test';
-import type { ConnectionConfig, PostgresConnection } from '../../core/connections';
+import type { ConnectionConfig, PostgresConnection } from '../../core/connections/connections';
 import { PostgresDriver } from './postgres-driver';
 import { SqlConnector } from './sql';
 import { endsStatementEarly, openSqlite, SqliteCliDriver, SqliteProcessDriver } from './sqlite-driver';

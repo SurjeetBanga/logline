@@ -1,5 +1,5 @@
 import type { ContainerTag } from '../core/container-prefix';
-import { CrashLinker } from '../core/crash-attach';
+import { CrashLinker } from '../core/errors/crash-attach';
 import { parseLogLine } from '../core/log-event';
 import type { LogStore } from '../core/log-store';
 import type { LogEvent } from '../core/types';

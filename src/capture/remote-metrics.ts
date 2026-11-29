@@ -1,5 +1,5 @@
-import type { MetricStore } from '../core/metrics';
-import { scopeAttributes } from '../core/metric-query';
+import type { MetricStore } from '../core/otel/metrics';
+import { scopeAttributes } from '../core/query/metric-query';
 import { errorText, type MetricConnector } from './connectors/types';
 import type { RuntimeState } from './runtime-state';
 

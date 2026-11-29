@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import type { MysqlConnection } from '../../core/connections';
+import type { MysqlConnection } from '../../core/connections/connections';
 import { MysqlDriver } from './mysql-driver';
 
 type Failure = Error & { code?: string; errno?: number; fatal?: boolean };

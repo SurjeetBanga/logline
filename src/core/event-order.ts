@@ -1,4 +1,4 @@
-import { getField } from './query';
+import { getField } from './query/query';
 import type { LogEvent } from './types';
 import { displayText } from './display-text';
 

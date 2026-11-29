@@ -1,5 +1,5 @@
 import type { LogEvent } from '../../core/types';
-import type { ExceptionBlock } from '../../core/exceptions';
+import type { ExceptionBlock } from '../../core/errors/exceptions';
 import type { DetailLinks } from '../../protocol/messages';
 import { DOCTOR_ACTION_TITLES, doctorButton } from './doctor';
 import { displayText } from '../../core/display-text';

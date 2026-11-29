@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { matchesQuery } from './query';
+import { matchesQuery } from './query/query';
 import type { LogEvent } from './types';
 
 const now = Date.now();

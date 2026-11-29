@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { matchesQuery, parseQuery } from '../../core/query';
-import { queryTokens } from '../../core/query-tokens';
+import { matchesQuery, parseQuery } from '../../core/query/query';
+import { queryTokens } from '../../core/query/query-tokens';
 import type { LogEvent } from '../../core/types';
 import { cellFilterQuery, valueForCell } from './cell-filter';
 

@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs';
 import * as path from 'node:path';
-import { isRdsHost, type MysqlConnection } from '../../core/connections';
-import { inlineMysqlParams, type SqlValue } from '../../core/remote-query';
+import { isRdsHost, type MysqlConnection } from '../../core/connections/connections';
+import { inlineMysqlParams, type SqlValue } from '../../core/query/remote-query';
 import { rdsCertificates } from './aws-auth';
 import { timedOut, type QueryOptions, type Row, type SqlDriver } from './types';
 

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { analyzeEvents, findPatterns, groupErrors, normalizeMessage, patternText, templateQuery } from './log-analysis';
-import { matchesQuery } from './query';
+import { matchesQuery } from './query/query';
 import type { LogEvent } from './types';
 
 const start = Date.parse('2026-10-04T12:00:00Z');

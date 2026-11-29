@@ -7,9 +7,9 @@ import {
   type ErrorGroup,
   type LogPattern,
 } from './log-analysis';
-import { canonicalField, matchesQuery, parseQuery, usesChangedScope, type ParsedQuery } from './query';
+import { canonicalField, matchesQuery, parseQuery, usesChangedScope, type ParsedQuery } from './query/query';
 import type { LogEvent } from './types';
-import { completionTarget } from './query-completion';
+import { completionTarget } from './query/query-completion';
 import { displayText } from './display-text';
 
 export type { AnalysisResult, ErrorGroup, LogPattern } from './log-analysis';

@@ -1,21 +1,21 @@
-import { isAgentName, type AgentName } from '../core/agent-session';
+import { isAgentName, type AgentName } from '../core/agents/agent-session';
 import { WELCOME_CHOICES, type WelcomeChoice } from '../core/usage-events';
 import type { ServerSummary, SessionRegistry } from '../capture/session-registry';
-import type { FormUpdate } from '../core/connection-form';
-import type { ExceptionBlock } from '../core/exceptions';
-import type { GenAiCallDetail, GenAiSummary } from '../core/gen-ai';
+import type { FormUpdate } from '../core/connections/connection-form';
+import type { ExceptionBlock } from '../core/errors/exceptions';
+import type { GenAiCallDetail, GenAiSummary } from '../core/otel/gen-ai';
 import type { AnalysisResult } from '../core/log-analysis';
 import type { PageOptions, Stats, SuggestedValue } from '../core/log-store';
 import type { LogEvent } from '../core/types';
 import type { SavedSearch } from '../storage/saved-searches';
-import type { AgentShareStatus } from '../core/agent-types';
-import type { MetricSeriesView } from '../core/metrics';
-import type { SpanDetail, TraceSummary, TraceView } from '../core/traces';
+import type { AgentShareStatus } from '../core/agents/agent-types';
+import type { MetricSeriesView } from '../core/otel/metrics';
+import type { SpanDetail, TraceSummary, TraceView } from '../core/otel/traces';
 import type { ReceiverStatus } from '../capture/otlp-receiver';
 import type { RemoteRunInfo } from '../capture/remote-source';
-import { RANGE_CHOICES, type ConnectionType } from '../core/connections';
-import type { SignatureRow } from '../core/signature-compare';
-import type { MetricSeriesData } from '../core/metric-query';
+import { RANGE_CHOICES, type ConnectionType } from '../core/connections/connections';
+import type { SignatureRow } from '../core/errors/signature-compare';
+import type { MetricSeriesData } from '../core/query/metric-query';
 import { FEEDBACK_TEXT_LIMIT, type FeedbackOpen, type FeedbackRequest, type FeedbackResult } from '../core/feedback';
 
 export interface Filter {

@@ -4,8 +4,8 @@ import { resolveAutoStartServers, resolveCwd } from '../core/server-config';
 import type { ServerConfig } from '../core/types';
 import type { LogsController } from './logs-controller';
 import { convertTask } from './tasks/conversion';
-import { currentAbout } from './about';
-import { showStatus } from './status';
+import { currentAbout } from './onboarding/about';
+import { showStatus } from './status/status';
 import { counted, type Usage } from './usage';
 
 /** How much of an existing file Open in Logline reads before following it. */

@@ -3,7 +3,7 @@ import { createHash, createHmac } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import { rdsRegion } from '../../core/connections';
+import { rdsRegion } from '../../core/connections/connections';
 
 // Signs Amazon RDS and Aurora IAM auth tokens without the AWS SDK: a token is a
 // SigV4 presigned `rds-db:connect` URL, valid for 15 minutes, sent as the

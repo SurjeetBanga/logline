@@ -1,4 +1,4 @@
-import type { SpanDetail, TraceHotspot, TraceLog, TraceRow, TraceView } from '../../core/traces';
+import type { SpanDetail, TraceHotspot, TraceLog, TraceRow, TraceView } from '../../core/otel/traces';
 import type { Elements } from '../dom';
 import { cell } from '../dom';
 import { icon, renderEventFields } from './details';

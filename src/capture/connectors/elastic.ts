@@ -4,8 +4,8 @@ import {
   type ColumnInfo,
   type ElasticConnection,
   type LogTableMapping,
-} from '../../core/connections';
-import { buildElasticQuery, serviceField } from '../../core/elastic-query';
+} from '../../core/connections/connections';
+import { buildElasticQuery, serviceField } from '../../core/query/elastic-query';
 import { profileRegion, resolveCredentials, signRequest, type AwsCredentials } from './aws-auth';
 import { object, requestJson, retryAfter, type Fetch, type Json } from './http';
 import { readPages } from './paging';

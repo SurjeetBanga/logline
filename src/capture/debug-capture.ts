@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { snapshotRecord, type SnapshotInput } from '../core/exception-snapshot';
+import { snapshotRecord, type SnapshotInput } from '../core/errors/exception-snapshot';
 import type { Settings } from '../core/settings';
 import type { LogEvent, SessionSummary } from '../core/types';
 import type { Ingestion } from './ingestion';

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import type { GitLabCiConnection } from '../../core/connections';
+import type { GitLabCiConnection } from '../../core/connections/connections';
 import { GitLabCiConnector } from './gitlab-ci';
 
 const TOKEN = ['glpat', 'x'.repeat(20)].join('-');

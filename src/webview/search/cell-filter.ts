@@ -1,4 +1,4 @@
-import { queryTokens } from '../../core/query-tokens';
+import { queryTokens } from '../../core/query/query-tokens';
 import type { LogEvent } from '../../core/types';
 
 export interface CellValue {

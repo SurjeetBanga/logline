@@ -10,8 +10,8 @@ import { OtlpReceiver } from './otlp-receiver';
 import { RuntimeState } from './runtime-state';
 import { SessionRegistry } from './session-registry';
 import { LogStore } from '../core/log-store';
-import { SpanStore } from '../core/traces';
-import { genAiCallDetail, summarizeGenAi } from '../core/gen-ai';
+import { SpanStore } from '../core/otel/traces';
+import { genAiCallDetail, summarizeGenAi } from '../core/otel/gen-ai';
 
 const TRACE = '4bf92f3577b34da6a3ce929d0e0e4736';
 function harness(settings: Record<string, unknown> = {}, decodeThreshold?: number) {

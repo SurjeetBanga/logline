@@ -1,5 +1,5 @@
-import { LOKI_SELECTOR, type LokiConnection } from '../../core/connections';
-import { lokiQuery, nativeLokiQuery } from '../../core/loki-query';
+import { LOKI_SELECTOR, type LokiConnection } from '../../core/connections/connections';
+import { lokiQuery, nativeLokiQuery } from '../../core/query/loki-query';
 import { object, requestJson, retryAfter, type Fetch, type Json } from './http';
 import { readPages } from './paging';
 import { LogFields } from './record';

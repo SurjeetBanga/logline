@@ -9,7 +9,7 @@
 // stream, or the flush timer releases it. Structured (JSON) lines are never
 // held or joined.
 
-import { NODE_CRASH_CARET, NODE_CRASH_LOCATION } from '../core/exceptions';
+import { NODE_CRASH_CARET, NODE_CRASH_LOCATION } from '../core/errors/exceptions';
 
 const FRAME = /^\s+at\s+\S/; // Java `\tat a.B(C.java:1)`, Node `    at fn (file.js:1:2)`
 const OMITTED = /^\s*\.\.\. \d+ (?:more|common frames omitted)/;

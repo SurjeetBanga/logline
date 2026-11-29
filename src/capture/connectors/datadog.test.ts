@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import type { DatadogConnection } from '../../core/connections';
-import { matchesQuery, parseQuery } from '../../core/query';
+import type { DatadogConnection } from '../../core/connections/connections';
+import { matchesQuery, parseQuery } from '../../core/query/query';
 import { parseLogLine } from '../../core/log-event';
 import { describeConnector } from '../../test/connector-contract';
 import { startFakeDatadog, type FakeLog } from '../../test/fake-datadog';

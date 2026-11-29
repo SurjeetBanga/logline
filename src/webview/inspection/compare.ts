@@ -1,5 +1,5 @@
 import type { CompareRequest, CompareSample, CompareView, Snapshot } from '../../protocol/messages';
-import type { SignatureStatus } from '../../core/signature-compare';
+import type { SignatureStatus } from '../../core/errors/signature-compare';
 import type { Elements } from '../dom';
 import { cell } from '../dom';
 import type { EventScope } from '../event-scope';

@@ -1,4 +1,4 @@
-import { connectionKind } from '../../core/connection-types';
+import { connectionKind } from '../../core/connections/connection-types';
 import { displayText } from '../../core/display-text';
 import {
   applyUrl,
@@ -17,7 +17,7 @@ import {
   type FormRequest,
   type FormUpdate,
   type SampleRow,
-} from '../../core/connection-form';
+} from '../../core/connections/connection-form';
 import {
   mongoUrl,
   MAPPED_FIELDS,
@@ -26,7 +26,7 @@ import {
   type ConnectionType,
   type LogTableMapping,
   type MappedField,
-} from '../../core/connections';
+} from '../../core/connections/connections';
 
 export interface FormApi {
   postMessage(message: FormRequest): void;

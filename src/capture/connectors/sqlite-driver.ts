@@ -1,7 +1,7 @@
 import { fork, spawn, type ChildProcess } from 'node:child_process';
 import { isBuiltin } from 'node:module';
 import * as path from 'node:path';
-import type { SqlValue } from '../../core/remote-query';
+import type { SqlValue } from '../../core/query/remote-query';
 import { timedOut, type QueryOptions, type Row, type SqlDriver } from './types';
 const cancelled = () => new Error('The query was cancelled.');
 
