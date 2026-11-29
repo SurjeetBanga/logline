@@ -25,6 +25,8 @@ export class TerminalNormalizer {
   }
 
   write(chunk: string): void {
+    // An empty chunk says nothing, so it must not decide whether a carriage return at the end of the last chunk was a redraw.
+    if (!chunk) return;
     if (this.droppingEscape) {
       const newline = chunk.search(/[\r\n]/);
       if (newline < 0) return;
@@ -56,11 +58,14 @@ export class TerminalNormalizer {
         const next = text[i + 1];
         if (next === '[') {
           let found = -1;
-          for (let j = i + 2; j < text.length; j++)
+          for (let j = i + 2; j < text.length; j++) {
+            // A line boundary ends a sequence that has no final byte yet, wherever the chunk happens to end.
+            if (text[j] === '\n' || text[j] === '\r') break;
             if (/[\x40-\x7e]/.test(text[j])) {
               found = j;
               break;
             }
+          }
           if (found < 0) {
             const rest = text.slice(i);
             const newline = rest.search(/[\r\n]/);
@@ -94,6 +99,7 @@ export class TerminalNormalizer {
           let found = -1;
           let endLength = 1;
           for (let j = i + 2; j < text.length; j++) {
+            if (text[j] === '\n' || text[j] === '\r') break;
             if (text.charCodeAt(j) === 7) {
               found = j;
               break;

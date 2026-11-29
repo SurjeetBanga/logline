@@ -7,6 +7,7 @@ All notable changes to Logline are documented in this file.
 ### Fixes
 
 - **No more "[object Object]"**: when a connector's error, a sample row, a metric series name, an exception frame, or a debug variable holds an object where text was expected, Logline now shows it as JSON.
+- **Terminal output keeps its lines**: an empty write after a line that ended in a carriage return no longer drops that line, and an escape sequence left open at the end of a line now ends there however the terminal splits its output, instead of hiding the next line when both arrive in one piece.
 
 ## 1.23.0 — 2026-11-27
 

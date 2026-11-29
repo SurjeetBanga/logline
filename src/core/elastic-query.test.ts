@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
+import fc from 'fast-check';
 import { test } from 'node:test';
+import { benign, fuzz, nastyTerm, rawSearch, shapeOf, termShapes } from '../test/fuzz';
 import type { ColumnInfo, LogTableMapping } from './connections';
 import { buildElasticQuery, serviceField } from './elastic-query';
 
@@ -96,4 +98,75 @@ test('what a query cannot say is left to Logline, and Lucene is sent as typed', 
   );
   assert.equal(serviceField(mapping, fields), 'service.name');
   assert.equal(serviceField({ ...mapping, service: 'message' }, fields), 'message.keyword');
+});
+
+// A term typed with quotes, backslashes, and operator characters stays one value: the request's structure is
+// that of a plain word in the same place. FUZZ_RUNS and FUZZ_SEED search further.
+test('Elasticsearch: a quoted term with operator characters keeps the structure of a plain word', () => {
+  fc.assert(
+    fc.property(nastyTerm, fc.constantFrom(...termShapes), (term, shape) => {
+      const actual = build(shape(JSON.stringify(term)));
+      const expected = build(shape(JSON.stringify(benign(term))));
+      assert.deepEqual(shapeOf(actual.query), shapeOf(expected.query), shape(JSON.stringify(term)));
+      assert.deepEqual(actual.pushed.length, expected.pushed.length);
+    }),
+    fuzz(1000),
+  );
+});
+
+/** What a wildcard pattern matches: its characters, and how many `*` stand for any text. */
+function readWildcard(pattern: string): { literal: string; stars: number; unescapedMark: boolean } {
+  let literal = '';
+  let stars = 0;
+  let unescapedMark = false;
+  for (let i = 0; i < pattern.length; i++) {
+    if (pattern[i] === '\\') literal += pattern[++i] ?? '';
+    else if (pattern[i] === '*') stars++;
+    else if (pattern[i] === '?') unescapedMark = true;
+    else literal += pattern[i];
+  }
+  return { literal, stars, unescapedMark };
+}
+
+test('Elasticsearch: a typed value is a wildcard pattern whose only wildcards are its own `*`', () => {
+  fc.assert(
+    fc.property(nastyTerm, (term) => {
+      const clauses = JSON.stringify(build(`service:${JSON.stringify(term)}`).query).match(
+        /"wildcard":\{"[^"]+":\{"value":("(?:\\.|[^"\\])*")/g,
+      );
+      assert.ok(clauses?.length);
+      for (const clause of clauses) {
+        const pattern = JSON.parse(clause.slice(clause.indexOf('"value":') + 8)) as string;
+        const { literal, stars, unescapedMark } = readWildcard(pattern);
+        const own = term.split('*').length - 1;
+        assert.equal(unescapedMark, false, 'a typed ? is a question mark, not a wildcard');
+        assert.equal(literal, term.replaceAll('*', ''));
+        assert.equal(stars, own + (own ? 0 : 2), 'only the typed * and the ends of a part-of-value search');
+      }
+    }),
+    fuzz(500),
+  );
+});
+
+test('Elasticsearch: free text is sent as one quoted phrase', () => {
+  fc.assert(
+    fc.property(nastyTerm, (term) => {
+      const request = JSON.stringify(build(JSON.stringify(term)).query);
+      const sent = /"simple_query_string":\{"query":("(?:\\.|[^"\\])*")/.exec(request);
+      assert.ok(sent, request);
+      // The phrase in the request is a JSON string whose content is itself a JSON string of the term.
+      assert.equal(JSON.parse(JSON.parse(sent[1]) as string), term);
+    }),
+    fuzz(500),
+  );
+});
+
+test('Elasticsearch: any search text gives a query that is plain JSON', () => {
+  fc.assert(
+    fc.property(rawSearch, (input) => {
+      const { query } = build(input);
+      assert.deepEqual(JSON.parse(JSON.stringify(query)), query);
+    }),
+    fuzz(1000),
+  );
 });

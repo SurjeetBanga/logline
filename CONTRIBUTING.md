@@ -44,6 +44,8 @@ CI runs the checks and the tests on Linux, Windows, and macOS, checks pull reque
 
 - Put a test next to the module it tests: `src/core/query.test.ts` tests `src/core/query.ts`.
 - Test `core`, `capture`, and `storage` modules directly. Only tests of VS Code adapters need `withVscode` from `src/test/vscode-mock.ts`.
+- `src/mcp/server.test.ts` compares what MCP agents see (`initialize`, `tools/list`, `prompts/list`) with `src/mcp/tools.snapshot.json`. After changing a tool's name, description, or schema in `package.json`, run `UPDATE_SNAPSHOTS=1 npm test` and review the snapshot's diff.
+- Property tests use `fast-check` through `src/test/fuzz.ts`, which fixes the seed so CI runs the same cases every time and keeps the run counts small. `FUZZ_RUNS=100 npm test` runs a hundred times as many cases, and `FUZZ_SEED=<number>` picks another seed. When a property fails, fix the code and keep the counterexample it prints as a plain test; do not loosen the property.
 - Use made-up log data. Build strings that look like real credentials at runtime (for example, `['ghp', 'x'.repeat(36)].join('_')`), because GitHub blocks pushes that contain them literally.
 
 ## Performance

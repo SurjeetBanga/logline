@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
+import fc from 'fast-check';
 import { test } from 'node:test';
+import { benign, fuzz, nastyTerm, rawSearch, shapeOf, termShapes } from '../test/fuzz';
 import type { ColumnInfo, LogTableMapping } from './connections';
 import { buildMongoLogQuery, checkMongoQuery, filterText } from './mongo-query';
 
@@ -93,5 +95,51 @@ test('a filter reads like the shell, with dates as ISODate', () => {
   assert.equal(
     filterText({ ts: { $gte: new Date('2026-10-24T11:00:00Z') }, level: { $regex: 'error' } }),
     '{"ts":{"$gte":ISODate("2026-10-24T11:00:00.000Z")},"level":{"$regex":"error"}}',
+  );
+});
+
+// A term typed with quotes, backslashes, and operator characters stays one value: the filter's structure is
+// that of a plain word in the same place, and its expression matches the typed text. FUZZ_RUNS and FUZZ_SEED
+// search further.
+const filterFor = (query: string) => buildMongoLogQuery({ mapping, fields, query }).filter;
+
+test('Mongo: a quoted term with operator characters keeps the structure of a plain word', () => {
+  fc.assert(
+    fc.property(nastyTerm, fc.constantFrom(...termShapes), (term, shape) => {
+      assert.deepEqual(
+        shapeOf(filterFor(shape(JSON.stringify(term)))),
+        shapeOf(filterFor(shape(JSON.stringify(benign(term))))),
+        shape(JSON.stringify(term)),
+      );
+    }),
+    fuzz(1000),
+  );
+});
+
+test('Mongo: the regular expression made from a typed value matches the value and not a shorter text', () => {
+  fc.assert(
+    fc.property(nastyTerm, (term) => {
+      const found = [
+        ...JSON.stringify(filterFor(`msg:${JSON.stringify(term)}`)).matchAll(/"\$?regex":("(?:\\.|[^"\\])*")/g),
+      ];
+      assert.ok(found.length);
+      for (const [, encoded] of found) {
+        const expression = new RegExp(JSON.parse(encoded) as string, 'isu');
+        assert.ok(expression.test(`before ${term.replaceAll('*', 'any')} after`), encoded);
+        if (!term.includes('*')) assert.ok(!expression.test(term.slice(0, -1)), encoded);
+      }
+    }),
+    fuzz(500),
+  );
+});
+
+test('Mongo: any search text gives a filter that is plain JSON with no operator the person typed', () => {
+  fc.assert(
+    fc.property(rawSearch, (input) => {
+      const filter = filterFor(input);
+      assert.deepEqual(JSON.parse(JSON.stringify(filter)), filter);
+      assert.doesNotMatch(JSON.stringify(filter), /\$(?:where|function|accumulator|out|merge)/);
+    }),
+    fuzz(1000),
   );
 });

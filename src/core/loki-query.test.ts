@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
+import fc from 'fast-check';
 import { test } from 'node:test';
+import { benign, fuzz, nastyTerm, rawSearch, termShapes, withoutStrings } from '../test/fuzz';
 import { lokiQuery, nativeLokiQuery } from './loki-query';
 
 const SELECTOR = '{service_name=~".+"}';
@@ -51,4 +53,48 @@ test('LogQL typed as it is, or pipeline stages that read the connection’s stre
   assert.equal(nativeLokiQuery('{app="api"} |= "x"'), '{app="api"} |= "x"');
   assert.equal(nativeLokiQuery('|= "trace-1"', '{job="api"}'), '{job="api"} |= "trace-1"');
   assert.equal(nativeLokiQuery('  '), SELECTOR);
+});
+
+// A term typed with quotes, backslashes, and operator characters stays inside one string literal, and the
+// regular expression in it (RE2 syntax, which is plain here) matches the typed text and nothing else. FUZZ_RUNS and FUZZ_SEED search further.
+/** The strings in a query, decoded: Go and JSON write them alike. */
+function stringsIn(query: string): string[] {
+  return (query.match(/"(?:\\.|[^"\\])*"/gs) ?? []).map((literal) => JSON.parse(literal) as string);
+}
+
+test('LogQL: a quoted term with operator characters keeps the structure of a plain word', () => {
+  fc.assert(
+    fc.property(nastyTerm, fc.constantFrom(...termShapes), (term, shape) => {
+      const actual = lokiQuery(shape(JSON.stringify(term)));
+      const expected = lokiQuery(shape(JSON.stringify(benign(term))));
+      assert.equal(withoutStrings(actual.query), withoutStrings(expected.query), actual.query);
+    }),
+    fuzz(1500),
+  );
+});
+
+test('LogQL: the expression made from a typed term matches the term, and not a text without it', () => {
+  fc.assert(
+    fc.property(nastyTerm, fc.constantFrom('', 'user:'), (term, field) => {
+      const patterns = stringsIn(lokiQuery(`${field}${JSON.stringify(term)}`).query).filter((text) =>
+        text.startsWith('(?i)'),
+      );
+      assert.ok(patterns.length);
+      for (const pattern of patterns) {
+        const expression = new RegExp(pattern.slice(4), 'su');
+        assert.ok(expression.test(`before ${term} after`), pattern);
+        if (!term.includes('*')) assert.ok(!expression.test(term.slice(0, -1)), pattern);
+      }
+    }),
+    fuzz(500),
+  );
+});
+
+test('LogQL: any search text gives a query whose strings are all closed', () => {
+  fc.assert(
+    fc.property(rawSearch, (input) => {
+      assert.ok(!withoutStrings(lokiQuery(input).query).replaceAll('""', '').includes('"'), input);
+    }),
+    fuzz(1000),
+  );
 });
