@@ -29,7 +29,7 @@ test('webview provider initializes the bridge, forwards messages, and releases l
   let subscriptions = 0;
   const controller = {
     notifications: {
-      subscribe: (listener: (message: unknown) => void) => {
+      subscribe: () => {
         subscriptions++;
         return {
           dispose: () => {

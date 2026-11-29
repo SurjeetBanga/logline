@@ -447,7 +447,8 @@ export class RemoteSource {
   }
 
   stopServer(serverId: string): void {
-    for (const run of [...this.runs.values()]) if (run.record.serverId === serverId) this.halt(run);
+    // Copy: halting a run may change this.runs.
+    for (const run of Array.from(this.runs.values())) if (run.record.serverId === serverId) this.halt(run);
     this.state.notify();
   }
 
@@ -462,7 +463,8 @@ export class RemoteSource {
    */
   cancelFetches(connectionId: string): void {
     const replaced = new Set<string>();
-    for (const run of [...this.runs.values()])
+    // Copy: halting a run may change this.runs.
+    for (const run of Array.from(this.runs.values()))
       if (run.target.id === connectionId && run.replaceable) {
         this.halt(run);
         replaced.add(run.record.id);
@@ -479,24 +481,27 @@ export class RemoteSource {
   }
 
   stopTails(connectionId: string): void {
-    for (const run of [...this.runs.values()])
+    // Copy: halting a run may change this.runs.
+    for (const run of Array.from(this.runs.values()))
       if (run.target.id === connectionId && run.info.kind === 'tail') this.halt(run);
     this.state.notify();
   }
 
   /** Stop every fetch and tail of a connection, such as one removed from settings. */
   stopConnection(connectionId: string): void {
-    for (const run of [...this.runs.values()]) if (run.target.id === connectionId) this.halt(run);
+    // Copy: halting a run may change this.runs.
+    for (const run of Array.from(this.runs.values())) if (run.target.id === connectionId) this.halt(run);
     this.latest.delete(connectionId);
     this.state.notify();
   }
 
   stop(): void {
-    for (const run of [...this.runs.values()]) this.halt(run);
+    // Copy: halting a run may change this.runs.
+    for (const run of Array.from(this.runs.values())) this.halt(run);
   }
 
   async dispose(): Promise<void> {
-    const pending = [...this.runs.values()].map((run) => run.pumping);
+    const pending = [...this.runs.values()].map((run) => run.pumping ?? Promise.resolve());
     this.stop();
     await Promise.all(pending);
   }

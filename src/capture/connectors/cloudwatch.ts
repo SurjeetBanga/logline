@@ -5,6 +5,7 @@ import { object, requestJson, retryAfter, type Fetch, type Json } from './http';
 import { readPages } from './paging';
 import { LogFields } from './record';
 import type { Connector, FetchRequest, FetchResult, RemoteRecord } from './types';
+import { displayText } from '../../core/display-text';
 
 // The most events FilterLogEvents returns in one page.
 const PAGE = 10000;
@@ -87,8 +88,8 @@ export function cloudwatchLine(item: unknown, group: string): RemoteRecord {
 }
 
 function problem(status: number, body: Json | undefined, text: string, region: string): Error {
-  const type = String(body?.__type ?? '').replace(/^.*#/, '');
-  const detail = String(body?.message ?? body?.Message ?? text.slice(0, 300));
+  const type = displayText(body?.__type).replace(/^.*#/, '');
+  const detail = displayText(body?.message ?? body?.Message, text.slice(0, 300));
   if (type === 'ThrottlingException' || status === 429)
     return retryAfter(`CloudWatch's request rate for the account was reached: ${detail}`, 5000);
   if (type === 'AccessDeniedException' || status === 403)
@@ -213,7 +214,7 @@ export class CloudWatchConnector implements Connector {
       signal,
     );
     const groups = Array.isArray(answer.logGroups) ? answer.logGroups : [];
-    return groups.map((group) => String(object(group).logGroupName ?? '')).filter(Boolean);
+    return groups.map((group) => displayText(object(group).logGroupName)).filter(Boolean);
   }
 
   async test(): Promise<string> {
@@ -291,7 +292,7 @@ export class CloudWatchConnector implements Connector {
         );
         const events = Array.isArray(page.events) ? page.events : [];
         const records = events.map((event) =>
-          Object.assign(cloudwatchLine(event, group), { id: `${group}\n${String(object(event).eventId ?? '')}` }),
+          Object.assign(cloudwatchLine(event, group), { id: `${group}\n${displayText(object(event).eventId)}` }),
         );
         const next = page.nextToken;
         return { records, ...(typeof next === 'string' && next ? { next } : {}) };

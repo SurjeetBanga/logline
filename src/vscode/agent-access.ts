@@ -324,7 +324,8 @@ export class AgentLogAccess {
   forgetSource(sourceId: string): void {
     if (this.shareAllRuns || !this.shareId) return;
     let changed = false;
-    for (const id of [...this.shared.keys()])
+    // Copy: deleting from the map while looping.
+    for (const id of Array.from(this.shared.keys()))
       if (id === sourceId || id.startsWith(`${sourceId}::`)) changed = this.shared.delete(id) || changed;
     if (!changed) return;
     if (!this.shared.size) this.revoke();

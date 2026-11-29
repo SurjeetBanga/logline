@@ -8,6 +8,7 @@ import { createContext, runInContext } from 'node:vm';
 import type { buildEventDetails } from './inspection/details';
 import type { createViewer } from './viewer';
 import { isTabName, tabOf } from './views';
+import { displayText } from '../core/display-text';
 
 // A minimal DOM adapter checks the real webview's message/state transitions.
 // It does not simulate layout; visual verification still needs a browser.
@@ -110,7 +111,8 @@ class Element {
     if (!this.handlers.has(name)) this.handlers.set(name, new Set());
     this.handlers.get(name)!.add(callback);
     this.listeners.set(name, (event) => {
-      for (const handler of [...(this.handlers.get(name) ?? [])]) handler(event);
+      // Copy: a handler may remove itself while the event is dispatched.
+      for (const handler of Array.from(this.handlers.get(name) ?? [])) handler(event);
     });
     if (options?.signal) setMaxListeners(0, options.signal);
     options?.signal?.addEventListener('abort', () => this.removeEventListener(name, callback), { once: true });
@@ -974,7 +976,7 @@ test('Exclude saves the narrowed query and preserves scope while the event stays
   assert.equal(savedStates.at(-1)?.query, expected);
   assert.equal(messages.at(-1)?.query, expected);
   assert.equal(messages.at(-1)?.serverId, 'api');
-  assert.deepEqual([...messages.at(-1)?.levels], ['error']);
+  assert.deepEqual(Array.from(messages.at(-1)?.levels ?? []), ['error']);
   assert.equal(app.state.page, 0);
   assert.equal(app.state.selected, 42, 'filtering does not close the event');
   assert.equal(get('cellFilterMenu').hidden, true);
@@ -3430,7 +3432,8 @@ test('a pointer resting on the table stops holding live rows after two seconds',
       matched: 101,
     });
   const runTimers = () => {
-    for (const [id, callback] of [...timers]) {
+    // Copy: timers are deleted while running.
+    for (const [id, callback] of Array.from(timers)) {
       timers.delete(id);
       callback();
     }
@@ -6382,12 +6385,12 @@ test('the AI calls rail narrows the list by model and kind, shows only errors, a
     (child) => child.children[0]?.dataset.railKey ?? child.children[0]?.textContent,
   );
   assert.deepEqual(
-    items.filter((key) => key !== undefined && !String(key).includes(':')),
+    items.filter((key) => key !== undefined && !displayText(key).includes(':')),
     ['all', 'Models', 'Kind', 'Show', 'errors'],
     'the items and their headings, with kinds that have no calls left out',
   );
   assert.deepEqual(
-    items.filter((key) => String(key).includes(':')),
+    items.filter((key) => displayText(key).includes(':')),
     ['model:gpt-4o', 'model:claude-sonnet', 'kind:model', 'kind:tool'],
   );
   const parts = (key: string) =>

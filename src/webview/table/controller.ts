@@ -18,7 +18,7 @@ export function createTable(
   scope: EventScope,
   onRowsChanged: () => void = () => {},
 ) {
-  const { request, saveState, updateFollowControl, updateModeLabel } = actions;
+  const { request, saveState, updateModeLabel } = actions;
   function totalColumnCount() {
     return displayedColumns.length;
   }
@@ -204,7 +204,8 @@ export function createTable(
       return;
     }
     const keep = new Set<Node>([topSpacer!, bottomSpacer!, ...wanted]);
-    for (const child of [...logs.children]) if (!keep.has(child)) logs.removeChild(child);
+    // Copy: children is live; removing a child while looping would skip siblings.
+    for (const child of Array.from(logs.children)) if (!keep.has(child)) logs.removeChild(child);
     let cursor = topSpacer!.nextSibling;
     for (const row of wanted) {
       if (cursor === row) cursor = row.nextSibling;

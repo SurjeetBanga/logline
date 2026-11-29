@@ -11,6 +11,7 @@ import { object, requestJson, retryAfter, type Fetch, type Json } from './http';
 import { readPages } from './paging';
 import { LogFields } from './record';
 import type { Connector, FetchRequest, FetchResult, RemoteRecord } from './types';
+import { displayText } from '../../core/display-text';
 
 // A page of hits; search_after reads past the 10,000 a search can page through with from and size.
 const PAGE = 5000;
@@ -71,8 +72,8 @@ export function elasticLine(item: unknown, mapping: LogTableMapping): RemoteReco
 function problem(status: number, headers: Headers, body: Json | undefined, text: string): Error {
   const error = object(body?.error);
   const cause = object((Array.isArray(error.root_cause) ? error.root_cause : [])[0]);
-  const type = String(cause.type ?? error.type ?? '');
-  const reason = String(cause.reason ?? error.reason ?? body?.message ?? text.slice(0, 300));
+  const type = displayText(cause.type ?? error.type);
+  const reason = displayText(cause.reason ?? error.reason ?? body?.message, text.slice(0, 300));
   if (status === 401 || status === 403)
     return new Error(
       `The cluster refused the request (${status}${reason ? `: ${reason}` : ''}). Searches need the read privilege on the index.`,
@@ -82,7 +83,7 @@ function problem(status: number, headers: Headers, body: Json | undefined, text:
     return retryAfter(`The cluster is busy: ${reason}`, (seconds > 0 ? seconds : 5) * 1000);
   }
   if (type === 'index_not_found_exception')
-    return new Error(`No index matches ${String(cause['resource.id'] ?? cause.index ?? '')}.`);
+    return new Error(`No index matches ${displayText(cause['resource.id'] ?? cause.index)}.`);
   return new Error(`The cluster answered ${status}${type ? ` ${type}` : ''}: ${reason}`);
 }
 
@@ -185,7 +186,7 @@ export class ElasticConnector implements Connector {
     }
     const version = object(root.version);
     const name = version.distribution === 'opensearch' ? 'OpenSearch' : 'Elasticsearch';
-    return `${name} ${String(version.number ?? '')} at ${host}`.replace('  ', ' ');
+    return `${name} ${displayText(version.number)} at ${host}`.replace('  ', ' ');
   }
 
   /** Data streams, index patterns that cover dated or numbered indices, then the indices themselves. */

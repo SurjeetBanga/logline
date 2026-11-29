@@ -9,11 +9,12 @@ import type {
 import { AgentAccessError } from './agent-access';
 import { agentClient } from '../core/usage-events';
 import type { Usage } from './usage';
+import { displayText } from '../core/display-text';
 
 const MAX_BYTES = 64 * 1024;
 type ToolInput = Record<string, unknown>;
 type CancellationTokenLike = AccessCancellation | undefined;
-type ToolCallback = (input: ToolInput, token?: CancellationTokenLike) => unknown | Promise<unknown>;
+type ToolCallback = (input: ToolInput, token?: CancellationTokenLike) => unknown;
 interface LanguageModelRuntime {
   lm?: { registerTool(name: string, tool: unknown): vscode.Disposable };
   LanguageModelToolResult?: new (content: unknown[]) => unknown;
@@ -103,14 +104,15 @@ function invoke(access: AgentLogAccess, callback: ToolCallback, name = '', usage
         const input = inputOf(options);
         const label =
           access.production?.connections().find((connection) => connection.id === input.connectionId)?.label ??
-          String(input.connectionId ?? 'a connection');
-        const what = typeof input.traceId === 'string' ? `trace ${input.traceId}` : String(input.query || 'all logs');
+          displayText(input.connectionId, 'a connection');
+        const what =
+          typeof input.traceId === 'string' ? `trace ${input.traceId}` : displayText(input.query) || 'all logs';
         return {
           invocationMessage: `Fetching production logs from ${label}`,
           confirmationMessages: {
             title: `Fetch production logs from ${label}`,
             message: markdown(
-              `Read-only: fetch ${what} from the last ${String(input.range ?? '1h')} into a run in the Logs panel. Results are redacted.`,
+              `Read-only: fetch ${what} from the last ${displayText(input.range, '1h')} into a run in the Logs panel. Results are redacted.`,
             ),
           },
         };

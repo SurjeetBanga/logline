@@ -93,7 +93,8 @@ export function createPopovers(scope: EventScope) {
     };
     scope.listen(button, 'click', (event) => {
       event.stopPropagation();
-      api.isOpen() ? api.close() : api.open();
+      if (api.isOpen()) api.close();
+      else api.open();
     });
     popovers.push(api);
     return api;

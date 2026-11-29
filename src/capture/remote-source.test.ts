@@ -74,7 +74,11 @@ test('a fetch keeps the rows that match the whole search, oldest first, in a run
   assert.equal(info.native, false, 'the run sent the filter');
   assert.equal(typeof requests[0].firstPage, 'function');
   assert.deepEqual(
-    requests.map(({ firstPage: _, ...request }) => request),
+    requests.map((request) => {
+      const rest: Partial<typeof request> = { ...request };
+      delete rest.firstPage;
+      return rest;
+    }),
     [
       {
         query: 'level:error /time.?out/',

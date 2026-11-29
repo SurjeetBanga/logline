@@ -1,6 +1,7 @@
 // Metric time series fetched from a connection, for the Metrics tab's chart
 // and for watched queries that feed the Metrics list.
 import { rowRoles, timeValueMs } from './remote-query';
+import { displayText } from './display-text';
 
 /** One series: its points are [epoch milliseconds, value], oldest first. */
 export interface MetricSeriesData {
@@ -48,7 +49,7 @@ export function rowsToSeries(rows: Record<string, unknown>[], name: string): Met
     const at = timeValueMs(row[time], 'auto');
     const number = Number(row[value]);
     if (at === undefined || !Number.isFinite(number) || row[value] === null) continue;
-    const scope = labels.map((label) => `${label}:${String(row[label] ?? '')}`).join(',');
+    const scope = labels.map((label) => `${label}:${displayText(row[label])}`).join(',');
     const entry = series.get(scope) ?? { name, scope, points: [] };
     entry.points.push([at, number]);
     series.set(scope, entry);
@@ -90,8 +91,8 @@ export function datadogSeries(response: unknown): MetricSeriesData[] {
       : undefined;
     return [
       {
-        name: String(series.metric ?? series.display_name ?? 'metric'),
-        scope: String(series.scope ?? '*'),
+        name: displayText(series.metric ?? series.display_name, 'metric'),
+        scope: displayText(series.scope, '*'),
         ...(typeof unit === 'string' && unit ? { unit } : {}),
         points,
       },

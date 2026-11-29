@@ -103,7 +103,7 @@ export class GitLabCiConnector extends CiConnector {
       sort: 'desc',
       ...(branch ? { ref: branch } : {}),
     });
-    const list = await this.list(`${this.projectPath()}/pipelines?${params}`, signal);
+    const list = await this.list(`${this.projectPath()}/pipelines?${params.toString()}`, signal);
     return list
       .map((item): CiRun => {
         const pipeline = object(item);

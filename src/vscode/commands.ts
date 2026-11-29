@@ -76,7 +76,10 @@ export function registerCommands(
         typeof (value as vscode.Uri | undefined)?.fsPath === 'string';
       const picked = Array.isArray(selected) && selected.some(isUri) ? selected.filter(isUri) : [clicked].filter(isUri);
       const uris = picked.length ? picked : [vscode.window.activeTextEditor?.document.uri].filter(isUri);
-      if (!uris.length) return vscode.commands.executeCommand('logline.followFile');
+      if (!uris.length) {
+        await vscode.commands.executeCommand('logline.followFile');
+        return;
+      }
       const files = uris.filter((uri) => uri.scheme === 'file');
       if (!files.length) {
         vscode.window.showWarningMessage('Logline can only open files on the local filesystem.');
@@ -168,7 +171,10 @@ export function registerCommands(
     registerCommand('logline.stopCommand', () => controller.stop()),
     // While agent sessions are off there is nothing to read again: offer to turn them on instead.
     registerCommand('logline.reloadAgentSessions', async () => {
-      if (!controller.agentSessions.enabled) return vscode.commands.executeCommand('logline.showAgentSessions');
+      if (!controller.agentSessions.enabled) {
+        await vscode.commands.executeCommand('logline.showAgentSessions');
+        return;
+      }
       controller.reloadAgentSessions();
       await controller.showQuery('kind:agent');
     }),

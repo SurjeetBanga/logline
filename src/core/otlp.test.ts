@@ -8,6 +8,7 @@ import { parseLogLine } from './log-event';
 import { extractExceptions } from './exceptions';
 import { getField } from './query';
 import type { Span } from './otlp';
+import { displayText } from './display-text';
 
 // A tiny protobuf encoder for building wire-format fixtures.
 const varint = (value: bigint | number): number[] => {
@@ -156,7 +157,7 @@ test('reads OTLP/JSON with hex or base64 ids and bounded values', () => {
   assert.deepEqual({ ...(log.body as object) }, { event: 'cart' });
   assert.equal(readLogs({ resourceLogs: [{ scopeLogs: [{ logRecords: [{}] }] }] }, 5)[0].timeMs, 5);
   assert.equal(normalizeId('xyz', 8), undefined);
-  assert.equal(String(anyValue({ stringValue: 'x'.repeat(10000) })).length, 4096);
+  assert.equal(displayText(anyValue({ stringValue: 'x'.repeat(10000) })).length, 4096);
 });
 
 test('log records become searchable JSON events with exceptions and locations', () => {

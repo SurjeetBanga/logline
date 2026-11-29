@@ -195,6 +195,7 @@ test('native expressions answer as RE2 does, and prefilters keep every text RE2 
       for (let length = Math.floor(next() * 8); length > 0; length--) text += pick(inputs);
       regex.lastIndex = 0;
       const expected = regex.test(text);
+      // oxlint-disable-next-line typescript/no-misused-spread -- showing each code point is intended
       const shown = `/${source}/${flags} on ${[...text].map((char) => `U+${char.codePointAt(0)!.toString(16)}`).join(' ')}`;
       if (native) assert.equal(native.test(text), expected, `native ${native}: ${shown}`);
       if (prefilter && expected) assert.ok(prefilter.test(text), `prefilter ${prefilter}: ${shown}`);

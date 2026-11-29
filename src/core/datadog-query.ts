@@ -87,7 +87,7 @@ function term(token: Token, input: string): string | undefined {
   // The whole value, as Datadog matches it; a quoted value is taken as it is, `*` and all.
   const value = NUMBER.test(token.value) ? token.value : quoted ? escape(typed) : pattern(typed);
   if (reserved || at) return `${not}${name}:${value}`;
-  const tag = token.field.replace(/[^A-Za-z0-9_.\-]/g, '_');
+  const tag = token.field.replace(/[^A-Za-z0-9_.-]/g, '_');
   return not ? `-${tag}:${value} -${name}:${value}` : `(${tag}:${value} OR ${name}:${value})`;
 }
 

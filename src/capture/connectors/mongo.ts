@@ -11,6 +11,7 @@ import { boundSeries, rowsToSeries } from '../../core/metric-query';
 import { buildMongoLogQuery, checkMongoQuery, filterText, type MongoFilter } from '../../core/mongo-query';
 import { rowRoles, rowToLine, setField, type RowRoles } from '../../core/remote-query';
 import { timedOut, type Connector, type FetchRequest, type FetchResult, type MetricResult } from './types';
+import { displayText } from '../../core/display-text';
 
 // The parts of the MongoDB driver this connector uses.
 interface Cursor {
@@ -188,7 +189,7 @@ export class MongoConnector implements Connector {
     return this.read(async (database) => {
       const info = await database.command({ buildInfo: 1 });
       const collections = await database.listCollections({}, { nameOnly: true }).toArray();
-      return `MongoDB ${String(info.version ?? '')} · ${collections.length} collection${collections.length === 1 ? '' : 's'}`;
+      return `MongoDB ${displayText(info.version)} · ${collections.length} collection${collections.length === 1 ? '' : 's'}`;
     });
   }
 

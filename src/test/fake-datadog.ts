@@ -1,4 +1,5 @@
 import { startFakeHttp, type FakeAnswer, type FakeRequest } from './fake-http';
+import { displayText } from '../core/display-text';
 
 /** A log as the Logs Search API returns it. */
 export interface FakeLog {
@@ -84,7 +85,7 @@ function valueMatches(actual: unknown, pattern: string): boolean {
     return { '>': left > right, '>=': left >= right, '<': left < right, '<=': left <= right }[comparison[1]]!;
   }
   if (pattern === '*') return true;
-  const value = String(actual).toLowerCase();
+  const value = displayText(actual).toLowerCase();
   // An unescaped `*` stands for any text; anything else must match whole.
   const source = pattern
     .toLowerCase()
@@ -152,7 +153,7 @@ export async function startFakeDatadog(options: FakeDatadogOptions = {}) {
     if (url.pathname === '/api/v2/logs/events/search' || url.pathname === '/api/v2/logs/analytics/aggregate') {
       const filter = (json.filter ?? {}) as Json;
       const matching = state.logs
-        .filter((log) => inRange(log, filter) && queryMatches(log, String(filter.query ?? '*')))
+        .filter((log) => inRange(log, filter) && queryMatches(log, displayText(filter.query, '*')))
         .sort((a, b) => Date.parse(a.timestamp) - Date.parse(b.timestamp));
       if (url.pathname.endsWith('aggregate')) {
         // Grouped by service: a bucket per service, in no particular order.

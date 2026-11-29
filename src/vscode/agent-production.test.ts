@@ -74,7 +74,7 @@ function fixture() {
 const code = (expected: string) => (error: unknown) => error instanceof AgentAccessError && error.code === expected;
 
 test('agents fetch production only from connections the user allowed, within a day, a few times a minute', async () => {
-  const { access, fetches, fail } = fixture();
+  const { access, fetches } = fixture();
   await assert.rejects(access.fetchProduction({ shareId: 'x', connectionId: 'prod' }), code('NOT_SHARED'));
   const { shareId } = access.shareAll();
   assert.deepEqual(access.list({ shareId: shareId! }).connections, [

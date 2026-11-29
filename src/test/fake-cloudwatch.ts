@@ -1,4 +1,5 @@
 import { startFakeHttp, type FakeAnswer, type FakeRequest } from './fake-http';
+import { displayText } from '../core/display-text';
 
 /** An event in a log group. */
 export interface FakeEvent {
@@ -153,7 +154,7 @@ export async function startFakeCloudWatch(options: FakeCloudWatchOptions = {}) {
     }
     const body = request.body;
     if (action === 'DescribeLogGroups') {
-      const prefix = String(body.logGroupNamePrefix ?? '');
+      const prefix = displayText(body.logGroupNamePrefix);
       const names = groups().filter((name) => name.startsWith(prefix));
       return {
         status: 200,
@@ -161,10 +162,10 @@ export async function startFakeCloudWatch(options: FakeCloudWatchOptions = {}) {
       };
     }
     if (action === 'FilterLogEvents') {
-      const group = String(body.logGroupIdentifier ?? body.logGroupName ?? '');
+      const group = displayText(body.logGroupIdentifier ?? body.logGroupName);
       if (!groups().includes(group))
         return error(400, 'ResourceNotFoundException', 'The specified log group does not exist.');
-      const pattern = String(body.filterPattern ?? '');
+      const pattern = displayText(body.filterPattern);
       const matching = state.events
         .filter(
           (event) =>
@@ -174,7 +175,7 @@ export async function startFakeCloudWatch(options: FakeCloudWatchOptions = {}) {
             patternMatches(event.message, pattern),
         )
         .sort((a, b) => a.timestamp - b.timestamp);
-      const token = String(body.nextToken ?? '0');
+      const token = displayText(body.nextToken, '0');
       // A token ending in `e` answers a part of the search with no events.
       if (state.emptyPages && !token.endsWith('e'))
         return { status: 200, payload: { events: [], nextToken: `${token}e` } };

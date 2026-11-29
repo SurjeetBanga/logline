@@ -69,7 +69,8 @@ export class RemoteMetrics {
 
   /** Stop every watch of a connection, such as one removed from settings. */
   stopConnection(connectionId: string): void {
-    for (const watch of [...this.watches.values()])
+    // Copy: unwatch deletes from this.watches.
+    for (const watch of Array.from(this.watches.values()))
       if (watch.target.id === connectionId) this.unwatch(connectionId, watch.query);
   }
 
@@ -106,8 +107,9 @@ export class RemoteMetrics {
   }
 
   async dispose(): Promise<void> {
-    const pending = [...this.watches.values()].map((watch) => watch.polling);
-    for (const watch of [...this.watches.values()]) this.unwatch(watch.target.id, watch.query);
+    const pending = [...this.watches.values()].map((watch) => watch.polling ?? Promise.resolve());
+    // Copy: unwatch deletes from this.watches.
+    for (const watch of Array.from(this.watches.values())) this.unwatch(watch.target.id, watch.query);
     await Promise.all(pending);
   }
 }

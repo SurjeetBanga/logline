@@ -204,7 +204,7 @@ function files(environment: AwsEnvironment) {
 /** Every profile in the shared files, with how it signs in, for choosing one. */
 export function listProfiles(environment: AwsEnvironment = systemEnvironment()): AwsProfile[] {
   const { credentials, config, profile } = files(environment);
-  const names = new Set<string>([...credentials.keys()]);
+  const names = new Set<string>(credentials.keys());
   for (const section of config.keys()) {
     if (section === 'default') names.add('default');
     else if (section.startsWith('profile ')) names.add(section.slice('profile '.length).trim());

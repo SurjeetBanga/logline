@@ -137,7 +137,7 @@ export class TerminalNormalizer {
       if (code === 13) {
         // Progress bars rewrite the current terminal line. Keep the newest
         // value instead of generating one event per redraw.
-        plain && this.append(plain);
+        if (plain) this.append(plain);
         plain = '';
         if (text[i + 1] === '\n') this.pendingCarriageReturn = false;
         else if (i + 1 >= text.length) this.pendingCarriageReturn = true;

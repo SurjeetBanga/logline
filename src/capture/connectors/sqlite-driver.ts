@@ -113,7 +113,8 @@ export class SqliteProcessDriver implements SqlDriver {
     clearTimeout(this.idle);
     const child = this.child;
     this.child = undefined;
-    for (const id of [...this.pending.keys()]) this.settle(id)?.reject(error);
+    // Copy: settle deletes from this.pending.
+    for (const id of Array.from(this.pending.keys())) this.settle(id)?.reject(error);
     child?.kill('SIGKILL');
   }
 }

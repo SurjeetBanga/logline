@@ -5,6 +5,7 @@ import { object, requestJson, retryAfter, type Fetch, type Json } from './http';
 import { readPages } from './paging';
 import { LogFields } from './record';
 import type { Connector, FetchRequest, FetchResult, RemoteRecord } from './types';
+import { displayText } from '../../core/display-text';
 
 // The most entries entries.list returns in one page.
 const PAGE = 1000;
@@ -87,7 +88,7 @@ export function gcpLine(item: unknown, serviceField = SERVICE_FIELD): RemoteReco
 
 function problem(status: number, headers: Headers, body: Json | undefined, text: string, project: string): Error {
   const error = object(body?.error);
-  const reason = String(error.message ?? text.slice(0, 300));
+  const reason = displayText(error.message, text.slice(0, 300));
   if (status === 429 || error.status === 'RESOURCE_EXHAUSTED') {
     const seconds = Number(headers.get('retry-after'));
     // Reading logs is limited to 60 requests a minute for a project.

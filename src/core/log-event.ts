@@ -2,6 +2,7 @@ import type { LogEvent } from './types';
 import { isPlainCrash, plainHeadline } from './exceptions';
 import { parseLogfmt } from './logfmt';
 import { terminalLevel } from './terminal-level';
+import { displayText } from './display-text';
 
 const LEVELS = ['trace', 'debug', 'info', 'warn', 'error', 'fatal'];
 const LEVEL_BY_CODE: Record<number, string> = {
@@ -212,7 +213,7 @@ function describe(summary: { text: string }, key: string, value: unknown, depth:
         ? `[${value.length} items]`
         : isPlainObject(value)
           ? '{…}'
-          : String(value);
+          : displayText(value, 'null');
   summary.text += `${summary.text ? ' ' : ''}${quoted(key)}=${text}`;
   return summary.text.length < SUMMARY_LENGTH;
 }

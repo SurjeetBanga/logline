@@ -19,6 +19,7 @@ import {
   type TableInfo,
 } from '../../core/remote-query';
 import type { Connector, FetchRequest, FetchResult, MetricResult, Row, SqlDriver } from './types';
+import { displayText } from '../../core/display-text';
 
 const NUMERIC_TYPE = /int|real|double|float|numeric|decimal|serial|number/i;
 const METRIC_ROWS = 50000;
@@ -86,7 +87,7 @@ export class SqlConnector implements Connector {
           : 'SHOW server_version',
     );
     const tables = await this.tables();
-    const text = String(version?.v ?? version?.server_version ?? '');
+    const text = displayText(version?.v ?? version?.server_version);
     const number = text.split(/[ -]/)[0];
     const name =
       dialect === 'sqlite'
@@ -121,7 +122,7 @@ export class SqlConnector implements Connector {
   async columns(table: string): Promise<ColumnInfo[]> {
     if (this.driver.dialect === 'sqlite') {
       const rows = await this.query('SELECT name, type FROM pragma_table_info(?)', [table]);
-      return rows.map((row) => ({ name: String(row.name), type: String(row.type ?? '') }));
+      return rows.map((row) => ({ name: String(row.name), type: displayText(row.type) }));
     }
     const { schema, name } = tableParts(table);
     if (this.driver.dialect === 'mysql') {
@@ -129,13 +130,13 @@ export class SqlConnector implements Connector {
         `SELECT column_name AS name, data_type AS type FROM information_schema.columns WHERE table_schema = ${schema ? '?' : 'DATABASE()'} AND table_name = ? ORDER BY ordinal_position`,
         schema ? [schema, name] : [name],
       );
-      return rows.map((row) => ({ name: String(row.name), type: String(row.type ?? '') }));
+      return rows.map((row) => ({ name: String(row.name), type: displayText(row.type) }));
     }
     const rows = await this.query(
       'SELECT column_name AS name, data_type AS type FROM information_schema.columns WHERE table_schema = $1 AND table_name = $2 ORDER BY ordinal_position',
       [schema ?? 'public', name],
     );
-    return rows.map((row) => ({ name: String(row.name), type: String(row.type ?? '') }));
+    return rows.map((row) => ({ name: String(row.name), type: displayText(row.type) }));
   }
 
   /** How the mapped table stores time, read once per connection. */

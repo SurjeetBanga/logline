@@ -172,7 +172,8 @@ export class DebugCapture {
   }
 
   dispose(): void {
-    for (const id of [...this.captures.keys()]) this.end(id);
+    // Copy: end deletes from this.captures.
+    for (const id of Array.from(this.captures.keys())) this.end(id);
   }
 
   private requestStop(capture: Capture): void {

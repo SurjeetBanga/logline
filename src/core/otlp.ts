@@ -1,3 +1,4 @@
+import { displayText } from './display-text';
 // Normalizes OTLP export requests (OTLP/JSON, or protobuf decoded into the
 // same shape by otlp-proto.ts) into bounded log records and spans.
 
@@ -93,7 +94,7 @@ export function anyValue(value: unknown, depth = 0, limits: ValueLimits = VALUE_
   if (typeof v.boolValue === 'boolean') return v.boolValue;
   if (v.intValue !== undefined) {
     const number = Number(v.intValue);
-    return Number.isSafeInteger(number) ? number : String(v.intValue).slice(0, 32);
+    return Number.isSafeInteger(number) ? number : displayText(v.intValue).slice(0, 32);
   }
   if (typeof v.doubleValue === 'number') return v.doubleValue;
   if (typeof v.doubleValue === 'string' && Number.isFinite(Number(v.doubleValue))) return Number(v.doubleValue);

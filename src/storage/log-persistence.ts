@@ -35,7 +35,7 @@ export class LogPersistence {
     const bytes = (line.length + 1) * 2;
     if (this.queuedWriteBytes + bytes > PERSIST_QUEUE_BYTES) {
       if (this.persistDropped++ === 0) {
-        void this.warn(
+        this.warn(
           'Logline disk writes are falling behind. New disk writes are being skipped while the 8 MiB queue is full; live capture continues. The Logs footer shows the skipped count.',
         );
       }

@@ -24,7 +24,6 @@ import {
   connectionLabel,
   connectionSourceId,
   mongoUrl,
-  normalizeConnections,
   rangeMs,
   RANGE_CHOICES,
   secretKey,

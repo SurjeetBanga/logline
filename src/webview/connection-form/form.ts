@@ -1,4 +1,5 @@
 import { connectionKind } from '../../core/connection-types';
+import { displayText } from '../../core/display-text';
 import {
   applyUrl,
   CONNECTION_TYPES,
@@ -61,10 +62,10 @@ function h<K extends keyof HTMLElementTagNameMap>(
     if (value === undefined || value === false) continue;
     if (key.startsWith('on') && typeof value === 'function')
       element.addEventListener(key.slice(2), value as EventListener);
-    else if (key === 'className') element.className = String(value);
+    else if (key === 'className') element.className = displayText(value, 'null');
     else if (key === 'value' || key === 'checked' || key === 'disabled' || key === 'hidden')
       (element as unknown as Record<string, unknown>)[key] = value;
-    else element.setAttribute(key, value === true ? '' : String(value));
+    else element.setAttribute(key, value === true ? '' : displayText(value, 'null'));
   }
   for (const child of children)
     if (child !== undefined && child !== null && child !== false)

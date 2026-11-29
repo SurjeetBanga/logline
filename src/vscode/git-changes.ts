@@ -151,7 +151,8 @@ export class GitChanges implements vscode.Disposable {
       }
     }
     this.changedFiles = wanted.size;
-    for (const file of [...this.ranges.keys()])
+    // Copy: deleting from the map while looping.
+    for (const file of Array.from(this.ranges.keys()))
       if (!wanted.has(file)) {
         this.ranges.delete(file);
         this.modified.delete(file);
