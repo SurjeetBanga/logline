@@ -1,7 +1,7 @@
 import type { CompareRequest, CompareSample, CompareView, Snapshot } from '../../protocol/messages';
 import type { SignatureStatus } from '../../core/errors/signature-compare';
 import type { Elements } from '../dom';
-import { cell } from '../dom';
+import { create, cell } from '../dom';
 import type { EventScope } from '../event-scope';
 import type { TabRailItem } from '../tab-rail';
 import { withoutFraction } from '../time';
@@ -98,7 +98,7 @@ export function createCompare(
   function fillSelect(select: HTMLSelectElement, options: { value: string; label: string }[], keep: string): void {
     select.replaceChildren(
       ...options.map(({ value, label }) => {
-        const option = document.createElement('option');
+        const option = create('option');
         option.value = value;
         option.textContent = label;
         return option;
@@ -235,7 +235,7 @@ export function createCompare(
       (row) => (status === 'all' || row.status === status) && (!changedOnly || row.changed),
     );
     const header = (text: string, title = '', className = '') => {
-      const element = document.createElement('th');
+      const element = create('th');
       element.textContent = text;
       element.title = title;
       element.className = className;
@@ -262,7 +262,7 @@ export function createCompare(
     if (rows.length < errors) elements.compareStatus.textContent += ` · ${rows.length} shown`;
     elements.compareRows.replaceChildren(
       ...rows.map((row) => {
-        const element = document.createElement('tr');
+        const element = create('tr');
         element.className = `compare-row${row.signature === selected ? ' selected' : ''}`;
         element.tabIndex = 0;
         element.dataset.signature = row.signature;
@@ -270,7 +270,7 @@ export function createCompare(
         message.title = row.message;
         // From changed code: a tag by the error, where it is read, rather than more text in Status.
         if (row.changed) {
-          const changed = document.createElement('span');
+          const changed = create('span');
           changed.className = 'compare-changed';
           changed.textContent = 'changed';
           changed.title = `Thrown from code changed since the last commit${row.location ? `, at ${row.location}` : ''}, so most likely from your change`;
@@ -302,23 +302,23 @@ export function createCompare(
   }
 
   function side(title: string, sample: CompareSample | undefined): HTMLElement {
-    const column = document.createElement('section');
+    const column = create('section');
     column.className = 'compare-side';
-    const heading = document.createElement('h3');
+    const heading = create('h3');
     heading.textContent = title;
     column.append(heading);
     if (!sample) {
-      const none = document.createElement('p');
+      const none = create('p');
       none.className = 'compare-none';
       none.textContent = 'Not seen here.';
       column.append(none);
       return column;
     }
-    const list = document.createElement('dl');
+    const list = create('dl');
     const add = (name: string, value: string | number | boolean | undefined, differs = false) => {
-      const term = document.createElement('dt');
+      const term = create('dt');
       term.textContent = name;
-      const description = document.createElement('dd');
+      const description = create('dd');
       description.textContent = String(value ?? '');
       if (differs) {
         term.className = description.className = 'compare-diff';
@@ -330,7 +330,7 @@ export function createCompare(
     add('level', sample.level);
     add('message', sample.message);
     for (const [name, value] of Object.entries(sample.fields)) add(name, value, sample.differs.includes(name));
-    const open = document.createElement('button');
+    const open = create('button');
     open.type = 'button';
     open.textContent = 'Surrounding logs';
     open.title = 'Show the logs around this event';
@@ -340,7 +340,7 @@ export function createCompare(
   }
 
   function detail(row: Row, next: CompareView): HTMLElement {
-    const container = document.createElement('div');
+    const container = create('div');
     container.className = 'compare-sides';
     // The local event may come from an earlier run than the newest, which the source is named after.
     const run = next.runs.find((candidate) => candidate.id === row.samples.local?.sessionId);

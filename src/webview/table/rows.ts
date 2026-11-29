@@ -1,6 +1,6 @@
 import type { LogEvent } from '../../core/types';
 import type { RowEvent } from '../../protocol/messages';
-import { cell } from '../dom';
+import { create, cell } from '../dom';
 import { icon, type IconName } from '../inspection/details';
 import { valueForCell } from '../search/cell-filter';
 import type { ViewerState } from '../state';
@@ -12,7 +12,7 @@ export interface Column {
 
 /** A small icon-only button in a row; its label is the tooltip and accessible name. */
 function rowIcon(className: string, iconName: IconName, label: string, id: number): HTMLButtonElement {
-  const button = document.createElement('button');
+  const button = create('button');
   button.type = 'button';
   button.className = `row-icon ${className}`;
   button.title = label;
@@ -28,14 +28,14 @@ export function createRows(
   formatTimestamp: (event: LogEvent) => string | undefined,
 ) {
   function buildRow(event: RowEvent) {
-    const row = document.createElement('tr');
+    const row = create('tr');
     // The level, for the mark at the row's edge.
     row.className = /^[a-z]+$/.test(event.level) ? `event-row level-${event.level}` : 'event-row';
     row.dataset.id = String(event.id);
     const messageCell = cell('', 'message-cell');
-    const messageContent = document.createElement('div');
+    const messageContent = create('div');
     messageContent.className = 'message-content';
-    const button = document.createElement('button');
+    const button = create('button');
     button.className = 'message-button';
     button.textContent = `${event.message}${event.truncated ? ' [truncated]' : ''}`;
     // No tooltip: it would repeat a possibly long message. Clicking the row shows all of it in the inspector.
@@ -49,12 +49,12 @@ export function createRows(
     // message is cut off, and it sits before the link icons so those stay
     // aligned at the right edge. The buttons themselves are only built for
     // the row under the pointer (fillQuickActions).
-    const quick = document.createElement('span');
+    const quick = create('span');
     quick.className = event.site ? 'row-quick has-site' : 'row-quick';
     messageContent.append(quick);
     if (event.traceId) {
       // One click from any request's log to its waterfall across services.
-      const trace = document.createElement('button');
+      const trace = create('button');
       trace.className = 'row-trace-button';
       trace.type = 'button';
       trace.dataset.traceId = event.traceId;

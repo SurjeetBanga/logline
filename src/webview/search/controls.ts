@@ -4,7 +4,7 @@ import { queryError } from '../../core/query/query-validation';
 import { queryTokens } from '../../core/query/query-tokens';
 import type { SavedSearch } from '../../storage/saved-searches';
 import type { Elements } from '../dom';
-import { emptyMessage, setLabel } from '../dom';
+import { create, emptyMessage, setLabel } from '../dom';
 import { EventScope } from '../event-scope';
 import type { Popover } from '../popovers';
 import type { ViewerState } from '../state';
@@ -114,17 +114,17 @@ export function createSearch(
     elements.searchChips.replaceChildren(
       ...values.map((value, index) => {
         if (value === 'OR') {
-          const separator = document.createElement('span');
+          const separator = create('span');
           separator.className = 'search-or';
           separator.textContent = 'OR';
           separator.setAttribute('aria-hidden', 'true');
           return separator;
         }
-        const chip = document.createElement('span');
+        const chip = create('span');
         chip.className = `filter-chip${value.startsWith('-') ? ' exclude' : ''}${editingIndex === index ? ' editing' : ''}`;
         chip.title = value;
         if (editingIndex === index) {
-          const input = document.createElement('input');
+          const input = create('input');
           input.type = 'text';
           input.className = 'filter-chip-input';
           input.value = value;
@@ -144,7 +144,7 @@ export function createSearch(
           editingInput = input;
           chip.append(input);
         } else {
-          const label = document.createElement('button');
+          const label = create('button');
           label.type = 'button';
           label.className = 'filter-chip-label';
           label.textContent = value;
@@ -156,7 +156,7 @@ export function createSearch(
           });
           chip.append(label);
         }
-        const remove = document.createElement('button');
+        const remove = create('button');
         remove.type = 'button';
         remove.className = 'filter-chip-remove';
         // A drawn cross centres exactly; the × glyph sits on the text baseline and looks off-centre.
@@ -293,13 +293,13 @@ export function createSearch(
   }
 
   function buildLevelMenu() {
-    const actions = document.createElement('div');
+    const actions = create('div');
     actions.className = 'level-actions';
     for (const [label, value] of [
       ['All', true],
       ['None', false],
     ] as const) {
-      const button = document.createElement('button');
+      const button = create('button');
       button.type = 'button';
       button.textContent = label;
       scope.listen(button, 'click', (event) => {
@@ -313,8 +313,8 @@ export function createSearch(
       actions.append(button);
     }
     const labels = LEVELS.map((level) => {
-      const label = document.createElement('label');
-      const input = document.createElement('input');
+      const label = create('label');
+      const input = create('input');
       input.type = 'checkbox';
       input.checked = state.checkedLevels.has(level);
       scope.listen(input, 'change', () => {
@@ -340,7 +340,7 @@ export function createSearch(
     if (signature === savedSearchSignature) return;
     savedSearchSignature = signature;
     const makeButton = (item: SavedSearch, label: string, removable = false) => {
-      const button = document.createElement('button');
+      const button = create('button');
       button.type = 'button';
       button.className = 'search-item';
       button.textContent = label;
@@ -363,10 +363,10 @@ export function createSearch(
         filterChanged();
       });
       if (!removable) return button;
-      const row = document.createElement('div');
+      const row = create('div');
       row.className = 'search-item-row';
       row.append(button);
-      const remove = document.createElement('button');
+      const remove = create('button');
       remove.type = 'button';
       remove.className = 'search-remove';
       remove.textContent = '×';

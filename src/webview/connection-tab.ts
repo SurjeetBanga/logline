@@ -7,6 +7,7 @@ import { connectionStatus } from './search/source-rail';
 import type { TabRailItem } from './tab-rail';
 import type { WebviewApi } from './types';
 import { tabOf, type TabName, type ViewName } from './views';
+import { create } from './dom';
 
 type TabElements = Pick<Elements, 'connectionTab' | 'connectionTabLabel' | 'connectionView'>;
 
@@ -43,7 +44,7 @@ export function createConnectionTab(
   function open(next: { session: number; title: string; connectionId?: string }): void {
     if (next.session !== session || !form) {
       session = next.session;
-      const root = document.createElement('div');
+      const root = create('div');
       elements.connectionView.replaceChildren(root);
       form = createConnectionForm(
         { postMessage: (request) => api.postMessage({ type: 'connectionForm', session: next.session, request }) },

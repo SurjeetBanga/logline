@@ -1,5 +1,5 @@
 import type { Snapshot, UpdateStatus } from '../protocol/messages';
-import { setLabel, type Elements } from './dom';
+import { create, setLabel, type Elements } from './dom';
 import type { EventScope } from './event-scope';
 import type { createPopovers } from './popovers';
 import type { WebviewApi } from './types';
@@ -174,9 +174,9 @@ export function createStatusBar(
     ];
     elements.memoryDetails.replaceChildren(
       ...rows.flatMap(([label, value]) => {
-        const term = document.createElement('dt');
+        const term = create('dt');
         term.textContent = label;
-        const detail = document.createElement('dd');
+        const detail = create('dd');
         detail.textContent = value;
         return [term, detail];
       }),

@@ -6,6 +6,7 @@ import { createSuggestionList } from '../suggestion-list';
 import { withoutFraction, withoutSeconds } from '../time';
 import type { WebviewApi } from '../types';
 import { formatMetric } from './metrics';
+import { create } from '../dom';
 
 type Result = NonNullable<Extract<HostMessage, { type: 'metricQuery' }>['result']>;
 
@@ -114,7 +115,7 @@ export function createMetricQuery(
       const keep = elements.metricConnection.value;
       elements.metricConnection.replaceChildren(
         ...connections.map((connection) => {
-          const option = document.createElement('option');
+          const option = create('option');
           option.value = connection.id;
           option.textContent = connection.label;
           return option;
@@ -233,18 +234,18 @@ export function createMetricQuery(
     const cursor = svg('line', { class: 'metric-cursor', x1: 0, x2: 0, y1: MARGIN.top, y2: HEIGHT - MARGIN.bottom });
     cursor.setAttribute('visibility', 'hidden');
     root.append(brush, cursor);
-    const tooltip = document.createElement('div');
+    const tooltip = create('div');
     tooltip.className = 'metric-tooltip';
     tooltip.hidden = true;
-    const legend = document.createElement('ul');
+    const legend = create('ul');
     legend.className = 'metric-legend';
     legend.append(
       ...data.series.map((series, index) => {
-        const item = document.createElement('li');
-        const swatch = document.createElement('span');
+        const item = create('li');
+        const swatch = create('span');
         swatch.className = `metric-swatch metric-color-${index % COLORS}`;
         const latest = series.points.at(-1);
-        const text = document.createElement('span');
+        const text = create('span');
         text.textContent = `${seriesName(series)}${latest ? ` · ${formatMetric(latest[1], series.unit)}` : ''}`;
         item.append(swatch, text);
         return item;

@@ -1,3 +1,13 @@
+/**
+ * `document.createElement` under a short name. The panel builds some 270 elements, and the minified script keeps
+ * `document.createElement` in full at every call site; an imported function is one or two letters.
+ */
+export function create<K extends keyof HTMLElementTagNameMap>(tag: K): HTMLElementTagNameMap[K];
+export function create(tag: string): HTMLElement;
+export function create(tag: string): HTMLElement {
+  return document.createElement(tag);
+}
+
 export function element<T extends HTMLElement = HTMLElement>(id: string): T {
   const node = document.getElementById(id);
   if (!node) throw new Error(`Missing viewer element: ${id}`);
@@ -291,14 +301,14 @@ export function setLabel(button: HTMLElement, text: string) {
   else button.textContent = text;
 }
 export function cell(text: string | number | boolean | undefined, className?: string) {
-  const element = document.createElement('td');
+  const element = create('td');
   element.textContent = String(text ?? '');
   if (className) element.className = className;
   return element;
 }
 
 export function emptyMessage(text: string) {
-  const message = document.createElement('p');
+  const message = create('p');
   message.className = 'popover-empty';
   message.textContent = text;
   return message;

@@ -7,6 +7,7 @@ import type { TabRailItem } from '../tab-rail';
 import type { WebviewApi } from '../types';
 import { serviceColor } from './service-color';
 import { formatDuration } from './trace';
+import { create } from '../dom';
 
 const REFRESH_MS = 5000;
 const MEASURE_LABELS: Record<MetricSeriesView['measure'], string> = {
@@ -238,14 +239,14 @@ export function createMetricList(
       elements.metricDetail.replaceChildren();
       return;
     }
-    const header = document.createElement('div');
+    const header = create('div');
     header.className = 'metric-detail-header';
-    const title = document.createElement('h3');
+    const title = create('h3');
     title.textContent = series.name;
-    const value = document.createElement('strong');
+    const value = create('strong');
     value.className = 'metric-detail-value';
     value.textContent = latestText(series);
-    const close = document.createElement('button');
+    const close = create('button');
     close.type = 'button';
     close.className = 'icon-button';
     close.textContent = '×';
@@ -256,36 +257,36 @@ export function createMetricList(
       render();
     });
     header.append(title, value, close);
-    const about = document.createElement('p');
+    const about = create('p');
     about.className = 'metric-detail-about';
     about.textContent = details(series).split('\n').join(' · ');
     elements.metricDetail.replaceChildren(header, sparkline(series.points, 'metric-spark metric-chart-large'), about);
   }
 
   function card(series: MetricSeriesView): HTMLElement {
-    const item = document.createElement('div');
+    const item = create('div');
     item.setAttribute('role', 'listitem');
-    const button = document.createElement('button');
+    const button = create('button');
     button.type = 'button';
     button.className = `metric-card${series.key === selected ? ' selected' : ''}`;
     button.dataset.key = series.key;
     button.title = details(series);
     button.setAttribute('aria-pressed', String(series.key === selected));
-    const name = document.createElement('span');
+    const name = create('span');
     name.className = 'metric-name';
     name.textContent = series.name;
-    const source = document.createElement('span');
+    const source = create('span');
     source.className = 'metric-service';
-    const dot = document.createElement('span');
+    const dot = create('span');
     dot.className = 'service-dot';
     dot.style.background = serviceColor(series.service);
     source.append(dot, document.createTextNode(series.service));
-    const attributes = document.createElement('span');
+    const attributes = create('span');
     attributes.className = 'metric-attributes';
     attributes.textContent = series.attributes.map(([key, value]) => `${key}=${value}`).join(' ');
-    const bottom = document.createElement('span');
+    const bottom = create('span');
     bottom.className = 'metric-card-bottom';
-    const latest = document.createElement('span');
+    const latest = create('span');
     latest.className = 'metric-latest';
     latest.textContent = latestText(series);
     bottom.append(latest, sparkline(series.points));

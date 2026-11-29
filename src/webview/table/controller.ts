@@ -1,7 +1,7 @@
 import type { LogEvent } from '../../core/types';
 import type { HostMessage } from '../../protocol/messages';
 import type { Elements } from '../dom';
-import { element, emptyMessage } from '../dom';
+import { create, element, emptyMessage } from '../dom';
 import { EventScope } from '../event-scope';
 import type { ViewerState } from '../state';
 import type { ViewerActions, WebviewApi } from '../types';
@@ -92,12 +92,12 @@ export function createTable(
 
   function ensureSpacers() {
     if (topSpacer) return;
-    topSpacer = document.createElement('tr');
+    topSpacer = create('tr');
     topSpacer.className = 'virtual-spacer';
-    topSpacer.append(document.createElement('td'));
-    bottomSpacer = document.createElement('tr');
+    topSpacer.append(create('td'));
+    bottomSpacer = create('tr');
     bottomSpacer.className = 'virtual-spacer';
-    bottomSpacer.append(document.createElement('td'));
+    bottomSpacer.append(create('td'));
   }
 
   // Rows are a fixed height (no wrapping, see .message-button), so one
@@ -328,7 +328,7 @@ export function createTable(
     state.columnOrder = displayedColumns.map((column) => column.key);
     columnElements = new Map(
       displayedColumns.map((column) => {
-        const col = document.createElement('col');
+        const col = create('col');
         col.dataset.column = column.key;
         return [column.key, col];
       }),
@@ -339,18 +339,18 @@ export function createTable(
     head.replaceChildren(
       ...displayedColumns.map((column) => {
         const { key, label } = column;
-        const th = document.createElement('th');
+        const th = create('th');
         th.dataset.column = key;
-        const grip = document.createElement('span');
+        const grip = create('span');
         grip.className = 'column-grip';
         grip.textContent = '⠿';
         grip.title = `Drag to move ${label}`;
         grip.draggable = true;
         th.append(grip);
-        const sortButton = document.createElement('button');
+        const sortButton = create('button');
         sortButton.type = 'button';
         sortButton.className = 'column-sort';
-        const labelText = document.createElement('span');
+        const labelText = create('span');
         labelText.className = 'column-label';
         labelText.textContent = label;
         sortButton.append(labelText);
@@ -364,7 +364,7 @@ export function createTable(
                 : key === 'base:source'
                   ? 'stream'
                   : label;
-        const indicator = document.createElement('span');
+        const indicator = create('span');
         indicator.className = 'sort-indicator';
         indicator.textContent =
           state.selectedSort === sortKey ? (state.selectedSortDirection === 'asc' ? '↑' : '↓') : '↕';
@@ -429,7 +429,7 @@ export function createTable(
           for (const item of head.querySelectorAll?.('.column-drop-target') ?? [])
             item.classList.remove?.('column-drop-target');
         });
-        const handle = document.createElement('span');
+        const handle = create('span');
         handle.className = 'resize-handle';
         handle.dataset.column = key;
         // Only a pointer can drag the edge, so assistive technology is not offered it.
@@ -443,7 +443,7 @@ export function createTable(
         scope.listen(handle, 'click', (event) => event.stopPropagation?.());
         th.append(handle);
         if (key.startsWith('field:')) {
-          const remove = document.createElement('button');
+          const remove = create('button');
           remove.type = 'button';
           remove.className = 'remove-column';
           remove.textContent = '×';
@@ -562,10 +562,10 @@ export function createTable(
     }
     elements.fieldList.replaceChildren(
       ...choices.map((label) => {
-        const row = document.createElement('label');
+        const row = create('label');
         row.className = 'field-toggle';
         row.dataset.field = label;
-        const input = document.createElement('input');
+        const input = create('input');
         input.type = 'checkbox';
         input.checked = currentColumns.includes(label);
         scope.listen(input, 'change', () => {

@@ -3,6 +3,7 @@ import type { Elements } from '../dom';
 import type { EventScope } from '../event-scope';
 import type { ViewerState } from '../state';
 import { timeZoneOption } from '../time';
+import { create } from '../dom';
 
 export interface AnalysisActions {
   /** Narrow the current search by a term, such as a time range or a field value. */
@@ -88,12 +89,12 @@ export function createAnalysis(elements: Elements, state: ViewerState, actions?:
   }
 
   function chartLegend(items: { className: string; label: string }[]) {
-    const legend = document.createElement('div');
+    const legend = create('div');
     legend.className = 'chart-legend';
     for (const item of items) {
-      const entry = document.createElement('span');
+      const entry = create('span');
       entry.className = 'chart-legend-item';
-      const swatch = document.createElement('span');
+      const swatch = create('span');
       swatch.className = `chart-legend-swatch ${item.className}`;
       entry.append(swatch, document.createTextNode(item.label));
       legend.append(entry);
@@ -102,12 +103,12 @@ export function createAnalysis(elements: Elements, state: ViewerState, actions?:
   }
 
   function emptySection(title: string) {
-    const section = document.createElement('section');
+    const section = create('section');
     section.className = 'chart-section chart-wide';
-    const heading = document.createElement('h3');
+    const heading = create('h3');
     heading.textContent = title;
     section.append(heading);
-    const empty = document.createElement('p');
+    const empty = create('p');
     empty.textContent = 'No data in this range.';
     section.append(empty);
     return section;
@@ -123,14 +124,14 @@ export function createAnalysis(elements: Elements, state: ViewerState, actions?:
     xFor: (index: number) => number,
     width: number,
   ): HTMLElement {
-    const axis = document.createElement('div');
+    const axis = create('div');
     axis.className = 'chart-axis';
     axis.setAttribute('aria-hidden', 'true');
     const tickEvery = Math.max(1, Math.round(bucketCount / 6));
     for (let index = 0; index < bucketCount; index += tickEvery) {
       const time = bucketTime(range, bucketCount, index);
       if (time === undefined) continue;
-      const label = document.createElement('span');
+      const label = create('span');
       label.className = 'chart-axis-label';
       label.style.left = `${((xFor(index) / width) * 100).toFixed(2)}%`;
       label.textContent = formatClock(time, range);
@@ -141,10 +142,10 @@ export function createAnalysis(elements: Elements, state: ViewerState, actions?:
 
   /** A chart's title, with its scale beside it in quieter text. */
   function chartHeading(title: string, scale: string): HTMLElement {
-    const heading = document.createElement('h3');
+    const heading = create('h3');
     heading.className = 'chart-heading';
     heading.textContent = title;
-    const note = document.createElement('span');
+    const note = create('span');
     note.className = 'chart-scale';
     note.textContent = scale;
     heading.append(note);
@@ -162,7 +163,7 @@ export function createAnalysis(elements: Elements, state: ViewerState, actions?:
   ) {
     const bucketCount = rate.length;
     if (!bucketCount || !rate.some((item) => item.count > 0)) return emptySection('Volume by level');
-    const section = document.createElement('section');
+    const section = create('section');
     section.className = 'chart-section chart-wide';
     const max = Math.max(1, ...rate.map((item) => item.count));
     section.append(chartHeading('Volume by level', `up to ${count(max)} a bar`));
@@ -245,7 +246,7 @@ export function createAnalysis(elements: Elements, state: ViewerState, actions?:
     // An image's parts are hidden from assistive technology, so a chart whose bars can be clicked is a group of them.
     if (svg.querySelector('[role="button"]')) svg.setAttribute('role', 'group');
     const axis = xAxisTicks(bucketCount, range, (index) => index * (barWidth + barGap) + barWidth / 2, width);
-    const selection = document.createElement('div');
+    const selection = create('div');
     selection.className = 'volume-selection-bar';
     selection.hidden = true;
     brush(svg, selection, { rate, errors, range, barWidth, barGap, plotBottom: padTop + plotHeight });
@@ -327,13 +328,13 @@ export function createAnalysis(elements: Elements, state: ViewerState, actions?:
       const to = bucketTime(range, bucketCount, high + 1)!;
       const logs = rate.slice(low, high + 1).reduce((sum, item) => sum + item.count, 0);
       const errorCount = chart.errors.slice(low, high + 1).reduce((sum, item) => sum + item.count, 0);
-      const text = document.createElement('span');
+      const text = create('span');
       text.textContent = `${formatClock(from, range)} – ${formatClock(to, range)} selected · ${count(logs)} log${logs === 1 ? '' : 's'}${errorCount ? `, ${count(errorCount)} error${errorCount === 1 ? '' : 's'}` : ''}`;
-      const showLogs = document.createElement('button');
+      const showLogs = create('button');
       showLogs.type = 'button';
       showLogs.textContent = 'Show in Logs';
       showLogs.dataset.term = `timestamp:[${new Date(from).toISOString()} TO ${new Date(to).toISOString()}]`;
-      const clear = document.createElement('button');
+      const clear = create('button');
       clear.type = 'button';
       clear.textContent = 'Clear';
       scope.listen(clear, 'click', () => {
@@ -364,7 +365,7 @@ export function createAnalysis(elements: Elements, state: ViewerState, actions?:
   function latencyChart(latency: AnalysisResult['latency'], range: AnalysisResult['range']) {
     const bucketCount = latency.length;
     if (!bucketCount || !latency.some((item) => item.count > 0)) return emptySection('Latency');
-    const section = document.createElement('section');
+    const section = create('section');
     section.className = 'chart-section chart-wide';
     const max = Math.max(1, ...latency.map((item) => Math.max(item.average, item.p95)));
     section.append(chartHeading('Latency', `up to ${count(Math.round(max))} ms`));
@@ -427,12 +428,12 @@ export function createAnalysis(elements: Elements, state: ViewerState, actions?:
   }
 
   function sparkline(values: number[]) {
-    const el = document.createElement('span');
+    const el = create('span');
     el.className = 'sparkline';
     el.setAttribute('aria-hidden', 'true');
     const max = Math.max(1, ...values);
     for (const value of values) {
-      const bar = document.createElement('span');
+      const bar = create('span');
       bar.className = value ? 'sparkline-bar' : 'sparkline-bar empty';
       bar.style.height = `${Math.max(8, (value / max) * 100)}%`;
       el.append(bar);
@@ -441,33 +442,33 @@ export function createAnalysis(elements: Elements, state: ViewerState, actions?:
   }
 
   function section(title: string, className = 'chart-section') {
-    const element = document.createElement('section');
+    const element = create('section');
     element.className = className;
-    const heading = document.createElement('h3');
+    const heading = create('h3');
     heading.textContent = title;
     element.append(heading);
     return element;
   }
 
   function empty(text: string) {
-    const element = document.createElement('p');
+    const element = create('p');
     element.className = 'analysis-empty';
     element.textContent = text;
     return element;
   }
 
   function tile(label: string, value: string, detail?: string, tone?: 'error') {
-    const element = document.createElement('div');
+    const element = create('div');
     element.className = tone ? `analysis-tile tone-${tone}` : 'analysis-tile';
-    const name = document.createElement('span');
+    const name = create('span');
     name.className = 'tile-label';
     name.textContent = label;
-    const number = document.createElement('strong');
+    const number = create('strong');
     number.className = 'tile-value';
     number.textContent = value;
     element.append(name, number);
     if (detail) {
-      const note = document.createElement('span');
+      const note = create('span');
       note.className = 'tile-detail';
       note.textContent = detail;
       element.append(note);
@@ -500,7 +501,7 @@ export function createAnalysis(elements: Elements, state: ViewerState, actions?:
 
   function summaryTiles(analysis: AnalysisResult) {
     const summary = analysis.summary;
-    const tiles = document.createElement('div');
+    const tiles = create('div');
     tiles.className = 'analysis-tiles chart-wide';
     if (!summary) return tiles;
     tiles.append(tile('Logs', count(summary.events), span(analysis.range)));
@@ -552,22 +553,22 @@ export function createAnalysis(elements: Elements, state: ViewerState, actions?:
     tone = '',
   ) {
     const interactive = target.source !== undefined || !!target.term;
-    const row = document.createElement(interactive ? 'button' : 'div');
+    const row = create(interactive ? 'button' : 'div');
     if (interactive) (row as HTMLButtonElement).type = 'button';
     row.className = interactive ? 'bar-row' : 'bar-row static';
     if (target.source !== undefined) row.dataset.source = target.source;
     else if (target.term) row.dataset.term = target.term;
     row.title = `${label}: ${count(value)} (${percent(value, total)})${interactive ? '. Click to show these events.' : ''}`;
-    const name = document.createElement('span');
+    const name = create('span');
     name.className = 'bar-label';
     name.textContent = label;
-    const track = document.createElement('span');
+    const track = create('span');
     track.className = 'bar-track';
-    const fill = document.createElement('span');
+    const fill = create('span');
     fill.className = `bar-fill${tone ? ` ${tone}` : ''}`;
     fill.style.width = `${Math.max(1, (value / Math.max(1, max)) * 100)}%`;
     track.append(fill);
-    const amount = document.createElement('span');
+    const amount = create('span');
     amount.className = 'bar-count';
     amount.textContent = count(value);
     row.append(name, track, amount);
@@ -614,7 +615,7 @@ export function createAnalysis(elements: Elements, state: ViewerState, actions?:
   }
 
   function newBadge() {
-    const badge = document.createElement('span');
+    const badge = create('span');
     badge.className = 'new-pattern';
     badge.textContent = 'New';
     badge.title = 'First seen in the last quarter of this range';
@@ -628,35 +629,35 @@ export function createAnalysis(elements: Elements, state: ViewerState, actions?:
     max: number,
     extra: { level?: string; detail?: string },
   ) {
-    const row = document.createElement(item.query ? 'button' : 'div');
+    const row = create(item.query ? 'button' : 'div');
     if (item.query) (row as HTMLButtonElement).type = 'button';
     row.className = item.query ? 'group-row' : 'group-row static';
     if (item.query) row.dataset.term = item.query;
     row.title = `${item.pattern && item.pattern !== item.message ? `Example: ${item.message}` : item.message}${item.query ? '\nClick to show these events' : ''}`;
     if (extra.level) {
-      const level = document.createElement('span');
+      const level = create('span');
       level.className = `level ${extra.level}`;
       level.textContent = extra.level;
       row.append(level);
     }
-    const amount = document.createElement('span');
+    const amount = create('span');
     amount.className = 'group-count';
     amount.textContent = count(item.count);
-    const share = document.createElement('span');
+    const share = create('span');
     share.className = 'group-share';
     share.textContent = percent(item.count, total);
-    const shareBar = document.createElement('span');
+    const shareBar = create('span');
     shareBar.className = 'group-share-bar';
     shareBar.style.width = `${Math.max(2, (item.count / Math.max(1, max)) * 100)}%`;
     share.append(shareBar);
-    const body = document.createElement('span');
+    const body = create('span');
     body.className = 'group-body';
-    const text = document.createElement('span');
+    const text = create('span');
     text.className = 'group-text';
     text.textContent = item.pattern ?? item.message;
     body.append(text);
     if (extra.detail) {
-      const detail = document.createElement('span');
+      const detail = create('span');
       detail.className = 'group-detail';
       detail.textContent = extra.detail;
       body.append(detail);
@@ -709,9 +710,9 @@ export function createAnalysis(elements: Elements, state: ViewerState, actions?:
       const sample = item.sampleIds[item.sampleIds.length - 1];
       if (sample === undefined || !actions?.investigate) return row;
       // The row is itself a button, so Investigate sits beside it rather than in it.
-      const entry = document.createElement('div');
+      const entry = create('div');
       entry.className = 'group-item';
-      const button = document.createElement('button');
+      const button = create('button');
       button.type = 'button';
       button.className = 'group-investigate';
       button.textContent = 'Investigate';
@@ -725,7 +726,7 @@ export function createAnalysis(elements: Elements, state: ViewerState, actions?:
     };
     for (const item of errorGroups.slice(0, allErrorGroups ? errorGroups.length : shown)) groups.append(errorRow(item));
     if (errorGroups.length > shown && !allErrorGroups) {
-      const more = document.createElement('button');
+      const more = create('button');
       more.type = 'button';
       more.className = 'show-more';
       more.textContent = `Show all ${count(errorGroups.length)}`;
@@ -737,7 +738,7 @@ export function createAnalysis(elements: Elements, state: ViewerState, actions?:
     }
     if (!errorGroups.length) groups.append(empty('No errors in these logs.'));
     content.append(groups);
-    const breakdowns = document.createElement('div');
+    const breakdowns = create('div');
     breakdowns.className = 'analysis-breakdowns chart-wide';
     breakdowns.append(statusSection(analysis.statusCodes ?? []), ...(analysis.topValues ?? []).map(facetSection));
     content.append(breakdowns);

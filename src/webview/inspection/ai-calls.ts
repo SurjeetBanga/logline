@@ -2,7 +2,7 @@ import type { GenAiCall, GenAiCallDetail, GenAiMessage, GenAiPart, GenAiSummary 
 import { roleTitle } from '../../core/otel/gen-ai';
 import type { Snapshot } from '../../protocol/messages';
 import type { Elements } from '../dom';
-import { cell } from '../dom';
+import { create, cell } from '../dom';
 import type { EventScope } from '../event-scope';
 import type { TabRailItem } from '../tab-rail';
 import type { WebviewApi } from '../types';
@@ -290,7 +290,7 @@ export function createAiCalls(
   }
 
   function callRow(call: GenAiCall): HTMLTableRowElement {
-    const row = document.createElement('tr');
+    const row = create('tr');
     row.className = `ai-call-row${call.error ? ' trace-error' : ''}`;
     row.dataset.traceId = call.traceId;
     row.dataset.spanId = call.spanId;
@@ -347,7 +347,7 @@ export function createAiCalls(
     elements.aiCallPrevious.disabled = view.position <= 0;
     elements.aiCallNext.disabled = view.position >= count - 1;
     if (!view.messages.length) {
-      const note = document.createElement('p');
+      const note = create('p');
       note.className = 'ai-empty';
       note.textContent = call.hasContent
         ? 'This call recorded content Logline does not recognize.'
@@ -370,17 +370,17 @@ export function createAiCalls(
 }
 
 function tile(label: string, value: string, detail?: string) {
-  const element = document.createElement('div');
+  const element = create('div');
   element.className = 'analysis-tile';
-  const name = document.createElement('span');
+  const name = create('span');
   name.className = 'tile-label';
   name.textContent = label;
-  const number = document.createElement('strong');
+  const number = create('strong');
   number.className = 'tile-value';
   number.textContent = value;
   element.append(name, number);
   if (detail) {
-    const note = document.createElement('span');
+    const note = create('span');
     note.className = 'tile-detail';
     note.textContent = detail;
     element.append(note);
@@ -434,24 +434,24 @@ function modelTiles(model: GenAiSummary['models'][number]): HTMLElement[] {
 }
 
 function block(summary: string, body: HTMLElement[], open: boolean, className = 'ai-block'): HTMLDetailsElement {
-  const details = document.createElement('details');
+  const details = create('details');
   details.className = className;
   details.open = open;
-  const heading = document.createElement('summary');
+  const heading = create('summary');
   heading.textContent = summary;
   details.append(heading, ...body);
   return details;
 }
 
 function pre(text: string): HTMLElement {
-  const element = document.createElement('pre');
+  const element = create('pre');
   element.className = 'ai-code';
   element.textContent = text;
   return element;
 }
 
 function cutNote(): HTMLElement {
-  const note = document.createElement('p');
+  const note = create('p');
   note.className = 'ai-cut';
   note.textContent = 'Showing the first 16 KB.';
   return note;
@@ -462,11 +462,11 @@ function partBlock(part: GenAiPart, detail: GenAiCallDetail): HTMLElement {
   const open = length < OPEN_BELOW_CHARACTERS;
   const cut = part.truncated ? [cutNote()] : [];
   if (part.kind === 'text') {
-    const text = document.createElement('div');
+    const text = create('div');
     text.className = 'ai-text';
     text.textContent = part.text ?? '';
     if (!cut.length) return text;
-    const wrapper = document.createElement('div');
+    const wrapper = create('div');
     wrapper.append(text, ...cut);
     return wrapper;
   }
@@ -476,7 +476,7 @@ function partBlock(part: GenAiPart, detail: GenAiCallDetail): HTMLElement {
     const outcome = run ? ` · ${run.error ? 'failed' : 'ok'} · ${formatDuration(run.durationMs)}` : '';
     const body = [pre(part.value ?? ''), ...cut];
     if (run?.result !== undefined) {
-      const label = document.createElement('p');
+      const label = create('p');
       label.className = 'ai-result-label';
       label.textContent = run.error && run.errorMessage ? `Result · ${run.errorMessage}` : 'Result';
       body.push(label, pre(run.result), ...(run.truncated ? [cutNote()] : []));
@@ -491,9 +491,9 @@ function partBlock(part: GenAiPart, detail: GenAiCallDetail): HTMLElement {
 }
 
 function messageBlock(message: GenAiMessage, detail: GenAiCallDetail): HTMLElement {
-  const article = document.createElement('article');
+  const article = create('article');
   article.className = `ai-message ai-role-${message.role.replace(/[^a-z]/gi, '')}${message.output ? ' ai-output' : ''}`;
-  const heading = document.createElement('h4');
+  const heading = create('h4');
   heading.textContent = roleTitle(message);
   // Instructions and the tools on offer matter less than the exchange, so they start collapsed.
   if (message.role === 'system') {

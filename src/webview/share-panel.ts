@@ -2,6 +2,7 @@ import type { AgentSetupView, ConnectionView, Snapshot } from '../protocol/messa
 import type { Elements } from './dom';
 import type { EventScope } from './event-scope';
 import type { WebviewApi } from './types';
+import { create } from './dom';
 
 type ShareElements = Pick<
   Elements,
@@ -91,27 +92,27 @@ export function createSharePanel(
 
   function agentList(rows: AgentRow[]): HTMLElement[] {
     return rows.map((row) => {
-      const item = document.createElement('div');
+      const item = create('div');
       item.className = 'share-agent';
-      const text = document.createElement('span');
+      const text = create('span');
       text.className = 'share-agent-text';
-      const name = document.createElement('span');
+      const name = create('span');
       name.className = 'share-agent-name';
       name.textContent = row.name;
-      const detail = document.createElement('span');
+      const detail = create('span');
       detail.className = 'share-hint';
       detail.textContent = row.detail;
       text.append(name, detail);
       item.append(text);
       if (row.state) {
-        const state = document.createElement('span');
+        const state = create('span');
         state.className = `share-agent-state ${row.state.tone}`;
         state.textContent = row.state.text;
         item.append(state);
       }
       if (row.connect) {
         const agent = row.connect;
-        const connect = document.createElement('button');
+        const connect = create('button');
         connect.type = 'button';
         connect.className = 'share-connect';
         connect.textContent = 'Connect…';
@@ -128,12 +129,12 @@ export function createSharePanel(
 
   function connectionList(connections: ConnectionView[]): HTMLElement[] {
     return connections.map((connection) => {
-      const item = document.createElement('div');
+      const item = create('div');
       item.className = 'share-connection';
-      const name = document.createElement('span');
+      const name = create('span');
       name.className = 'share-agent-name';
       name.textContent = connection.label;
-      const toggle = document.createElement('button');
+      const toggle = create('button');
       toggle.type = 'button';
       toggle.className = 'share-allow';
       toggle.setAttribute('aria-pressed', String(connection.agents));
