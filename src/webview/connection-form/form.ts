@@ -34,21 +34,20 @@ export function createConnectionForm(api: FormApi, root: HTMLElement) {
   const ctx: FormContext = { api, s, el, act };
   const { details, connectHeading, title, labelInput } = el;
 
+  Object.assign(act, createFields(ctx), {
+    /** What a test covers: everything but the name. */
+    tested: () => JSON.stringify({ ...s.draft, label: '' }),
+    renderDetails,
+  });
   const services = createServices(ctx);
   const databases = createDatabases(ctx);
   Object.assign(
     act,
     createSteps(ctx),
-    createFields(ctx),
     createTypeStep(ctx),
     createTestPane(ctx),
     createLogsStep(ctx),
     createPreview(ctx),
-    {
-      /** What a test covers: everything but the name. */
-      tested: () => JSON.stringify({ ...s.draft, label: '' }),
-      renderDetails,
-    },
   );
 
   /** How to connect: the fields of the chosen type. */

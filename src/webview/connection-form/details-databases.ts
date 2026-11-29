@@ -5,6 +5,7 @@ import type { FormContext } from './context';
 /** How to connect to a database: a server by URL or fields, MongoDB, or a SQLite file. */
 export function createDatabases(ctx: FormContext) {
   const { api, s, act } = ctx;
+  const { field, secretField, profileField, choice, changed, renderDetails } = act;
   const { details } = ctx.el;
   function serverDetails(): Child[] {
     const name = s.draft.type === 'mysql' ? 'MySQL' : 'Postgres';
@@ -46,7 +47,7 @@ export function createDatabases(ctx: FormContext) {
           }
         }
         refresh();
-        act.changed();
+        changed();
       },
       onkeydown: (event: KeyboardEvent) => {
         if (event.key === 'Enter') act.runTest();
@@ -65,10 +66,10 @@ export function createDatabases(ctx: FormContext) {
         : h(
             'div',
             { className: 'grid server' },
-            act.field('host', 'Host', { placeholder: 'db.example.com', onInput: (value) => set('host', value) }),
-            act.field('port', 'Port', { inputMode: 'numeric', onInput: (value) => set('port', value) }),
-            act.field('database', 'Database', { onInput: (value) => set('database', value) }),
-            act.field('user', 'User', { onInput: (value) => set('user', value) }),
+            field('host', 'Host', { placeholder: 'db.example.com', onInput: (value) => set('host', value) }),
+            field('port', 'Port', { inputMode: 'numeric', onInput: (value) => set('port', value) }),
+            field('database', 'Database', { onInput: (value) => set('database', value) }),
+            field('user', 'User', { onInput: (value) => set('user', value) }),
             h(
               'label',
               { className: 'check wide' },
@@ -79,7 +80,7 @@ export function createDatabases(ctx: FormContext) {
                 onchange: (event: Event) => {
                   s.draft.ssl = (event.target as HTMLInputElement).checked;
                   refresh();
-                  act.changed();
+                  changed();
                 },
               }),
               'Require TLS, checking the server’s certificate',
@@ -92,17 +93,17 @@ export function createDatabases(ctx: FormContext) {
     }
     const auth =
       s.draft.auth === 'iam'
-        ? act.profileField(
+        ? profileField(
             'AWS profile that signs the token',
             'A 15-minute token is made for each connection, so no password is stored. TLS is required.',
           )
-        : act.secretField(
+        : secretField(
             'password',
             'Password',
             'Leave empty if the server needs none. Kept in VS Code secret storage, never in settings.',
           );
     return [
-      act.choice(
+      choice(
         'entry',
         'Enter the server as',
         s.entry,
@@ -114,12 +115,12 @@ export function createDatabases(ctx: FormContext) {
           s.entry = value;
           s.urlText = '';
           s.urlInvalid = false;
-          act.renderDetails();
+          renderDetails();
         },
       ),
       connection,
       iamHint,
-      act.choice(
+      choice(
         'auth',
         'Sign in with',
         s.draft.auth,
@@ -129,8 +130,8 @@ export function createDatabases(ctx: FormContext) {
         ],
         (value) => {
           s.draft.auth = value;
-          act.renderDetails();
-          act.changed();
+          renderDetails();
+          changed();
         },
       ),
       auth,
@@ -138,9 +139,9 @@ export function createDatabases(ctx: FormContext) {
   }
 
   function mongoDetails(): Child[] {
-    const password = act.secretField('password', 'Password');
+    const password = secretField('password', 'Password');
     // A database of its own is asked for only when the URL does not end with one, or one was saved apart from it.
-    const database = act.field('database', 'Database', {
+    const database = field('database', 'Database', {
       hint: 'The database the logs are in. The URL does not name one, or only names where to sign in.',
     });
     const refresh = () => {
@@ -149,7 +150,7 @@ export function createDatabases(ctx: FormContext) {
     };
     refresh();
     return [
-      act.field('url', 'MongoDB URL', {
+      field('url', 'MongoDB URL', {
         placeholder: 'mongodb+srv://reader@cluster0.example.net/app',
         wide: true,
         hint: 'A password in the URL moves to the password field, so the saved URL never holds one.',
@@ -191,7 +192,7 @@ export function createDatabases(ctx: FormContext) {
             oninput: (event: Event) => {
               s.draft.path = (event.target as HTMLInputElement).value;
               s.outsideWorkspace = false;
-              act.changed('path');
+              changed('path');
             },
             onkeydown: (event: KeyboardEvent) => {
               if (event.key === 'Enter') act.runTest();
