@@ -31,9 +31,9 @@ import { Configuration } from './configuration';
 import { LogTransfer } from './log-transfer';
 import { handleMessage } from './message-router';
 import { buildSnapshot } from './snapshot';
+import { PanelRequests } from './panel-requests';
 import { TaskLifecycle } from './tasks/lifecycle';
 import { ViewNotifications } from './onboarding/view-notifications';
-import type { FormOpen } from './connections/connection-session';
 import { TerminalCapture } from './terminal-capture';
 import {
   GUIDE_SEEN_KEY,
@@ -56,14 +56,7 @@ import { AgentSharing, openChat } from './agent/agent-sharing';
 import { ChangedLines, ChangeScope } from '../core/code/changed-lines';
 import { LogSiteIndex, LogSiteTracker } from '../core/code/log-sites';
 import type { LogEvent, SessionSummary } from '../core/types';
-import type {
-  AgentHintView,
-  CompareRequest,
-  CompareView,
-  DetailLinks,
-  DoctorAction,
-  RowEvent,
-} from '../protocol/messages';
+import type { AgentHintView, DetailLinks, DoctorAction, RowEvent } from '../protocol/messages';
 import type { LogBreakpoints } from './editor/log-breakpoints';
 import { doctorMode, type LogDoctor } from './editor/log-doctor';
 import type { RuntimeErrors } from './editor/runtime-errors';
@@ -80,7 +73,7 @@ import { CONNECTION_TYPES, queryFeatures, shellVariant } from '../core/usage-eve
 import type { Usage, UsageSummarySource } from './usage';
 import type { FeedbackOpen } from '../core/feedback';
 import type { UpdateCheck } from './onboarding/update-check';
-import { feedbackSendable, sendFeedback } from './onboarding/feedback';
+import { sendFeedback } from './onboarding/feedback';
 
 /** `<agent> <folder>` for each folder where the rail's offer of an agent's sessions was dismissed. */
 const AGENT_HINTS_DISMISSED_KEY = 'logline.agentHints.dismissed';
@@ -132,7 +125,6 @@ export class LogsController {
   readonly remoteMetrics: RemoteMetrics;
   /** Production errors compared with local runs, for the Compare tab. */
   readonly compare: ProductionCompare;
-  private pendingCompare?: CompareRequest;
   readonly debug = new DebugCapture(
     this.config,
     this.registry,
@@ -185,17 +177,8 @@ export class LogsController {
   investigator?: Investigator;
   /** Carries tool calls from Claude Code, Codex, and other MCP clients; attached at activation. */
   agentBridge?: AgentBridge;
-  private pendingQuery?: string;
-  private pendingTrace?: string;
-  private pendingSource?: string;
-  private pendingRun?: string;
-  private pendingReveal?: { target: string; fallback?: string };
-  private pendingForm?: FormOpen;
-  private pendingTour = false;
-  private pendingFeedback?: FeedbackOpen;
-  private pendingAbout?: AboutInfo;
-  /** What About Logline last showed. */
-  private aboutShown?: AboutInfo;
+  /** What the next snapshot carries to the Logs panel. */
+  private readonly requests = new PanelRequests(this);
   readonly transfer = new LogTransfer(this.store, this.config, this.ingestion, this.state);
   readonly searches: SavedSearches;
   private readonly globalState: Pick<vscode.ExtensionContext, 'globalState'>['globalState'];
@@ -260,9 +243,13 @@ export class LogsController {
       (sourceId, runId, query) => this.showSource(sourceId, runId, query),
       this.remoteMetrics,
       context.globalState,
-      (open, focus) => this.showConnectionForm(open, focus),
+      (open, focus) => this.requests.showConnectionForm(open, focus),
     );
-    this.compare = new ProductionCompare(this.store, this.registry, (view) => void this.comparisonFinished(view));
+    this.compare = new ProductionCompare(
+      this.store,
+      this.registry,
+      (view) => void this.requests.comparisonFinished(view),
+    );
     this.registry.records.onStart = (record) => {
       const kind = captureKind(record);
       this.usage?.capture(kind, kind === 'terminal' ? this.captureByDefault() : undefined);
@@ -349,21 +336,17 @@ export class LogsController {
     this.registry.pruneEmptyCompleted(['debug', 'otel'], (serverId, id) => this.store.sessionEventCount(serverId, id));
     this.compare.check();
     const {
-      pendingQuery: applyQuery,
-      pendingTrace: openTrace,
-      pendingSource: applySource,
-      pendingRun: applyRun,
-      pendingCompare: openCompare,
-      pendingReveal: reveal,
-      pendingTour: startTour,
-      pendingForm: openConnectionForm,
-      pendingFeedback: openFeedback,
-      pendingAbout: openAbout,
-    } = this;
-    this.pendingTour = false;
-    this.pendingFeedback = this.pendingAbout = undefined;
-    this.pendingQuery = this.pendingTrace = this.pendingSource = this.pendingRun = this.pendingCompare = undefined;
-    this.pendingReveal = this.pendingForm = undefined;
+      applyQuery,
+      openTrace,
+      applySource,
+      applyRun,
+      openCompare,
+      reveal,
+      startTour,
+      openConnectionForm,
+      openFeedback,
+      openAbout,
+    } = this.requests.take();
     // The guide's first steps tick off from what was done; a search is remembered once it happens.
     const query = request.query?.trim() ?? '';
     if (query) this.markProgress('searched');
@@ -507,7 +490,7 @@ export class LogsController {
         clear: () => this.clear(),
         stop: (serverId, sessionId) => this.stop(serverId, sessionId),
         removeSource: (serverId) => this.removeSource(serverId),
-        about: () => this.aboutShown,
+        about: () => this.requests.about(),
         removeRun: (sessionId) => this.removeRun(sessionId),
         removeFinishedRuns: (serverId) => this.removeFinishedRuns(serverId),
         reloadAgentSessions: (serverId, sessionId) => this.reloadAgentSessions(serverId, sessionId),
@@ -560,37 +543,35 @@ export class LogsController {
     );
   }
   /** Filter the Logs panel from the editor. The next snapshot carries the query, so a panel that is still loading applies it too. */
-  async showQuery(query: string): Promise<void> {
-    this.pendingQuery = query;
-    await vscode.commands.executeCommand('logline.logs.focus');
-    this.notifications.send({ type: 'update' });
-  }
-  /** A local run of the compared source finished: say what it means for the production errors. */
-  private async comparisonFinished(view: CompareView): Promise<void> {
-    this.usage?.record('compare_production', { ok: true });
-    const choice = await vscode.window.showInformationMessage(
-      `${view.local.label} finished: ${view.summary}`,
-      'Show Comparison',
-    );
-    if (choice !== 'Show Comparison') return;
-    this.pendingCompare = {
-      baselineServerId: view.baseline.serverId,
-      ...(view.baseline.sessionId ? { baselineSessionId: view.baseline.sessionId } : {}),
-      localServerId: view.local.serverId,
-    };
-    await vscode.commands.executeCommand('logline.logs.focus');
-    this.notifications.send({ type: 'update' });
+  showQuery(query: string): Promise<void> {
+    return this.requests.showQuery(query);
   }
   /**
    * Select a source, and optionally one of its runs and a search, in the Logs
    * panel, delivered with the next snapshot like showQuery.
    */
-  async showSource(sourceId: string, runId?: string, query?: string): Promise<void> {
-    this.pendingSource = sourceId;
-    this.pendingRun = runId;
-    if (query !== undefined) this.pendingQuery = query;
-    await vscode.commands.executeCommand('logline.logs.focus');
-    this.notifications.send({ type: 'update' });
+  showSource(sourceId: string, runId?: string, query?: string): Promise<void> {
+    return this.requests.showSource(sourceId, runId, query);
+  }
+  /** Point at a control in the Logs panel for the guide's Show me, delivered with the next snapshot like showQuery. */
+  reveal(target: string, fallback?: string): Promise<void> {
+    return this.requests.reveal(target, fallback);
+  }
+  /** Start the panel tour from the Command Palette or the guide, with the next snapshot like showQuery. */
+  startTour(): Promise<void> {
+    return this.requests.startTour();
+  }
+  /** Open Suggest a feature or Vote on what's next in the Logs panel, with the next snapshot like the tour. */
+  openFeedback(mode: FeedbackOpen['mode']): Promise<void> {
+    return this.requests.openFeedback(mode);
+  }
+  /** Open the About dialog in the Logs panel, with the next snapshot like the feedback form. */
+  openAbout(info: AboutInfo): Promise<void> {
+    return this.requests.openAbout(info);
+  }
+  /** Open a trace in the Logs panel, delivered with the next snapshot like showQuery. */
+  showTrace(traceId: string): Promise<void> {
+    return this.requests.showTrace(traceId);
   }
   /** An agent's tool call, from its actions in the inspector. */
   async agentCall(id: number, action: 'logs' | 'transcript' | 'terminal'): Promise<void> {
@@ -639,18 +620,6 @@ export class LogsController {
     // Pasted, not run: the person reads it and presses Enter.
     terminal.sendText(command, false);
   }
-  /** Show the Connection form as a tab of the Logs panel, delivered with the next snapshot like reveal. */
-  private async showConnectionForm(open: FormOpen, focus: boolean): Promise<void> {
-    this.pendingForm = open;
-    if (focus) await vscode.commands.executeCommand('logline.logs.focus');
-    this.notifications.send({ type: 'update' });
-  }
-  /** Point at a control in the Logs panel for the guide's Show me, delivered with the next snapshot like showQuery. */
-  async reveal(target: string, fallback?: string): Promise<void> {
-    this.pendingReveal = { target, ...(fallback ? { fallback } : {}) };
-    await vscode.commands.executeCommand('logline.logs.focus');
-    this.notifications.send({ type: 'update' });
-  }
   /** How far someone has got, for the guide's Get started steps. Each step stays done once it is. */
   guideProgress(): GuideProgress {
     if (this.store.total > 0) this.markProgress('captured');
@@ -682,31 +651,6 @@ export class LogsController {
   /** The welcome was shown: it does not show again, whether or not it was answered. */
   welcomed(): void {
     void Promise.resolve(this.globalState.update(WELCOME_KEY, true)).catch(() => undefined);
-  }
-  /** Start the panel tour from the Command Palette or the guide, with the next snapshot like showQuery. */
-  async startTour(): Promise<void> {
-    this.usage?.record('tour', { step: 'started' });
-    this.pendingTour = true;
-    await vscode.commands.executeCommand('logline.logs.focus');
-    this.notifications.send({ type: 'update' });
-  }
-  /** Open Suggest a feature or Vote on what's next in the Logs panel, with the next snapshot like the tour. */
-  async openFeedback(mode: FeedbackOpen['mode']): Promise<void> {
-    this.pendingFeedback = { mode, sendable: feedbackSendable(this.usage) };
-    await vscode.commands.executeCommand('logline.logs.focus');
-    this.notifications.send({ type: 'update' });
-  }
-  /** Open the About dialog in the Logs panel, with the next snapshot like the feedback form. */
-  async openAbout(info: AboutInfo): Promise<void> {
-    this.pendingAbout = this.aboutShown = info;
-    await vscode.commands.executeCommand('logline.logs.focus');
-    this.notifications.send({ type: 'update' });
-  }
-  /** Open a trace in the Logs panel, delivered with the next snapshot like showQuery. */
-  async showTrace(traceId: string): Promise<void> {
-    this.pendingTrace = traceId;
-    await vscode.commands.executeCommand('logline.logs.focus');
-    this.notifications.send({ type: 'update' });
   }
   logSiteFor(event: LogEvent): { label: string; open(): Promise<void> } | undefined {
     return this.siteLinks.logSiteFor(event);
