@@ -9,7 +9,7 @@
 // scripts/perf-compare.mjs runs this against two builds on the same machine and fails on regressions.
 // Each case is independent: one that cannot load in an older build is reported as unavailable.
 import assert from 'node:assert/strict';
-import { statSync, writeFileSync } from 'node:fs';
+import { existsSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { pathToFileURL } from 'node:url';
@@ -25,7 +25,14 @@ const { values: args } = parseArgs({
 });
 const root = path.resolve(args.root);
 const only = args.only ? new Set(args.only.split(',')) : undefined;
-const load = (module) => import(pathToFileURL(path.join(root, 'out', module)).href);
+// core/ and vscode/ modules sit in feature folders (core/query/query.js). Builds from before that change keep them flat
+// (core/query.js), and CI runs this script against them, so a missing file falls back to the flat path. Remove the
+// fallback once .github/performance-baseline points past the change.
+const flat = (module) => module.replace(/^(core|vscode)\/[a-z]+\/(?=[^/]+$)/, '$1/');
+const load = (module) => {
+  const built = path.join(root, 'out', module);
+  return import(pathToFileURL(existsSync(built) ? built : path.join(root, 'out', flat(module))).href);
+};
 const gc = globalThis.gc ?? (() => {});
 
 const RETAINED = 50000;
@@ -199,7 +206,7 @@ timed('frame', 'Frame 10,000 lines with stack traces and Compose prefixes', asyn
   };
 });
 timed('otlp', 'Read an OTLP/JSON request of 2,000 log records', async () => {
-  const { readLogs } = await load('core/otlp.js');
+  const { readLogs } = await load('core/otel/otlp.js');
   const request = {
     resourceLogs: [
       {
@@ -275,8 +282,8 @@ const logTable = { table: 'app_logs', timestamp: 'created_at', level: 'severity'
 timed('remote-rows', 'Turn 5,000 fetched table rows into events, filtered by the search', async () => {
   const { LogStore } = await load('core/log-store.js');
   const { Ingestion } = await load('capture/ingestion.js');
-  const { matchesQuery } = await load('core/query.js');
-  const { rowFilter, rowRoles, rowToLine } = await load('core/remote-query.js');
+  const { matchesQuery } = await load('core/query/query.js');
+  const { rowFilter, rowRoles, rowToLine } = await load('core/query/remote-query.js');
   const rows = tableRows(5000);
   const roles = rowRoles(Object.keys(rows[0]), logTable);
   const filter = rowFilter('level:error /took \\d+ ms/');
@@ -376,7 +383,7 @@ timed('loki-logs', 'Turn 5,000 Loki lines, JSON and plain text, into events', as
 timed('ci-logs', 'Turn a 5,000-line CI job log, with steps, colours, and failed tests, into events', async () => {
   const { LogStore } = await load('core/log-store.js');
   const { Ingestion } = await load('capture/ingestion.js');
-  const { parseJobLog } = await load('core/ci-log.js');
+  const { parseJobLog } = await load('core/connections/ci-log.js');
   const stamp = (i) => new Date(receivedAt.getTime() + i * 10).toISOString().replace('Z', '0000Z');
   const lines = Array.from({ length: 5000 }, (_, i) => {
     if (i % 500 === 0) return `${stamp(i)} ##[group]Run step ${i / 500}`;
@@ -468,7 +475,7 @@ timed('gcp-logs', 'Turn 5,000 Cloud Logging entries, JSON and text, into events'
   };
 });
 timed('remote-sql', 'Turn 1,000 searches into SQL for a log table', async () => {
-  const { buildSqlLogQuery } = await load('core/remote-query.js');
+  const { buildSqlLogQuery } = await load('core/query/remote-query.js');
   const table = {
     time: 'iso',
     columns: Object.keys(tableRows(1)[0]).map((name) => ({ name, type: name.endsWith('id') ? 'INTEGER' : 'TEXT' })),
@@ -483,7 +490,7 @@ timed('remote-sql', 'Turn 1,000 searches into SQL for a log table', async () => 
   };
 });
 timed('mongo-filter', 'Turn 1,000 searches into MongoDB filters for a log collection', async () => {
-  const { buildMongoLogQuery } = await load('core/mongo-query.js');
+  const { buildMongoLogQuery } = await load('core/query/mongo-query.js');
   const fields = [
     ...Object.keys(tableRows(1)[0]).map((name) => ({ name, type: name.endsWith('id') ? 'number' : 'string' })),
     { name: 'http.status', type: 'number' },
@@ -499,7 +506,7 @@ timed('mongo-filter', 'Turn 1,000 searches into MongoDB filters for a log collec
 });
 timed('mongo-docs', 'Turn 5,000 fetched MongoDB documents, with dates and nested fields, into log lines', async () => {
   const { plainDocument } = await load('capture/connectors/mongo.js');
-  const { rowRoles, rowToLine } = await load('core/remote-query.js');
+  const { rowRoles, rowToLine } = await load('core/query/remote-query.js');
   const documents = tableRows(5000).map((row, i) => ({
     ...row,
     _id: { _bsontype: 'ObjectId', toHexString: () => i.toString(16).padStart(24, '0') },
@@ -544,12 +551,12 @@ const httpAttributes = (i) => ({
   'user_agent.original': 'checkout/1.0',
 });
 timed('otlp-spans', 'Read an OTLP/JSON request of 2,000 spans', async () => {
-  const { readSpans } = await load('core/otlp.js');
+  const { readSpans } = await load('core/otel/otlp.js');
   const request = spanRequest(2000, httpAttributes);
   return () => readSpans(request);
 });
 timed('otlp-genai', 'Read 50 LLM call spans with 50 KB of messages each', async () => {
-  const { readSpans } = await load('core/otlp.js');
+  const { readSpans } = await load('core/otel/otlp.js');
   const messages = JSON.stringify([{ role: 'user', parts: [{ type: 'text', content: 'w'.repeat(50 * 1024) }] }]);
   const request = spanRequest(50, () => ({
     'gen_ai.operation.name': 'chat',
@@ -559,8 +566,8 @@ timed('otlp-genai', 'Read 50 LLM call spans with 50 KB of messages each', async 
   return () => readSpans(request);
 });
 timed('ai-calls', 'List AI calls among 20,000 spans, 2,000 of them GenAI', async () => {
-  const { readSpans } = await load('core/otlp.js');
-  const { summarizeGenAi } = await load('core/gen-ai.js');
+  const { readSpans } = await load('core/otel/otlp.js');
+  const { summarizeGenAi } = await load('core/otel/gen-ai.js');
   const spans = readSpans(
     spanRequest(20000, (i) =>
       i % 10
@@ -587,7 +594,7 @@ timed('redact', 'Redact 1,000 lines that carry credentials', async () => {
   };
 });
 timed('usage', 'Count the operators of 1,000 new searches and check 1,000 usage events', async () => {
-  const { parseQuery } = await load('core/query.js');
+  const { parseQuery } = await load('core/query/query.js');
   const { queryFeatures, sanitizeUsage } = await load('core/usage-events.js');
   const queries = Array.from(
     { length: 1000 },
@@ -605,7 +612,7 @@ timed('usage', 'Count the operators of 1,000 new searches and check 1,000 usage 
   };
 });
 timed('sites', 'Index 200 source files and attribute 1,000 events', async () => {
-  const { LogSiteIndex, extractLogSites } = await load('core/log-sites.js');
+  const { LogSiteIndex, extractLogSites } = await load('core/code/log-sites.js');
   const { parseLogLine } = await load('core/log-event.js');
   // Each statement has a word of its own, as in real code; the index finds candidates by their longest word.
   const files = Array.from({ length: 200 }, (_, f) => [
@@ -628,7 +635,7 @@ timed('sites', 'Index 200 source files and attribute 1,000 events', async () => 
 });
 
 timed('inline-values', 'Read the values 200 log statements show after their lines, structured and plain', async () => {
-  const { siteValue } = await load('core/inline-value.js');
+  const { siteValue } = await load('core/code/inline-value.js');
   const { parseLogLine } = await load('core/log-event.js');
   // An editor's worth of statements: half log JSON with fields of their own, half fill placeholders in plain text.
   const statements = Array.from({ length: 200 }, (_, s) =>
@@ -650,7 +657,7 @@ timed('inline-values', 'Read the values 200 log statements show after their line
 });
 
 timed('sites-shared', 'Attribute 1,000 events among 4,000 statements that share their words', async () => {
-  const { LogSiteIndex, extractLogSites } = await load('core/log-sites.js');
+  const { LogSiteIndex, extractLogSites } = await load('core/code/log-sites.js');
   const { parseLogLine } = await load('core/log-event.js');
   // Statements told apart only by numbers and short words, such as `retry 2 of 5 failed`.
   const files = Array.from({ length: 200 }, (_, f) => [
@@ -678,7 +685,7 @@ timed(
   'runtime-errors',
   'Count 10,000 events, one in ten an error with a stack, by the line that raised it',
   async () => {
-    const { RuntimeErrorTracker } = await load('core/runtime-errors.js');
+    const { RuntimeErrorTracker } = await load('core/errors/runtime-errors.js');
     const { parseLogLine } = await load('core/log-event.js');
     const events = Array.from({ length: 10000 }, (_, i) =>
       parseLogLine(
@@ -713,7 +720,7 @@ timed('page', 'Newest page of 50,000 retained events', async () => {
 });
 timed('query', 'Evaluate a search over 50,000 events', async () => {
   const { store } = await retained();
-  const { parseQuery, matchesQuery } = await load('core/query.js');
+  const { parseQuery, matchesQuery } = await load('core/query/query.js');
   const parsed = parseQuery('level:error status:500 message:"request 4"');
   const events = store.all();
   return () => {
@@ -723,10 +730,10 @@ timed('query', 'Evaluate a search over 50,000 events', async () => {
   };
 });
 // Regular expressions run on RE2, whose every call costs microseconds; a search uses native expressions where
-// they give RE2's answers (src/core/regex-plan.ts).
+// they give RE2's answers (src/core/query/regex-plan.ts).
 const regexSearch = (pattern) => async () => {
   const { store } = await retained();
-  const { parseQuery, matchesQuery } = await load('core/query.js');
+  const { parseQuery, matchesQuery } = await load('core/query/query.js');
   const parsed = parseQuery(pattern);
   const events = store.all();
   return () => {
@@ -746,7 +753,7 @@ timed(
   regexSearch('/"status":5\\d+/'),
 );
 timed('regex-parse', 'Parse a search with a regular expression three times, as a refresh does', async () => {
-  const { parseQuery } = await load('core/query.js');
+  const { parseQuery } = await load('core/query/query.js');
   return () => {
     for (let i = 0; i < 3; i++) parseQuery('level:error /retry.?(after|in)\\s\\d+/');
   };
@@ -786,7 +793,7 @@ timed('sort', 'Sort 50,000 events by durationMs', async () => {
 });
 timed('agent-search', 'Agent search page of 200', async () => {
   const { store } = await retained();
-  const { AgentLogAccess } = await load('vscode/agent-access.js');
+  const { AgentLogAccess } = await load('vscode/agent/agent-access.js');
   const { SessionRegistry } = await load('capture/session-registry.js');
   const access = new AgentLogAccess(store, new SessionRegistry(), () => RETAINED);
   const { shareId } = access.shareAll();
@@ -794,7 +801,7 @@ timed('agent-search', 'Agent search page of 200', async () => {
 });
 timed('agent-analyze', 'Agent analysis of the newest 10,000', async () => {
   const { store } = await retained();
-  const { AgentLogAccess } = await load('vscode/agent-access.js');
+  const { AgentLogAccess } = await load('vscode/agent/agent-access.js');
   const { SessionRegistry } = await load('capture/session-registry.js');
   const access = new AgentLogAccess(store, new SessionRegistry(), () => RETAINED);
   const { shareId } = access.shareAll();
@@ -802,8 +809,8 @@ timed('agent-analyze', 'Agent analysis of the newest 10,000', async () => {
 });
 timed('traces', 'List traces from 20,000 spans and 50,000 events', async () => {
   const { store } = await retained();
-  const { readSpans } = await load('core/otlp.js');
-  const { SpanStore, summarizeTraces } = await load('core/traces.js');
+  const { readSpans } = await load('core/otel/otlp.js');
+  const { SpanStore, summarizeTraces } = await load('core/otel/traces.js');
   // The span store as the Traces list reads it: 20,000 spans in 1,250 traces.
   const spans = new SpanStore();
   for (const span of readSpans(spanRequest(20000, httpAttributes))) spans.add(span);
@@ -1026,7 +1033,7 @@ timed('panel-refresh', 'Place 50 new rows after the 950 the Logs panel holds, 20
 
 // AI usage: what the status bar reads from Codex's session files every few seconds.
 timed('codex-usage', 'Read 10,000 Codex session lines', async () => {
-  const { CodexUsageTally, readCodexLine } = await load('core/codex-usage.js');
+  const { CodexUsageTally, readCodexLine } = await load('core/agents/codex-usage.js');
   const now = Date.now();
   const timestamp = new Date(now).toISOString();
   const lines = Array.from({ length: 10000 }, (_, i) =>
