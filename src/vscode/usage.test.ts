@@ -3,82 +3,77 @@ import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'n
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import type * as vscode from 'vscode';
+import { fakeVscode } from '../test/vscode-fake';
 import { withVscode } from '../test/vscode-mock';
 import { USAGE_EVENTS, type UsageEnvironment } from '../core/usage-events';
 
-const host = {
+const telemetry = {
   usageEnabled: true,
   errorsEnabled: true,
-  settings: new Map<string, unknown>(),
-  messages: [] as string[],
-  answer: undefined as string | undefined,
-  opened: [] as string[],
-  lines: [] as string[],
-  configListener: undefined as ((event: { affectsConfiguration(key: string): boolean }) => void) | undefined,
   stateListener: undefined as (() => void) | undefined,
 };
-const mock = {
-  ExtensionMode: { Production: 1, Development: 2, Test: 3 },
-  ConfigurationTarget: { Global: 1 },
-  UIKind: { Desktop: 1, Web: 2 },
+const fake = fakeVscode({
   version: '1.105.1',
-  Uri: { parse: (value: string) => ({ toString: () => value }) },
   env: {
-    appName: 'Visual Studio Code',
-    uiKind: 1,
-    openExternal: async (uri: { toString(): string }) => void host.opened.push(uri.toString()),
-    createTelemetryLogger(
-      sender: { sendEventData(name: string, data?: Record<string, unknown>): void },
-      options: { ignoreBuiltInCommonProperties?: boolean },
-    ) {
-      assert.equal(options.ignoreBuiltInCommonProperties, true, 'no machine or session ids from VS Code');
+    createTelemetryLogger(sender: vscode.TelemetrySender, options?: vscode.TelemetryLoggerOptions) {
+      assert.equal(options?.ignoreBuiltInCommonProperties, true, 'no machine or session ids from VS Code');
       return {
         get isUsageEnabled() {
-          return host.usageEnabled;
+          return telemetry.usageEnabled;
         },
         get isErrorsEnabled() {
-          return host.errorsEnabled;
+          return telemetry.errorsEnabled;
         },
-        logUsage: (name: string, data: Record<string, unknown>) => {
-          if (host.usageEnabled) sender.sendEventData(`surjeetbanga.logline/${name}`, data);
+        logUsage: (name: string, data?: Record<string, unknown>) => {
+          if (telemetry.usageEnabled) sender.sendEventData(`surjeetbanga.logline/${name}`, data);
         },
-        logError: (name: string, data: Record<string, unknown>) => {
-          if (host.errorsEnabled) sender.sendEventData(`surjeetbanga.logline/${name}`, data);
+        logError: (name: string | Error, data?: Record<string, unknown>) => {
+          if (telemetry.errorsEnabled) sender.sendEventData(`surjeetbanga.logline/${String(name)}`, data);
         },
-        onDidChangeEnableStates: (listener: () => void) => {
-          host.stateListener = listener;
+        onDidChangeEnableStates: (listener: (logger: vscode.TelemetryLogger) => unknown) => {
+          telemetry.stateListener = listener as () => void;
           return { dispose() {} };
         },
         dispose() {},
       };
     },
   },
-  workspace: {
-    getConfiguration: () => ({
-      get: (key: string, fallback: unknown) => (host.settings.has(key) ? host.settings.get(key) : fallback),
-      update: async (key: string, value: unknown) => void host.settings.set(key, value),
-    }),
-    onDidChangeConfiguration: (listener: typeof host.configListener) => {
-      host.configListener = listener;
-      return { dispose() {} };
-    },
+});
+const host = {
+  get usageEnabled() {
+    return telemetry.usageEnabled;
   },
-  window: {
-    showInformationMessage: async (message: string) => {
-      host.messages.push(message);
-      return host.answer;
-    },
-    createOutputChannel: () => ({
-      appendLine: (line: string) => void host.lines.push(line),
-      clear: () => void (host.lines.length = 0),
-      show() {},
-      dispose() {},
-    }),
+  set usageEnabled(value: boolean) {
+    telemetry.usageEnabled = value;
   },
-  commands: { registerCommand: () => ({ dispose() {} }) },
+  get errorsEnabled() {
+    return telemetry.errorsEnabled;
+  },
+  set errorsEnabled(value: boolean) {
+    telemetry.errorsEnabled = value;
+  },
+  /** Logline's settings, by their keys without `logline.`. */
+  settings: {
+    set: (key: string, value: unknown) => fake.settings.set(`logline.${key}`, value),
+    delete: (key: string) => fake.settings.set(`logline.${key}`, undefined),
+    clear: () => fake.settings.clear(),
+  },
+  messages: fake.messages.info,
+  set answer(answer: string | undefined) {
+    fake.messages.answer = answer;
+  },
+  opened: fake.opened,
+  /** What the Logline Usage output channel shows. */
+  get lines() {
+    return fake.outputs.get('Logline Usage')?.lines ?? [];
+  },
+  /** Tell Logline that these settings changed. */
+  configChanged: (...keys: string[]) => fake.settings.fire(...keys),
+  stateListener: () => telemetry.stateListener?.(),
 };
 const { Usage, counted, usageVocabulary, usageEnvironment, HELPFUL_DELAY_MS } = withVscode(
-  mock,
+  fake.vscode,
   () => require('./usage') as typeof import('./usage'),
 );
 
@@ -119,7 +114,9 @@ function setup(
     willFile?: string;
   } = {},
 ) {
-  Object.assign(host, { usageEnabled: true, errorsEnabled: true, answer: undefined, messages: [], opened: [] });
+  Object.assign(telemetry, { usageEnabled: true, errorsEnabled: true });
+  fake.messages.clear();
+  fake.opened.length = 0;
   host.settings.clear();
   const sent: { event: string; distinct_id: string; properties: Record<string, unknown> }[] = [];
   const bodies: string[] = [];
@@ -307,13 +304,13 @@ test('turning usage counts off drops what is queued', async () => {
   usage.start();
   usage.command('logline.showLogs');
   host.settings.set('telemetry.enabled', false);
-  host.configListener?.({ affectsConfiguration: (key) => key === 'logline.telemetry.enabled' });
+  host.configChanged('logline.telemetry.enabled');
   host.settings.delete('telemetry.enabled');
   await usage.flush();
   assert.deepEqual(sent, []);
   usage.command('logline.showLogs');
   host.usageEnabled = false;
-  host.stateListener?.();
+  host.stateListener();
   host.usageEnabled = true;
   await usage.flush();
   assert.deepEqual(sent, [], 'and so does VS Code turning telemetry off');
@@ -514,8 +511,8 @@ test('a changed setting is sent by name, with its value only when it is a choice
   usage.start();
   host.settings.set('captureTerminals', true);
   host.settings.set('redactionFields', ['customer_email']);
-  host.configListener?.({ affectsConfiguration: (key) => key === 'logline.captureTerminals' });
-  host.configListener?.({ affectsConfiguration: (key) => key === 'logline.redactionFields' });
+  host.configChanged('logline.captureTerminals');
+  host.configChanged('logline.redactionFields');
   await usage.flush();
   assert.deepEqual(
     sent.filter((item) => item.event === 'setting_changed').map((item) => [item.properties.key, item.properties.value]),

@@ -9,6 +9,8 @@ import {
 } from '../core/log-findings';
 import { parseLogLine } from '../core/log-event';
 import { extractLogSites, LogSiteIndex, LogSiteTracker } from '../core/log-sites';
+import type * as vscode from 'vscode';
+import { fakeVscode, Position, Uri } from '../test/vscode-fake';
 import { withVscode } from '../test/vscode-mock';
 
 const event = (id: number, line: string, stream = 'stdout') => parseLogLine(line, stream, id, new Date(0));
@@ -82,48 +84,17 @@ test('a catch block whose exception is not logged is detected across languages',
   assert.equal(uncaughtExceptionVariable('function f() {\n  log.error("outside");\n}\n', 2, 'js'), undefined);
 });
 
-class Range {
-  constructor(
-    readonly startLine: number,
-    readonly startCharacter: number,
-    readonly endLine: number,
-    readonly endCharacter: number,
-  ) {}
-}
-class Position {
-  constructor(
-    readonly line: number,
-    readonly character: number,
-  ) {}
-}
-class Diagnostic {
-  source = '';
-  code = '';
-  constructor(
-    readonly range: Range,
-    readonly message: string,
-    readonly severity: number,
-  ) {}
-}
 class WorkspaceEdit {
   readonly edits: { kind: string; at: unknown; text: string }[] = [];
-  replace(_uri: unknown, range: Range, text: string) {
+  replace(_uri: vscode.Uri, range: vscode.Range, text: string) {
     this.edits.push({ kind: 'replace', at: range, text });
   }
-  insert(_uri: unknown, position: Position, text: string) {
+  insert(_uri: vscode.Uri, position: vscode.Position, text: string) {
     this.edits.push({ kind: 'insert', at: position, text });
   }
 }
-class CodeAction {
-  diagnostics: unknown[] = [];
-  isPreferred = false;
-  edit?: WorkspaceEdit;
-  command?: unknown;
-  constructor(
-    readonly title: string,
-    readonly kind: unknown,
-  ) {}
-}
+/** A code action, as the tests read it. */
+type Action = { title: string; edit?: WorkspaceEdit };
 
 test('log doctor reports runtime evidence on statements and offers fixes', async () => {
   const source = [
@@ -137,39 +108,28 @@ test('log doctor reports runtime evidence on statements and offers fixes', async
     '  logger.info(`cart ${req.id} has ${req.items} items`);',
     '}',
   ].join('\n');
-  const uri = { path: '/w/src/checkout.ts', toString: () => 'file:///w/src/checkout.ts' };
-  const collections = new Map<string, Diagnostic[]>();
+  const uri = Uri.file('/w/src/checkout.ts');
+  const collections = new Map<string, readonly vscode.Diagnostic[]>();
   let sets = 0;
-  const mock = {
-    Range,
-    Position,
-    Diagnostic,
+  const fake = fakeVscode({
     WorkspaceEdit,
-    CodeAction,
-    CodeActionKind: { QuickFix: 'quickfix' },
-    DiagnosticSeverity: { Error: 0, Warning: 1, Information: 2, Hint: 3 },
     languages: {
       createDiagnosticCollection: () => ({
         clear: () => collections.clear(),
-        set: (target: typeof uri, diagnostics: Diagnostic[]) => {
+        set: (target: vscode.Uri, diagnostics?: readonly vscode.Diagnostic[]) => {
           sets++;
-          collections.set(target.path, diagnostics);
+          collections.set(target.path, diagnostics ?? []);
         },
-        delete: (target: typeof uri) => collections.delete(target.path),
+        delete: (target: vscode.Uri) => void collections.delete(target.path),
         dispose() {},
       }),
       registerCodeActionsProvider: () => ({ dispose() {} }),
     },
-    commands: { registerCommand: () => ({ dispose() {} }) },
-    workspace: {
-      textDocuments: [{ uri, getText: () => source }],
-      onDidChangeConfiguration: () => ({ dispose() {} }),
-      onDidChangeTextDocument: () => ({ dispose() {} }),
-      asRelativePath: () => 'src/checkout.ts',
-    },
-  };
+    workspace: { textDocuments: [{ uri, getText: () => source }] },
+  });
+  fake.workspace.folders = ['/w'];
   const { LogDoctor, isIgnored, siteFindings } = withVscode(
-    mock,
+    fake.vscode,
     () => require('./log-doctor') as typeof import('./log-doctor'),
   );
   const index = new LogSiteIndex();
@@ -218,7 +178,7 @@ test('log doctor reports runtime evidence on statements and offers fixes', async
     byCode.get('secret')!.message,
     /Logged a JSON Web Token in field headers\.authorization in 1 event \(eyJh…\[jwt\]\)/,
   );
-  assert.equal(byCode.get('secret')!.range.startLine, 1);
+  assert.equal(byCode.get('secret')!.range.start.line, 1);
   assert.match(byCode.get('missing-exception')!.message, /without the caught exception 'err'/);
   assert.match(byCode.get('noisy')!.message, /Logged 99% of all retained events \(600 of 602\)/);
   assert.match(byCode.get('unstructured')!.message, /Formats 2 values into the message text/);
@@ -243,7 +203,7 @@ test('log doctor reports runtime evidence on statements and offers fixes', async
       document as never,
       undefined as never,
       { diagnostics: [byCode.get(code)] } as never,
-    ) as unknown as CodeAction[];
+    ) as unknown as Action[];
   const pass = actions('missing-exception').find((action) => action.title === "Pass 'err' to the log call")!;
   assert.deepEqual(pass.edit!.edits, [{ kind: 'insert', at: new Position(5, 43), text: ', err' }]);
   assert.equal(
@@ -340,41 +300,32 @@ test('log doctor flags quiet failures, oversized events and errors without reque
     '  logger.error("lookup broke", { key: req.key });',
     '}',
   ].join('\n');
-  const uri = { path: '/w/src/handle.ts', toString: () => 'file:///w/src/handle.ts' };
-  const diagnostics = new Map<string, Diagnostic[]>();
+  const uri = Uri.file('/w/src/handle.ts');
+  const diagnostics = new Map<string, readonly vscode.Diagnostic[]>();
   let report = '';
-  const mock = {
-    Range,
-    Position,
-    Diagnostic,
+  const fake = fakeVscode({
     WorkspaceEdit,
-    CodeAction,
-    CodeActionKind: { QuickFix: 'quickfix' },
-    DiagnosticSeverity: { Error: 0, Warning: 1, Information: 2, Hint: 3 },
     languages: {
       createDiagnosticCollection: () => ({
         clear: () => diagnostics.clear(),
-        set: (target: typeof uri, list: Diagnostic[]) => diagnostics.set(target.path, list),
+        set: (target: vscode.Uri, list?: readonly vscode.Diagnostic[]) => void diagnostics.set(target.path, list ?? []),
         delete: () => undefined,
         dispose() {},
       }),
       registerCodeActionsProvider: () => ({ dispose() {} }),
     },
-    commands: { registerCommand: () => ({ dispose() {} }) },
-    window: { showTextDocument: async () => undefined },
+    window: { showTextDocument: async () => ({}) },
     workspace: {
       textDocuments: [{ uri, getText: () => source }],
-      onDidChangeConfiguration: () => ({ dispose() {} }),
-      onDidChangeTextDocument: () => ({ dispose() {} }),
-      openTextDocument: async ({ content }: { content: string }) => {
-        report = content;
+      openTextDocument: async (options?: { content?: string }) => {
+        report = options?.content ?? '';
         return {};
       },
     },
-  };
-  // The module binds the VS Code API it was first loaded with; load it against this mock.
+  });
+  // The module binds the VS Code API it was first loaded with; load it against this one.
   delete require.cache[require.resolve('./log-doctor')];
-  const { LogDoctor } = withVscode(mock, () => require('./log-doctor') as typeof import('./log-doctor'));
+  const { LogDoctor } = withVscode(fake.vscode, () => require('./log-doctor') as typeof import('./log-doctor'));
   const index = new LogSiteIndex();
   index.setFile('src/handle.ts', extractLogSites('src/handle.ts', source));
   const tracker = new LogSiteTracker(index);
@@ -420,7 +371,7 @@ test('log doctor flags quiet failures, oversized events and errors without reque
     document as never,
     undefined as never,
     { diagnostics: [byCode.get('quiet-failure')] } as never,
-  ) as unknown as CodeAction[];
+  ) as unknown as Action[];
   assert.equal(raise.title, 'Raise to error');
   assert.equal(raise.edit!.edits[0].text, 'error');
   // A leak in output no statement accounts for is listed first, with an example to open.
@@ -445,32 +396,22 @@ test('log doctor flags quiet failures, oversized events and errors without reque
 
 test('log doctor lists OpenTelemetry convention findings per service, in the panel and the health report', async () => {
   let report = '';
-  const mock = {
-    Range,
-    Position,
-    Diagnostic,
+  const fake = fakeVscode({
     WorkspaceEdit,
-    CodeAction,
-    CodeActionKind: { QuickFix: 'quickfix' },
-    DiagnosticSeverity: { Error: 0, Warning: 1, Information: 2, Hint: 3 },
     languages: {
       createDiagnosticCollection: () => ({ clear() {}, set() {}, delete() {}, dispose() {} }),
       registerCodeActionsProvider: () => ({ dispose() {} }),
     },
-    commands: { registerCommand: () => ({ dispose() {} }) },
-    window: { showTextDocument: async () => undefined },
+    window: { showTextDocument: async () => ({}) },
     workspace: {
-      textDocuments: [],
-      onDidChangeConfiguration: () => ({ dispose() {} }),
-      onDidChangeTextDocument: () => ({ dispose() {} }),
-      openTextDocument: async ({ content }: { content: string }) => {
-        report = content;
+      openTextDocument: async (options?: { content?: string }) => {
+        report = options?.content ?? '';
         return {};
       },
     },
-  };
+  });
   delete require.cache[require.resolve('./log-doctor')];
-  const { LogDoctor } = withVscode(mock, () => require('./log-doctor') as typeof import('./log-doctor'));
+  const { LogDoctor } = withVscode(fake.vscode, () => require('./log-doctor') as typeof import('./log-doctor'));
   const index = new LogSiteIndex();
   const telemetry = {
     version: 1,
@@ -516,7 +457,7 @@ test('log doctor lists OpenTelemetry convention findings per service, in the pan
 });
 
 test('health report cells keep log-derived pipes, backslashes, and line breaks inside the cell', () => {
-  const { tableCell } = withVscode({}, () => require('./log-doctor') as typeof import('./log-doctor'));
+  const { tableCell } = withVscode(fakeVscode().vscode, () => require('./log-doctor') as typeof import('./log-doctor'));
   assert.equal(tableCell('api | worker'), 'api \\| worker');
   // An escaped pipe in the source must not turn into an escaped backslash and a bare pipe.
   assert.equal(tableCell('a\\|b'), 'a\\\\\\|b');

@@ -1,28 +1,22 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { fakeVscode } from '../test/vscode-fake';
 import { withVscode } from '../test/vscode-mock';
 
-let servers: unknown[] = [];
+const fake = fakeVscode();
 let picks: number[] = [];
 let inputs: string[] = [];
-const { manageServers } = withVscode(
-  {
-    ConfigurationTarget: { Workspace: 1 },
-    workspace: {
-      getConfiguration: () => ({
-        get: () => servers,
-        update: async (_key: string, value: unknown[]) => {
-          servers = value;
-        },
-      }),
-    },
-    window: {
-      showQuickPick: async (items: unknown[]) => items[picks.shift()!],
-      showInputBox: async () => inputs.shift(),
-    },
-  },
-  () => require('./servers') as typeof import('./servers'),
-);
+fake.prompts.pick = (items) => items[picks.shift()!];
+fake.prompts.input = () => inputs.shift();
+const { manageServers } = withVscode(fake.vscode, () => require('./servers') as typeof import('./servers'));
+
+/** The servers saved for this workspace. */
+let servers: unknown[] = [];
+async function manage() {
+  fake.settings.set('logline.servers', servers, 'workspace');
+  await manageServers();
+  servers = fake.settings.get('logline.servers') as unknown[];
+}
 
 test('editing and deleting duplicate server labels targets only the selected entry', async () => {
   servers = [
@@ -32,13 +26,13 @@ test('editing and deleting duplicate server labels targets only the selected ent
   ];
   picks = [2];
   inputs = ['Worker', 'new-worker'];
-  await manageServers();
+  await manage();
   assert.deepEqual(servers[0], { id: 'api', label: 'Server', command: 'api' });
   assert.deepEqual(servers[1], { id: 'worker', label: 'Worker', command: 'new-worker' });
   assert.equal(servers[2], null, 'unrelated malformed entries are preserved');
   servers[1] = { id: 'worker', label: 'Server', command: 'worker' };
   picks = [3, 1];
-  await manageServers();
+  await manage();
   assert.deepEqual(servers, [{ id: 'api', label: 'Server', command: 'api' }, null]);
 });
 
@@ -46,11 +40,11 @@ test('server management adds a unique saved server and leaves cancelled input un
   servers = [{ id: 'api', label: 'API', command: 'npm start' }];
   picks = [0];
   inputs = ['API', 'npm run api'];
-  await manageServers();
+  await manage();
   assert.deepEqual(servers[1], { id: 'api-2', label: 'API', command: 'npm run api' });
   const before = [...servers];
   picks = [0];
   inputs = ['Cancelled'];
-  await manageServers();
+  await manage();
   assert.deepEqual(servers, before);
 });

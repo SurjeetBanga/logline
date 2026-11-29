@@ -1,26 +1,18 @@
 import assert from 'node:assert/strict';
 import * as path from 'node:path';
 import test from 'node:test';
+import type * as vscode from 'vscode';
+import { fakeContext, fakeVscode, partial, Uri } from '../test/vscode-fake';
 import { withVscode } from '../test/vscode-mock';
 
 let received: ((message: unknown) => void) | undefined;
 let disposed: (() => void) | undefined;
 const posted: unknown[] = [];
-const mock = {
-  Uri: {
-    joinPath: (base: { fsPath: string }, ...parts: string[]) => ({
-      fsPath: path.join(base.fsPath, ...parts),
-      toString() {
-        return this.fsPath;
-      },
-    }),
-  },
-  window: { showErrorMessage: () => undefined },
-};
 const { LogsProvider } = withVscode(
-  mock,
+  fakeVscode().vscode,
   () => require('./logs-view-provider') as typeof import('./logs-view-provider'),
 );
+const context = () => fakeContext({ extensionUri: Uri.file(process.cwd()) });
 
 test('webview provider initializes the bridge, forwards messages, and releases listeners on disposal', async () => {
   received = undefined;
@@ -47,9 +39,9 @@ test('webview provider initializes the bridge, forwards messages, and releases l
     onDidChangeVisibility: () => ({ dispose() {} }),
     webview: {
       cspSource: 'csp',
-      options: undefined as unknown,
+      options: {} as vscode.WebviewOptions,
       html: '',
-      asWebviewUri: (uri: unknown) => uri,
+      asWebviewUri: (uri: vscode.Uri) => uri,
       postMessage: async (message: unknown) => {
         posted.push(message);
         return true;
@@ -72,7 +64,7 @@ test('webview provider initializes the bridge, forwards messages, and releases l
       };
     },
   } as any;
-  new LogsProvider({ extensionUri: { fsPath: process.cwd() } } as any, controller).resolveWebviewView(view);
+  new LogsProvider(context(), controller).resolveWebviewView(view);
   assert.equal(view.webview.options.enableScripts, true);
   assert.equal(view.webview.options.localResourceRoots[0].fsPath, path.join(process.cwd(), 'media'));
   assert.match(view.webview.html, /Logline/);
@@ -100,7 +92,7 @@ test('the panel’s first snapshot counts how long it took to show logs, once', 
     onDidChangeVisibility: () => ({ dispose() {} }),
     webview: {
       cspSource: 'csp',
-      asWebviewUri: (uri: unknown) => uri,
+      asWebviewUri: (uri: vscode.Uri) => uri,
       postMessage: async () => true,
       onDidReceiveMessage: (received: (message: unknown) => void) => {
         listener = received;
@@ -109,7 +101,7 @@ test('the panel’s first snapshot counts how long it took to show logs, once', 
     },
     onDidDispose: () => ({ dispose() {} }),
   } as any;
-  new LogsProvider({ extensionUri: { fsPath: process.cwd() } } as any, controller).resolveWebviewView(view);
+  new LogsProvider(context(), controller).resolveWebviewView(view);
   listener!({ type: 'autocomplete' });
   listener!({ type: 'snapshot' });
   listener!({ type: 'snapshot' });
@@ -130,12 +122,15 @@ test('the panel counts as opened when it resolves in view and each time it retur
       visibilityChanged = listener;
       return { dispose: () => void (visibilityDisposed = true) };
     },
-    onDidDispose: (listener: () => void) => void (disposeView = listener),
+    onDidDispose: (listener: () => void) => {
+      disposeView = listener;
+      return { dispose() {} };
+    },
     webview: {
       cspSource: 'csp',
-      options: undefined as unknown,
+      options: {} as vscode.WebviewOptions,
       html: '',
-      asWebviewUri: (uri: unknown) => uri,
+      asWebviewUri: (uri: vscode.Uri) => uri,
       postMessage: async () => true,
       onDidReceiveMessage: () => ({ dispose() {} }),
     },
@@ -147,7 +142,7 @@ test('the panel counts as opened when it resolves in view and each time it retur
     firstRun: () => false,
     usage: { panelOpened: () => void opened.push('opened') },
   } as any;
-  new LogsProvider({ extensionUri: { fsPath: process.cwd() } } as any, controller).resolveWebviewView(view as any);
+  new LogsProvider(context(), controller).resolveWebviewView(partial<vscode.WebviewView>(view));
   assert.equal(opened.length, 1);
   view.visible = false;
   visibilityChanged();
@@ -165,12 +160,12 @@ test('a panel message that fails is reported and counted, without its text', asy
   const view = {
     visible: false,
     onDidChangeVisibility: () => ({ dispose() {} }),
-    onDidDispose: () => undefined,
+    onDidDispose: () => ({ dispose() {} }),
     webview: {
       cspSource: 'csp',
-      options: undefined as unknown,
+      options: {} as vscode.WebviewOptions,
       html: '',
-      asWebviewUri: (uri: unknown) => uri,
+      asWebviewUri: (uri: vscode.Uri) => uri,
       postMessage: async () => true,
       onDidReceiveMessage: (received: (message: unknown) => void) => {
         listener = received;
@@ -187,7 +182,7 @@ test('a panel message that fails is reported and counted, without its text', asy
       throw new Error('private detail');
     },
   } as any;
-  new LogsProvider({ extensionUri: { fsPath: process.cwd() } } as any, controller).resolveWebviewView(view as any);
+  new LogsProvider(context(), controller).resolveWebviewView(partial<vscode.WebviewView>(view));
   listener({ type: 'details', id: 1 });
   await new Promise((resolve) => setImmediate(resolve));
   assert.deepEqual(counted, [['error', { area: 'panel', code: 'message_failed' }]]);

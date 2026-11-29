@@ -3,32 +3,12 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { fakeVscode, type VscodeFake } from './test/vscode-fake';
 import { withVscode } from './test/vscode-mock';
 
-const registeredCommands: string[] = [];
-const mock = {
-  ConfigurationTarget: { Workspace: 1 },
-  ViewColumn: { Beside: 2 },
-  workspace: {
-    isTrusted: true,
-    workspaceFolders: undefined,
-    getConfiguration: () => ({ get: (_key: string, fallback: unknown) => fallback, update: async () => undefined }),
-    onDidChangeConfiguration: () => ({ dispose() {} }),
-  },
-  window: {
-    terminals: [],
-    registerWebviewViewProvider: () => ({ dispose() {} }),
-    showWarningMessage: () => undefined,
-    showInformationMessage: () => undefined,
-    showErrorMessage: () => undefined,
-  },
-  commands: {
-    registerCommand: (name: string) => {
-      registeredCommands.push(name);
-      return { dispose() {} };
-    },
-    executeCommand: async () => undefined,
-  },
+/** The parts of VS Code every host has, for a window to start in. */
+const basics = {
+  window: { registerWebviewViewProvider: () => ({ dispose() {} }) },
   tasks: {
     registerTaskProvider: () => ({ dispose() {} }),
     onDidStartTask: () => ({ dispose() {} }),
@@ -36,14 +16,21 @@ const mock = {
     onDidEndTaskProcess: () => ({ dispose() {} }),
     onDidEndTask: () => ({ dispose() {} }),
   },
-};
+} satisfies VscodeFake;
+// A host without a status bar or editor features: only what every window starts.
+const fake = fakeVscode({
+  ...basics,
+  window: { ...basics.window, createTerminal: undefined },
+  workspace: { onDidOpenTextDocument: undefined },
+  extensions: { getExtension: undefined },
+});
+fake.statusBar.available = false;
 const { activate, deactivate, opensPanelOnInstall, offersAgentSetup } = withVscode(
-  mock,
+  fake.vscode,
   () => require('./extension') as typeof import('./extension'),
 );
 
 test('activation registers the provider, command/task surfaces, autostart, and idempotent shutdown', async () => {
-  registeredCommands.length = 0;
   // Activation starts the agent bridge, which writes under the home directory: HOME on Unix, USERPROFILE on Windows.
   const saved = { HOME: process.env.HOME, USERPROFILE: process.env.USERPROFILE };
   const home = mkdtempSync(join(tmpdir(), 'logline-home-'));
@@ -59,7 +46,7 @@ test('activation registers the provider, command/task surfaces, autostart, and i
     } as any;
     const result = activate(context);
     assert.ok(result.provider);
-    assert.equal(registeredCommands.length, 51);
+    assert.equal(fake.commands.registered.size, 51);
     assert.ok(context.subscriptions.length >= 20);
     await new Promise((resolve) => setTimeout(resolve, 50));
     assert.ok(existsSync(join(home, '.logline', 'mcp.js')), 'the MCP server script is installed at a stable path');
@@ -83,42 +70,16 @@ test('activation registers the provider, command/task surfaces, autostart, and i
 
 test('activation adds editor features where the host supports them, and follows the agents setting', async () => {
   const disposable = () => ({ dispose() {} });
-  const settings: Record<string, unknown> = {};
-  let configurationChanged: ((event: { affectsConfiguration: (key: string) => boolean }) => void) | undefined;
-  const rich = {
-    ...mock,
-    EventEmitter: class {
-      event = () => disposable();
-      fire() {}
-      dispose() {}
-    },
-    OverviewRulerLane: { Right: 4 },
-    StatusBarAlignment: { Left: 1, Right: 2 },
-    ThemeColor: class {},
-    MarkdownString: class {},
-    CodeActionKind: { QuickFix: 'quickfix' },
+  const rich = fakeVscode({
+    ...basics,
     languages: {
       registerCodeLensProvider: disposable,
       registerHoverProvider: disposable,
       registerCodeActionsProvider: disposable,
       createDiagnosticCollection: () => ({ set() {}, delete() {}, clear() {}, dispose() {} }),
     },
-    extensions: { getExtension: () => undefined },
     debug: { addBreakpoints() {}, removeBreakpoints() {}, breakpoints: [], onDidChangeBreakpoints: disposable },
     workspace: {
-      ...mock.workspace,
-      textDocuments: [],
-      getConfiguration: () => ({
-        get: (key: string, fallback: unknown) => (key in settings ? settings[key] : fallback),
-        update: async () => undefined,
-      }),
-      onDidChangeConfiguration: (listener: typeof configurationChanged) => {
-        configurationChanged = listener;
-        return disposable();
-      },
-      onDidChangeTextDocument: disposable,
-      onDidSaveTextDocument: disposable,
-      onDidChangeWorkspaceFolders: disposable,
       createFileSystemWatcher: () => ({
         onDidChange: disposable,
         onDidCreate: disposable,
@@ -128,18 +89,21 @@ test('activation adds editor features where the host supports them, and follows 
       findFiles: async () => [],
     },
     window: {
-      ...mock.window,
-      visibleTextEditors: [],
-      createTextEditorDecorationType: disposable,
-      onDidChangeVisibleTextEditors: disposable,
+      ...basics.window,
+      createTextEditorDecorationType: () => ({ key: 'decoration', dispose() {} }),
       onDidChangeActiveTextEditor: disposable,
-      createStatusBarItem: () => ({ show() {}, hide() {}, dispose() {} }),
+    },
+  });
+  /** Logline's settings, by their keys without `logline.`. */
+  const settings = {
+    set externalAgents(value: boolean) {
+      rich.settings.set('logline.externalAgents', value);
     },
   };
   // Every module must load again with this VS Code, not come from the first test's cache.
   for (const key of Object.keys(require.cache))
-    if (/[\\/]out-tests[\\/]/.test(key) && !/\.test\.js$|vscode-mock/.test(key)) delete require.cache[key];
-  const extension = withVscode(rich, () => require('./extension') as typeof import('./extension'));
+    if (/[\\/]out-tests[\\/]/.test(key) && !/\.test\.js$|vscode-mock|vscode-fake/.test(key)) delete require.cache[key];
+  const extension = withVscode(rich.vscode, () => require('./extension') as typeof import('./extension'));
 
   const saved = { HOME: process.env.HOME, USERPROFILE: process.env.USERPROFILE };
   process.env.HOME = process.env.USERPROFILE = mkdtempSync(join(tmpdir(), 'logline-home-'));
@@ -168,17 +132,17 @@ test('activation adds editor features where the host supports them, and follows 
 
     // Other settings leave the bridge alone; turning external agents off stops it.
     settings.externalAgents = false;
-    configurationChanged?.({ affectsConfiguration: (key) => key === 'logline.otlp.port' });
+    rich.settings.fire('logline.otlp.port');
     await settle();
     assert.equal(controller.agentBridge.running, true);
-    configurationChanged?.({ affectsConfiguration: (key) => key === 'logline.externalAgents' });
+    rich.settings.fire('logline.externalAgents');
     await settle();
     assert.equal(controller.agentBridge.running, false);
 
     // Turned back on without the bundled MCP script: the failure is reported, not thrown.
     rmSync(join(extensionPath, 'out', 'mcp.js'));
     settings.externalAgents = true;
-    configurationChanged?.({ affectsConfiguration: (key) => key === 'logline.externalAgents' });
+    rich.settings.fire('logline.externalAgents');
     await settle();
     assert.match(warnings.join('\n'), /Logline could not start the agent bridge/);
     assert.equal(controller.agentBridge.running, false);

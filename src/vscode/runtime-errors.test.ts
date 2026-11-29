@@ -2,119 +2,49 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { parseLogLine } from '../core/log-event';
 import { LogStore } from '../core/log-store';
+import type * as vscode from 'vscode';
+import { fakeVscode, partial, Position, Range, SourceBreakpoint, Uri } from '../test/vscode-fake';
 import { withVscode } from '../test/vscode-mock';
-
-class Uri {
-  constructor(readonly path: string) {}
-  get fsPath() {
-    return this.path;
-  }
-  toString() {
-    return `file://${this.path}`;
-  }
-  static file(path: string) {
-    return new Uri(path);
-  }
-}
-class Position {
-  constructor(
-    readonly line: number,
-    readonly character: number,
-  ) {}
-}
-class Range {
-  readonly start: Position;
-  readonly end: Position;
-  constructor(a: number | Position, b: number | Position, c?: number, d?: number) {
-    this.start = typeof a === 'number' ? new Position(a, b as number) : a;
-    this.end = typeof a === 'number' ? new Position(c!, d!) : (b as Position);
-  }
-}
-class Diagnostic {
-  source?: string;
-  constructor(
-    readonly range: Range,
-    readonly message: string,
-    readonly severity: number,
-  ) {}
-}
-class CodeAction {
-  command?: { command: string; arguments: unknown[] };
-  diagnostics?: unknown[];
-  isPreferred?: boolean;
-  constructor(
-    readonly title: string,
-    readonly kind: string,
-  ) {}
-}
-class Location {
-  constructor(
-    readonly uri: Uri,
-    readonly range: Position,
-  ) {}
-}
-class SourceBreakpoint {
-  constructor(readonly location: Location) {}
-}
 
 const stack = (line: number) =>
   `TypeError: boom\n    at charge (/srv/app/src/lib/payments.ts:${line}:20)\n    at x (/srv/app/node_modules/a/b.js:1:1)`;
 
 function harness(mode = 'inline', source = '') {
-  const commands = new Map<string, (...args: unknown[]) => unknown>();
-  const collection = new Map<string, Diagnostic[]>();
+  const collection = new Map<string, readonly vscode.Diagnostic[]>();
   const decorations: { range: Range; renderOptions: { after: { contentText: string } } }[][] = [];
   const breakpoints: SourceBreakpoint[] = [];
   const queries: string[] = [];
   const ran: { serverId: string; command: string }[] = [];
   const terminalOpen = { value: true };
-  let changeListener: ((event: unknown) => void) | undefined;
   const document = {
     uri: Uri.file('/w/src/lib/payments.ts'),
     lineCount: 100,
     lineAt: (line: number) => ({ range: { end: new Position(line, 30) } }),
   };
-  const vscode = {
-    Uri,
-    Position,
-    Range,
-    Diagnostic,
-    CodeAction,
-    Location,
-    SourceBreakpoint,
-    CodeActionKind: { QuickFix: 'quickfix' },
-    DiagnosticSeverity: { Error: 0 },
-    OverviewRulerLane: { Right: 4 },
-    FileType: { File: 1 },
-    ThemeColor: class {},
+  const fake = fakeVscode({
     languages: {
       createDiagnosticCollection: () => ({
-        set: (uri: Uri, diagnostics: Diagnostic[]) => collection.set(uri.toString(), diagnostics),
-        get: (uri: Uri) => collection.get(uri.toString()),
+        set: (uri: vscode.Uri, diagnostics?: readonly vscode.Diagnostic[]) =>
+          void collection.set(uri.toString(), diagnostics ?? []),
+        get: (uri: vscode.Uri) => collection.get(uri.toString()),
         clear: () => collection.clear(),
         dispose() {},
       }),
       registerCodeActionsProvider: () => ({ dispose() {} }),
     },
-    commands: {
-      registerCommand: (id: string, handler: (...args: unknown[]) => unknown) => {
-        commands.set(id, handler);
-        return { dispose() {} };
-      },
-    },
     window: {
       visibleTextEditors: [
         {
           document,
-          setDecorations: (_type: unknown, options: (typeof decorations)[number]) => decorations.push(options),
+          setDecorations: (
+            _type: vscode.TextEditorDecorationType,
+            options: readonly vscode.DecorationOptions[] | readonly vscode.Range[],
+          ) => void decorations.push(options as unknown as (typeof decorations)[number]),
         },
       ],
       createTextEditorDecorationType: () => ({ dispose() {} }),
-      onDidChangeVisibleTextEditors: () => ({ dispose() {} }),
-      showInformationMessage: () => undefined,
     },
     workspace: {
-      workspaceFolders: [{ uri: Uri.file('/w') }],
       fs: {
         readFile: async () => new TextEncoder().encode(source),
         stat: async () => {
@@ -123,19 +53,22 @@ function harness(mode = 'inline', source = '') {
       },
       // The logged path is from a container, so the file is found by its tail.
       findFiles: async () => [Uri.file('/w/src/lib/payments.ts'), Uri.file('/w/test/payments.ts')],
-      onDidChangeTextDocument: (listener: (event: unknown) => void) => {
-        changeListener = listener;
-        return { dispose() {} };
-      },
-      onDidChangeConfiguration: () => ({ dispose() {} }),
     },
-    debug: { addBreakpoints: (added: SourceBreakpoint[]) => breakpoints.push(...added) },
-  };
+    debug: {
+      addBreakpoints: (added: readonly vscode.Breakpoint[]) =>
+        void breakpoints.push(...(added as unknown as readonly SourceBreakpoint[])),
+    },
+  });
+  fake.workspace.folders = ['/w'];
+  const commands = fake.commands.registered;
   const store = new LogStore(1000, 10 * 1024 * 1024);
   let generation = 0;
   // Each harness loads the module afresh against its own mock.
   delete require.cache[require.resolve('./runtime-errors')];
-  const { RuntimeErrors } = withVscode(vscode, () => require('./runtime-errors') as typeof import('./runtime-errors'));
+  const { RuntimeErrors } = withVscode(
+    fake.vscode,
+    () => require('./runtime-errors') as typeof import('./runtime-errors'),
+  );
   const errors = new RuntimeErrors({
     store,
     config: { get: <T>(key: string, fallback: T) => (key === 'runtimeErrors' ? (mode as T) : fallback) },
@@ -212,7 +145,10 @@ function harness(mode = 'inline', source = '') {
     queries,
     document,
     add,
-    edit: (line: number) => changeListener!({ document, contentChanges: [{ range: new Range(line, 0, line, 5) }] }),
+    edit: (line: number) =>
+      fake.events.onDidChangeTextDocument.fire(
+        partial<vscode.TextDocumentChangeEvent>({ document, contentChanges: [{ range: new Range(line, 0, line, 5) }] }),
+      ),
     clear: () => {
       store.clear();
       generation++;
@@ -250,10 +186,11 @@ test('the line that raised an error is marked in the Problems panel and after th
     eventId: 2,
     query: (actions[1].command!.arguments![0] as { query?: string }).query,
     count: 2,
-    location: '/w/src/lib/payments.ts:40',
+    // Named from the workspace folder, as VS Code's asRelativePath gives it.
+    location: 'src/lib/payments.ts:40',
   });
   h.commands.get('logline.breakOnRuntimeError')!(actions[2].command!.arguments![0]);
-  assert.equal(h.breakpoints[0].location.range.line, 39);
+  assert.equal(h.breakpoints[0].location.range.start.line, 39);
   h.errors.dispose();
 });
 
@@ -308,14 +245,13 @@ test('a test that failed in CI marks its source file at the test, and Investigat
   );
   const argument = actions[1].command!.arguments![0] as { ci?: string; location?: string };
   assert.equal(argument.ci, 'CI #7 · build');
-  assert.equal(argument.location, '/w/src/lib/payments.ts:3');
+  assert.equal(argument.location, 'src/lib/payments.ts:3');
   h.errors.dispose();
 });
 
 test('a test is found by its own name in any quote, and line 0 when it is not found or unreadable', async () => {
   const readers = { text: '' as string | Error };
-  const mock = {
-    Uri,
+  const fake = fakeVscode({
     workspace: {
       fs: {
         readFile: async () => {
@@ -324,9 +260,9 @@ test('a test is found by its own name in any quote, and line 0 when it is not fo
         },
       },
     },
-  };
+  });
   delete require.cache[require.resolve('./runtime-errors')];
-  const { testLine } = withVscode(mock, () => require('./runtime-errors') as typeof import('./runtime-errors'));
+  const { testLine } = withVscode(fake.vscode, () => require('./runtime-errors') as typeof import('./runtime-errors'));
   const uri = Uri.file('/w/a.test.ts') as never;
   readers.text = 'x\n  test(\'a\', () => {})\r\n  test("b c", () => {})\n  test(`d`, () => {})';
   assert.equal(await testLine(uri, 'a'), 1);

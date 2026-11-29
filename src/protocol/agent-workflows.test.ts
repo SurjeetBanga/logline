@@ -5,10 +5,12 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { createMcpServer, mcpTools } from '../mcp/server';
 import { AGENT_WORKFLOWS, skillFile, skillName } from './agent-workflows';
+import { fakeVscode } from '../test/vscode-fake';
 import { withVscode } from '../test/vscode-mock';
 
 const temp = () => mkdtempSync(join(tmpdir(), 'logline-skills-'));
-const setup = () => withVscode({}, () => require('../vscode/agent-setup') as typeof import('../vscode/agent-setup'));
+const setup = () =>
+  withVscode(fakeVscode().vscode, () => require('../vscode/agent-setup') as typeof import('../vscode/agent-setup'));
 
 test('workflows only name tools Logline declares, and their skill files have the required front matter', () => {
   const manifest = JSON.parse(readFileSync(join(__dirname, '..', '..', 'package.json'), 'utf8')) as {

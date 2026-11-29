@@ -1,24 +1,19 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { Disposable, fakeVscode } from '../test/vscode-fake';
 import { withVscode } from '../test/vscode-mock';
 
 const registrations = new Map<string, any>();
-const { registerAgentTools, runAgentTool } = withVscode(
-  {
-    lm: {
-      registerTool: (name: string, tool: unknown) => {
-        registrations.set(name, tool);
-        return {
-          dispose() {
-            registrations.delete(name);
-          },
-        };
-      },
-    },
-    MarkdownString: class {
-      constructor(readonly value: string) {}
+const fake = fakeVscode({
+  lm: {
+    registerTool: (name: string, tool: unknown) => {
+      registrations.set(name, tool);
+      return new Disposable(() => registrations.delete(name));
     },
   },
+});
+const { registerAgentTools, runAgentTool } = withVscode(
+  fake.vscode,
   () => require('./agent-tools') as typeof import('./agent-tools'),
 );
 

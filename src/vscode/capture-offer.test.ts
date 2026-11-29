@@ -1,30 +1,21 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { FakeMemento, fakeVscode } from '../test/vscode-fake';
 import { withVscode } from '../test/vscode-mock';
 
-const ui = { asked: [] as string[], answer: undefined as string | undefined | Promise<string | undefined> };
-const errors: string[] = [];
-const mock = {
-  window: {
-    showInformationMessage: async (message: string) => {
-      ui.asked.push(message);
-      return ui.answer;
-    },
-    showErrorMessage: async (message: string) => void errors.push(message),
-  },
-};
+const fake = fakeVscode();
+const ui = { asked: fake.messages.info };
+const errors = fake.messages.errors;
 const { CaptureOffer, CAPTURE_OFFER_LIMIT } = withVscode(
-  mock,
+  fake.vscode,
   () => require('./capture-offer') as typeof import('./capture-offer'),
 );
 
-function memento() {
-  const stored = new Map<string, unknown>();
-  return {
-    stored,
-    get: <T>(key: string) => stored.get(key) as T | undefined,
-    update: async (key: string, value: unknown) => void stored.set(key, value),
-  };
+const memento = () => new FakeMemento();
+/** Forget the notices shown, and answer the next with `answer`, or once `answer` settles. */
+function reset(answer: string | undefined | Promise<string | undefined>) {
+  fake.messages.clear();
+  fake.messages.answer = answer instanceof Promise ? () => answer : answer;
 }
 
 function setup(global = memento()) {
@@ -40,7 +31,7 @@ function setup(global = memento()) {
 }
 
 test('a dev server starting with capture off is offered capture, once per workspace', async () => {
-  Object.assign(ui, { asked: [], answer: 'Capture in This Workspace' });
+  reset('Capture in This Workspace');
   const here = setup();
   assert.equal(await here.offer.commandStarted('git status'), false, 'not for any command');
   assert.equal(await here.offer.commandStarted('npm run dev'), true);
@@ -50,14 +41,14 @@ test('a dev server starting with capture off is offered capture, once per worksp
   assert.equal(await here.offer.commandStarted('npm run dev'), false);
   assert.equal(await setup(here.global).offer.commandStarted('npm run dev'), false, 'a yes ends it everywhere');
 
-  ui.answer = 'Capture Everywhere';
+  fake.messages.answer = 'Capture Everywhere';
   const everywhere = setup();
   await everywhere.offer.commandStarted('docker compose up');
   assert.deepEqual(everywhere.enabled, [true]);
 });
 
 test('a yes that could not be turned on, or saved, does not end the offer elsewhere', async () => {
-  Object.assign(ui, { asked: [], answer: 'Capture in This Workspace' });
+  reset('Capture in This Workspace');
   for (const enable of [async () => false, async () => Promise.reject(new Error('no workspace'))]) {
     const global = memento();
     const offer = new CaptureOffer({ workspace: memento(), global, enable });
@@ -67,7 +58,7 @@ test('a yes that could not be turned on, or saved, does not end the offer elsewh
 });
 
 test('Not Now is asked again in another workspace, and a few times at most', async () => {
-  Object.assign(ui, { asked: [], answer: 'Not Now' });
+  reset('Not Now');
   const global = memento();
   for (let workspace = 0; workspace < CAPTURE_OFFER_LIMIT; workspace++) {
     const next = setup(global);
@@ -81,7 +72,7 @@ test('Not Now is asked again in another workspace, and a few times at most', asy
 
 test('a second dev server starting while the question is open does not ask again', async () => {
   let answer!: (value: string | undefined) => void;
-  Object.assign(ui, { asked: [], answer: new Promise<string | undefined>((resolve) => (answer = resolve)) });
+  reset(new Promise<string | undefined>((resolve) => (answer = resolve)));
   const { offer } = setup();
   const first = offer.commandStarted('npm run dev');
   assert.equal(await offer.commandStarted('npm run dev'), false);
@@ -91,8 +82,7 @@ test('a second dev server starting while the question is open does not ask again
 });
 
 test('a yes that fails is said and asked again in a later session, within the limit', async () => {
-  Object.assign(ui, { asked: [], answer: 'Capture in This Workspace' });
-  errors.length = 0;
+  reset('Capture in This Workspace');
   const global = memento();
   const workspace = memento();
   const steps: string[] = [];
@@ -136,7 +126,8 @@ test('a yes that fails is said and asked again in a later session, within the li
   // An answer does not undo what another window saved while the question was open.
   const shared = memento();
   let answer!: (value: string) => void;
-  ui.answer = new Promise<string | undefined>((resolve) => (answer = resolve));
+  const answered = new Promise<string | undefined>((resolve) => (answer = resolve));
+  fake.messages.answer = () => answered;
   const waiting = setup(shared).offer.commandStarted('npm run dev');
   await new Promise((resolve) => setImmediate(resolve));
   shared.stored.set('logline.captureOffer', { asked: 2 });

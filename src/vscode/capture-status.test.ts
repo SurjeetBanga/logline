@@ -2,49 +2,31 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { LogStore } from '../core/log-store';
 import { matchesQuery, parseQuery } from '../core/query';
+import { FakeMemento, fakeVscode, type FakeStatusBarItem } from '../test/vscode-fake';
 import { withVscode } from '../test/vscode-mock';
 
-const item = { text: '', tooltip: '', name: '', command: '', shown: false, disposed: false };
-const ui = { asked: [] as string[], answer: undefined as string | undefined, focused: 0, withItem: true };
-const registered = new Map<string, () => unknown>();
-const mock = {
-  StatusBarAlignment: { Left: 1 },
-  window: {
-    get createStatusBarItem() {
-      return ui.withItem
-        ? () =>
-            Object.assign(item, {
-              show: () => (item.shown = true),
-              hide: () => (item.shown = false),
-              dispose: () => (item.disposed = true),
-            })
-        : undefined;
-    },
-    showInformationMessage: async (message: string) => {
-      ui.asked.push(message);
-      return ui.answer;
-    },
-  },
-  commands: {
-    registerCommand: (id: string, handler: () => unknown) => {
-      registered.set(id, handler);
-      return { dispose: () => registered.delete(id) };
-    },
-    executeCommand: async (id: string) => {
-      if (id === 'logline.logs.focus') ui.focused++;
-    },
+const fake = fakeVscode();
+const ui = {
+  asked: fake.messages.info,
+  get focused() {
+    return fake.commands.executed.filter((id) => id === 'logline.logs.focus').length;
   },
 };
+const registered = fake.commands.registered;
+/** The status bar item of the window `setup` made. */
+let item: FakeStatusBarItem;
 const { CaptureStatus, ERRORS_QUERY, ERROR_NUDGE_GAP_MS, ERROR_NUDGE_OFF_KEY, isError, statusText } = withVscode(
-  mock,
+  fake.vscode,
   () => require('./capture-status') as typeof import('./capture-status'),
 );
 
 function setup(options: { visible?: boolean; enabled?: boolean } = {}) {
-  Object.assign(item, { text: '', shown: false, disposed: false });
-  Object.assign(ui, { asked: [], answer: undefined, focused: 0, withItem: true });
+  fake.messages.clear();
+  fake.commands.clear();
+  fake.statusBar.available = true;
   const store = new LogStore();
-  const stored = new Map<string, unknown>();
+  const memento = new FakeMemento();
+  const stored = memento.stored;
   const state = { generation: 0, now: 1_000_000, visible: options.visible ?? false, enabled: options.enabled ?? true };
   const queries: string[] = [];
   const steps: string[] = [];
@@ -55,14 +37,12 @@ function setup(options: { visible?: boolean; enabled?: boolean } = {}) {
     panelVisible: () => state.visible,
     enabled: () => state.enabled,
     showQuery: async (query) => void queries.push(query),
-    memento: {
-      get: <T>(key: string) => stored.get(key) as T | undefined,
-      update: async (key: string, value: unknown) => void stored.set(key, value),
-    },
+    memento,
     entered: () => entered++,
     nudged: (step) => steps.push(step),
     now: () => state.now,
   });
+  item = fake.statusBar.items.at(-1)!;
   let id = 0;
   const log = (level: string, sessionId = 'run-1', server = 'api') =>
     store.add({ id: ++id, level, serverId: server, server, sessionId, message: level });
@@ -96,7 +76,7 @@ test('the status bar item appears with the first log, counts errors, and opens t
   h.log('error');
   h.status.refresh();
   assert.equal(item.text, '$(pulse) 3 logs · 1 error');
-  assert.match(item.tooltip, /errors/);
+  assert.match(item.tooltip as string, /errors/);
   await h.status.show();
   assert.deepEqual(h.queries, ['level:error OR level:fatal']);
   assert.equal(h.entered(), 2);
@@ -116,7 +96,7 @@ test('the status bar item appears with the first log, counts errors, and opens t
 
 test('errors caught while the panel is hidden are announced once per run, and not often', async () => {
   const h = setup();
-  ui.answer = 'Show Errors';
+  fake.messages.answer = 'Show Errors';
   h.log('info');
   h.status.refresh();
   assert.equal(ui.asked.length, 0);
@@ -141,7 +121,7 @@ test('errors caught while the panel is hidden are announced once per run, and no
   await h.settle();
   assert.equal(ui.asked.length, 1);
   // Two runs failing together are announced together, without a name.
-  ui.answer = undefined;
+  fake.messages.answer = undefined;
   h.log('fatal', 'run-3', 'web');
   h.log('error', 'run-4', 'worker');
   h.status.refresh();
@@ -155,6 +135,8 @@ test('the error count follows retention, and the query it opens matches what it 
   const h = setup({ visible: true });
   for (const level of ['error', 'fatal'])
     assert.equal(matchesQuery({ id: 1, level, message: '' }, parseQuery(ERRORS_QUERY)), true, level);
+  // A window has one status bar item and command: this one takes over from the window `setup` made.
+  h.status.dispose();
   const small = new LogStore(3);
   const status = new CaptureStatus({
     store: small,
@@ -162,8 +144,9 @@ test('the error count follows retention, and the query it opens matches what it 
     panelVisible: () => true,
     enabled: () => true,
     showQuery: async () => undefined,
-    memento: { get: () => undefined, update: async () => undefined },
+    memento: new FakeMemento(),
   });
+  item = fake.statusBar.items.at(-1)!;
   let id = 0;
   const log = (level: string) => small.add({ id: ++id, level, serverId: 'api', sessionId: 'run', message: level });
   log('error');
@@ -180,7 +163,6 @@ test('the error count follows retention, and the query it opens matches what it 
   status.refresh();
   assert.equal(item.text, '$(pulse) 3 logs');
   status.dispose();
-  h.status.dispose();
 });
 
 test('a run already announced is not announced again when part of the history is removed', async () => {
@@ -222,7 +204,7 @@ test('nothing is announced to someone looking at the panel, or who asked not to 
   looking.status.dispose();
 
   const h = setup();
-  ui.answer = "Don't Show Again";
+  fake.messages.answer = "Don't Show Again";
   h.log('error');
   h.status.refresh();
   await h.settle();
@@ -240,7 +222,7 @@ test('nothing is announced to someone looking at the panel, or who asked not to 
 test('a host without status bar items still announces errors', async () => {
   const h = setup();
   h.status.dispose();
-  ui.withItem = false;
+  fake.statusBar.available = false;
   const store = new LogStore();
   const status = new CaptureStatus({
     store,
@@ -248,7 +230,7 @@ test('a host without status bar items still announces errors', async () => {
     panelVisible: () => false,
     enabled: () => true,
     showQuery: async () => undefined,
-    memento: { get: () => undefined, update: async () => undefined },
+    memento: new FakeMemento(),
   });
   store.add({ id: 1, level: 'error', message: 'no run to name' });
   store.add({ id: 2, level: 'error', serverId: 'api', sessionId: 'a' });

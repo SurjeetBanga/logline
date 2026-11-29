@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { AgentAccessError, AgentLogAccess } from './agent-access';
+import { fakeVscode } from '../test/vscode-fake';
 import { withVscode } from '../test/vscode-mock';
 
 const { boundedText } = withVscode(
-  { lm: {}, MarkdownString: class {} },
+  fakeVscode({ lm: {} }).vscode,
   () => require('./agent-tools') as typeof import('./agent-tools'),
 );
 import { LogStore } from '../core/log-store';

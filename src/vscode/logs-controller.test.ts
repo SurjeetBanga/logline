@@ -1,97 +1,39 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { spanLine } from '../core/otlp';
+import { FakeMemento, fakeContext, fakeVscode } from '../test/vscode-fake';
 import { withVscode } from '../test/vscode-mock';
 
-const notices: string[] = [];
-let buttons: string[] = [];
-const settings: { key: string; value: unknown; target?: unknown }[] = [];
-const commands: string[] = [];
-const commandArgs: unknown[][] = [];
-const copied: string[] = [];
-let pick: (items: { runId: string }[]) => unknown = () => undefined;
-const terminals: { options: unknown; shown: boolean; sent: unknown[][] }[] = [];
-const opened: unknown[] = [];
-const mock = {
-  Uri: { file: (path: string) => ({ fsPath: path }) },
-  ConfigurationTarget: { Global: 1, Workspace: 2 },
-  commands: {
-    executeCommand: async (id: string, ...args: unknown[]) => {
-      commands.push(id);
-      commandArgs.push(args);
-    },
-  },
-  extensions: { getExtension: () => undefined },
-  env: { clipboard: { writeText: async (text: string) => void copied.push(text) } },
-  workspace: {
-    get workspaceFolders() {
-      return host.folders;
-    },
-    onDidChangeConfiguration: (listener: typeof host.configChanged) => {
-      host.configChanged = listener;
-      return { dispose() {} };
-    },
-    getConfiguration: () => ({
-      get: (key: string, fallback: unknown) => (host.values.has(key) ? host.values.get(key) : fallback),
-      update: async (key: string, value: unknown, target?: unknown) => {
-        if (host.readOnly) throw new Error('Unable to write to Workspace Settings');
-        // A workspace's own value outlasts what is saved for every workspace.
-        if (target !== 1 || !host.workspaceValues.has(key)) host.values.set(key, value);
-        if (target !== 1) host.workspaceValues.add(key);
-        settings.push(target === 1 ? { key, value, target: 'global' } : { key, value });
-      },
-    }),
-  },
+const opened: unknown[][] = [];
+const fake = fakeVscode({
   window: {
-    createTerminal: (options: unknown) => {
-      const terminal = {
-        options,
-        shown: false,
-        sent: [] as unknown[][],
-        show() {
-          terminal.shown = true;
-        },
-        sendText: (...args: unknown[]) => void terminal.sent.push(args),
-      };
-      terminals.push(terminal);
-      return terminal;
+    showTextDocument: async (...args: unknown[]) => {
+      opened.push(args);
+      return {};
     },
-    showTextDocument: async (...args: unknown[]) => void opened.push(args),
-    showInformationMessage: async (message: string, ...actions: unknown[]) => {
-      notices.push(message);
-      buttons = actions.filter((action): action is string => typeof action === 'string');
-      return undefined;
-    },
-    showWarningMessage: async (message: string) => {
-      notices.push(message);
-      return warningAnswer;
-    },
-    showQuickPick: async (items: { runId: string }[]) => pick(items),
   },
-};
-let warningAnswer: string | undefined;
-const host = {
-  folders: undefined as unknown[] | undefined,
-  readOnly: false,
-  values: new Map<string, unknown>(),
-  workspaceValues: new Set<string>(),
-  configChanged: undefined as ((event: { affectsConfiguration(key: string): boolean }) => void) | undefined,
-};
+});
+const notices = fake.messages.said;
+const settings = () =>
+  fake.settings.updates.map(({ key, value, scope }) =>
+    scope === 'global' ? { key, value, target: 'global' } : { key, value },
+  );
+const commands = fake.commands.executed;
+const copied = fake.clipboard.written;
+const terminals = fake.terminals;
 const { LogsController, agentCallQuery } = withVscode(
-  mock,
+  fake.vscode,
   () => require('./logs-controller') as typeof import('./logs-controller'),
 );
 
 function setup(t: { after(fn: () => Promise<void>): void }) {
-  notices.length = 0;
+  fake.messages.clear();
   copied.length = 0;
-  settings.length = 0;
-  host.values.clear();
-  host.workspaceValues.clear();
-  pick = () => undefined;
-  const controller = new LogsController({
-    globalState: { get: (_key: string, fallback: unknown) => fallback, update: async () => undefined },
-  } as unknown as import('vscode').ExtensionContext);
+  fake.settings.clear();
+  // Terminal capture is on by default on this machine; these windows start with it turned off.
+  fake.settings.set('logline.captureTerminals', false);
+  fake.prompts.clear();
+  const controller = new LogsController(fakeContext());
   t.after(() => controller.dispose());
   return controller;
 }
@@ -123,7 +65,7 @@ test('sharing from an event that is gone, or choosing no runs, shares nothing', 
 
   // Choosing runs, then clearing every choice, stops sharing.
   controller.agentAccess.share(['api'], undefined, ['a']);
-  pick = () => [];
+  fake.prompts.pick = () => [];
   await controller.shareWithAgent(undefined, undefined, undefined, true);
   assert.equal(controller.agentAccess.status().active, false);
 });
@@ -131,11 +73,11 @@ test('sharing from an event that is gone, or choosing no runs, shares nothing', 
 test('without Copilot, the sharing notice offers no Ask Copilot button', async (t) => {
   const controller = setup(t);
   controller.store.add({ level: 'info', id: 1, serverId: 'api', sessionId: 'a', message: 'first' });
-  pick = (items) => items;
+  fake.prompts.pick = (items) => items;
   await controller.shareWithAgent(undefined, undefined, undefined, true);
   assert.equal(controller.agentAccess.status().active, true);
   assert.match(notices.at(-1)!, /^Logline: The selected command runs are now shared with agents/);
-  assert.deepEqual(buttons, []);
+  assert.deepEqual(fake.messages.buttons, []);
 });
 
 test('secrets in output that no statement accounts for are found once, and found again after a clear', async (t) => {
@@ -313,7 +255,7 @@ test('terminal capture is switched in the workspace settings and takes effect at
   const controller = setup(t);
   await controller.toggleTerminalCapture(true);
   await controller.toggleTerminalCapture(false);
-  assert.deepEqual(settings, [
+  assert.deepEqual(settings(), [
     { key: 'captureTerminals', value: true },
     { key: 'captureTerminals', value: false },
   ]);
@@ -460,14 +402,7 @@ test('removing a finished run drops its logs and record, and keeps a running one
 
 test('the guide’s steps stay done once done, and Show me reaches the panel with the next snapshot', async (t) => {
   const saved = new Map<string, unknown>();
-  const controller = new LogsController({
-    globalState: {
-      get: (key: string, fallback?: unknown) => (saved.has(key) ? saved.get(key) : fallback),
-      update: async (key: string, value: unknown) => {
-        saved.set(key, value);
-      },
-    },
-  } as unknown as import('vscode').ExtensionContext);
+  const controller = new LogsController(fakeContext({ globalState: new FakeMemento(saved) }));
   t.after(() => controller.dispose());
   assert.deepEqual(controller.guideProgress(), { captured: false, searched: false, shared: false });
   controller.store.add({ level: 'info', id: 1, serverId: 'api', sessionId: 'a', message: 'one' });
@@ -491,15 +426,7 @@ test('the guide’s steps stay done once done, and Show me reaches the panel wit
 
 test('only a fresh install is welcomed, once, and a tour request reaches the panel with the next snapshot', async (t) => {
   const make = (saved: Map<string, unknown>) => {
-    const controller = new LogsController({
-      globalState: {
-        keys: () => [...saved.keys()],
-        get: (key: string, fallback?: unknown) => (saved.has(key) ? saved.get(key) : fallback),
-        update: async (key: string, value: unknown) => {
-          saved.set(key, value);
-        },
-      },
-    } as unknown as import('vscode').ExtensionContext);
+    const controller = new LogsController(fakeContext({ globalState: new FakeMemento(saved) }));
     t.after(() => controller.dispose());
     return controller;
   };
@@ -709,7 +636,7 @@ test('the empty panel’s buttons capture terminals, open a log file, and start 
   } as unknown as typeof controller.usage;
   commands.length = 0;
   await controller.handleMessage(() => {}, { type: 'emptyAction', action: 'capture' });
-  assert.deepEqual(settings, [{ key: 'captureTerminals', value: true }]);
+  assert.deepEqual(settings(), [{ key: 'captureTerminals', value: true }]);
   assert.equal(controller.terminalCapture.isEnabled, true);
   await controller.handleMessage(() => {}, { type: 'emptyAction', action: 'openFile' });
   assert.ok(commands.includes('logline.followFile'));
@@ -717,22 +644,22 @@ test('the empty panel’s buttons capture terminals, open a log file, and start 
   await controller.handleMessage(() => {}, { type: 'openBrowser' });
   assert.equal(commands.filter((command) => command === 'logline.openBrowser').length, 2);
   // No agent is found here and the share warning is refused, so the setup stops after capture.
-  warningAnswer = undefined;
+  fake.messages.answer = undefined;
   await controller.handleMessage(() => {}, { type: 'emptyAction', action: 'agent' });
   assert.equal(controller.agentAccess.status().active, false);
   assert.equal(entries.filter(([event]: any) => event === 'entry').length, 4);
   assert.deepEqual(entries[0], ['entry', { from: 'empty_state' }]);
   // Capture Everywhere saves the setting for every workspace.
-  settings.length = 0;
+  fake.settings.updates.length = 0;
   await controller.toggleTerminalCapture(true, true);
-  assert.deepEqual(settings, [{ key: 'captureTerminals', value: true, target: 'global' }]);
+  assert.deepEqual(settings(), [{ key: 'captureTerminals', value: true, target: 'global' }]);
 });
 
 test('a window with no folder open captures for itself, shows it, and keeps it until the setting agrees', async (t) => {
   const controller = setup(t);
-  host.readOnly = true;
-  t.after(async () => void Object.assign(host, { readOnly: false, folders: undefined }));
-  const changed = () => host.configChanged!({ affectsConfiguration: () => true });
+  fake.settings.writeError = new Error('Unable to write to Workspace Settings');
+  t.after(async () => void (fake.workspace.folders = undefined));
+  const changed = () => fake.settings.fire();
   const captureShown = () => controller.snapshot({ type: 'snapshot' } as never).captureTerminals;
   assert.equal(await controller.toggleTerminalCapture(true), false, 'nothing was saved');
   assert.equal(controller.terminalCapture.isEnabled, true);
@@ -743,7 +670,7 @@ test('a window with no folder open captures for itself, shows it, and keeps it u
   // Off is what the setting says, so there is nothing to save and the window follows the setting again.
   assert.equal(await controller.toggleTerminalCapture(false), true);
   assert.equal(captureShown(), false, 'and it can be turned off again');
-  host.values.set('captureTerminals', true);
+  fake.settings.set('logline.captureTerminals', true);
   changed();
   assert.equal(
     controller.terminalCapture.isEnabled,
@@ -754,20 +681,21 @@ test('a window with no folder open captures for itself, shows it, and keeps it u
   assert.equal(await controller.toggleTerminalCapture(false), false);
   changed();
   assert.equal(controller.terminalCapture.isEnabled, false);
-  host.values.set('captureTerminals', false);
+  fake.settings.set('logline.captureTerminals', false);
   changed();
-  host.values.set('captureTerminals', true);
+  fake.settings.set('logline.captureTerminals', true);
   changed();
   assert.equal(controller.terminalCapture.isEnabled, true);
 });
 
 test('settings that cannot be written fail a toggle, but not the agent setup, which says so', async (t) => {
   const controller = setup(t);
-  Object.assign(host, { readOnly: true, folders: [{}] });
-  t.after(async () => void Object.assign(host, { readOnly: false, folders: undefined }));
+  fake.settings.writeError = new Error('Unable to write to Workspace Settings');
+  fake.workspace.folders = ['/work/shop'];
+  t.after(async () => void (fake.workspace.folders = undefined));
   await assert.rejects(controller.toggleTerminalCapture(true), /Unable to write/);
   assert.equal(controller.terminalCapture.isEnabled, false);
-  warningAnswer = undefined;
+  fake.messages.answer = undefined;
   await controller.setUpForAgent(undefined);
   assert.equal(controller.terminalCapture.isEnabled, true);
   assert.ok(
@@ -782,14 +710,13 @@ test('settings that cannot be written fail a toggle, but not the agent setup, wh
 
 test('capture chosen for every workspace holds in a workspace whose own setting says off', async (t) => {
   const controller = setup(t);
-  host.folders = [{}];
-  t.after(async () => void Object.assign(host, { folders: undefined }));
+  fake.workspace.folders = ['/work/shop'];
+  t.after(async () => void (fake.workspace.folders = undefined));
   await controller.toggleTerminalCapture(false);
-  host.values.set('captureTerminals', false);
-  host.workspaceValues.add('captureTerminals');
+  fake.settings.set('logline.captureTerminals', false, 'workspace');
   assert.equal(await controller.toggleTerminalCapture(true, true), true);
   assert.equal(controller.terminalCapture.isEnabled, true);
-  host.configChanged!({ affectsConfiguration: () => true });
+  fake.settings.fire();
   assert.equal(controller.terminalCapture.isEnabled, true, 'the window keeps the yes it was given');
 });
 
@@ -840,9 +767,9 @@ test('an agent call opens the logs around it, the transcript, or its command in 
 
   await controller.agentCall(1, 'terminal');
   assert.equal(terminals.length, 1);
-  assert.deepEqual(terminals[0].options, { name: 'Agent command', cwd: '/work/shop' });
+  assert.deepEqual(terminals[0].creationOptions, { name: 'Agent command', cwd: '/work/shop' });
   assert.equal(terminals[0].shown, true);
-  assert.deepEqual(terminals[0].sent, [['npm test', false]]);
+  assert.deepEqual(terminals[0].sends, [['npm test', false]]);
 
   // A command of several lines is copied, not sent: its line breaks would run it.
   controller.store.add({
@@ -856,7 +783,7 @@ test('an agent call opens the logs around it, the transcript, or its command in 
   });
   await controller.agentCall(4, 'terminal');
   assert.equal(terminals.length, 2);
-  assert.deepEqual(terminals[1].sent, []);
+  assert.deepEqual(terminals[1].sends, []);
   assert.deepEqual(copied, ['cat <<EOF\nrm -rf build\nEOF']);
   assert.match(notices.at(-1)!, /line break or a control character, so it was copied/);
   terminals.length = 1;
@@ -877,19 +804,17 @@ test('an agent call opens the logs around it, the transcript, or its command in 
 
   (controller.agentSessions as { transcriptOf: (id: string) => string | undefined }).transcriptOf = () => '/x/s.jsonl';
   await controller.agentCall(1, 'transcript');
-  assert.deepEqual(opened, [[{ fsPath: '/x/s.jsonl' }, { preview: true }]]);
+  assert.deepEqual(
+    opened.map(([uri, options]) => [(uri as { fsPath: string }).fsPath, options]),
+    [['/x/s.jsonl', { preview: true }]],
+  );
 });
 
 test('an agent offered in the rail can be shown, or dismissed in this folder only', async (t) => {
   const saved = new Map<string, unknown>();
-  const controller = new LogsController({
-    globalState: {
-      get: (key: string, fallback?: unknown) => (saved.has(key) ? saved.get(key) : fallback),
-      update: async (key: string, value: unknown) => void saved.set(key, value),
-    },
-  } as unknown as import('vscode').ExtensionContext);
+  const controller = new LogsController(fakeContext({ globalState: new FakeMemento(saved) }));
   t.after(() => {
-    host.folders = undefined;
+    fake.workspace.folders = undefined;
     return controller.dispose();
   });
   const hints = [
@@ -897,13 +822,13 @@ test('an agent offered in the rail can be shown, or dismissed in this folder onl
     { agent: 'codex' as const, label: 'Codex', sessions: 1 },
   ];
   Object.defineProperty(controller.agentSessions, 'hints', { get: () => hints });
-  host.folders = [{ uri: { fsPath: '/work/shop' } }];
+  fake.workspace.folders = ['/work/shop'];
   assert.deepEqual(controller.snapshot({ type: 'snapshot' }).agentHints, hints);
 
   commands.length = 0;
   await controller.agentHint('show', 'claude-code');
   assert.deepEqual(commands, ['logline.showAgentSessions'], 'Show asks first, as the command does');
-  assert.deepEqual(commandArgs.at(-1), [['Claude Code', 'Codex']], 'naming the agents on offer');
+  assert.deepEqual(fake.commands.calls.at(-1)?.slice(1), [['Claude Code', 'Codex']], 'naming the agents on offer');
 
   await controller.agentHint('dismiss', 'claude-code');
   assert.deepEqual(
@@ -911,7 +836,7 @@ test('an agent offered in the rail can be shown, or dismissed in this folder onl
     ['codex'],
     'only the agent dismissed goes',
   );
-  host.folders = [{ uri: { fsPath: '/work/other' } }];
+  fake.workspace.folders = ['/work/other'];
   assert.equal(controller.snapshot({ type: 'snapshot' }).agentHints?.length, 2, 'another folder still offers it');
 });
 
@@ -936,17 +861,12 @@ test('reloading agent sessions drops their logs before they are read again, and 
 
 test('a removed agent is offered again, even where dismissed, and Show restores it without asking', async (t) => {
   const saved = new Map<string, unknown>([['logline.agentHints.dismissed', ['claude-code /work/shop']]]);
-  const controller = new LogsController({
-    globalState: {
-      get: (key: string, fallback?: unknown) => (saved.has(key) ? saved.get(key) : fallback),
-      update: async (key: string, value: unknown) => void saved.set(key, value),
-    },
-  } as unknown as import('vscode').ExtensionContext);
+  const controller = new LogsController(fakeContext({ globalState: new FakeMemento(saved) }));
   t.after(() => {
-    host.folders = undefined;
+    fake.workspace.folders = undefined;
     return controller.dispose();
   });
-  host.folders = [{ uri: { fsPath: '/work/shop' } }];
+  fake.workspace.folders = ['/work/shop'];
   const sessions = controller.agentSessions;
   const restored: unknown[] = [];
   Object.defineProperty(sessions, 'enabled', { get: () => true });

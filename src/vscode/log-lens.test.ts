@@ -3,75 +3,14 @@ import test from 'node:test';
 import { LogSiteIndex, LogSiteTracker } from '../core/log-sites';
 import { LogStore } from '../core/log-store';
 import { parseLogLine } from '../core/log-event';
+import type * as vscode from 'vscode';
+import { fakeVscode, partial, Position, Range, Uri, type MarkdownString } from '../test/vscode-fake';
 import { withVscode } from '../test/vscode-mock';
 
-class Uri {
-  constructor(readonly path: string) {}
-  get fsPath() {
-    return this.path;
-  }
-  get scheme() {
-    return 'file';
-  }
-  toString() {
-    return `file://${this.path}`;
-  }
-  static file(path: string) {
-    return new Uri(path);
-  }
-  static joinPath(base: Uri, ...parts: string[]) {
-    return new Uri([base.path, ...parts].join('/'));
-  }
-}
-class Range {
-  readonly startLine: number;
-  constructor(start: number | { line: number }, ..._rest: unknown[]) {
-    this.startLine = typeof start === 'number' ? start : start.line;
-  }
-}
-class Position {
-  constructor(
-    readonly line: number,
-    readonly character: number,
-  ) {}
-}
-class CodeLens {
-  constructor(
-    readonly range: Range,
-    readonly command: { title: string; command: string; arguments: unknown[] },
-  ) {}
-}
-class Hover {
-  constructor(readonly contents: MarkdownString) {}
-}
-class MarkdownString {
-  value = '';
-  isTrusted: unknown;
-  constructor(value = '') {
-    this.value = value;
-  }
-  appendMarkdown(text: string) {
-    this.value += text;
-    return this;
-  }
-  appendText(text: string) {
-    this.value += text.replace(/[\\*_`[\]]/g, '\\$&');
-    return this;
-  }
-}
-class EventEmitter {
-  listeners: (() => void)[] = [];
-  event = (listener: () => void) => {
-    this.listeners.push(listener);
-    return { dispose() {} };
-  };
-  fire() {
-    for (const listener of this.listeners) listener();
-  }
-  dispose() {}
-}
+/** What a CodeLens and a hover hold, as the tests read them. */
+type Lens = { range: Range; command: { title: string; command: string; arguments: unknown[] } };
+type HoverShown = { contents: MarkdownString[] };
 
-const commands = new Map<string, (...args: unknown[]) => unknown>();
 // A document whose lines come from the fake files.
 const textDocument = (path: string) => ({
   uri: Uri.file(path),
@@ -100,98 +39,72 @@ let values = new Map<number, { text: string; error: boolean }>();
 const editor = {
   document: textDocument('/w/src/auth.ts'),
   setDecorations(
-    type: { options: { gutterIconPath?: unknown; after?: { color: { id: string } } } },
-    ranges: unknown[],
+    decorationType: vscode.TextEditorDecorationType,
+    ranges: readonly vscode.DecorationOptions[] | readonly vscode.Range[],
   ) {
+    // The fake's decoration types keep the options they were made with.
+    const type = decorationType as unknown as {
+      options: { gutterIconPath?: unknown; after?: { color: { id: string } } };
+    };
     if (type.options.gutterIconPath) {
-      decorations = ranges as Range[];
+      decorations = [...ranges] as Range[];
       return;
     }
     const error = type.options.after?.color.id === 'editorError.foreground';
     for (const [line, value] of values) if (value.error === error) values.delete(line);
-    for (const item of ranges as ValueDecoration[])
-      values.set(item.range.startLine, { text: item.renderOptions.after.contentText, error });
+    for (const item of ranges as unknown as ValueDecoration[])
+      values.set(item.range.start.line, { text: item.renderOptions.after.contentText, error });
   },
 };
-let changeText: ((event: unknown) => void) | undefined;
 let inlineValues = true;
-const clipboard: string[] = [];
-const breakpoints: { line: number; character: number }[] = [];
 let pick: ((items: { label: string; site: unknown }[]) => unknown) | undefined;
-const mock = {
-  Uri,
-  Range,
-  Position,
-  CodeLens,
-  Hover,
-  MarkdownString,
-  EventEmitter,
-  ThemeColor: class {
-    constructor(readonly id: string) {}
-  },
-  OverviewRulerLane: { Right: 4 },
+const fake = fakeVscode({
   languages: { registerCodeLensProvider: () => ({ dispose() {} }), registerHoverProvider: () => ({ dispose() {} }) },
-  commands: {
-    registerCommand(name: string, callback: (...args: unknown[]) => unknown) {
-      commands.set(name, callback);
-      return { dispose() {} };
-    },
-  },
   window: {
-    visibleTextEditors: [editor],
     activeTextEditor: editor,
-    onDidChangeVisibleTextEditors: () => ({ dispose() {} }),
-    createTextEditorDecorationType: (options: unknown) => ({ options, dispose() {} }),
-    showInformationMessage: () => undefined,
-    showQuickPick: async (items: { label: string; site: unknown }[]) => pick?.(items),
-    showTextDocument: async (document: { uri: Uri }, options: { selection: Range }) => {
-      opened.push({ path: document.uri.path, line: options.selection.startLine });
+    createTextEditorDecorationType: (options: vscode.DecorationRenderOptions) => ({
+      options,
+      key: 'type',
+      dispose() {},
+    }),
+    showTextDocument: async (document: vscode.TextDocument, options?: vscode.TextDocumentShowOptions) => {
+      opened.push({ path: document.uri.path, line: options!.selection!.start.line });
+      return {};
     },
   },
-  env: { clipboard: { writeText: async (text: string) => void clipboard.push(text) } },
   debug: {
-    addBreakpoints: (added: { location: { range: Position } }[]) =>
-      breakpoints.push(...added.map((breakpoint) => breakpoint.location.range)),
-  },
-  SourceBreakpoint: class {
-    constructor(readonly location: unknown) {}
-  },
-  Location: class {
-    constructor(
-      readonly uri: unknown,
-      readonly range: unknown,
-    ) {}
+    addBreakpoints: (added: readonly vscode.Breakpoint[]) =>
+      void breakpoints.push(...(added as vscode.SourceBreakpoint[]).map((breakpoint) => breakpoint.location.range)),
   },
   workspace: {
-    textDocuments: [] as unknown[],
-    asRelativePath: (uri: Uri) => uri.path.replace(/^\/w\//, ''),
-    onDidChangeConfiguration: () => ({ dispose() {} }),
-    onDidChangeTextDocument: (listener: (event: unknown) => void) => {
-      changeText = listener;
-      return { dispose() {} };
-    },
     createFileSystemWatcher: () => ({
       onDidChange: () => ({ dispose() {} }),
       onDidCreate: () => ({ dispose() {} }),
       onDidDelete: () => ({ dispose() {} }),
       dispose() {},
     }),
-    findFiles: async (glob: string) =>
-      glob.includes('{')
+    findFiles: async (include: vscode.GlobPattern) =>
+      (include as string).includes('{')
         ? [...files.keys()].map((path) => Uri.file(path))
         : [...files.keys(), ...unscanned.keys()]
-            .filter((path) => path.endsWith('/' + glob.slice(3)))
+            .filter((path) => path.endsWith('/' + (include as string).slice(3)))
             .map((path) => Uri.file(path)),
     fs: {
-      stat: async (uri: Uri) => ({ size: (files.get(uri.path) ?? unscanned.get(uri.path))!.length }),
-      readFile: async (uri: Uri) => new TextEncoder().encode(files.get(uri.path) ?? unscanned.get(uri.path)),
+      stat: async (uri: vscode.Uri) => ({ size: (files.get(uri.path) ?? unscanned.get(uri.path))!.length }),
+      readFile: async (uri: vscode.Uri) => new TextEncoder().encode(files.get(uri.path) ?? unscanned.get(uri.path)),
     },
-    openTextDocument: async (uri: Uri) => textDocument(uri.path),
+    openTextDocument: async (uri: vscode.Uri) => textDocument(uri.path),
   },
-};
+});
+fake.vscode.window.visibleTextEditors = [partial<vscode.TextEditor>(editor)];
+fake.workspace.folders = ['/w'];
+fake.prompts.pick = (items) => pick?.(items);
+const commands = fake.commands.registered;
+const clipboard = fake.clipboard.written;
+const breakpoints: vscode.Range[] = [];
 
 async function harness(maxRows = 100000) {
-  const loaded = withVscode(mock, () => require('./log-lens') as typeof import('./log-lens'));
+  const loaded = withVscode(fake.vscode, () => require('./log-lens') as typeof import('./log-lens'));
   const store = new LogStore(maxRows);
   const index = new LogSiteIndex();
   const tracker = new LogSiteTracker(index);
@@ -241,30 +154,30 @@ test('log lenses count events per statement and filter the Logs panel', async ()
   add(h.store, 4, '{"level":"info","msg":"unrelated"}');
   h.lens.refresh(Date.now() + 5000);
   const document = textDocument('/w/src/auth.ts');
-  const lenses = h.lens.provideCodeLenses(document as never) as unknown as CodeLens[];
+  const lenses = h.lens.provideCodeLenses(document as never) as unknown as Lens[];
   assert.deepEqual(
-    lenses.map((lens) => [lens.range.startLine, lens.command.title.replace(/ · last .*$/, '')]),
+    lenses.map((lens) => [lens.range.start.line, lens.command.title.replace(/ · last .*$/, '')]),
     [
       [1, '$(pulse) 2 hits · 12 ms–30 ms'],
       [2, '$(pulse) 1 hit · 1 error'],
     ],
   );
   assert.deepEqual(
-    decorations.map((range) => range.startLine),
+    decorations.map((range) => range.start.line),
     [2],
     'gutter marks only statements that logged errors',
   );
   await commands.get('logline.showLogSite')!(lenses[0].command.arguments[0]);
   assert.deepEqual(h.queries, ['message:/user.*logged\\s+in/']);
-  const hover = h.lens.provideHover(document as never, new Position(1, 4) as never) as unknown as Hover;
-  assert.match(hover.contents.value, /2 hits · 12 ms–30 ms · last .* matched by message text/);
-  assert.match(hover.contents.value, /Duration 12 ms–30 ms, from the latest 2 events with `durationMs`/);
-  assert.match(hover.contents.value, /user 42 logged in[^]*user 41 logged in/);
+  const hover = h.lens.provideHover(document as never, new Position(1, 4) as never) as unknown as HoverShown;
+  assert.match(hover.contents[0].value, /2 hits · 12 ms–30 ms · last .* matched by message text/);
+  assert.match(hover.contents[0].value, /Duration 12 ms–30 ms, from the latest 2 events with `durationMs`/);
+  assert.match(hover.contents[0].value, /user 42 logged in[^]*user 41 logged in/);
   assert.equal(h.lens.provideHover(document as never, new Position(3, 4) as never), undefined);
 
   add(h.store, 5, '{"level":"info","msg":"user 43 logged in"}');
   h.lens.refresh(Date.now() + 5000);
-  assert.match((h.lens.provideCodeLenses(document as never) as unknown as CodeLens[])[0].command.title, /3 hits/);
+  assert.match((h.lens.provideCodeLenses(document as never) as unknown as Lens[])[0].command.title, /3 hits/);
   h.clear();
   h.lens.refresh(Date.now() + 5000);
   assert.deepEqual(h.lens.provideCodeLenses(document as never), []);
@@ -287,24 +200,26 @@ test('each log statement shows what it logged last after its line, and an edit h
   // The value replaces nothing in the CodeLens, which keeps the counts.
   const document = textDocument('/w/src/auth.ts');
   assert.match(
-    (h.lens.provideCodeLenses(document as never) as unknown as CodeLens[])[0].command.title,
+    (h.lens.provideCodeLenses(document as never) as unknown as Lens[])[0].command.title,
     /^\$\(pulse\) 2 hits/,
   );
 
   // The hover lists the latest values, newest first, with Copy value and Break here.
-  const hover = h.lens.provideHover(document as never, new Position(1, 4) as never) as unknown as Hover;
-  assert.match(hover.contents.value, /`42`[^]*`41`/);
-  assert.match(hover.contents.value, /\[Copy value\]\(command:logline\.copyLogValue\?[^]*\[Break here\]/);
+  const hover = h.lens.provideHover(document as never, new Position(1, 4) as never) as unknown as HoverShown;
+  assert.match(hover.contents[0].value, /`42`[^]*`41`/);
+  assert.match(hover.contents[0].value, /\[Copy value\]\(command:logline\.copyLogValue\?[^]*\[Break here\]/);
   const site = h.index.sitesIn('src/auth.ts').find((item) => item.line === 2)!;
   await commands.get('logline.copyLogValue')!(site.id);
   assert.deepEqual(clipboard, ['42']);
   commands.get('logline.breakAtLogSite')!(site.id);
-  assert.deepEqual(breakpoints, [new Position(1, 2)]);
+  assert.deepEqual(breakpoints, [new Range(new Position(1, 2), new Position(1, 2))]);
 
-  changeText!({
-    document,
-    contentChanges: [{ range: { start: new Position(1, 10), end: new Position(1, 10) } }],
-  });
+  fake.events.onDidChangeTextDocument.fire(
+    partial<vscode.TextDocumentChangeEvent>({
+      document,
+      contentChanges: [{ range: { start: new Position(1, 10), end: new Position(1, 10) } }],
+    }),
+  );
   assert.equal(values.has(1), false, 'an edited line hides its value');
   assert.equal(values.has(2), true);
   add(h.store, 5, 'user 43 logged in');
@@ -334,7 +249,7 @@ test('quiet statements lists log calls without retained events and opens the cho
 });
 
 test('lens titles summarize counts and age', () => {
-  const { lensTitle, formatAgo } = withVscode(mock, () => require('./log-lens') as typeof import('./log-lens'));
+  const { lensTitle, formatAgo } = withVscode(fake.vscode, () => require('./log-lens') as typeof import('./log-lens'));
   assert.equal(
     lensTitle({ hits: 1200, errors: 0, samples: [], exact: 0, lastSeen: 1000 }, 4000),
     '$(pulse) 1,200 hits · last 3s ago',
@@ -377,7 +292,7 @@ test('lens counts drop events evicted from retention', async () => {
   add(h.store, 3, '{"level":"error","msg":"login failed for user bob"}');
   h.lens.refresh(later + 1000);
   const titles = () =>
-    (h.lens.provideCodeLenses(document as never) as unknown as CodeLens[]).map((lens) =>
+    (h.lens.provideCodeLenses(document as never) as unknown as Lens[]).map((lens) =>
       lens.command.title.replace(/ · last .*$/, ''),
     );
   assert.deepEqual(titles(), ['$(pulse) 1 hit', '$(pulse) 1 hit · 1 error'], 'the evicted event no longer counts');
@@ -397,7 +312,7 @@ test('files that events report are indexed on demand beyond the workspace scan',
     await new Promise((resolve) => setImmediate(resolve));
   assert.equal(h.index.sitesIn('deep/pkg/worker.go').length, 1);
   h.lens.refresh(Date.now() + 10000);
-  const lenses = h.lens.provideCodeLenses(textDocument('/w/deep/pkg/worker.go') as never) as unknown as CodeLens[];
+  const lenses = h.lens.provideCodeLenses(textDocument('/w/deep/pkg/worker.go') as never) as unknown as Lens[];
   assert.match(lenses[0].command.title, /1 hit/, 'the short "ok" statement matches by its reported location');
   h.lens.dispose();
 });

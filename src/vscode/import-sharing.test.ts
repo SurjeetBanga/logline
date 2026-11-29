@@ -3,35 +3,23 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import * as path from 'node:path';
 import { tmpdir } from 'node:os';
 import test from 'node:test';
+import { fakeContext, fakeVscode, Uri } from '../test/vscode-fake';
 import { withVscode } from '../test/vscode-mock';
 
-let importUris: { scheme: string; path: string; fsPath: string }[] = [];
+let importUris: Uri[] = [];
 let pickedRun = '';
-const notices: string[] = [];
-const mock = {
-  workspace: {
-    getConfiguration: () => ({ get: (_key: string, fallback: unknown) => fallback }),
-    onDidChangeConfiguration: () => ({ dispose() {} }),
-  },
-  window: {
-    showOpenDialog: async () => importUris,
-    showWarningMessage: async (_message: string, _options: unknown, ...actions: string[]) => actions[0],
-    showInformationMessage: async (message: string) => {
-      notices.push(message);
-    },
-    showQuickPick: async (items: { runId: string }[]) => items.filter((item) => item.runId === pickedRun),
-  },
-};
-const { LogsController } = withVscode(mock, () => require('./logs-controller') as typeof import('./logs-controller'));
+const fake = fakeVscode({ window: { showOpenDialog: async () => importUris } });
+// Every warning is answered with its first button.
+fake.messages.answer = (notice) => (notice.severity === 'warning' ? notice.buttons[0] : undefined);
+fake.prompts.pick = (items: { runId: string }[]) => items.filter((item) => item.runId === pickedRun);
+const { LogsController } = withVscode(
+  fake.vscode,
+  () => require('./logs-controller') as typeof import('./logs-controller'),
+);
 
 test('imported files can be shared as all runs, one run, or one exact event', async (t) => {
   const directory = await mkdtemp(path.join(tmpdir(), 'logline-import-sharing-'));
-  const controller = new LogsController({
-    globalState: {
-      get: (_key: string, fallback: unknown) => fallback,
-      update: async () => {},
-    },
-  } as unknown as import('vscode').ExtensionContext);
+  const controller = new LogsController(fakeContext());
   t.after(async () => {
     await controller.dispose();
     await rm(directory, { recursive: true, force: true });
@@ -41,7 +29,7 @@ test('imported files can be shared as all runs, one run, or one exact event', as
   const second = path.join(directory, 'second.jsonl');
   await writeFile(first, '{"message":"first","token":"secret-one"}\n');
   await writeFile(second, '{"message":"second","token":"secret-two"}\n');
-  importUris = [first, second].map((file) => ({ scheme: 'file', path: file, fsPath: file }));
+  importUris = [first, second].map((file) => Uri.file(file));
   await controller.transfer.importLogs();
 
   const snapshot = controller.snapshot({ type: 'snapshot' });
@@ -67,7 +55,7 @@ test('imported files can be shared as all runs, one run, or one exact event', as
 
   const third = path.join(directory, 'third.jsonl');
   await writeFile(third, '{"message":"third","token":"secret-three"}\n');
-  importUris = [{ scheme: 'file', path: third, fsPath: third }];
+  importUris = [Uri.file(third)];
   await controller.transfer.importLogs();
   assert.deepEqual(
     controller.agentAccess.search({ shareId: all.shareId! }).events.map((event) => event.message),
@@ -90,7 +78,7 @@ test('imported files can be shared as all runs, one run, or one exact event', as
 
   const fourth = path.join(directory, 'fourth.jsonl');
   await writeFile(fourth, '{"message":"fourth"}\n');
-  importUris = [{ scheme: 'file', path: fourth, fsPath: fourth }];
+  importUris = [Uri.file(fourth)];
   await controller.transfer.importLogs();
   assert.deepEqual(
     controller.agentAccess.search({ shareId: selected.shareId! }).events.map((event) => event.message),

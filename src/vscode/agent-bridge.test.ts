@@ -18,6 +18,7 @@ import {
 } from '../mcp/server';
 import type { BridgeHello } from '../protocol/agent-bridge';
 import { AgentBridge, installMcpScript } from './agent-bridge';
+import { fakeVscode } from '../test/vscode-fake';
 import { withVscode } from '../test/vscode-mock';
 
 const temp = () => mkdtempSync(join(tmpdir(), 'logline-agents-'));
@@ -393,7 +394,7 @@ test('agents are named for people, and setup commands quote paths for the shell'
     'an MCP client',
   ]);
   const { agentLaunch, setupCommand, shellKind, mcpConfiguration, hostLaunch, withLoglineServer } = withVscode(
-    {},
+    fakeVscode().vscode,
     () => require('./agent-setup') as typeof import('./agent-setup'),
   );
   const launch = agentLaunch(
@@ -435,7 +436,10 @@ test('agents are named for people, and setup commands quote paths for the shell'
   assert.deepEqual(launch.args, ['/Users/me/.logline/mcp.js'], 'the launch itself is unchanged');
 
   // The Claude Code and Codex extensions bring their own CLI, which is often not on PATH.
-  const { agentCli } = withVscode({}, () => require('./agent-setup') as typeof import('./agent-setup'));
+  const { agentCli } = withVscode(
+    fakeVscode().vscode,
+    () => require('./agent-setup') as typeof import('./agent-setup'),
+  );
   const files = new Set([
     join('/ext/claude', 'resources', 'native-binary', 'claude'),
     join('/ext/codex', 'bin', 'macos-aarch64', 'codex'),
@@ -522,7 +526,10 @@ test('stopping sharing cuts agents off at once, including a wait in progress', a
   const { parseLogLine } = require('../core/log-event') as typeof import('../core/log-event');
   const { SessionRegistry } = require('../capture/session-registry') as typeof import('../capture/session-registry');
   const { AgentLogAccess } = require('./agent-access') as typeof import('./agent-access');
-  const { runAgentTool } = withVscode({}, () => require('./agent-tools') as typeof import('./agent-tools'));
+  const { runAgentTool } = withVscode(
+    fakeVscode().vscode,
+    () => require('./agent-tools') as typeof import('./agent-tools'),
+  );
   const store = new LogStore();
   for (let id = 1; id <= 3; id++) {
     const event = parseLogLine(

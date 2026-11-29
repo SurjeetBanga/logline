@@ -1,54 +1,38 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import type * as vscode from 'vscode';
+import { fakeVscode, Uri } from '../test/vscode-fake';
 import { withVscode } from '../test/vscode-mock';
 
-const handlers = new Map<string, (...args: any[]) => any>();
+// What the commands did, in order: notices, commands run, and what the controller was asked to do.
 const calls: { name: string; value?: unknown }[] = [];
-let trusted = true;
 let input: string | undefined = 'node server.js';
-const mock = {
-  ConfigurationTarget: { Workspace: 1 },
-  workspace: {
-    get isTrusted() {
-      return trusted;
-    },
-    workspaceFolders: [{ uri: { fsPath: '/workspace' } }],
-    getConfiguration: () => ({
-      update: async (key: string, value: unknown) => calls.push({ name: `config:${key}`, value }),
-    }),
-    findFiles: async () => [{ scheme: 'file', fsPath: '/workspace/deploy/compose.yaml' }],
-    asRelativePath: (uri: { fsPath: string }) => uri.fsPath,
-  },
+let folderPick: vscode.WorkspaceFolder | undefined;
+let openDialog: Uri[] | undefined = [Uri.file('/workspace/app.log')];
+let composeFiles: Uri[] = [Uri.file('/workspace/deploy/compose.yaml')];
+const fake = fakeVscode({
+  workspace: { findFiles: async () => composeFiles },
   window: {
-    showWarningMessage: (message: string) => calls.push({ name: 'warning', value: message }),
-    showInformationMessage: (message: string) => calls.push({ name: 'info', value: message }),
-    showInputBox: async () => input,
-    showWorkspaceFolderPick: async () => undefined,
-    showQuickPick: async (_items?: unknown): Promise<unknown> => undefined,
-    showOpenDialog: async () => [{ scheme: 'file', fsPath: '/workspace/app.log' }],
+    showWarningMessage: async (message: string) => void calls.push({ name: 'warning', value: message }),
+    showInformationMessage: async (message: string) => void calls.push({ name: 'info', value: message }),
+    showWorkspaceFolderPick: async () => folderPick,
+    showOpenDialog: async () => openDialog,
   },
-  commands: {
-    registerCommand: (name: string, handler: (...args: any[]) => any) => {
-      handlers.set(name, handler);
-      return {
-        dispose() {
-          handlers.delete(name);
-        },
-      };
-    },
-    executeCommand: async (name: string) => calls.push({ name: 'command', value: name }),
-  },
+  commands: { executeCommand: async (name: string) => void calls.push({ name: 'command', value: name }) },
   tasks: { fetchTasks: async () => [] },
-};
+});
+fake.workspace.folders = ['/workspace'];
+fake.prompts.input = () => input;
+const handlers = fake.commands.registered;
 const { registerCommands, startAutoServers } = withVscode(
-  mock,
+  fake.vscode,
   () => require('./commands') as typeof import('./commands'),
 );
 
 test('commands register the complete action surface and honor trust/focus/configuration', async () => {
   handlers.clear();
   calls.length = 0;
-  trusted = true;
+  fake.workspace.trusted = true;
   input = ' node server.js ';
   const ran: unknown[][] = [];
   const controller = {
@@ -160,7 +144,7 @@ test('commands register the complete action surface and honor trust/focus/config
   assert.ok(calls.some((call) => call.name === 'capture' && call.value === true));
   assert.ok(calls.some((call) => call.name === 'capture' && call.value === false));
   for (const registration of registrations) registration.dispose();
-  trusted = false;
+  fake.workspace.trusted = false;
   input = 'blocked';
   registerCommands(controller);
   await handlers.get('logline.runCommand')!();
@@ -179,11 +163,11 @@ test('auto-start runs only trusted eligible saved servers with resolved cwd', ()
     },
     runner: { run: (...args: unknown[]) => ran.push(args) },
   } as any;
-  trusted = true;
+  fake.workspace.trusted = true;
   startAutoServers(controller);
   assert.equal(ran.length, 1);
   assert.equal(ran[0][1], '/workspace');
-  trusted = false;
+  fake.workspace.trusted = false;
   startAutoServers(controller);
   assert.ok(calls.some((call) => call.name === 'warning' && String(call.value).includes('auto-start')));
 });
@@ -208,7 +192,6 @@ test('commands stop at untrusted workspaces, cancelled pickers, and files Loglin
       toggleSource: (id: string) => toggledSources.push(id),
     },
   } as any;
-  const saved = { ...mock.window, folders: mock.workspace.workspaceFolders, findFiles: mock.workspace.findFiles };
   const run = (name: string, ...args: unknown[]) => handlers.get(name)!(...args);
   const warnings = () => calls.filter((call) => call.name === 'warning').map((call) => String(call.value));
   try {
@@ -217,48 +200,44 @@ test('commands stop at untrusted workspaces, cancelled pickers, and files Loglin
     registerCommands(controller);
 
     // Untrusted: nothing runs, is followed, or is opened.
-    trusted = false;
+    fake.workspace.trusted = false;
     await run('logline.followFile');
     await run('logline.followCompose');
     assert.deepEqual(warnings(), [
       'Trust this workspace before following a log file.',
       'Trust this workspace before following a Docker Compose project.',
     ]);
-    trusted = true;
+    fake.workspace.trusted = true;
 
     // Run command: a blank command, and a cancelled folder pick with several folders, run nothing.
     input = '   ';
     await run('logline.runCommand');
     input = 'npm start';
-    mock.workspace.workspaceFolders = [{ uri: { fsPath: '/a' } }, { uri: { fsPath: '/b' } }];
-    mock.window.showWorkspaceFolderPick = async () => undefined;
+    fake.workspace.folders = ['/a', '/b'];
+    folderPick = undefined;
     await run('logline.runCommand');
     assert.equal(ran.length, 0);
-    mock.window.showWorkspaceFolderPick = async () => ({ uri: { fsPath: '/b' } }) as any;
+    folderPick = fake.vscode.workspace.workspaceFolders![1];
     await run('logline.runCommand');
     assert.deepEqual(ran.pop()!.slice(0, 2), ['npm start', '/b']);
 
     // Follow file: remote files are refused, and a cancelled dialog does nothing.
-    mock.window.showOpenDialog = async () => [{ scheme: 'vscode-remote', fsPath: '/remote.log' }] as any;
+    openDialog = [Uri.from({ scheme: 'vscode-remote', path: '/remote.log' })];
     await run('logline.followFile');
     assert.equal(warnings().at(-1), 'Logline can only follow files on the local filesystem.');
-    mock.window.showOpenDialog = async () => undefined as any;
+    openDialog = undefined;
     await run('logline.followFile');
     assert.deepEqual(followed, []);
 
     // Follow Compose: none found, several to choose from, and a cancelled choice.
-    mock.workspace.findFiles = async () => [];
+    composeFiles = [];
     await run('logline.followCompose');
     assert.equal(warnings().at(-1), 'Logline found no compose.yaml or docker-compose.yml in this workspace.');
-    mock.workspace.findFiles = async () =>
-      [
-        { scheme: 'file', fsPath: '/workspace/compose.yaml' },
-        { scheme: 'file', fsPath: '/workspace/api/docker-compose.yml' },
-      ] as any;
-    mock.window.showQuickPick = async (items: any) => items[1];
+    composeFiles = [Uri.file('/workspace/compose.yaml'), Uri.file('/workspace/api/docker-compose.yml')];
+    fake.prompts.pick = (items) => items[1];
     await run('logline.followCompose');
     assert.deepEqual(ran.pop()!.slice(0, 2), ['docker', '/workspace/api']);
-    mock.window.showQuickPick = async () => undefined;
+    fake.prompts.pick = () => undefined;
     await run('logline.followCompose');
     assert.equal(ran.length, 0);
 
@@ -278,7 +257,7 @@ test('commands stop at untrusted workspaces, cancelled pickers, and files Loglin
 
     // Manage terminal capture offers the opposite of each terminal's state and reports the change.
     let offered: { label: string }[] = [];
-    mock.window.showQuickPick = async (items: any) => {
+    fake.prompts.pick = (items) => {
       offered = items;
       return items[1];
     };
@@ -290,20 +269,22 @@ test('commands stop at untrusted workspaces, cancelled pickers, and files Loglin
     assert.deepEqual(toggledSources, ['bash']);
     assert.ok(calls.some((call) => call.name === 'info' && call.value === 'Terminal capture enabled for bash.'));
   } finally {
-    Object.assign(mock.window, saved);
-    mock.workspace.workspaceFolders = saved.folders;
-    mock.workspace.findFiles = saved.findFiles;
-    trusted = true;
+    fake.prompts.pick = () => undefined;
+    fake.workspace.folders = ['/workspace'];
+    folderPick = undefined;
+    openDialog = [Uri.file('/workspace/app.log')];
+    composeFiles = [Uri.file('/workspace/deploy/compose.yaml')];
+    fake.workspace.trusted = true;
   }
 });
 
 test('Open in Logline follows the chosen files in full, and a terminal is captured from its menu', async () => {
   handlers.clear();
   calls.length = 0;
-  trusted = true;
+  fake.workspace.trusted = true;
   const recorded: unknown[] = [];
   const terminal = { name: 'zsh' };
-  const window = mock.window as Record<string, unknown>;
+  const window = fake.vscode.window as Record<string, unknown>;
   const controller = {
     files: {
       follow: async (file: string, options?: { tailBytes?: number }) =>
@@ -344,12 +325,12 @@ test('Open in Logline follows the chosen files in full, and a terminal is captur
   calls.length = 0;
   await handlers.get('logline.openInLogline')!();
   assert.deepEqual(calls[0], { name: 'command', value: 'logline.followFile' });
-  trusted = false;
+  fake.workspace.trusted = false;
   calls.length = 0;
   await handlers.get('logline.openInLogline')!(file('/w/a.log'));
   assert.match(String(calls[0].value), /Trust this workspace/);
   assert.deepEqual(follows(), []);
-  trusted = true;
+  fake.workspace.trusted = true;
 
   calls.length = 0;
   window.activeTerminal = terminal;

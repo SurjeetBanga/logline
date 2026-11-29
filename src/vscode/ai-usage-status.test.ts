@@ -2,80 +2,25 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { CodexUsage } from '../core/codex-usage';
 import type { GenAiCall } from '../core/gen-ai';
+import { fakeVscode, type FakeStatusBarItem, type MarkdownString } from '../test/vscode-fake';
 import { withVscode } from '../test/vscode-mock';
 
-const item = {
-  text: '',
-  tooltip: undefined as { value: string; isTrusted?: unknown; supportHtml?: boolean } | undefined,
-  name: '',
-  command: '',
-  backgroundColor: undefined as { id: string } | undefined,
-  shown: false,
-  shows: 0,
-  disposed: false,
-};
+const fake = fakeVscode();
+/** The status bar item of the window `setup` made. */
+let item: FakeStatusBarItem & { tooltip?: MarkdownString };
 const ui = {
-  created: [] as unknown[],
-  answer: undefined as string | undefined,
+  get created() {
+    return [item.id, item.alignment, item.priority];
+  },
+  /** The level chosen from the list of details. */
   picked: undefined as { level: string } | undefined,
-  executed: [] as string[],
-  withItem: true,
+  executed: fake.commands.executed,
 };
-const settings = new Map<string, unknown>();
-const registered = new Map<string, (...args: unknown[]) => unknown>();
-let configChanged: ((event: { affectsConfiguration: (section: string) => boolean }) => void) | undefined;
-const mock = {
-  StatusBarAlignment: { Left: 1, Right: 2 },
-  ConfigurationTarget: { Global: 1 },
-  ThemeColor: class {
-    constructor(readonly id: string) {}
-  },
-  MarkdownString: class {
-    isTrusted?: unknown;
-    supportHtml?: boolean;
-    constructor(
-      readonly value: string,
-      readonly supportThemeIcons: boolean,
-    ) {}
-  },
-  window: {
-    get createStatusBarItem() {
-      return ui.withItem
-        ? (...args: unknown[]) => {
-            ui.created = args;
-            return Object.assign(item, {
-              show: () => {
-                item.shown = true;
-                item.shows++;
-              },
-              hide: () => (item.shown = false),
-              dispose: () => (item.disposed = true),
-            });
-          }
-        : undefined;
-    },
-    showInformationMessage: async () => ui.answer,
-    showQuickPick: async () => ui.picked,
-  },
-  workspace: {
-    getConfiguration: (section: string) => ({
-      update: async (key: string, value: unknown) => void settings.set(`${section}.${key}`, value),
-    }),
-    onDidChangeConfiguration: (listener: typeof configChanged) => {
-      configChanged = listener;
-      return { dispose: () => (configChanged = undefined) };
-    },
-  },
-  commands: {
-    registerCommand: (id: string, handler: (...args: unknown[]) => unknown) => {
-      registered.set(id, handler);
-      return { dispose: () => registered.delete(id) };
-    },
-    executeCommand: async (id: string) => void ui.executed.push(id),
-  },
-};
+fake.prompts.pick = (items: { level: string }[]) => items.find((choice) => choice.level === ui.picked?.level);
+const settings = fake.settings;
+const registered = fake.commands.registered;
 const { AiUsageStatus, agentNames } = withVscode(
-  mock,
+  fake.vscode,
   () => require('./ai-usage-status') as typeof import('./ai-usage-status'),
 );
 
@@ -98,17 +43,11 @@ const call = (): GenAiCall => ({
 });
 
 function setup(usage: CodexUsage = { tokens: 0, limits: [] }, codex = true) {
-  Object.assign(item, {
-    text: '',
-    tooltip: undefined,
-    backgroundColor: undefined,
-    shown: false,
-    shows: 0,
-    disposed: false,
-  });
-  Object.assign(ui, { created: [], answer: undefined, picked: undefined, executed: [], withItem: true });
+  fake.messages.clear();
+  fake.commands.clear();
+  fake.statusBar.available = true;
+  ui.picked = undefined;
   settings.clear();
-  registered.clear();
   if (codex) settings.set('logline.aiUsage.codex', true);
   const state = { usage, calls: [] as GenAiCall[], polls: 0, fail: false };
   const status = new AiUsageStatus({
@@ -126,6 +65,7 @@ function setup(usage: CodexUsage = { tokens: 0, limits: [] }, codex = true) {
     },
     now: () => NOW,
   });
+  item = fake.statusBar.items.at(-1)! as typeof item;
   return { status, state, run: (id: string, ...args: unknown[]) => registered.get(id)!(...args) };
 }
 
@@ -173,10 +113,10 @@ test('Codex is not read until that is turned on; until then the item shows the m
   assert.match(item.tooltip!.value, /Turn on \[Codex usage\]/);
   await run('logline.enableCodexUsage');
   assert.equal(settings.has('logline.aiUsage.codex'), false);
-  ui.answer = 'Show Usage';
+  fake.messages.answer = 'Show Usage';
   await run('logline.enableCodexUsage');
   assert.equal(settings.get('logline.aiUsage.codex'), true);
-  configChanged!({ affectsConfiguration: (section) => section === 'logline.aiUsage' });
+  fake.settings.fire('logline.aiUsage');
   await status.refresh();
   assert.equal(item.text, '$(logline-mark) $(logline-pie-40) Codex 38%');
   // Turned off, the item goes and nothing is read.
@@ -187,7 +127,7 @@ test('Codex is not read until that is turned on; until then the item shows the m
   assert.equal(state.polls, polls);
   // Other settings change nothing.
   settings.set('logline.aiUsage.enabled', true);
-  configChanged!({ affectsConfiguration: (section) => section === 'editor' });
+  fake.settings.fire('editor');
   assert.equal(item.shown, false);
   status.dispose();
 });
@@ -214,7 +154,7 @@ test('the level of detail is set from the hover or from a list, and a click open
 test('a host with no status bar still registers its commands', async () => {
   const { status, state } = setup({ tokens: 0, limits: [limit(50)] });
   status.dispose();
-  ui.withItem = false;
+  fake.statusBar.available = false;
   const bare = new AiUsageStatus({
     config: { get: <T>(_key: string, fallback: T) => fallback },
     calls: () => state.calls,

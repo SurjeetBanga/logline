@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { fakeVscode } from '../test/vscode-fake';
 import { withVscode } from '../test/vscode-mock';
 
+// What was done, in order: the fake's recorders keep each kind apart.
 const done: [string, string][] = [];
-const mockVscode = {
+const fake = fakeVscode({
   env: {
     openExternal: async (uri: { toString(): string }) => {
       done.push(['open', uri.toString()]);
@@ -11,12 +13,11 @@ const mockVscode = {
     },
     clipboard: { writeText: async (text: string) => void done.push(['clipboard', text]) },
   },
-  window: { showInformationMessage: (message: string) => void done.push(['info', message]) },
+  window: { showInformationMessage: async (message: string) => void done.push(['info', message]) },
   commands: { executeCommand: async (name: string) => void done.push(['command', name]) },
-  Uri: { parse: (value: string) => ({ toString: () => value }) },
-};
+});
 const { aboutInfo, aboutText, runAboutAction } = withVscode(
-  mockVscode,
+  fake.vscode,
   () => require('./about') as typeof import('./about'),
 );
 
