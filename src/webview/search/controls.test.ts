@@ -1,0 +1,245 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { suggested, viewer } from '../../test/webview-harness';
+
+test('saved searches restore visible filter controls and expose useful empty states', () => {
+  const { get, receive, app } = viewer();
+  receive({ type: 'searches', searches: { saved: [] } });
+  assert.match(get('savedSearchList').children[0].textContent, /Save a search/);
+  receive({
+    type: 'searches',
+    searches: { saved: [{ id: 's1', name: 'Warnings', query: 'slow', levels: ['warn'], serverId: 'worker' }] },
+  });
+  get('savedSearchList').children[0].querySelector('.search-item')!.listeners.get('click')!();
+  assert.equal(get('search').value, 'slow');
+  assert.equal(app.state.selectedServer, 'worker');
+  assert.equal(get('levelButton').textContent, 'Warn only');
+  assert.equal(get('searchToolsPanel').hidden, true);
+});
+
+test('an invalid saved search leaves the current filters untouched', () => {
+  const { app, get, receive } = viewer();
+  const before = { query: app.search.query(), server: app.state.selectedServer, levels: [...app.state.checkedLevels] };
+  receive({
+    type: 'searches',
+    searches: { saved: [{ id: 's1', name: 'Bad', query: 'message:/error/v', levels: ['warn'], serverId: 'worker' }] },
+  });
+  get('savedSearchList').children[0].querySelector('.search-item')!.listeners.get('click')!();
+  assert.equal(app.search.query(), before.query);
+  assert.equal(app.state.selectedServer, before.server);
+  assert.deepEqual([...app.state.checkedLevels], before.levels);
+});
+
+test('saved searches refresh Copy results visibility', () => {
+  const { get, receive } = viewer();
+  assert.equal(get('copyResults').hidden, false, 'the initial timeout filter exposes Copy results');
+
+  receive({ type: 'searches', searches: { saved: [{ id: 'all', name: 'Everything', query: '' }] } });
+  get('savedSearchList').children[0].querySelector('.search-item')!.listeners.get('click')!();
+  assert.equal(get('copyResults').hidden, true);
+
+  receive({
+    type: 'searches',
+    searches: { saved: [{ id: 'errors', name: 'Errors', query: 'failure', levels: ['error'] }] },
+  });
+  get('savedSearchList').children[0].querySelector('.search-item')!.listeners.get('click')!();
+  assert.equal(get('copyResults').hidden, false);
+});
+
+test('save current opens a dialog (not window.prompt, which webviews block) and posts the entered name', () => {
+  const { get, messages } = viewer();
+  get('search').value = 'timeout';
+  get('saveSearch').listeners.get('click')!();
+  assert.equal(get('saveSearchDialog').open, true);
+  assert.equal(get('saveSearchName').value, 'timeout');
+  get('saveSearchName').value = 'Timeouts';
+  get('saveSearchForm').listeners.get('submit')!({ preventDefault() {} });
+  assert.equal(get('saveSearchDialog').open, false);
+  const saved = messages.find((message) => message.type === 'saveSearch');
+  assert.equal(saved?.name, 'Timeouts');
+  assert.equal(saved?.query, 'timeout');
+});
+
+test('autocomplete suggestions list known field names alongside matching values', () => {
+  const { get, receive } = viewer();
+  // Suggestions are shown only while the box has focus.
+  get('search').focus();
+  receive({
+    type: 'autocomplete',
+    input: 'timeout',
+    serverId: 'api',
+    fields: ['service', 'status'],
+    values: [{ value: 'api', count: 4 }],
+  });
+  assert.deepEqual(suggested(get('fieldSuggestions')), ['service:', 'status:']);
+  assert.equal(get('fieldSuggestions').hidden, false);
+  assert.equal(get('search').attributes['aria-expanded'], 'true');
+});
+
+test('Clear removes stale autocomplete suggestions', () => {
+  const { get, receive } = viewer();
+  receive({
+    type: 'autocomplete',
+    input: 'timeout',
+    serverId: 'api',
+    fields: ['service'],
+    values: [{ value: 'api', count: 4 }],
+  });
+
+  get('clear').listeners.get('click')!();
+
+  assert.equal(get('fieldSuggestions').children.length, 0);
+});
+
+test('clearing Search logs removes column suggestions and ignores an in-flight autocomplete response', () => {
+  const { get, receive } = viewer();
+  // Suggestions are shown only while the box has focus.
+  get('search').focus();
+  receive({
+    type: 'autocomplete',
+    input: 'timeout',
+    serverId: 'api',
+    fields: ['service'],
+    values: [{ value: 'api', count: 4 }],
+  });
+  assert.equal(get('fieldSuggestions').children.length, 1);
+
+  get('search').value = '';
+  get('search').listeners.get('input')!();
+  receive({
+    type: 'autocomplete',
+    input: 'timeout',
+    serverId: 'api',
+    fields: ['service'],
+    values: [{ value: 'api', count: 4 }],
+  });
+
+  assert.equal(get('fieldSuggestions').children.length, 0);
+});
+
+test('the arrow keys and Enter pick a search suggestion, and Escape closes the list', () => {
+  const { get, app, receive, messages, timers } = viewer();
+  get('searchClear').listeners.get('click')!({ stopPropagation() {} });
+  const search = get('search');
+  const list = get('fieldSuggestions');
+  const key = (name: string) => {
+    let prevented = false;
+    search.listeners.get('keydown')!({ key: name, preventDefault: () => (prevented = true) });
+    return prevented;
+  };
+  search.value = 'app';
+  receive({ type: 'autocomplete', input: 'app', serverId: 'api', fields: ['appname', 'status'], values: [] });
+  assert.equal(key('ArrowDown'), true);
+  assert.equal(search.attributes['aria-activedescendant'], 'search-0');
+  key('ArrowDown');
+  key('ArrowDown');
+  assert.equal(search.attributes['aria-activedescendant'], 'search-0', 'Down from the last wraps');
+  // Picking a field name leaves it to be finished, and asks for its values.
+  timers.clear();
+  key('Enter');
+  assert.equal(search.value, 'appname:');
+  assert.equal(app.search.query(), '');
+  assert.equal(list.hidden, true);
+  [...timers.values()].at(-1)!();
+  assert.deepEqual({ ...messages.at(-1) }, { type: 'autocomplete', input: 'appname:', serverId: 'api' });
+  // Picking a whole term, here with a click, applies it.
+  receive({
+    type: 'autocomplete',
+    input: 'appname:',
+    serverId: 'api',
+    fields: ['appname'],
+    values: [{ value: 'prod', count: 2 }],
+  });
+  assert.deepEqual(suggested(list), ['appname:"prod"']);
+  let kept = false;
+  list.listeners.get('mousedown')!({ preventDefault: () => (kept = true) });
+  assert.equal(kept, true, 'pressing a suggestion keeps focus in the box');
+  list.listeners.get('click')!({ target: list.children[0] });
+  assert.equal(app.search.query(), 'appname:"prod"');
+  assert.equal(search.value, '');
+  // Enter with nothing highlighted applies what is typed; Escape closes the list and keeps it.
+  search.value = 'status:';
+  receive({
+    type: 'autocomplete',
+    input: 'status:',
+    serverId: 'api',
+    fields: ['status'],
+    values: [{ value: 'ok', count: 1 }],
+  });
+  assert.equal(key('Escape'), true);
+  assert.equal(list.hidden, true);
+  assert.equal(search.value, 'status:');
+  assert.equal(key('ArrowDown'), false, 'a closed list leaves the arrow keys to the box');
+  search.value = 'level:error';
+  receive({ type: 'autocomplete', input: 'level:error', serverId: 'api', fields: ['level'], values: [] });
+  key('Enter');
+  assert.equal(app.search.query(), 'appname:"prod" level:error');
+  assert.equal(list.hidden, true);
+});
+
+test('search drafts become removable include and exclude chips when applied', () => {
+  const { get, app, messages } = viewer();
+  get('searchClear').listeners.get('click')!({ stopPropagation() {} });
+  const snapshots = () => messages.filter((message) => message.type === 'snapshot');
+  const before = snapshots().length;
+  get('search').value = 'service:api';
+  get('search').listeners.get('input')!();
+  assert.equal(snapshots().length, before, 'typing keeps the current filter until Enter');
+  get('search').value = 'service:api';
+  get('search').listeners.get('keydown')!({ key: 'Enter', preventDefault() {} });
+  assert.equal(app.search.query(), 'service:api');
+  assert.equal(get('searchChips').children.length, 1);
+  const chip = get('searchChips').children[0];
+  assert.equal(chip.className, 'filter-chip');
+  chip.children[1].listeners.get('click')!({ stopPropagation() {} });
+  assert.equal(app.search.query(), '');
+  assert.equal(get('searchChips').children.length, 0);
+  get('search').value = 'first';
+  get('search').listeners.get('keydown')!({ key: 'Enter', preventDefault() {} });
+  get('search').value = 'OR second';
+  get('search').listeners.get('keydown')!({ key: 'Enter', preventDefault() {} });
+  assert.equal(app.search.query(), 'first OR second');
+  get('searchClear').listeners.get('click')!({ stopPropagation() {} });
+  get('search').value = '-status:500';
+  get('search').listeners.get('keydown')!({ key: 'Enter', preventDefault() {} });
+  assert.equal(app.search.query(), '-status:500');
+  assert.match(get('searchChips').children[0].className, /exclude/);
+});
+
+test('clicking a chip edits its value inline', () => {
+  const { get, app } = viewer();
+  get('searchClear').listeners.get('click')!({ stopPropagation() {} });
+  get('search').value = 'service:api';
+  get('search').listeners.get('keydown')!({ key: 'Enter', preventDefault() {} });
+  get('searchChips').children[0].children[0].listeners.get('click')!({ stopPropagation() {} });
+  const editor = get('searchChips').children[0].children[0];
+  assert.equal(editor.className, 'filter-chip-input');
+  assert.equal(editor.value, 'service:api');
+  editor.value = 'service:web';
+  editor.listeners.get('keydown')!({ key: 'Enter', preventDefault() {} });
+  assert.equal(app.search.query(), 'service:web');
+});
+
+test('autocomplete ignores changed input or server and inserts a complete query', () => {
+  const { get, app, receive } = viewer();
+  // Suggestions are shown only while the box has focus.
+  get('search').focus();
+  get('search').value = 'level:error service:a';
+  const response = {
+    type: 'autocomplete',
+    input: 'level:error service:a',
+    serverId: 'api',
+    fields: ['service'],
+    values: [{ value: 'API west', count: 1 }],
+  };
+  receive(response);
+  assert.deepEqual(suggested(get('fieldSuggestions')), ['level:error service:"API west"']);
+  get('search').value = 'level:error service:b';
+  get('search').listeners.get('input')!();
+  receive(response);
+  assert.equal(get('fieldSuggestions').children.length, 0);
+  get('search').value = response.input;
+  app.state.selectedServer = 'worker';
+  receive(response);
+  assert.equal(get('fieldSuggestions').children.length, 0);
+});
