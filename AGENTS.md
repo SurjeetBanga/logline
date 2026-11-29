@@ -16,6 +16,7 @@ A VS Code extension that captures logs from terminals, debug sessions, tasks, fi
 ## Rules
 
 - Layers: `src/core` imports no other layer; `capture`, `storage`, `transfer`, and `protocol` import only `core`; `src/mcp` imports only `protocol`; `src/webview` imports only `core` at runtime; only `src/vscode` and `src/extension.ts` import `vscode`. `src/architecture.test.ts` enforces this.
+- Source files stay under 800 lines (`src/architecture.test.ts`); split a module that would grow past it rather than raising a ceiling.
 - Tests sit next to the module they test. Build secret-shaped strings (tokens, keys) at runtime, never as literals: GitHub push protection rejects them.
 - After changing `src/webview/`, run `npm run compile` and commit the regenerated `media/viewer.js`.
 - Describe user-facing changes under `## Unreleased` in `CHANGELOG.md`, and update `docs/usage.md` when behavior or settings change.

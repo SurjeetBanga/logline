@@ -59,3 +59,32 @@ test('layers load only the layers below them, and only the editor host loads vsc
   }
   assert.deepEqual(violations, []);
 });
+
+// A source file over this many lines is due to be split into modules that each do one thing. The files already
+// over it may grow only to the ceiling given here, their size when the limit was set rounded up to the next
+// hundred; split one, then lower or remove its entry.
+const MAX_LINES = 800;
+const LARGE_FILES: Record<string, number> = {
+  'vscode/agent/agent-access.ts': 1100,
+  'vscode/connections/connections.ts': 1100,
+  // The guide's text, one entry per topic.
+  'vscode/onboarding/guide-content.ts': 1100,
+  'vscode/usage.ts': 1000,
+  'core/code/log-sites.ts': 1000,
+  'vscode/editor/log-doctor.ts': 900,
+};
+
+test('source files stay small enough to read as one piece', () => {
+  const oversized: string[] = [];
+  for (const file of sources) {
+    const name = relative(src, file).split(sep).join('/');
+    const lines = readFileSync(file, 'utf8').split('\n').length;
+    const limit = LARGE_FILES[name] ?? MAX_LINES;
+    if (lines > limit) oversized.push(`${name} has ${lines} lines, over ${limit}: split it into modules`);
+  }
+  assert.deepEqual(oversized, []);
+  const unknown = Object.keys(LARGE_FILES).filter(
+    (name) => !sources.some((file) => relative(src, file).split(sep).join('/') === name),
+  );
+  assert.deepEqual(unknown, [], 'remove entries for files that were moved or deleted');
+});

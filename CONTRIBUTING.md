@@ -19,7 +19,7 @@ Press **F5** and choose **Run Logline** to start an Extension Development Host w
 
 ## How the code is organized
 
-[ARCHITECTURE.md](ARCHITECTURE.md) describes the layers, who owns what state, and how the host and the webview talk. The layer rules are enforced: `src/architecture.test.ts` fails when, for example, code in `src/core` imports `vscode`.
+[ARCHITECTURE.md](ARCHITECTURE.md) describes the layers, who owns what state, and how the host and the webview talk. The layer rules are enforced: `src/architecture.test.ts` fails when, for example, code in `src/core` imports `vscode`. It also fails when a source file grows past 800 lines: split it into modules instead of raising the limit.
 
 The webview's source is `src/webview/`. `npm run compile` bundles it into `media/viewer.js`, which is committed: rebuild and commit it with your change. CI fails if it is out of date.
 
