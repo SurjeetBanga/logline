@@ -1,0 +1,510 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { displayText } from '../../core/display-text';
+import { Element, viewer, aiCallsReply, aiCallReply, sent } from '../../test/webview-harness';
+
+test('the AI calls tab lists calls with totals and opens a conversation with its tool results', () => {
+  const { get, app, dom, receive, messages } = viewer();
+  const snapshot = (extra: Record<string, unknown>) =>
+    receive({
+      type: 'snapshot',
+      generation: 1,
+      newest: 100,
+      status: 'Running',
+      command: '',
+      running: false,
+      total: 0,
+      retained: 0,
+      discarded: 0,
+      bytes: 0,
+      maxBytes: 1,
+      truncated: 0,
+      events: [],
+      columns: [],
+      page: 0,
+      pages: 1,
+      matched: 0,
+      ...extra,
+    });
+  snapshot({});
+  assert.equal(get('aiCalls').hidden, true, 'no tab before any GenAI span arrives');
+  // While the receiver runs, the tab is there to be found, and says how to send calls.
+  snapshot({ otlp: { running: true, endpoint: 'http://127.0.0.1:4318' } });
+  assert.equal(get('aiCalls').hidden, false);
+  assert.equal(get('metrics').hidden, false, 'Metrics too');
+  get('aiCalls').listeners.get('click')!();
+  receive({
+    type: 'aiCalls',
+    aiCalls: {
+      calls: [],
+      total: 0,
+      modelCalls: 0,
+      toolCalls: 0,
+      agentRuns: 0,
+      errors: 0,
+      inputTokens: 0,
+      outputTokens: 0,
+      cachedTokens: 0,
+      models: [],
+      tools: [],
+    },
+  });
+  assert.match(get('aiCallsStatus').textContent, /^No AI calls yet\. .* to http:\/\/127\.0\.0\.1:4318\.$/);
+  assert.equal(get('aiCallsControls').hidden, true, 'filters wait for calls to filter');
+  assert.equal(get('aiCallsTable').hidden, true);
+  snapshot({});
+  assert.equal(app.views.active(), 'logs', 'stopping the receiver with no calls leaves the tab');
+  snapshot({ aiCalls: { calls: 3, revision: 1 } });
+  assert.equal(get('aiCalls').hidden, false);
+  assert.match(get('aiCalls').title, /3/);
+  get('aiCalls').listeners.get('click')!();
+  assert.equal(app.views.active(), 'aiCalls');
+  assert.deepEqual(JSON.parse(JSON.stringify(messages.at(-1))), { type: 'aiCalls' });
+  const call = (extra: Record<string, unknown>) => ({
+    traceId: 't1',
+    kind: 'model',
+    operation: 'chat',
+    name: 'chat gpt-4o',
+    service: 'agent',
+    startMs: 0,
+    durationMs: 1200,
+    error: false,
+    hasContent: true,
+    ...extra,
+  });
+  receive({
+    type: 'aiCalls',
+    aiCalls: {
+      calls: [
+        call({ spanId: 's3', model: 'gpt-4o', inputTokens: 40, outputTokens: 4096, finishReasons: ['length'] }),
+        call({ spanId: 's2', kind: 'tool', operation: 'execute_tool', tool: 'get_weather', durationMs: 180 }),
+        call({ spanId: 's1', model: 'gpt-4o', inputTokens: 1204, outputTokens: 86, error: true, errorMessage: '429' }),
+      ],
+      total: 3,
+      modelCalls: 2,
+      toolCalls: 1,
+      agentRuns: 0,
+      errors: 1,
+      inputTokens: 1244,
+      outputTokens: 4182,
+      cachedTokens: 622,
+      p50Ms: 1200,
+      p95Ms: 1200,
+      models: [
+        {
+          model: 'gpt-4o',
+          provider: 'openai',
+          calls: 2,
+          errors: 1,
+          inputTokens: 1244,
+          outputTokens: 4182,
+          cachedTokens: 622,
+          p50Ms: 1200,
+          p95Ms: 1200,
+        },
+      ],
+      tools: [{ tool: 'get_weather', calls: 1, errors: 0, p95Ms: 180 }],
+    },
+  });
+  assert.match(get('aiCallsStatus').textContent, /^3 AI calls · 1 failed/);
+  assert.deepEqual(
+    get('aiCallsTiles').children.map((tile) => tile.children.map((part) => part.textContent)),
+    [
+      ['Model calls', '2', '1 failed'],
+      ['Tokens', '1,244 → 4,182', '50% of input cached'],
+      ['Latency', 'p50 1.20 s', 'p95 1.20 s'],
+      ['Tool calls', '1'],
+    ],
+  );
+  const rows = () => get('aiCallRows').children;
+  assert.deepEqual(
+    rows().map((row) => row.children[1].textContent),
+    ['◆ chat gpt-4o', '⚙ tool get_weather', '◆ chat gpt-4o'],
+  );
+  assert.equal(rows()[0].children[3].textContent, '40 → 4,096');
+  assert.match(rows()[0].children[5].className, /ai-cut-short/, 'a response cut off by its limit stands out');
+  assert.match(rows()[2].className, /trace-error/);
+  const railButton = (key: string) =>
+    get('tabRailList')
+      .children.map((child) => child.children[0])
+      .find((button) => button?.dataset.railKey === key)!;
+  railButton('kind:tool').listeners.get('click')!();
+  assert.equal(rows().length, 1);
+  railButton('kind:tool').listeners.get('click')!();
+  railButton('errors').listeners.get('click')!();
+  assert.deepEqual(
+    rows().map((row) => row.dataset.spanId),
+    ['s1'],
+  );
+  railButton('errors').listeners.get('click')!();
+  railButton('model:gpt-4o').listeners.get('click')!();
+  assert.deepEqual(
+    rows().map((row) => row.dataset.spanId),
+    ['s3', 's1'],
+    'a model narrows the list to exactly its calls',
+  );
+  assert.equal(railButton('model:gpt-4o').attributes['aria-current'], 'true');
+  assert.match(get('aiCallsStatus').textContent, /gpt-4o only/);
+  railButton('model:gpt-4o').listeners.get('click')!();
+  assert.equal(rows().length, 3, 'choosing the model again shows every call');
+
+  get('aiCallRows').listeners.get('click')!({ target: rows()[0] });
+  assert.equal(app.views.active(), 'aiCalls', 'the list stays beside the conversation');
+  assert.equal(dom.body.dataset.inspector, 'aiCall');
+  assert.equal(get('inspectorTitle').textContent, 'AI call', 'until the reply names the call');
+  assert.equal(get('aiCalls').attributes['aria-selected'], 'true', 'a call belongs to the AI calls tab');
+  assert.deepEqual(JSON.parse(JSON.stringify(messages.at(-1))), { type: 'aiCall', traceId: 't1', spanId: 's3' });
+  receive({ type: 'aiCall', traceId: 't1', spanId: 'other', detail: undefined });
+  assert.equal(get('aiCallStatus').textContent, 'Loading…', 'a reply for another call is ignored');
+  receive({
+    type: 'aiCall',
+    traceId: 't1',
+    spanId: 's3',
+    detail: {
+      call: call({ spanId: 's3', model: 'gpt-4o', provider: 'openai', inputTokens: 40, outputTokens: 4096 }),
+      messages: [
+        { role: 'system', parts: [{ kind: 'text', text: 'Be brief.\nUse tools.' }] },
+        { role: 'user', parts: [{ kind: 'text', text: 'Weather in Paris?' }] },
+        {
+          role: 'assistant',
+          output: true,
+          parts: [{ kind: 'tool_call', name: 'get_weather', id: 'c1', value: '{ "city": "Paris" }' }],
+        },
+      ],
+      toolRuns: { c1: { spanId: 's2', tool: 'get_weather', durationMs: 180, error: false, result: '{ "high": 14 }' } },
+      conversation: [
+        { traceId: 't1', spanId: 's1' },
+        { traceId: 't1', spanId: 's3' },
+      ],
+      position: 1,
+    },
+  });
+  assert.equal(get('inspectorTitle').textContent, '◆ chat gpt-4o');
+  assert.equal(get('inspectorTitle').title, 'chat gpt-4o\nTrace t1\nSpan s3');
+  assert.equal(get('inspectorNav').children[0], get('aiCallNavigation'));
+  assert.equal(get('inspectorBody').children[0], get('aiCallView'));
+  assert.equal(get('aiCallStatus').textContent, 'openai · 1.20 s · 40 in → 4,096 out');
+  assert.equal(get('aiCallNavigation').hidden, false);
+  assert.equal(get('aiCallPosition').textContent, '2 of 2');
+  assert.equal(get('aiCallNext').disabled, true);
+  const [system, user, response] = get('aiCallTranscript').children;
+  assert.equal(system.children[0].children[0].textContent, 'System instructions (2 lines)');
+  assert.equal(system.children[0].open, false, 'instructions start collapsed');
+  assert.deepEqual(
+    user.children.map((part) => part.textContent),
+    ['User', 'Weather in Paris?'],
+  );
+  const tool = response.children[1];
+  assert.equal(response.children[0].textContent, 'Response');
+  assert.equal(tool.children[0].textContent, 'Tool call get_weather · ok · 180 ms');
+  assert.deepEqual(
+    tool.children.slice(1).map((part) => part.textContent),
+    ['{ "city": "Paris" }', 'Result', '{ "high": 14 }'],
+  );
+  get('aiCallCopy').listeners.get('click')!();
+  assert.deepEqual(JSON.parse(JSON.stringify(messages.at(-1))), { type: 'copyAiCall', traceId: 't1', spanId: 's3' });
+  get('aiCallPrevious').listeners.get('click')!();
+  assert.deepEqual(JSON.parse(JSON.stringify(messages.at(-1))), { type: 'aiCall', traceId: 't1', spanId: 's1' });
+  receive({
+    type: 'aiCall',
+    traceId: 't1',
+    spanId: 's1',
+    detail: {
+      call: call({ spanId: 's1', hasContent: false }),
+      messages: [],
+      toolRuns: {},
+      conversation: [{ traceId: 't1', spanId: 's1' }],
+      position: 0,
+    },
+  });
+  assert.match(get('aiCallTranscript').children[0].textContent, /no message content.*content capture/);
+  assert.equal(get('aiCallNavigation').hidden, true, 'a lone call has nothing to step through');
+  get('aiCallTrace').listeners.get('click')!();
+  assert.equal(app.views.active(), 'traces');
+  assert.equal(dom.body.dataset.inspector, 'trace', 'the trace replaces the call in the inspector');
+  assert.deepEqual(JSON.parse(JSON.stringify(messages.at(-1))), { type: 'trace', traceId: 't1' });
+  // The waterfall's chip on a GenAI span opens that call.
+  receive({
+    type: 'trace',
+    trace: {
+      traceId: 't1',
+      durationMs: 1200,
+      services: ['agent'],
+      errors: 0,
+      omitted: 0,
+      hotspots: [],
+      logs: [],
+      spans: [
+        {
+          spanId: 's3',
+          name: 'chat gpt-4o',
+          service: 'agent',
+          kind: 'client',
+          offsetMs: 0,
+          durationMs: 1200,
+          selfMs: 1200,
+          depth: 0,
+          error: false,
+          critical: true,
+          attributes: {},
+          events: [],
+          genAi: { kind: 'model', label: 'gpt-4o', inputTokens: 40, outputTokens: 4096 },
+        },
+        {
+          spanId: 's2',
+          name: 'execute_tool get_weather',
+          service: 'agent',
+          kind: 'internal',
+          offsetMs: 0,
+          durationMs: 180,
+          selfMs: 180,
+          depth: 1,
+          error: false,
+          critical: false,
+          attributes: {},
+          events: [],
+          genAi: { kind: 'tool', label: 'tool · get_weather' },
+        },
+        {
+          spanId: 's0',
+          name: 'invoke_agent planner',
+          service: 'agent',
+          kind: 'internal',
+          offsetMs: 0,
+          durationMs: 3000,
+          selfMs: 10,
+          depth: 0,
+          error: false,
+          critical: false,
+          attributes: {},
+          events: [],
+          genAi: { kind: 'agent', label: 'planner', modelCalls: { calls: 2, inputTokens: 1240, outputTokens: 98 } },
+        },
+      ],
+    },
+  });
+  const chipOf = (index: number) => get('traceRows').children[index].children[0].children[0].children[1];
+  const chip = chipOf(0);
+  assert.equal(chip.children[1].textContent, '40 → 4.1K tok', 'the model is already in the name');
+  assert.match(chipOf(1).className, /icon-only/, 'a tool run adds nothing its name does not say');
+  assert.equal(chipOf(1).attributes['aria-label'], 'Open tool · get_weather in AI calls');
+  assert.equal(chipOf(2).children[1].textContent, '2 calls · 1.2K → 98 tok', 'an agent run totals its calls');
+  get('traceRows').listeners.get('click')!({ target: chip });
+  assert.equal(app.views.active(), 'aiCalls');
+  assert.equal(dom.body.dataset.inspector, 'aiCall', 'the call replaces the trace in the inspector');
+  assert.deepEqual(JSON.parse(JSON.stringify(messages.at(-1))), { type: 'aiCall', traceId: 't1', spanId: 's3' });
+  get('inspectorClose').listeners.get('click')!();
+  assert.equal(app.views.active(), 'aiCalls', 'closing the conversation leaves the list');
+  snapshot({});
+  assert.equal(app.views.active(), 'logs', 'the tab leaves once its calls are gone');
+});
+
+test('a tool call id named like an object property has no run', () => {
+  const { get, receive } = viewer();
+  const target = { closest: () => ({ dataset: { traceId: 't', spanId: 's' } }) };
+  get('aiCallRows').listeners.get('click')!({ target });
+  receive({
+    type: 'aiCall',
+    traceId: 't',
+    spanId: 's',
+    detail: {
+      call: { kind: 'model', name: 'chat', operation: 'chat', traceId: 't', spanId: 's', durationMs: 1, startMs: 0 },
+      messages: [{ role: 'assistant', parts: [{ kind: 'tool_call', name: 'lookup', id: 'constructor', value: '{}' }] }],
+      toolRuns: {},
+      conversation: [{ traceId: 't', spanId: 's' }],
+      position: 0,
+    },
+  });
+  const block = get('aiCallTranscript').children[0].children.at(-1)!;
+  assert.equal(block.children[0].textContent, 'Tool call lookup');
+});
+
+/** A viewer whose AI calls tab shows, already on that tab with its list loaded. */
+function aiCallsViewer() {
+  const t = viewer({}, { snapshot: { aiCalls: { calls: 3, revision: 1 } } });
+  t.get('aiCalls').listeners.get('click')!();
+  t.receive(aiCallsReply());
+  return t;
+}
+
+const railButtonOf = (get: (id: string) => Element, key: string) =>
+  get('tabRailList')
+    .children.map((child) => child.children[0])
+    .find((button) => button?.dataset.railKey === key)!;
+
+test('an AI call opens beside the list, steps with previous and next, and closes with the inspector', () => {
+  const { get, app, dom, receive, messages } = aiCallsViewer();
+  const rows = () => get('aiCallRows').children;
+  get('aiCallRows').listeners.get('click')!({ target: rows()[1] });
+  assert.equal(app.views.active(), 'aiCalls');
+  assert.equal(get('aiCallsView').hidden, false, 'the list stays shown');
+  assert.equal(dom.body.dataset.inspector, 'aiCall');
+  assert.equal(get('inspectorTitle').textContent, 'AI call');
+  assert.equal(get('inspectorBody').children[0], get('aiCallView'));
+  assert.deepEqual(sent(messages).at(-1), { type: 'aiCall', traceId: 't1', spanId: 's2' });
+  receive(aiCallReply('s2', ['s1', 's2', 's3'], { kind: 'tool', operation: 'execute_tool', tool: 'get_weather' }));
+  assert.equal(get('inspectorTitle').textContent, '⚙ tool get_weather');
+  assert.equal(get('inspectorNav').children[0], get('aiCallNavigation'));
+  assert.equal(get('aiCallPosition').textContent, '2 of 3');
+  get('aiCallNext').listeners.get('click')!();
+  assert.deepEqual(sent(messages).at(-1), { type: 'aiCall', traceId: 't1', spanId: 's3' });
+  assert.equal(get('inspectorTitle').textContent, 'AI call', 'the call is replaced in place');
+  assert.equal(dom.body.dataset.inspector, 'aiCall');
+  receive(aiCallReply('s2', ['s1', 's2', 's3']));
+  assert.equal(get('inspectorTitle').textContent, 'AI call', 'the reply for the call it replaced is ignored');
+  receive(aiCallReply('s3', ['s1', 's2', 's3']));
+  assert.equal(get('inspectorTitle').textContent, '◆ chat gpt-4o');
+  get('aiCallPrevious').listeners.get('click')!();
+  assert.deepEqual(sent(messages).at(-1), { type: 'aiCall', traceId: 't1', spanId: 's2' });
+  // Enter on a row opens it too.
+  let prevented = false;
+  get('aiCallRows').listeners.get('keydown')!({
+    key: 'Enter',
+    target: rows()[2],
+    preventDefault: () => (prevented = true),
+  });
+  assert.equal(prevented, true);
+  assert.deepEqual(sent(messages).at(-1), { type: 'aiCall', traceId: 't1', spanId: 's1' });
+  get('inspectorClose').listeners.get('click')!();
+  assert.equal(get('inspector').hidden, true);
+  assert.equal(dom.body.dataset.inspector, undefined);
+  assert.equal(app.views.active(), 'aiCalls', 'closing leaves the list');
+  receive(aiCallReply('s1', ['s1']));
+  assert.equal(get('aiCallTranscript').children.length, 0, 'a late reply is ignored');
+  assert.equal(get('inspector').hidden, true);
+});
+
+test('an AI call closes with Escape or when its tab is left', () => {
+  for (const close of [
+    ({ get }: ReturnType<typeof viewer>) =>
+      get('inspector').listeners.get('keydown')!({ key: 'Escape', stopPropagation() {} }),
+    ({ get }: ReturnType<typeof viewer>) => get('logsTab').listeners.get('click')!(),
+  ]) {
+    const t = aiCallsViewer();
+    t.get('aiCallRows').listeners.get('click')!({ target: t.get('aiCallRows').children[0] });
+    assert.equal(t.dom.body.dataset.inspector, 'aiCall');
+    close(t);
+    assert.equal(t.get('inspector').hidden, true);
+    t.receive(aiCallReply('s3', ['s3']));
+    assert.equal(t.get('aiCallTranscript').children.length, 0);
+  }
+});
+
+test('the AI calls rail narrows the list by model and kind, shows only errors, and All calls resets it', () => {
+  const { get, receive } = aiCallsViewer();
+  const rows = () => get('aiCallRows').children.map((row) => row.dataset.spanId);
+  assert.equal(get('tabRailTitle').textContent, 'AI calls');
+  const items = get('tabRailList').children.map(
+    (child) => child.children[0]?.dataset.railKey ?? child.children[0]?.textContent,
+  );
+  assert.deepEqual(
+    items.filter((key) => key !== undefined && !displayText(key).includes(':')),
+    ['all', 'Models', 'Kind', 'Show', 'errors'],
+    'the items and their headings, with kinds that have no calls left out',
+  );
+  assert.deepEqual(
+    items.filter((key) => displayText(key).includes(':')),
+    ['model:gpt-4o', 'model:claude-sonnet', 'kind:model', 'kind:tool'],
+  );
+  const parts = (key: string) =>
+    ['.rail-name', '.rail-status', '.rail-meta'].map((name) => railButtonOf(get, key).querySelector(name)?.textContent);
+  assert.deepEqual(parts('model:claude-sonnet'), ['claude-sonnet', 'anthropic', '1 failed · 1']);
+  assert.deepEqual(parts('model:gpt-4o'), ['gpt-4o', 'openai', '1']);
+  assert.equal(railButtonOf(get, 'all').attributes['aria-current'], 'true');
+  assert.deepEqual(rows(), ['s3', 's2', 's1']);
+  // A model.
+  railButtonOf(get, 'model:gpt-4o').listeners.get('click')!();
+  assert.deepEqual(rows(), ['s3']);
+  assert.equal(railButtonOf(get, 'all').attributes['aria-current'], 'false');
+  assert.match(get('aiCallsStatus').textContent, / · gpt-4o only/);
+  railButtonOf(get, 'model:gpt-4o').listeners.get('click')!();
+  assert.deepEqual(rows(), ['s3', 's2', 's1'], 'choosing it again clears it');
+  // A kind.
+  railButtonOf(get, 'kind:tool').listeners.get('click')!();
+  assert.deepEqual(rows(), ['s2']);
+  assert.equal(railButtonOf(get, 'kind:tool').attributes['aria-current'], 'true');
+  railButtonOf(get, 'kind:tool').listeners.get('click')!();
+  assert.deepEqual(rows(), ['s3', 's2', 's1']);
+  railButtonOf(get, 'kind:model').listeners.get('click')!();
+  assert.deepEqual(rows(), ['s3', 's1']);
+  railButtonOf(get, 'kind:model').listeners.get('click')!();
+  // Errors only is a check that turns on and off.
+  railButtonOf(get, 'errors').listeners.get('click')!();
+  assert.deepEqual(rows(), ['s1']);
+  assert.equal(railButtonOf(get, 'errors').attributes['aria-pressed'], 'true');
+  railButtonOf(get, 'errors').listeners.get('click')!();
+  assert.deepEqual(rows(), ['s3', 's2', 's1']);
+  assert.equal(railButtonOf(get, 'errors').attributes['aria-pressed'], 'false');
+  // All calls clears the model and the kind.
+  railButtonOf(get, 'model:claude-sonnet').listeners.get('click')!();
+  railButtonOf(get, 'all').listeners.get('click')!();
+  assert.deepEqual(rows(), ['s3', 's2', 's1']);
+  railButtonOf(get, 'kind:tool').listeners.get('click')!();
+  railButtonOf(get, 'all').listeners.get('click')!();
+  assert.deepEqual(rows(), ['s3', 's2', 's1']);
+  assert.equal(railButtonOf(get, 'all').attributes['aria-current'], 'true');
+  // A model and a kind replace each other, since a model's calls are never tool calls.
+  railButtonOf(get, 'model:gpt-4o').listeners.get('click')!();
+  railButtonOf(get, 'kind:tool').listeners.get('click')!();
+  assert.deepEqual(rows(), ['s2']);
+  assert.equal(railButtonOf(get, 'model:gpt-4o').attributes['aria-current'], 'false');
+  assert.doesNotMatch(get('aiCallsStatus').textContent, /gpt-4o only/);
+  railButtonOf(get, 'model:gpt-4o').listeners.get('click')!();
+  assert.deepEqual(rows(), ['s3']);
+  assert.equal(railButtonOf(get, 'kind:tool').attributes['aria-current'], 'false');
+  railButtonOf(get, 'all').listeners.get('click')!();
+  // A kind whose calls are no longer retained leaves the rail and stops narrowing the list.
+  railButtonOf(get, 'kind:tool').listeners.get('click')!();
+  const reply = aiCallsReply();
+  reply.aiCalls.calls = reply.aiCalls.calls.filter((call) => call.kind !== 'tool');
+  reply.aiCalls.total = 2;
+  reply.aiCalls.toolCalls = 0;
+  receive(reply);
+  assert.deepEqual(rows(), ['s3', 's1']);
+  assert.equal(railButtonOf(get, 'all').attributes['aria-current'], 'true');
+  receive(aiCallsReply());
+  // The text filter still works beside the rail.
+  get('aiCallsFilter').value = 'get_weather';
+  get('aiCallsFilter').listeners.get('input')!();
+  assert.deepEqual(rows(), ['s2']);
+  get('aiCallsFilter').value = '';
+  get('aiCallsFilter').listeners.get('input')!();
+  // With no calls there is nothing in the rail.
+  receive({
+    type: 'aiCalls',
+    aiCalls: {
+      calls: [],
+      total: 0,
+      modelCalls: 0,
+      toolCalls: 0,
+      agentRuns: 0,
+      errors: 0,
+      inputTokens: 0,
+      outputTokens: 0,
+      cachedTokens: 0,
+      models: [],
+      tools: [],
+    },
+  });
+  assert.equal(get('tabRailList').children.length, 0);
+});
+
+test('choosing a model in the AI calls rail replaces the totals with that model’s', () => {
+  const { get } = aiCallsViewer();
+  const tiles = () => get('aiCallsTiles').children.map((tile) => tile.children.map((part) => part.textContent));
+  assert.deepEqual(
+    tiles().map((tile) => tile[0]),
+    ['Model calls', 'Tokens', 'Latency', 'Tool calls'],
+  );
+  railButtonOf(get, 'model:gpt-4o').listeners.get('click')!();
+  assert.deepEqual(tiles(), [
+    ['gpt-4o', '1', 'calls'],
+    ['Tokens', '100 → 20', '50% of input cached'],
+    ['Latency', 'p50 900 ms', 'p95 1.10 s'],
+  ]);
+  railButtonOf(get, 'model:claude-sonnet').listeners.get('click')!();
+  assert.deepEqual(tiles()[0], ['claude-sonnet', '1', '1 failed']);
+  assert.deepEqual(tiles()[1], ['Tokens', '100 → 20', 'input → output']);
+  railButtonOf(get, 'model:claude-sonnet').listeners.get('click')!();
+  assert.equal(tiles().length, 4, 'clearing the model brings the totals back');
+});
