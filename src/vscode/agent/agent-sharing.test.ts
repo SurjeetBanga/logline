@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { FakeMemento, fakeContext, fakeVscode } from '../test/vscode-fake';
-import { withVscode } from '../test/vscode-mock';
+import { FakeMemento, fakeContext, fakeVscode } from '../../test/vscode-fake';
+import { withVscode } from '../../test/vscode-mock';
 
 type Choice = { sourceId: string; runId: string };
 let choices: Choice[] = [];
@@ -17,7 +17,7 @@ fake.prompts.pick = (items: Choice[]) => {
 };
 const { LogsController } = withVscode(
   fake.vscode,
-  () => require('./logs-controller') as typeof import('./logs-controller'),
+  () => require('../logs-controller') as typeof import('../logs-controller'),
 );
 
 function setup(t: { after(fn: () => Promise<void>): void }) {
