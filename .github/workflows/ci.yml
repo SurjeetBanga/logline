@@ -187,6 +187,43 @@ jobs:
           retention-days: 14
       - run: npm run test:browser
 
+  # The Logs panel in the latest stable VS Code, driven with Playwright: the extension host and the panel talking
+  # through the real webview, under VS Code's Content Security Policy and theme.
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      # stable as a version number, so the cached download is replaced when a new stable comes out.
+      - name: Resolve the latest stable VS Code
+        id: vscode
+        run: |
+          version=$(curl -fsSL --retry 3 https://update.code.visualstudio.com/api/releases/stable | node -p 'JSON.parse(require("fs").readFileSync(0))[0]')
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .vscode-test
+          key: vscode-${{ runner.os }}-${{ runner.arch }}-${{ steps.vscode.outputs.version }}
+      - name: Run the Logs panel in VS Code
+        env:
+          VSCODE_VERSION: ${{ steps.vscode.outputs.version }}
+        run: xvfb-run -a npm run test:e2e
+      # A failed test keeps its trace and a screenshot; open the trace with `npx playwright show-trace`.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: e2e-tests
+          path: |
+            playwright-report/e2e/
+            test-results/e2e/
+          if-no-files-found: ignore
+          retention-days: 14
+
   # The one check branch protection requires, so the matrix above can change without editing repository settings.
   # Compares this build with the one it changes and with the baseline, on the same runner, and fails when a hot path is
   # slower or a payload or retained memory is larger. The cases are split across four runners to finish sooner; each
@@ -312,7 +349,7 @@ jobs:
   ci-passed:
     name: CI passed
     if: always()
-    needs: [audit, dependency-review, build, package, smoke, layout, performance]
+    needs: [audit, dependency-review, build, package, smoke, layout, e2e, performance]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -321,4 +358,4 @@ jobs:
         # be skipped; every other job must succeed.
         run: |
           echo '${{ toJSON(needs) }}'
-          [ "${{ needs.audit.result == 'success' && needs.build.result == 'success' && needs.package.result == 'success' && needs.smoke.result == 'success' && needs.layout.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs['dependency-review'].result) && contains(fromJSON('["success", "skipped"]'), needs.performance.result) }}" = true ]
+          [ "${{ needs.audit.result == 'success' && needs.build.result == 'success' && needs.package.result == 'success' && needs.smoke.result == 'success' && needs.layout.result == 'success' && needs.e2e.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs['dependency-review'].result) && contains(fromJSON('["success", "skipped"]'), needs.performance.result) }}" = true ]
