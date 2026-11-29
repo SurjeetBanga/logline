@@ -36,6 +36,7 @@ import { PanelRequests } from './panel-requests';
 import { TaskLifecycle } from './tasks/lifecycle';
 import { ViewNotifications } from './onboarding/view-notifications';
 import { TerminalCapture } from './terminal-capture';
+import { attachUsage, captureKind, usageSummary } from './usage-wiring';
 import type { GuideProgress } from './onboarding/guide-content';
 import { OnboardingProgress } from './onboarding/onboarding-progress';
 import { AgentLogAccess } from './agent/agent-access';
@@ -54,10 +55,9 @@ import type { GitChanges } from './editor/git-changes';
 import type { LogLens } from './editor/log-lens';
 import { LogSiteLinks } from './editor/log-site-links';
 import type { AgentBridge } from './agent/agent-bridge';
-import { shellKind } from './agent/agent-setup';
 import type { DetectedAgent } from './agent/agent-onboarding';
 import { parseQuery } from '../core/query/query';
-import { CONNECTION_TYPES, queryFeatures, shellVariant } from '../core/usage-events';
+import { queryFeatures } from '../core/usage-events';
 import type { Usage, UsageSummarySource } from './usage';
 import type { FeedbackOpen } from '../core/feedback';
 import type { UpdateCheck } from './onboarding/update-check';
@@ -191,24 +191,7 @@ export class LogsController {
   }
   set usage(usage: Usage | undefined) {
     this.usageCounter = usage;
-    this.connections.usage = usage;
-    this.transfer.imported = usage && ((ms, events) => usage.record('perf', { op: 'import', ms, events }));
-    this.transfer.failed =
-      usage && ((area) => usage.record('error', { area, code: area === 'export' ? 'write_failed' : 'read_failed' }));
-    this.otel.failed = usage && (() => usage.record('error', { area: 'otlp', code: 'start_failed' }));
-    this.terminalCapture.streamFailed =
-      usage && (() => usage.record('error', { area: 'capture', code: 'stream_failed' }));
-    this.terminalCapture.checked =
-      usage &&
-      ((integrated, shell) => {
-        const path = shell ?? vscode.env.shell;
-        const setting = vscode.workspace.getConfiguration?.('terminal.integrated')?.get?.('shellIntegration.enabled');
-        usage.terminalChecked(shellKind(path), integrated, {
-          variant: shellVariant(path),
-          // Turned off in settings is a cause the Status panel can name; left alone it is on.
-          ...(integrated ? {} : { settingOff: setting === false }),
-        });
-      });
+    attachUsage(this, usage);
   }
   /** The panel's Update button, in a real editor. */
   updateCheck?: UpdateCheck;
@@ -730,42 +713,13 @@ export class LogsController {
     const kind = sessionId ? this.registry.records.get(sessionId)?.sourceKind : undefined;
     return kind === 'browser' || kind === 'remote';
   }
-  /** What a usage summary reads when it is sent: sizes and counts only. */
   /** Whether terminal capture is on only because nobody set it; on a remote host it is off by default. */
   captureByDefault(): boolean {
     return !vscode.env?.remoteName && this.config.isDefault('captureTerminals');
   }
+  /** What a usage summary reads when it is sent: sizes and counts only. */
   usageSummary(): UsageSummarySource {
-    return {
-      captureDefault: () => this.terminalCapture.isEnabled && this.captureByDefault(),
-      terminal: () => ({ ...this.terminalCapture.counts }),
-      inlineValues: () => this.lens?.inlineValuesShown ?? 0,
-      runtimeErrors: () => this.runtimeErrors?.marked ?? 0,
-      agentSessions: () => this.agentSessions.summary(),
-      eventsCaptured: () => this.store.total,
-      sources: () => new Set([...this.registry.records.values()].map((record) => record.serverId)).size,
-      memoryMb: () => this.store.bytes / (1024 * 1024),
-      trimmed: () => this.store.discarded > 0,
-      discarded: () => this.store.discarded,
-      truncated: () => this.store.stats().truncated,
-      quality: () => {
-        const { events } = this.store.page({ full: true });
-        if (!events.length) return undefined;
-        const percent = (test: (event: (typeof events)[number]) => boolean) =>
-          (events.filter(test).length * 100) / events.length;
-        return {
-          json: percent((event) => event.isJson === true),
-          unclassified: percent((event) => event.level === 'unclassified'),
-          multiline: percent((event) => event.raw?.includes('\n') === true),
-        };
-      },
-      connections: () => {
-        const counts: Record<string, number> = {};
-        for (const connection of this.connections.list())
-          if (CONNECTION_TYPES.includes(connection.type)) counts[connection.type] = (counts[connection.type] ?? 0) + 1;
-        return counts;
-      },
-    };
+    return usageSummary(this);
   }
   dispose(): Promise<void> {
     return (this.disposing ??= this.shutdown());
@@ -823,18 +777,3 @@ const RECENT_URL_LOOKED = 5000;
 
 /** How long a search stays unchanged before it counts as one, so typing it is not many. */
 const SEARCH_SETTLE_MS = 1500;
-
-/** What kind of capture a run is, as usage counts name it. */
-function captureKind(record: SessionSummary): string {
-  switch (record.sourceKind) {
-    case 'process':
-    case undefined:
-      return record.serverId.startsWith('compose:') ? 'compose' : 'command';
-    case 'otel':
-      return 'otlp';
-    case 'remote':
-      return 'connection';
-    default:
-      return record.sourceKind;
-  }
-}

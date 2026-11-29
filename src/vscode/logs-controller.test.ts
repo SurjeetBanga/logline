@@ -139,22 +139,6 @@ test('a search counts once it stops changing, not once a keystroke, and the summ
   assert.equal(typeof summary.memoryMb(), 'number');
 });
 
-test('each new run reports its kind of capture once, by kind only', (t) => {
-  const controller = setup(t);
-  const kinds: string[] = [];
-  controller.usage = { capture: (kind: string) => kinds.push(kind) } as any;
-  const run = (id: string, serverId: string, sourceKind?: string) =>
-    controller.registry.records.set(id, { id, serverId, sourceKind, status: 'running', startedAt: 0 } as any);
-  run('1', 'terminal:zsh', 'terminal');
-  run('1', 'terminal:zsh', 'terminal');
-  run('2', 'compose:/repo/compose.yaml', 'process');
-  run('3', 'custom');
-  run('4', 'otel:api', 'otel');
-  run('5', 'conn:prod', 'remote');
-  run('6', 'debug:1', 'debug');
-  assert.deepEqual(kinds, ['terminal', 'compose', 'command', 'otlp', 'connection', 'debug']);
-});
-
 test('Ask Copilot asks later whether it helped, only once the chat opened', async (t) => {
   const controller = setup(t);
   let followUps = 0;
