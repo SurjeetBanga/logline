@@ -44,7 +44,7 @@ CI runs the checks and the tests on Linux, Windows, and macOS, checks pull reque
 ## Tests
 
 - Put a test next to the module it tests: `src/core/query.test.ts` tests `src/core/query.ts`.
-- Test `core`, `capture`, and `storage` modules directly. Only tests of VS Code adapters need `withVscode` from `src/test/vscode-mock.ts`.
+- Test `core`, `capture`, and `storage` modules directly. Only tests of VS Code adapters need `withVscode` from `src/test/vscode-mock.ts`, given a `vscode` module built with `fakeVscode()` from `src/test/vscode-fake.ts`. It records notices, commands, settings, the clipboard, and status bar items, and is checked against the real API, so a fake with the wrong shape does not compile; pass what else a test needs as overrides.
 - Test the Logs panel with `viewer()` from `src/test/webview-harness.ts`, which starts the whole panel against a fake DOM, and put the test next to the module it mostly exercises: `src/webview/table/controller.test.ts` for the table.
 - `src/mcp/server.test.ts` compares what MCP agents see (`initialize`, `tools/list`, `prompts/list`) with `src/mcp/tools.snapshot.json`. After changing a tool's name, description, or schema in `package.json`, run `UPDATE_SNAPSHOTS=1 npm test` and review the snapshot's diff.
 - Property tests use `fast-check` through `src/test/fuzz.ts`, which fixes the seed so CI runs the same cases every time and keeps the run counts small. `FUZZ_RUNS=100 npm test` runs a hundred times as many cases, and `FUZZ_SEED=<number>` picks another seed. When a property fails, fix the code and keep the counterexample it prints as a plain test; do not loosen the property.
