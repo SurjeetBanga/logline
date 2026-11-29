@@ -1,7 +1,7 @@
 import type { LogEvent } from '../../core/types';
 import type { HostMessage } from '../../protocol/messages';
 import type { Elements } from '../dom';
-import { cell } from '../dom';
+import { create, cell } from '../dom';
 import { EventScope } from '../event-scope';
 import type { WebviewApi } from '../types';
 import { buildEventDetails } from './details';
@@ -126,11 +126,11 @@ export function createInspection(
     contextEvents = data.events ?? [];
     elements.contextLogs.replaceChildren(
       ...data.events.map((event) => {
-        const row = document.createElement('tr');
+        const row = create('tr');
         row.dataset.id = String(event.id);
         row.className = event.id === contextAnchor ? 'context-anchor' : '';
         const message = cell('');
-        const button = document.createElement('button');
+        const button = create('button');
         button.className = 'context-event';
         button.dataset.id = String(event.id);
         button.textContent = `${event.id === contextAnchor ? 'Selected: ' : ''}${event.message ?? ''}${event.truncated ? ' [truncated]' : ''}`;

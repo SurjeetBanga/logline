@@ -2,6 +2,7 @@ import type { Elements } from './dom';
 import type { EventScope } from './event-scope';
 import { icon, NARROW_PANEL } from './search/source-rail';
 import type { ViewerState } from './state';
+import { create } from './dom';
 
 /** A button on a rail row or heading, such as Edit or Remove, shown with an icon from the Sources rail. */
 export interface TabRailAction {
@@ -53,7 +54,7 @@ export function createTabRail(
 
   /** A row's or heading's button, which finds its handler by key so a render with new handlers keeps it. */
   function actionButton(key: string, action: TabRailAction): HTMLButtonElement {
-    const button = document.createElement('button');
+    const button = create('button');
     button.type = 'button';
     button.className = `rail-action rail-${action.icon}`;
     button.setAttribute('aria-label', action.label);
@@ -93,19 +94,19 @@ export function createTabRail(
   }
 
   function row(item: Extract<TabRailItem, { kind: 'item' }>): HTMLElement {
-    const wrapper = document.createElement('div');
+    const wrapper = create('div');
     wrapper.className = `rail-row${item.selected ? ' selected' : ''}`;
-    const button = document.createElement('button');
+    const button = create('button');
     button.type = 'button';
     button.className = 'rail-select rail-focusable';
     button.dataset.railKey = item.key;
     button.title = item.title ?? `${item.label}${item.meta ? ` · ${item.meta}` : ''}`;
     if (item.checked !== undefined) button.setAttribute('aria-pressed', String(item.checked));
     else button.setAttribute('aria-current', String(Boolean(item.selected)));
-    const glyph = document.createElement('span');
+    const glyph = create('span');
     glyph.className = 'rail-glyph';
     if (item.checked !== undefined) {
-      const check = document.createElement('span');
+      const check = create('span');
       check.className = `rail-check${item.checked ? ' on' : ''}`;
       check.setAttribute('aria-hidden', 'true');
       glyph.append(check);
@@ -115,7 +116,7 @@ export function createTabRail(
       glyph.append(symbol);
     } else {
       // A filter without a color still has an initial, for the collapsed rail.
-      const swatch = document.createElement('span');
+      const swatch = create('span');
       swatch.className = item.color ? 'rail-swatch' : 'rail-initial';
       if (item.color) swatch.style.background = item.color;
       else
@@ -126,26 +127,26 @@ export function createTabRail(
       glyph.append(swatch);
     }
     if (item.checked !== undefined && item.color) {
-      const swatch = document.createElement('span');
+      const swatch = create('span');
       swatch.className = 'rail-swatch';
       swatch.style.background = item.color;
       glyph.append(swatch);
     }
-    const text = document.createElement('span');
+    const text = create('span');
     text.className = 'rail-text';
-    const name = document.createElement('span');
+    const name = create('span');
     name.className = 'rail-name';
     name.textContent = item.label;
     text.append(name);
     if (item.status) {
-      const status = document.createElement('span');
+      const status = create('span');
       status.className = 'rail-status';
       status.textContent = item.status;
       text.append(status);
     }
     button.append(glyph, text);
     if (item.meta) {
-      const meta = document.createElement('span');
+      const meta = create('span');
       meta.className = 'rail-meta';
       meta.textContent = item.meta;
       button.append(meta);
@@ -155,7 +156,7 @@ export function createTabRail(
     wrapper.append(button);
     if (item.actions?.length) {
       wrapper.classList.add('has-actions');
-      const group = document.createElement('span');
+      const group = create('span');
       group.className = 'rail-actions';
       group.append(...item.actions.map((action) => actionButton(`${item.key}:${action.icon}`, action)));
       wrapper.append(group);
@@ -177,9 +178,9 @@ export function createTabRail(
     elements.tabRailList.replaceChildren(
       ...content.items.map((item) => {
         if (item.kind === 'item') return row(item);
-        const heading = document.createElement('div');
+        const heading = create('div');
         heading.className = 'rail-group';
-        const label = document.createElement('span');
+        const label = create('span');
         label.className = 'rail-group-label';
         label.textContent = item.label;
         heading.append(label);

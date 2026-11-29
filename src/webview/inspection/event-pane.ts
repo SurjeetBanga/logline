@@ -7,6 +7,7 @@ import type { ViewerState } from '../state';
 import type { createTable } from '../table/controller';
 import type { WebviewApi } from '../types';
 import { agentCallActions, buildEventDetails, eventAction, eventFieldEntries, renderEventFields } from './details';
+import { create } from '../dom';
 
 /**
  * An event of the table in the inspector: the row clicked to open it, the keys that move to the
@@ -156,9 +157,9 @@ export function createEventPane(
       ),
     ];
     if (!state.cellHintDismissed) {
-      const hint = document.createElement('p');
+      const hint = create('p');
       hint.className = 'detail-hint';
-      const dismiss = document.createElement('button');
+      const dismiss = create('button');
       dismiss.type = 'button';
       dismiss.className = 'dismiss-hint';
       dismiss.textContent = 'Got it';

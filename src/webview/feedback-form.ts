@@ -9,6 +9,7 @@ import {
 } from '../core/feedback';
 import type { EventScope } from './event-scope';
 import type { WebviewApi } from './types';
+import { create } from './dom';
 
 export interface FeedbackElements {
   dialog: HTMLDialogElement;
@@ -41,18 +42,18 @@ export function createFeedbackForm(elements: FeedbackElements, api: WebviewApi, 
   const checks: HTMLInputElement[] = [];
 
   for (const area of FEEDBACK_AREAS) {
-    const option = document.createElement('option');
+    const option = create('option');
     option.value = area;
     option.textContent = area;
     elements.area.append(option);
   }
   for (const [index, choice] of ROADMAP.entries()) {
-    const label = document.createElement('label');
-    const check = document.createElement('input');
+    const label = create('label');
+    const check = create('input');
     check.type = 'checkbox';
     check.value = choice;
     check.id = `feedbackChoice${index}`;
-    const text = document.createElement('span');
+    const text = create('span');
     text.textContent = choice;
     label.append(check, text);
     elements.choices.append(label);

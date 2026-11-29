@@ -1,4 +1,5 @@
 import type { EventScope } from './event-scope';
+import { create } from './dom';
 
 /** One stop of the tour: the control it spotlights, and what to say about it. */
 export interface TourStep {
@@ -80,7 +81,7 @@ export function createTour(
   let previousFocus: HTMLElement | undefined;
 
   function button(label: string, className: string, onClick: () => void): HTMLButtonElement {
-    const element = document.createElement('button');
+    const element = create('button');
     element.type = 'button';
     element.className = `tour-button ${className}`;
     element.textContent = label;
@@ -105,18 +106,18 @@ export function createTour(
     if (!layer) return;
     // Past the last stop, so a resize shows this card again rather than the last stop.
     index = steps.length;
-    const card = document.createElement('div');
+    const card = create('div');
     card.className = 'tour-card tour-done';
     card.setAttribute('role', 'dialog');
     card.setAttribute('aria-modal', 'true');
     card.setAttribute('aria-labelledby', 'tourTitle');
-    const title = document.createElement('h2');
+    const title = create('h2');
     title.id = 'tourTitle';
     title.textContent = 'You’re set';
-    const text = document.createElement('p');
+    const text = create('p');
     text.textContent =
       'Run your app in a terminal, and its logs show up here; Capture in the status bar turns capture on and off. See the tour again from More actions → Take the tour.';
-    const row = document.createElement('div');
+    const row = create('div');
     row.className = 'tour-actions';
     const done = button('Done', 'tour-primary', () => close(true));
     row.append(
@@ -129,7 +130,7 @@ export function createTour(
   }
 
   function backdrop(): HTMLElement {
-    const element = document.createElement('div');
+    const element = create('div');
     element.className = 'tour-backdrop';
     return element;
   }
@@ -147,44 +148,44 @@ export function createTour(
       step.select ? document.querySelector<HTMLElement>(step.select) : null,
       ...[step.target, step.fallback].map((id) => (id ? document.getElementById(id) : null)),
     ].find(shown);
-    const card = document.createElement('div');
+    const card = create('div');
     card.className = 'tour-card';
     card.setAttribute('role', 'dialog');
     card.setAttribute('aria-modal', 'true');
     card.setAttribute('aria-labelledby', 'tourTitle');
     card.setAttribute('aria-describedby', 'tourText');
-    const head = document.createElement('div');
+    const head = create('div');
     head.className = 'tour-head';
-    const counter = document.createElement('span');
+    const counter = create('span');
     counter.className = 'tour-counter';
     counter.textContent = `${index + 1} of ${steps.length}`;
     head.append(
       counter,
       button('Skip tour', 'tour-skip', () => close(false)),
     );
-    const title = document.createElement('h2');
+    const title = create('h2');
     title.id = 'tourTitle';
     title.textContent = step.title;
-    const text = document.createElement('p');
+    const text = create('p');
     text.id = 'tourText';
     text.textContent = step.text;
     card.append(head, title, text);
     if (step.example) {
-      const example = document.createElement('p');
+      const example = create('p');
       example.className = 'tour-example';
       example.append(document.createTextNode('Try it: '));
-      const code = document.createElement('code');
+      const code = create('code');
       code.textContent = step.example;
       example.append(code);
       card.append(example);
     }
-    const row = document.createElement('div');
+    const row = create('div');
     row.className = 'tour-actions';
-    const dots = document.createElement('span');
+    const dots = create('span');
     dots.className = 'tour-dots';
     dots.setAttribute('aria-hidden', 'true');
     for (let dot = 0; dot < steps.length; dot++) {
-      const item = document.createElement('span');
+      const item = create('span');
       item.className = dot === index ? 'tour-dot current' : dot < index ? 'tour-dot seen' : 'tour-dot';
       dots.append(item);
     }
@@ -197,7 +198,7 @@ export function createTour(
     if (target) {
       target.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
       const box = target.getBoundingClientRect();
-      const spot = document.createElement('div');
+      const spot = create('div');
       spot.className = 'tour-spotlight';
       const pad = 4;
       spot.style.left = `${Math.max(0, box.left - pad)}px`;
@@ -242,7 +243,7 @@ export function createTour(
   function start(): void {
     previousFocus ??= document.activeElement as HTMLElement | undefined;
     if (!layer) {
-      layer = document.createElement('div');
+      layer = create('div');
       layer.className = 'tour-layer';
       document.body.append(layer);
     }

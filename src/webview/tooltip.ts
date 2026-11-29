@@ -1,4 +1,5 @@
 import type { EventScope } from './event-scope';
+import { create } from './dom';
 
 // Long enough that moving the pointer across the panel does not flash tooltips.
 const DELAY_MS = 700;
@@ -21,7 +22,7 @@ const MAX_TEXT = 280;
 export function createTooltips(scope: EventScope) {
   const body = document.body;
   if (!body) return;
-  const tip = document.createElement('div');
+  const tip = create('div');
   tip.className = 'tooltip';
   tip.setAttribute('role', 'tooltip');
   tip.hidden = true;
@@ -76,16 +77,16 @@ export function createTooltips(scope: EventScope) {
     for (const line of lines) {
       const tab = line.indexOf('\t');
       if (tab < 0) {
-        const part = document.createElement('div');
+        const part = create('div');
         part.className = 'tooltip-note';
         part.textContent = cut(line);
         tip.append(part);
         continue;
       }
-      const label = document.createElement('span');
+      const label = create('span');
       label.className = 'tooltip-label';
       label.textContent = line.slice(0, tab);
-      const value = document.createElement('span');
+      const value = create('span');
       value.className = 'tooltip-value';
       value.textContent = cut(line.slice(tab + 1));
       tip.append(label, value);

@@ -1,4 +1,5 @@
 import type { EventScope } from './event-scope';
+import { create } from './dom';
 
 export interface Suggestion {
   /** What picking it puts in the box. */
@@ -57,17 +58,17 @@ export function createSuggestionList(
   function render(): void {
     list.replaceChildren(
       ...items.map((item, index) => {
-        const row = document.createElement('li');
+        const row = create('li');
         row.id = id(index);
         row.setAttribute('role', 'option');
         row.setAttribute('aria-selected', 'false');
         row.dataset.index = String(index);
-        const label = document.createElement('span');
+        const label = create('span');
         label.className = 'suggestion-label';
         label.textContent = item.label ?? item.value;
         row.append(label);
         if (item.detail !== undefined) {
-          const detail = document.createElement('span');
+          const detail = create('span');
           detail.className = 'suggestion-detail';
           detail.textContent = item.detail;
           row.append(detail);

@@ -1,4 +1,5 @@
 import { displayText } from '../../core/display-text';
+import { create } from '../dom';
 
 export type Child = Node | string | false | undefined | null;
 
@@ -8,7 +9,7 @@ export function h<K extends keyof HTMLElementTagNameMap>(
   props: Record<string, unknown> = {},
   ...children: Child[]
 ): HTMLElementTagNameMap[K] {
-  const element = document.createElement(tag);
+  const element = create(tag);
   for (const [key, value] of Object.entries(props)) {
     if (value === undefined || value === false) continue;
     if (key.startsWith('on') && typeof value === 'function')

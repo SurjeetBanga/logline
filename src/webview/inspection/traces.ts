@@ -1,6 +1,6 @@
 import type { TraceSummary } from '../../core/otel/traces';
 import type { Elements } from '../dom';
-import { cell } from '../dom';
+import { create, cell } from '../dom';
 import type { EventScope } from '../event-scope';
 import type { WebviewApi } from '../types';
 import type { TabRailItem } from '../tab-rail';
@@ -224,7 +224,7 @@ export function createTraceList(
     const focusedId = focused && elements.tracesRows.contains(focused) ? focused.dataset.traceId : undefined;
     elements.tracesRows.replaceChildren(
       ...shown.map((trace) => {
-        const row = document.createElement('tr');
+        const row = create('tr');
         row.className = `traces-row${trace.errors ? ' trace-error' : ''}${trace.traceId === opened ? ' selected' : ''}`;
         row.dataset.traceId = trace.traceId;
         row.tabIndex = 0;
@@ -234,7 +234,7 @@ export function createTraceList(
         );
         const name = cell('', 'trace-name');
         // The operation is often long, such as a full request path: it wraps to two lines, and the tooltip has all of it.
-        const nameText = document.createElement('span');
+        const nameText = create('span');
         nameText.className = 'trace-name-text';
         nameText.textContent = `${trace.errors ? '⚠ ' : ''}${trace.name || trace.traceId}`;
         name.append(nameText);
@@ -243,15 +243,15 @@ export function createTraceList(
         const services = cell('', 'traces-services');
         const [first, ...others] = trace.services;
         if (first) {
-          const chip = document.createElement('span');
+          const chip = create('span');
           chip.className = 'service-chip';
-          const dot = document.createElement('span');
+          const dot = create('span');
           dot.className = 'service-dot';
           dot.style.background = serviceColor(first);
           chip.append(dot, document.createTextNode(first));
           services.append(chip);
           if (others.length) {
-            const more = document.createElement('span');
+            const more = create('span');
             more.className = 'traces-more-services';
             more.textContent = `+${others.length}`;
             services.append(more);
@@ -260,16 +260,16 @@ export function createTraceList(
         }
         const duration = cell('', 'traces-duration');
         // Flex layout goes inside the cell; a flex table cell stops lining up with its row.
-        const durationContent = document.createElement('div');
+        const durationContent = create('div');
         durationContent.className = 'traces-duration-content';
-        const track = document.createElement('div');
+        const track = create('div');
         track.className = 'trace-track';
-        const bar = document.createElement('div');
+        const bar = create('div');
         bar.className = 'trace-bar';
         bar.style.left = '0';
         bar.style.width = `${Math.max(1, (trace.durationMs / longest) * 100)}%`;
         track.append(bar);
-        const label = document.createElement('span');
+        const label = create('span');
         label.className = 'traces-duration-label';
         label.textContent = formatDuration(trace.durationMs);
         durationContent.append(track, label);
