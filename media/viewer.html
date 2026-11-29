@@ -214,7 +214,7 @@
           <div class="popover-container search-group">
             <div id="searchEditor" class="search-editor">
               <div class="search-terms">
-                <div id="searchChips" class="search-chips" aria-label="Active filters"></div>
+                <div id="searchChips" class="search-chips" role="group" aria-label="Active filters"></div>
                 <input
                   id="search"
                   type="text"
@@ -353,7 +353,7 @@
               aria-haspopup="true"
               aria-expanded="false"
               aria-controls="levelMenu"
-              aria-label="Log level filter"
+              aria-labelledby="levelButtonName levelButtonLabel"
               title="Show only some log levels"
             >
               <svg
@@ -369,9 +369,10 @@
                 stroke-linejoin="round"
               >
                 <path d="M2.5 3.5h11l-4.2 5v4l-2.6 1.2V8.5z" /></svg
-              ><span class="button-label">All levels</span>
+              ><span id="levelButtonLabel" class="button-label">All levels</span>
             </button>
             <div id="levelMenu" class="popover level-menu" hidden role="group" aria-label="Log level filter"></div>
+            <span id="levelButtonName" hidden>Log level filter:</span>
           </div>
           <button
             id="changedOnly"
@@ -609,14 +610,7 @@
               <button id="manage" type="button" role="menuitem" tabindex="-1">Manage servers…</button>
               <div class="menu-separator" role="separator"></div>
               <button id="config" type="button" role="menuitem" tabindex="-1">Settings</button>
-              <button
-                id="help"
-                type="button"
-                role="menuitem"
-                tabindex="-1"
-                aria-label="Open the Logline Guide"
-                title="Open the Logline Guide"
-              >
+              <button id="help" type="button" role="menuitem" tabindex="-1" title="Open the Logline Guide">
                 <span id="helpLabel">Help</span><span id="helpBadge" class="new-badge" hidden>New</span>
               </button>
               <button id="takeTour" type="button" role="menuitem" tabindex="-1">Take the tour</button>
@@ -1215,7 +1209,7 @@
           <ol id="traceHotspotList"></ol>
         </section>
         <div class="trace-scroll">
-          <table class="trace-table" aria-label="Spans and logs in this trace">
+          <table class="trace-table" role="treegrid" aria-label="Spans and logs in this trace">
             <thead>
               <tr>
                 <th>Operation</th>

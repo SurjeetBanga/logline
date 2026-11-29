@@ -41,8 +41,13 @@ export function createTooltips(scope: EventScope) {
     }
     if (element.title) {
       element.dataset.tip = element.title;
-      if (!element.getAttribute('aria-label') && !element.textContent?.trim())
-        element.setAttribute('aria-label', element.title);
+      // The title names only what has no name of its own: a box with a <label> keeps the label's.
+      const named =
+        element.getAttribute('aria-label') ||
+        element.getAttribute('aria-labelledby') ||
+        (element as HTMLInputElement).labels?.length ||
+        element.textContent?.trim();
+      if (!named) element.setAttribute('aria-label', element.title);
       else element.setAttribute('aria-description', element.title);
       element.removeAttribute('title');
     }

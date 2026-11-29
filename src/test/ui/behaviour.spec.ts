@@ -5,12 +5,16 @@ import { expect, test, type Panel } from './panel';
 // stands in for. Each test sets the panel size it needs.
 
 const row = (panel: Panel, id: number) => panel.page.locator(`#logs tr.event-row[data-id="${id}"]`);
+/** The message of event `id` in the snapshot, which names its button and the inspector it opens. */
+const message = (id: number) => `GET /api/items/${20 - id} 200`;
+const messageButton = (panel: Panel, id: number) => row(panel, id).getByRole('button', { name: message(id) });
+const inspector = (panel: Panel, id: number) => panel.page.getByRole('complementary', { name: message(id) });
 
 /** Opens event `id` by clicking its message, as the host answers with its details. */
 async function openEvent(panel: Panel, id: number): Promise<void> {
-  await row(panel, id).locator('.message-button').click();
+  await messageButton(panel, id).click();
   await panel.post({ type: 'details', id, target: 'main', text: '{"level":"info","msg":"x"}', exceptions: [] });
-  await expect(panel.page.locator('#inspector')).toBeVisible();
+  await expect(inspector(panel, id)).toBeVisible();
 }
 
 test.describe('the inspector', () => {
@@ -31,16 +35,17 @@ test.describe('the inspector', () => {
 
     await page.keyboard.press('ArrowDown');
     await expect(row(panel, below), 'Down opens the event below').toHaveClass(/\bselected\b/);
-    await expect(row(panel, below).locator('.message-button')).toBeFocused();
+    await expect(messageButton(panel, below)).toBeFocused();
     await page.keyboard.press('ArrowUp');
     await page.keyboard.press('ArrowUp');
     await expect(row(panel, above), 'Up opens the event above').toHaveClass(/\bselected\b/);
     await expect(row(panel, middle)).not.toHaveClass(/\bselected\b/);
 
+    await expect(inspector(panel, above)).toBeVisible();
     await page.keyboard.press('Escape');
-    await expect(page.locator('#inspector')).toBeHidden();
+    await expect(inspector(panel, above)).toBeHidden();
     await expect(row(panel, above)).not.toHaveClass(/\bselected\b/);
-    await expect(row(panel, above).locator('.message-button'), 'focus goes back to the row').toBeFocused();
+    await expect(messageButton(panel, above), 'focus goes back to the row').toBeFocused();
   });
 
   test('sits beside the list in a wide panel and below it under 900 pixels', async ({ openPanel }) => {
@@ -49,51 +54,57 @@ test.describe('the inspector', () => {
     await openEvent(panel, 20);
     const boxes = async () => ({
       table: (await page.locator('#eventsTable').boundingBox())!,
-      inspector: (await page.locator('#inspector').boundingBox())!,
+      inspector: (await inspector(panel, 20).boundingBox())!,
     });
-    let { table, inspector } = await boxes();
-    expect(inspector.x, 'beside the list').toBeGreaterThanOrEqual(table.x + table.width - 1);
-    await expect(page.locator('#inspectorResizer')).toBeVisible();
+    let { table, inspector: box } = await boxes();
+    expect(box.x, 'beside the list').toBeGreaterThanOrEqual(table.x + table.width - 1);
+    const handle = page.getByRole('separator', { name: 'Resize details' });
+    await expect(handle).toBeVisible();
 
     await page.setViewportSize({ width: 899, height: 600 });
-    ({ table, inspector } = await boxes());
-    expect(inspector.y, 'below the list').toBeGreaterThanOrEqual(table.y);
-    expect(inspector.width, 'as wide as the list').toBeGreaterThan(table.width - 40);
-    await expect(page.locator('#inspectorResizer'), 'no edge to drag below the list').toBeHidden();
+    ({ table, inspector: box } = await boxes());
+    expect(box.y, 'below the list').toBeGreaterThanOrEqual(table.y);
+    expect(box.width, 'as wide as the list').toBeGreaterThan(table.width - 40);
+    await expect(handle, 'no edge to drag below the list').toBeHidden();
   });
 
   test('its left edge widens it when dragged, and a double click puts it back', async ({ openPanel }) => {
     const panel = await openPanel();
     const { page } = panel;
     await openEvent(panel, 20);
-    const inspector = page.locator('#inspector');
-    const initial = (await inspector.boundingBox())!.width;
-    const handle = (await page.locator('#inspectorResizer').boundingBox())!;
+    const details = inspector(panel, 20);
+    const resizer = page.getByRole('separator', { name: 'Resize details' });
+    const initial = (await details.boundingBox())!.width;
+    const handle = (await resizer.boundingBox())!;
     const y = handle.y + handle.height / 2;
     await page.mouse.move(handle.x + handle.width / 2, y);
     await page.mouse.down();
     await page.mouse.move(handle.x - 200, y, { steps: 5 });
     await page.mouse.up();
-    const widened = (await inspector.boundingBox())!.width;
+    const widened = (await details.boundingBox())!.width;
     expect(widened, 'dragging the edge left widens it').toBeGreaterThan(initial + 150);
 
-    await page.locator('#inspectorResizer').dblclick();
-    await expect.poll(async () => Math.round((await inspector.boundingBox())!.width)).toBe(Math.round(initial));
+    await resizer.dblclick();
+    await expect.poll(async () => Math.round((await details.boundingBox())!.width)).toBe(Math.round(initial));
   });
 });
 
 test.describe('a row', () => {
   test('opens from a click anywhere in it, not only its message', async ({ openPanel }) => {
     const panel = await openPanel();
-    await row(panel, 18).locator('td[data-column="base:time"]').click();
-    await expect(panel.page.locator('#inspector')).toBeVisible();
+    await row(panel, 18)
+      .getByRole('cell', { name: /^Time:/ })
+      .click();
+    await expect(inspector(panel, 18)).toBeVisible();
     await expect(row(panel, 18)).toHaveClass(/\bselected\b/);
   });
 
   test('does not open when text in it is selected with a drag', async ({ openPanel }) => {
     const panel = await openPanel();
     const { page } = panel;
-    const cell = (await row(panel, 18).locator('td[data-column="base:time"]').boundingBox())!;
+    const cell = (await row(panel, 18)
+      .getByRole('cell', { name: /^Time:/ })
+      .boundingBox())!;
     const y = cell.y + cell.height / 2;
     await page.mouse.move(cell.x + 4, y);
     await page.mouse.down();
@@ -143,9 +154,11 @@ test.describe('the Connection form', () => {
     const panel = await openPanel();
     const { page } = panel;
     await panel.openForm(1, 'add');
-    const form = page.locator('#connectionView');
+    const form = page.getByRole('tabpanel', { name: 'Add connection' });
     // Type, Connect, Logs (Log table for a database), and Name.
-    const steps = form.locator('.wizard-step');
+    const steps = form
+      .getByRole('navigation', { name: 'Steps' })
+      .getByRole('button', { name: /^(Type|Connect|Log|Name)\b/ });
     const [type, connect, logs, name] = [0, 1, 2, 3].map((index) => steps.nth(index));
     const footer = form.locator('footer');
 
@@ -181,8 +194,9 @@ test.describe('menus', () => {
     ];
     const panel = await openPanel();
     const { page } = panel;
-    const menu = page.locator('#railAddMenu');
-    await page.locator('#railAdd').click();
+    const menu = page.getByRole('menu', { name: 'Add logs' });
+    const add = page.getByRole('button', { name: 'Add logs', exact: true });
+    await add.click();
     await expect(menu.getByRole('menuitem')).toHaveText(items);
 
     await page.keyboard.press('Escape');
@@ -191,32 +205,37 @@ test.describe('menus', () => {
       otlp: { running: true, endpoint: 'http://localhost:4318' },
       status: 'OpenTelemetry receiver on localhost:4318',
     });
-    await page.locator('#railAdd').click();
+    await add.click();
     await expect(menu.getByRole('menuitem').filter({ visible: true })).toHaveText(items.slice(0, -1));
   });
 
   test('More actions offers Copy filtered results only while a filter is active', async ({ openPanel }) => {
     const panel = await openPanel();
     const { page } = panel;
-    const menu = page.locator('#actionsMenu');
-    await page.locator('#moreActions').click();
+    const menu = page.getByRole('menu', { name: 'More actions' });
+    const more = page.getByRole('button', { name: 'More actions' });
+    const copy = menu.getByRole('menuitem', { name: 'Copy filtered results' });
+    await more.click();
     await expect(menu).toBeVisible();
+    // A hidden item has no role to be found by, so its id says it is there and hidden.
     await expect(menu.locator('#copyResults')).toBeHidden();
     await expect(menu.getByRole('menuitem').filter({ visible: true }).last(), 'Clear logs is last').toHaveId('clear');
     await page.keyboard.press('Escape');
 
-    await page.locator('#search').fill('level:error');
-    await page.locator('#search').press('Enter');
-    await page.locator('#moreActions').click();
-    await expect(menu.locator('#copyResults')).toBeVisible();
+    const search = page.getByRole('combobox', { name: 'Add a filter' });
+    await search.fill('level:error');
+    await search.press('Enter');
+    await more.click();
+    await expect(copy).toBeVisible();
   });
 });
 
 test.describe('the trace waterfall', () => {
   async function openWaterfall(panel: Panel) {
-    await panel.page.locator('#viewTabs [role=tab]', { hasText: 'Traces' }).click();
+    await panel.page.getByRole('tab', { name: 'Traces' }).click();
     await panel.post(traces);
-    await panel.page.locator('#tracesRows tr').first().click();
+    // The first row of the list, under its header.
+    await panel.page.getByRole('table', { name: 'Recent traces' }).getByRole('row').nth(1).click();
     await panel.post(traceDetail);
     await expect(panel.page.locator('#traceRows tr.trace-span')).toHaveCount(6);
   }
@@ -280,8 +299,10 @@ test.describe('the Service list', () => {
         { name: 'payments api', count: 4 },
       ],
     });
-    const box = page.locator('#connectionService');
-    const list = page.locator('#connectionServices');
+    const box = page.getByRole('combobox', { name: 'Service', exact: true });
+    const list = page.getByRole('listbox', { name: 'Services' });
+    const search = page.getByRole('combobox', { name: 'Add a filter' });
+    const chips = page.getByRole('group', { name: 'Active filters' });
     const options = list.getByRole('option');
 
     await box.click();
@@ -304,29 +325,28 @@ test.describe('the Service list', () => {
     await box.press('Enter');
     await expect(list).toBeHidden();
     await expect(box).toHaveValue('payments api');
-    await expect(page.locator('#search')).toHaveValue('level:error service:"payments api"');
+    await expect(search).toHaveValue('level:error service:"payments api"');
 
     await box.press('Escape');
     await box.click();
     await options.filter({ hasText: 'checkout' }).click();
     await expect(box).toBeFocused();
     await expect(box).toHaveValue('checkout');
-    await expect(page.locator('#search')).toHaveValue('level:error service:checkout');
+    await expect(search).toHaveValue('level:error service:checkout');
 
     // A filter typed but not entered goes with the service; one that is not valid stays in the box.
-    const search = page.locator('#search');
     await search.click();
     await search.fill('env:prod');
     await box.click();
     await options.filter({ hasText: 'payments api' }).click();
-    await expect(page.locator('#searchChips')).toContainText('env:prod');
+    await expect(chips).toContainText('env:prod');
     await search.click();
     await search.fill('"unclosed');
     await box.click();
     await options.filter({ hasText: 'checkout' }).click();
     await expect(box).toHaveValue('checkout');
     await expect(search).toHaveValue('"unclosed');
-    await expect(page.locator('#searchChips')).toContainText('checkout');
+    await expect(chips).toContainText('checkout');
   });
 });
 
@@ -334,8 +354,8 @@ test.describe('the search suggestions', () => {
   test('take the arrow keys and Enter or a click, and are not cut off', async ({ openPanel }) => {
     const panel = await openPanel();
     const { page } = panel;
-    const box = page.locator('#search');
-    const list = page.locator('#fieldSuggestions');
+    const box = page.getByRole('combobox', { name: 'Add a filter' });
+    const list = page.getByRole('listbox', { name: 'Filter suggestions' });
     const options = list.getByRole('option');
     /** Answers the panel's request for suggestions for what is typed. */
     const answer = async (fields: string[], values: { value: string; count: number }[] = []) => {
@@ -369,7 +389,7 @@ test.describe('the search suggestions', () => {
     await options.filter({ hasText: 'prod' }).click();
     await expect(box).toBeFocused();
     await expect(box).toHaveValue('');
-    await expect(page.locator('#searchChips')).toContainText('appname');
+    await expect(page.getByRole('group', { name: 'Active filters' })).toContainText('appname');
     await expect(list).toBeHidden();
   });
 
@@ -378,13 +398,14 @@ test.describe('the search suggestions', () => {
   }) => {
     const panel = await openPanel();
     const { page } = panel;
-    const box = page.locator('#search');
-    const list = page.locator('#fieldSuggestions');
+    const box = page.getByRole('combobox', { name: 'Add a filter' });
+    const list = page.getByRole('listbox', { name: 'Filter suggestions' });
     const reply = { type: 'autocomplete', input: 'app', values: [] };
 
     await box.click();
     await box.pressSequentially('app');
     await panel.post({ ...reply, fields: ['appname', 'status'] });
+    await expect(list).toBeVisible();
     await box.press('ArrowDown');
     await box.press('ArrowDown');
     await expect(box).toHaveAttribute('aria-activedescendant', 'search-1');
@@ -405,9 +426,9 @@ test.describe('the metric name suggestions', () => {
       first: { ...snapshot, connections: [{ ...connection, agents: false, tailing: false, watching: [] }] },
     });
     const { page } = panel;
-    await page.locator('#metrics').click();
-    const box = page.locator('#metricInput');
-    const list = page.locator('#metricSuggestions');
+    await page.getByRole('tab', { name: 'Metrics' }).click();
+    const box = page.getByRole('combobox', { name: 'Metric query' });
+    const list = page.getByRole('listbox', { name: 'Metric names' });
     const options = list.getByRole('option');
 
     await box.click();

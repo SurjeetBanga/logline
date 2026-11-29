@@ -6,6 +6,8 @@ All notable changes to Logline are documented in this file.
 
 ### Fixes
 
+- **Readable in every theme**: error, warning, and success text in the Logs panel (log levels, failed spans, the Clear logs item, form messages, issue counts, the Live button) now uses VS Code's list colours for them, which read in Light Modern, where the old ones were too faint. The quieter text of a selected Sources or Traces row, the selected row, step, or menu item in Light High Contrast, and the author card in the About dialog in high contrast themes are readable too.
+- **Screen readers**: tabs, Share with agent, and the level filter keep their names when a narrow panel shows only their icons, and the Service box keeps its label after its tooltip has shown. The level filter, Help, and the issues chip are named with the words they show. The trace waterfall is announced as a tree grid, so its open span reads as expanded; the bars of the Analyze volume chart can be reached; and the active filters are announced as a group.
 - **No more "[object Object]"**: when a connector's error, a sample row, a metric series name, an exception frame, or a debug variable holds an object where text was expected, Logline now shows it as JSON.
 - **Terminal output keeps its lines**: an empty write after a line that ended in a carriage return no longer drops that line, and an escape sequence left open at the end of a line now ends there however the terminal splits its output, instead of hiding the next line when both arrive in one piece.
 

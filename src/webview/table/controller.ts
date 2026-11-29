@@ -432,7 +432,8 @@ export function createTable(
         const handle = document.createElement('span');
         handle.className = 'resize-handle';
         handle.dataset.column = key;
-        handle.setAttribute('aria-label', `Resize ${label} column`);
+        // Only a pointer can drag the edge, so assistive technology is not offered it.
+        handle.setAttribute('aria-hidden', 'true');
         handle.title = `Drag to resize ${label}`;
         handle.draggable = false;
         scope.listen(handle, 'pointerdown', (event) => {

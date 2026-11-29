@@ -116,7 +116,7 @@ export function createDoctor(
     button.title = total
       ? `Log doctor found ${total.toLocaleString()} problem${total === 1 ? '' : 's'} with log statements${warnings ? `, ${warnings.toLocaleString()} of them warnings` : ''}. Click to review.`
       : 'Log doctor checks what your logs actually contain: secrets and personal data in any source; on matched log statements, failures logged below warning, errors without the exception or a request id, and noisy or oversized statements; and OpenTelemetry spans and metrics against the semantic conventions. Nothing found so far.';
-    button.setAttribute('aria-label', `Log issues: ${total.toLocaleString()}`);
+    button.setAttribute('aria-label', `Log doctor: ${count.textContent}`);
     if (changed) render(total);
   }
 
