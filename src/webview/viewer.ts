@@ -861,10 +861,6 @@ export function createViewer(api: WebviewApi) {
   function updateGuideStatus(status: { unread: boolean; version: string }) {
     guideUnread = status.unread;
     elements.helpBadge.hidden = !status.unread;
-    elements.help.setAttribute(
-      'aria-label',
-      status.unread ? 'Open the Logline Guide — new features available' : 'Open the Logline Guide',
-    );
     elements.help.title = status.unread
       ? `Open the Logline Guide · New in ${status.version}`
       : 'Open the Logline Guide';

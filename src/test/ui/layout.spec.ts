@@ -1,4 +1,5 @@
 import { aiCallDetail, aiCalls, analysis, snapshot, spanDetail, traceDetail, traces } from './data';
+import type { Page } from '@playwright/test';
 import { expect, test } from './panel';
 
 // Layout at each panel size (the projects in playwright.config.ts): the page itself must never scroll; only
@@ -7,10 +8,13 @@ import { expect, test } from './panel';
 // tabs out of view. Every control must also be in reach: inside the panel, and not cut off by a box that
 // hides what overflows it.
 
+/** The first row of a table's body, under its header row. */
+const firstRow = (page: Page, table: string) => page.getByRole('table', { name: table }).getByRole('row').nth(1);
+
 test('every tab fits the panel without scrolling the page', async ({ openPanel }) => {
   const panel = await openPanel();
   await panel.fits('Logs');
-  for (const tab of await panel.page.locator('#viewTabs [role=tab]:visible').all()) {
+  for (const tab of await panel.page.getByRole('tablist', { name: 'Views' }).getByRole('tab').all()) {
     const label = (await tab.textContent())?.trim() ?? '';
     await tab.click();
     await panel.fits(label);
@@ -21,18 +25,18 @@ test("the panel runs edge to edge, without VS Code's padding at its sides", asyn
   const { page } = await openPanel();
   const edges = await page.evaluate(() => {
     const bar = document.querySelector('.view-bar')!.getBoundingClientRect();
-    const rail = document.getElementById('sourceRail')!.getBoundingClientRect();
-    return { bar: [bar.left, bar.right], rail: rail.left, width: window.innerWidth };
+    return { bar: [bar.left, bar.right], width: window.innerWidth };
   });
   expect(edges.bar, 'the top row spans the panel').toEqual([0, edges.width]);
-  expect(edges.rail, 'the Sources rail starts at the left edge').toBe(0);
+  const rail = await page.getByRole('navigation', { name: 'Sources' }).boundingBox();
+  expect(rail?.x, 'the Sources rail starts at the left edge').toBe(0);
 });
 
 test("the page arrows show at their full size, not squeezed by the status bar's padding", async ({ openPanel }) => {
   const { page } = await openPanel();
-  for (const id of ['newer', 'older']) {
-    const icon = await page.locator(`#${id} svg`).boundingBox();
-    expect(icon?.width, `the ${id} page arrow`).toBe(14);
+  for (const name of ['Newer page', 'Older page']) {
+    const icon = await page.getByRole('button', { name }).locator('svg').boundingBox();
+    expect(icon?.width, `the ${name} arrow`).toBe(14);
   }
 });
 
@@ -45,13 +49,12 @@ test('the Update button fits beside the actions', async ({ openPanel }) => {
     button.textContent = 'Update';
   });
   await panel.fits('Update button');
-  const box = await page.locator('#updateButton').boundingBox();
+  const button = page.getByRole('button', { name: 'Update', exact: true });
+  const box = await button.boundingBox();
   const width = page.viewportSize()!.width;
-  // The action bar's buttons are transparent: this one must stand out as the editor's main button.
-  await expect(page.locator('#updateButton'), 'the button keeps its fill').toHaveCSS(
-    'background-color',
-    'rgb(14, 99, 156)',
-  );
+  // The action bar's buttons are transparent: this one must stand out as the editor's main button, filled with
+  // Dark Modern's button background, #0078d4.
+  await expect(button, 'the button keeps its fill').toHaveCSS('background-color', 'rgb(0, 120, 212)');
   expect(box && box.x >= 0 && box.x + box.width <= width, `the button is in reach: ${JSON.stringify(box)}`).toBe(true);
 });
 
@@ -60,20 +63,22 @@ test('an opened rail fits, sliding over a narrow view rather than squeezing it',
   const { page } = panel;
   const width = page.viewportSize()!.width;
   const view = () => page.locator('.workspace-main').evaluate((main) => main.getBoundingClientRect().width);
+  // The toggles are named for what they do next: Collapse while open, Expand while collapsed.
+  const sources = page.getByRole('button', { name: /^(Collapse|Expand) sources$/ });
   const before = await view();
-  await page.locator('#railToggle').click();
+  await sources.click();
   await panel.fits('Sources rail opened');
-  await page.locator('#railToggle').click();
+  await sources.click();
   // A wide panel makes room for the rail; a narrow one keeps the view and lays the rail over it.
   if (width < 520) {
-    await page.locator('#railToggle').click();
+    await sources.click();
     expect(await view(), 'the opened Sources rail squeezes the logs').toBeGreaterThanOrEqual(width - 40);
-    await page.locator('#railToggle').click();
+    await sources.click();
   }
   expect(await view()).toBe(before);
-  await page.locator('#viewTabs [role=tab]', { hasText: 'Traces' }).click();
+  await page.getByRole('tab', { name: 'Traces' }).click();
   await panel.post(traces);
-  await page.locator('#tabRailToggle').click();
+  await page.getByRole('button', { name: /^(Collapse|Expand) filters$/ }).click();
   await panel.fits('Traces filters toggled');
   if (width < 520) expect(await view(), 'the opened filters squeeze the traces').toBeGreaterThanOrEqual(width - 40);
 });
@@ -86,13 +91,20 @@ test('the Connection form fits, opened again and used, without scrolling the pag
   await panel.post({ type: 'connectionForm', session: 1, update: { type: 'close' } });
   await panel.openForm(2, 'add');
   await panel.fits('a second Add connection');
-  await page.locator('#connectionView footer button', { hasText: 'Next' }).click();
+  const form = page.getByRole('tabpanel', { name: 'Add connection' });
+  // The footer has no role; the Test result box beside it has a Test connection button of its own.
+  const footer = form.locator('footer');
+  await footer.getByRole('button', { name: 'Next', exact: true }).click();
   await panel.fits('the Connect step');
-  await page.locator('#connectionView .segment', { hasText: 'Fields' }).click();
+  // A segment's radio is see-through and lets clicks pass to its label, so the label is what is clicked.
+  await form.locator('.segment', { hasText: 'Fields' }).click();
   await panel.fits('Fields');
-  await page.locator('#connectionView footer button', { hasText: 'Test connection' }).click();
+  await footer.getByRole('button', { name: 'Test connection', exact: true }).click();
   await panel.fits('Test connection with fields missing');
-  await page.locator('#connectionView .wizard-step', { hasText: 'Type' }).click();
+  await form
+    .getByRole('navigation', { name: 'Steps' })
+    .getByRole('button', { name: /^Type\b/ })
+    .click();
   await panel.fits('back at the Type step');
   await panel.post({ type: 'connectionForm', session: 2, update: { type: 'close' } });
   await panel.openForm(3, 'edit');
@@ -140,7 +152,7 @@ test('what a Datadog search found is read in full', async ({ openPanel }) => {
     events: Array.from({ length: 1000 }, (_, index) => ({ ...snapshot.events[0], id: 1000 - index })),
   });
   const bar = await panel.page.locator('#connectionBar').boundingBox();
-  const run = await panel.page.locator('#connectionRun').boundingBox();
+  const run = await panel.page.getByRole('button', { name: 'Run', exact: true }).boundingBox();
   expect(bar && run && bar.height >= run.height, `the bar is ${bar?.height}px tall`).toBe(true);
   await panel.fits('Datadog connection with many rows');
 });
@@ -148,7 +160,7 @@ test('what a Datadog search found is read in full', async ({ openPanel }) => {
 test('a log event open in the inspector fits', async ({ openPanel }) => {
   const panel = await openPanel();
   const { page } = panel;
-  await page.locator('#logs tr.event-row .message-button').first().click();
+  await page.getByRole('button', { name: 'GET /api/items/0 200' }).click();
   await panel.post({
     type: 'details',
     id: 20,
@@ -156,9 +168,12 @@ test('a log event open in the inspector fits', async ({ openPanel }) => {
     text: '{"level":"error","msg":"x","service":"api"}',
     exceptions: [],
   });
-  await expect(page.locator('#inspector'), 'the inspector opens for an event').toBeVisible();
+  await expect(
+    page.getByRole('complementary', { name: 'GET /api/items/0 200' }),
+    'the inspector opens for an event',
+  ).toBeVisible();
   await panel.fits('an event open in the inspector');
-  await page.locator('#inspectorClose').click();
+  await page.getByRole('button', { name: 'Close details' }).click();
   await panel.fits('the event closed again');
 });
 
@@ -167,10 +182,10 @@ test('an event in an inspector widened by its edge fits', async ({ openPanel }) 
   const panel = await openPanel({ saved: { inspectorWidth: 900 } });
   const { page } = panel;
   const size = page.viewportSize()!;
-  await page.locator('#logs tr.event-row .message-button').first().click();
+  await page.getByRole('button', { name: 'GET /api/items/0 200' }).click();
   await panel.post({ type: 'details', id: 20, target: 'main', text: '{"level":"error"}', exceptions: [] });
   await panel.fits('an inspector with a saved width');
-  const handle = page.locator('#inspectorResizer');
+  const handle = page.getByRole('separator', { name: 'Resize details' });
   if (await handle.isVisible()) {
     const box = (await handle.boundingBox())!;
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
@@ -187,19 +202,21 @@ test('an event in an inspector widened by its edge fits', async ({ openPanel }) 
 test('the status panel fits', async ({ openPanel }) => {
   const panel = await openPanel({ first: { ...snapshot, doctor: { revision: 1, total: 2, findings: [] } } });
   const { page } = panel;
-  await page.locator('#statusIcon').click();
-  await expect(page.locator('#statusPanel'), 'the status panel opens').toBeVisible();
+  await page.getByRole('button', { name: 'Status', exact: true }).click();
+  const status = page.getByRole('dialog', { name: 'Status' });
+  await expect(status, 'the status panel opens').toBeVisible();
   await panel.fits('the status panel');
   await page.keyboard.press('Escape');
-  await expect(page.locator('#statusPanel')).toBeHidden();
+  await expect(status).toBeHidden();
 });
 
 test('the Add logs menu fits', async ({ openPanel }) => {
   const panel = await openPanel();
   const { page } = panel;
-  if (!(await page.locator('#railAdd').isVisible())) await page.locator('#railToggle').click();
-  await page.locator('#railAdd').click();
-  await expect(page.locator('#railAddMenu'), 'the Add logs menu opens').toBeVisible();
+  const add = page.getByRole('button', { name: 'Add logs', exact: true });
+  if (!(await add.isVisible())) await page.getByRole('button', { name: 'Expand sources' }).click();
+  await add.click();
+  await expect(page.getByRole('menu', { name: 'Add logs' }), 'the Add logs menu opens').toBeVisible();
   await panel.fits('the Add logs menu');
 });
 
@@ -210,8 +227,8 @@ test('the Issues view fits', async ({ openPanel }) => {
   ];
   const panel = await openPanel({ first: { ...snapshot, doctor: { revision: 1, total: 2, findings } } });
   const { page } = panel;
-  await page.locator('#statusIcon').click();
-  await page.locator('#statusIssues').click();
+  await page.getByRole('button', { name: 'Status', exact: true }).click();
+  await page.getByRole('dialog', { name: 'Status' }).getByRole('button', { name: 'Open', exact: true }).click();
   await expect(page.locator('#doctorView'), 'the Issues view opens').toBeVisible();
   await panel.fits('the Issues view');
 });
@@ -221,7 +238,7 @@ test('the About dialog fits', async ({ openPanel }) => {
   const { page } = panel;
   const info = { version: '1.20.0', editor: 'Visual Studio Code 1.99.0', system: 'Darwin arm64 25.0.0' };
   await panel.post({ ...snapshot, openAbout: info });
-  const dialog = page.locator('#aboutDialog');
+  const dialog = page.getByRole('dialog', { name: 'Logline' });
   await expect(dialog, 'the About dialog opens').toBeVisible();
   await panel.fits('the About dialog');
   const box = (await dialog.boundingBox())!;
@@ -234,21 +251,21 @@ test('the About dialog fits', async ({ openPanel }) => {
 test('a trace open in the inspector fits', async ({ openPanel }) => {
   const panel = await openPanel();
   const { page } = panel;
-  await page.locator('#viewTabs [role=tab]', { hasText: 'Traces' }).click();
+  await page.getByRole('tab', { name: 'Traces' }).click();
   await panel.post(traces);
-  await page.locator('#tracesRows tr').first().click();
+  await firstRow(page, 'Recent traces').click();
   await panel.post(traceDetail);
-  await expect(page.locator('#inspector'), 'the inspector opens for a trace').toBeVisible();
+  await expect(page.getByRole('complementary', { name: 'Trace f1' }), 'the inspector opens for a trace').toBeVisible();
   await expect(page.locator('#traceView')).toBeVisible();
   await panel.fits('a trace open in the inspector');
-  await page.locator('#inspectorClose').click();
+  await page.getByRole('button', { name: 'Close details' }).click();
   await panel.fits('the trace closed again');
 });
 
 test('a populated Analyze view fits', async ({ openPanel }) => {
   const panel = await openPanel();
   const { page } = panel;
-  await page.locator('#viewTabs [role=tab]', { hasText: 'Analyze' }).click();
+  await page.getByRole('tab', { name: 'Analyze' }).click();
   await panel.post(analysis);
   await expect(page.locator('#analysisContent .group-row').first(), 'the groups are drawn').toBeVisible();
   await panel.fits('a populated Analyze view');
@@ -260,9 +277,9 @@ test('a populated Analyze view fits', async ({ openPanel }) => {
 test('a trace with a span’s details open fits', async ({ openPanel }) => {
   const panel = await openPanel();
   const { page } = panel;
-  await page.locator('#viewTabs [role=tab]', { hasText: 'Traces' }).click();
+  await page.getByRole('tab', { name: 'Traces' }).click();
   await panel.post(traces);
-  await page.locator('#tracesRows tr').first().click();
+  await firstRow(page, 'Recent traces').click();
   await panel.post(traceDetail);
   // The waterfall narrows with the inspector: it never scrolls sideways, with a span open or not.
   const overflow = () =>
@@ -289,14 +306,17 @@ test('a trace with a span’s details open fits', async ({ openPanel }) => {
 test('an AI call open in the inspector fits', async ({ openPanel }) => {
   const panel = await openPanel({ first: { ...snapshot, aiCalls: { calls: 2, revision: 1 } } });
   const { page } = panel;
-  await page.locator('#viewTabs [role=tab]', { hasText: 'AI calls' }).click();
+  await page.getByRole('tab', { name: 'AI calls' }).click();
   await panel.post(aiCalls);
   await panel.fits('the AI calls list with its rail');
-  await page.locator('#aiCallRows tr').first().click();
+  await firstRow(page, 'AI calls').click();
   await panel.post(aiCallDetail);
-  await expect(page.locator('#inspector'), 'the inspector opens for a call').toBeVisible();
+  await expect(
+    page.getByRole('complementary', { name: 'chat gpt-4o' }),
+    'the inspector opens for a call',
+  ).toBeVisible();
   await expect(page.locator('#aiCallView')).toBeVisible();
   await panel.fits('an AI call open in the inspector');
-  await page.locator('#inspectorClose').click();
+  await page.getByRole('button', { name: 'Close details' }).click();
   await panel.fits('the call closed again');
 });

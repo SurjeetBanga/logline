@@ -1,0 +1,141 @@
+import AxeBuilder from '@axe-core/playwright';
+import type { Page } from '@playwright/test';
+import { aiCallDetail, aiCalls, analysis, snapshot, spanDetail, traceDetail, traces } from './data';
+import { expect, test } from './panel';
+
+// The Logs panel's main states checked with axe, once in each of VS Code's default themes (the projects in
+// playwright.config.ts), so a colour that reads in one theme but not another shows up. Serious and critical
+// violations fail, colour contrast among them.
+
+async function audit(page: Page, state: string): Promise<void> {
+  const { violations } = await new AxeBuilder({ page }).analyze();
+  const found = violations
+    .filter(({ impact }) => impact === 'serious' || impact === 'critical')
+    .map(({ id, help, nodes }) => ({
+      rule: `${id}: ${help}`,
+      nodes: nodes.map(({ target, failureSummary }) => `${target.join(' ')}: ${failureSummary?.split('\n').at(-1)}`),
+    }));
+  expect(found, `${state}: serious or critical accessibility violations`).toEqual([]);
+}
+
+/** The first row of a table's body, under its header row. */
+const firstRow = (page: Page, table: string) => page.getByRole('table', { name: table }).getByRole('row').nth(1);
+
+test('every tab', async ({ openPanel }) => {
+  const panel = await openPanel({ first: { ...snapshot, aiCalls: { calls: 2, revision: 1 } } });
+  const { page } = panel;
+  await audit(page, 'Logs');
+  const data: Record<string, unknown> = { Traces: traces, 'AI calls': aiCalls, Analyze: analysis };
+  for (const tab of await page.getByRole('tablist', { name: 'Views' }).getByRole('tab').all()) {
+    const name = (await tab.textContent())?.trim() ?? '';
+    await tab.click();
+    await expect(tab).toHaveAttribute('aria-selected', 'true');
+    if (data[name]) await panel.post(data[name]);
+    await audit(page, name);
+  }
+});
+
+test('a log event in the inspector', async ({ openPanel }) => {
+  const panel = await openPanel();
+  const { page } = panel;
+  await page.getByRole('button', { name: 'GET /api/items/0 200' }).click();
+  await panel.post({
+    type: 'details',
+    id: 20,
+    target: 'main',
+    text: '{"level":"error","msg":"x","service":"api"}',
+    exceptions: [],
+  });
+  await expect(page.getByRole('complementary', { name: 'GET /api/items/0 200' })).toBeVisible();
+  await audit(page, 'a log event in the inspector');
+});
+
+test('a trace in the inspector, with a span open', async ({ openPanel }) => {
+  const panel = await openPanel();
+  const { page } = panel;
+  await page.getByRole('tab', { name: 'Traces' }).click();
+  await panel.post(traces);
+  await firstRow(page, 'Recent traces').click();
+  await panel.post(traceDetail);
+  await expect(page.getByRole('treegrid', { name: 'Spans and logs in this trace' })).toBeVisible();
+  await audit(page, 'a trace in the inspector');
+  await page.locator('#traceRows tr.trace-span[data-span-id="b"]').click();
+  await panel.post(spanDetail);
+  await expect(page.locator('#traceRows tr.trace-detail')).toBeVisible();
+  await audit(page, 'a span open in the trace');
+});
+
+test('an AI call in the inspector', async ({ openPanel }) => {
+  const panel = await openPanel({ first: { ...snapshot, aiCalls: { calls: 2, revision: 1 } } });
+  const { page } = panel;
+  await page.getByRole('tab', { name: 'AI calls' }).click();
+  await panel.post(aiCalls);
+  await firstRow(page, 'AI calls').click();
+  await panel.post(aiCallDetail);
+  await expect(page.locator('#aiCallView')).toBeVisible();
+  await audit(page, 'an AI call in the inspector');
+});
+
+test('the Connection form', async ({ openPanel }) => {
+  const panel = await openPanel();
+  const { page } = panel;
+  await panel.openForm(1, 'add');
+  // The footer has no role; the Test result box beside it has a Test connection button of its own.
+  const footer = page.getByRole('tabpanel', { name: 'Add connection' }).locator('footer');
+  await audit(page, 'Add connection');
+  await footer.getByRole('button', { name: 'Next', exact: true }).click();
+  await audit(page, 'the Connect step');
+  await footer.getByRole('button', { name: 'Test connection', exact: true }).click();
+  await audit(page, 'Test connection with fields missing');
+  await panel.post({ type: 'connectionForm', session: 1, update: { type: 'close' } });
+  await panel.openForm(2, 'edit');
+  await audit(page, 'Edit connection');
+});
+
+test('the menus and the search suggestions', async ({ openPanel }) => {
+  const panel = await openPanel();
+  const { page } = panel;
+  await page.getByRole('button', { name: 'Add logs', exact: true }).click();
+  await expect(page.getByRole('menu', { name: 'Add logs' })).toBeVisible();
+  await audit(page, 'the Add logs menu');
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'More actions' }).click();
+  await expect(page.getByRole('menu', { name: 'More actions' })).toBeVisible();
+  await audit(page, 'the More actions menu');
+  await page.keyboard.press('Escape');
+
+  const box = page.getByRole('combobox', { name: 'Add a filter' });
+  await box.click();
+  await box.pressSequentially('app');
+  await expect
+    .poll(async () => (await panel.posted()).filter((message) => message.type === 'autocomplete').at(-1)?.input)
+    .toBe('app');
+  const asked = (await panel.posted()).filter((message) => message.type === 'autocomplete').at(-1)!;
+  await panel.post({ type: 'autocomplete', input: 'app', serverId: asked.serverId, fields: ['appname'], values: [] });
+  await expect(page.getByRole('listbox', { name: 'Filter suggestions' })).toBeVisible();
+  await audit(page, 'the search suggestions');
+});
+
+test('the About dialog', async ({ openPanel }) => {
+  const panel = await openPanel();
+  const info = { version: '1.20.0', editor: 'Visual Studio Code 1.99.0', system: 'Darwin arm64 25.0.0' };
+  await panel.post({ ...snapshot, openAbout: info });
+  await expect(panel.page.getByRole('dialog', { name: 'Logline' })).toBeVisible();
+  await audit(panel.page, 'the About dialog');
+});
+
+test('the status panel and the Issues view', async ({ openPanel }) => {
+  const findings = [
+    { siteId: 's1', code: 'secret', severity: 'error', message: 'Logged a bearer token', file: 'src/a.ts', line: 3 },
+    { code: 'unattributed', severity: 'warning', message: 'Output no statement accounts for', source: 'api' },
+  ];
+  const panel = await openPanel({ first: { ...snapshot, doctor: { revision: 1, total: 2, findings } } });
+  const { page } = panel;
+  await page.getByRole('button', { name: 'Status', exact: true }).click();
+  const status = page.getByRole('dialog', { name: 'Status' });
+  await expect(status).toBeVisible();
+  await audit(page, 'the status panel');
+  await status.getByRole('button', { name: 'Open', exact: true }).click();
+  await expect(page.locator('#doctorView')).toBeVisible();
+  await audit(page, 'the Issues view');
+});

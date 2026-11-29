@@ -1842,6 +1842,7 @@
     "screenshots": "node scripts/screenshots.mjs",
     "test:layout": "npm run compile && playwright test",
     "test:e2e": "npm run compile && playwright test -c src/test/e2e/playwright.config.ts",
+    "test:themes": "tsc -p tsconfig.test.json && node scripts/capture-themes.mjs",
     "test:browser": "npm run compile && tsc -p tsconfig.test.json && node --test out-tests/test/browser-real.js",
     "lint": "oxlint --type-aware --tsconfig tsconfig.test.json src",
     "format": "prettier --write .",
@@ -1851,11 +1852,13 @@
     "build:icons": "node scripts/build-icons.mjs"
   },
   "devDependencies": {
+    "@axe-core/playwright": "4.14.0",
     "@playwright/test": "1.65.1",
     "@types/node": "^20.19.43",
     "@types/vscode": "^1.99.0",
     "@vscode/test-electron": "^3.1.0",
     "@vscode/vsce": "^4.1.1",
+    "axe-core": "4.14.0",
     "esbuild": "^0.28.2",
     "fast-check": "4.10.2",
     "mongodb": "7.9.0",

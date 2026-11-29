@@ -15,3 +15,5 @@ test-results/
 playwright-report/
 # Written by UPDATE_SNAPSHOTS=1 npm test, and reviewed as a diff.
 src/mcp/tools.snapshot.json
+# Written by npm run test:themes, exactly as VS Code gives them.
+src/test/ui/themes/
