@@ -31,6 +31,7 @@ import { Configuration } from './configuration';
 import { LogTransfer } from './log-transfer';
 import { handleMessage } from './message-router';
 import { buildSnapshot } from './snapshot';
+import { CaptureControl } from './capture-control';
 import { PanelRequests } from './panel-requests';
 import { TaskLifecycle } from './tasks/lifecycle';
 import { ViewNotifications } from './onboarding/view-notifications';
@@ -174,6 +175,8 @@ export class LogsController {
   private readonly onboarding: OnboardingProgress;
   /** Agent sessions offered in the rail, and the inspector's actions on an agent's tool call. */
   private readonly agentActions: AgentSessionActions;
+  /** Stopping, clearing, and removing what the window captures. */
+  private readonly capture: CaptureControl;
   private disposing?: Promise<void>;
   private usageCounter?: Usage;
   /**
@@ -217,6 +220,11 @@ export class LogsController {
   ) {
     this.onboarding = new OnboardingProgress(this, context.globalState);
     this.agentActions = new AgentSessionActions(this, context.globalState);
+    this.capture = new CaptureControl(
+      this,
+      () => this.disposing !== undefined,
+      (serverId) => this.agentActions.sourceStopped(serverId),
+    );
     this.sharing = new AgentSharing(
       this,
       context.globalState,
@@ -380,7 +388,7 @@ export class LogsController {
       ingestion: this.ingestion,
       persistence: this.persistence,
       searches: this.searches,
-      running: this.isRunning(),
+      running: this.capture.isRunning(),
       agentAccess: this.agentAccess,
       guideStatus: this.guideStatus(),
       terminalCapture: this.terminalCapture,
@@ -575,101 +583,25 @@ export class LogsController {
     return this.siteLinks.investigateEvent(id, query, from);
   }
   clear(): void {
-    // A window sharing everything goes on with the same share; a share of chosen runs ends with its runs.
-    this.agentAccess.cleared();
-    this.store.clear();
-    this.ingestion.crashes.clear();
-    this.spans.clear();
-    this.metrics.clear();
-    this.remote.clearResults();
-    this.compare.unpin();
-    this.registry.clearCompleted();
-    this.agentSessions.cleared();
-    // A clear must also remove a completed import's status. Active capture is
-    // intentionally retained, so keep its truthful running state instead.
-    this.state.reset(this.isRunning());
+    this.capture.clear();
   }
   /**
    * Stop a source if it is running, then drop its logs and runs, like closing
    * a terminal. A saved server command stays in settings, so it can run again.
    */
-  async removeSource(serverId: string): Promise<number> {
-    if (!serverId) return 0;
-    const label = this.store.serverLabel(serverId) ?? serverId;
-    const belongsTo = (id: string) => id === serverId || id.startsWith(`${serverId}::`);
-    const running = [...this.registry.records.values()].some(
-      (record) => belongsTo(record.serverId) && record.status === 'running' && record.canStop === true,
-    );
-    // Removing a source that is running stops its process, which one key press should not do unasked.
-    if (running) {
-      const answer = await vscode.window.showWarningMessage(
-        `Stop ${label} and remove its logs?`,
-        {
-          modal: true,
-          detail: 'Its process is stopped, and its logs and runs leave the panel. This cannot be undone.',
-        },
-        'Stop and Remove',
-      );
-      if (answer !== 'Stop and Remove' || this.disposing) return 0;
-    }
-    this.stop(serverId);
-    const removed = this.store.removeSource(serverId);
-    // A run that is still capturing, such as OpenTelemetry, a terminal, or a process that is
-    // shutting down, keeps adding logs under its record, so only finished runs are dropped. A
-    // browser being closed adds nothing more (BrowserCapture stops ingesting once it is asked to
-    // close), so its run goes now, not at a second press.
-    for (const [id, record] of this.registry.records)
-      if (
-        belongsTo(record.serverId) &&
-        record.status !== 'running' &&
-        (record.status !== 'stopping' || record.sourceKind === 'browser')
-      )
-        this.registry.records.delete(id);
-    this.agentAccess.forgetSource(serverId);
-    this.state.status = `Removed ${label}${removed ? ` and its ${removed.toLocaleString()} log${removed === 1 ? '' : 's'}` : ''}`;
-    // The view's rows and pages no longer line up with what is retained.
-    this.state.invalidate();
-    return removed;
+  removeSource(serverId: string): Promise<number> {
+    return this.capture.removeSource(serverId);
   }
   /** Drop one finished run and its logs, such as a fetch no longer needed; a run still capturing stays. */
   removeRun(sessionId: string): number {
-    const record = this.registry.records.get(sessionId);
-    if (!record || record.status === 'running' || record.status === 'stopping') return 0;
-    return this.removeRuns([record], record.command || record.taskName || record.server || 'the run');
+    return this.capture.removeRun(sessionId);
   }
-
   /** Drop every finished run of a source, and of its containers, with their logs; running runs stay. */
   removeFinishedRuns(serverId: string): number {
-    const belongsTo = (id: string) => id === serverId || id.startsWith(`${serverId}::`);
-    const finished = [...this.registry.records.values()].filter(
-      (record) => belongsTo(record.serverId) && record.status !== 'running' && record.status !== 'stopping',
-    );
-    if (!finished.length) return 0;
-    const label = this.store.serverLabel(serverId) ?? finished[0].server ?? serverId;
-    return this.removeRuns(
-      finished,
-      `${finished.length.toLocaleString()} finished run${finished.length === 1 ? '' : 's'} of ${label}`,
-    );
+    return this.capture.removeFinishedRuns(serverId);
   }
-
-  private removeRuns(records: SessionSummary[], name: string): number {
-    const removed = this.store.removeSessions(new Set(records.map((record) => record.id)));
-    for (const record of records) {
-      this.registry.records.delete(record.id);
-      this.remote.forgetRun(record.id);
-    }
-    this.state.status = `Removed ${name}${removed ? ` and ${records.length === 1 ? 'its' : 'their'} ${removed.toLocaleString()} log${removed === 1 ? '' : 's'}` : ''}`;
-    this.state.invalidate();
-    return removed;
-  }
-  private isRunning(): boolean {
-    return (
-      this.runner.sessions.size > 0 ||
-      this.tasks.executions.size > 0 ||
-      this.files.active > 0 ||
-      this.remote.active > 0 ||
-      !!this.browser.active
-    );
+  stop(serverId?: string, sessionId?: string): void {
+    this.capture.stop(serverId, sessionId);
   }
   shareWithAgent(sourceIds?: string[], anchor?: number, sessionIds?: string[], chooseRuns = false): Promise<void> {
     return this.sharing.shareWithAgent(sourceIds, anchor, sessionIds, chooseRuns);
@@ -775,43 +707,6 @@ export class LogsController {
   private setCapture(enabled: boolean): void {
     this.terminalCapture.setEnabled(enabled, this.captureSetting() !== enabled);
     this.notifications.send({ type: 'update' });
-  }
-  stop(serverId?: string, sessionId?: string): void {
-    if (sessionId) {
-      const record = this.registry.records.get(sessionId);
-      if (
-        !record ||
-        record.status !== 'running' ||
-        record.canStop !== true ||
-        (serverId && record.serverId !== serverId)
-      )
-        return;
-      this.runner.stopSessionById(sessionId);
-      this.tasks.stopSessionById(sessionId);
-      this.files.stopSessionById(sessionId);
-      this.browser.stopSessionById(sessionId);
-      this.agentSessions.stopSessionById(sessionId);
-      this.debug.stopSessionById(sessionId);
-      this.remote.stopSessionById(sessionId);
-      return;
-    }
-    // Stop all leaves debug sessions alone: VS Code owns them, so only an
-    // explicit source or run selection asks to end one.
-    if (serverId) {
-      this.runner.stopServer(serverId);
-      this.files.stopServer(serverId);
-      this.browser.stopServer(serverId);
-      this.agentSessions.stopServer(serverId);
-      this.agentActions.sourceStopped(serverId);
-      this.debug.stopServer(serverId);
-      this.remote.stopServer(serverId);
-    } else {
-      this.runner.stop();
-      this.files.stop();
-      this.browser.stop();
-      this.remote.stop();
-    }
-    this.tasks.stop(serverId);
   }
   /**
    * The newest local address in what a run printed, such as `http://localhost:5173/` from a dev
