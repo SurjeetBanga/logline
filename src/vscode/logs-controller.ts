@@ -54,12 +54,7 @@ const AUTOMATIC_KEYS = /^logline\.(?:usage\.|rating$|feedbackPrompt$|update$)/;
 import { AgentLogAccess } from './agent/agent-access';
 import { AgentSharing, openChat } from './agent/agent-sharing';
 import { ChangedLines, ChangeScope } from '../core/code/changed-lines';
-import { eventLocation, LogSiteIndex, LogSiteTracker } from '../core/code/log-sites';
-import { errorLine } from '../core/investigation';
-import { isErrorEvent, normalizeMessage, templateQuery } from '../core/log-analysis';
-import { getField } from '../core/query/query';
-import { extractExceptions } from '../core/errors/exceptions';
-import { testFailureFrames } from '../core/errors/runtime-errors';
+import { LogSiteIndex, LogSiteTracker } from '../core/code/log-sites';
 import type { LogEvent, SessionSummary } from '../core/types';
 import type {
   AgentHintView,
@@ -76,10 +71,10 @@ import type { InvestigateFrom, Investigator } from './agent/investigate';
 import { SensitiveScanner, type SourceSensitive } from '../core/log-findings';
 import type { GitChanges } from './editor/git-changes';
 import type { LogLens } from './editor/log-lens';
+import { LogSiteLinks } from './editor/log-site-links';
 import type { AgentBridge } from './agent/agent-bridge';
 import { shellKind } from './agent/agent-setup';
 import type { DetectedAgent } from './agent/agent-onboarding';
-import { openSourceLocation } from './editor/source-navigation';
 import { parseQuery } from '../core/query/query';
 import { CONNECTION_TYPES, queryFeatures, shellVariant } from '../core/usage-events';
 import type { Usage, UsageSummarySource } from './usage';
@@ -176,7 +171,8 @@ export class LogsController {
   gitChanges?: GitChanges;
   /** Sensitive values in output that no indexed statement accounts for. */
   readonly sensitiveScanner = new SensitiveScanner();
-  private scannerBasis?: string;
+  /** From captured events to the log statements that wrote them. */
+  private readonly siteLinks = new LogSiteLinks(this);
   /** Editor integration for log statements; attached at activation. */
   lens?: LogLens;
   /** Debugger breakpoints driven by logs; attached at activation. */
@@ -712,130 +708,33 @@ export class LogsController {
     await vscode.commands.executeCommand('logline.logs.focus');
     this.notifications.send({ type: 'update' });
   }
-  /** The statement that logged an event: a matching indexed site, else the location the event reports. */
   logSiteFor(event: LogEvent): { label: string; open(): Promise<void> } | undefined {
-    const match = this.lens?.enabled ? this.logSites.match(event) : undefined;
-    if (match) return { label: `${match.site.file}:${match.site.line}`, open: () => this.lens!.openSite(match.site) };
-    const location = eventLocation(event);
-    if (!location) return undefined;
-    const name = location.file.replace(/\\/g, '/');
-    return {
-      label: `${name.slice(name.lastIndexOf('/') + 1)}:${location.line}`,
-      open: () => openSourceLocation(location, 'Choose log statement'),
-    };
+    return this.siteLinks.logSiteFor(event);
   }
   detailLinks(event: LogEvent): DetailLinks {
-    const traceId = getField(event, 'traceId');
-    const site = this.logSiteFor(event)?.label;
-    const siteId = this.siteIdOf(event);
-    const findings = siteId
-      ? this.doctor?.findingsFor(siteId).map((finding) => ({
-          siteId,
-          code: finding.code,
-          severity: finding.severity,
-          message: finding.message,
-          file: finding.site.file,
-          line: finding.site.line,
-        }))
-      : undefined;
-    const crash = this.store.attachedCrash(event.id);
-    const error = event.attachedTo === undefined ? undefined : this.store.find(event.attachedTo);
-    return {
-      ...(site ? { site } : {}),
-      ...(typeof traceId === 'string' && traceId ? { traceId } : {}),
-      ...(findings?.length ? { findings } : {}),
-      ...(crash ? { crash: { id: crash.id, message: crash.message ?? '', exceptions: extractExceptions(crash) } } : {}),
-      ...(error ? { attachedTo: { id: error.id, message: error.message ?? '' } } : {}),
-      ...(isErrorEvent(event) ? { error: true } : {}),
-    };
+    return this.siteLinks.detailLinks(event);
   }
-  /**
-   * Scan new output for sensitive values that no statement reports. With log
-   * lenses on, only events the lens has attributed are scanned, and those it
-   * matched to a statement are left to that statement's finding.
-   */
   unclaimedSensitive(): { findings: SourceSensitive[]; version: number; more: boolean } {
-    const lens = this.lens?.enabled ?? false;
-    const basis = `${this.state.generation}:${lens}:${lens ? this.siteTracker.generation : ''}`;
-    if (basis !== this.scannerBasis) {
-      this.scannerBasis = basis;
-      this.sensitiveScanner.reset();
-    }
-    const tracker = this.siteTracker;
-    const limit = lens ? tracker.watermark : Infinity;
-    const store = this.store;
-    const scanner = this.sensitiveScanner;
-    // A bounded pass keeps a rescan of a full store from blocking the extension host.
-    let budget = 10000;
-    let more = false;
-    scanner.scan(
-      (function* () {
-        for (const event of store.eventsAfter(scanner.watermark)) {
-          if (event.id > limit) return;
-          if (!budget--) {
-            more = true;
-            return;
-          }
-          yield event;
-        }
-      })(),
-      (event) => lens && typeof tracker.siteOf(event.id) === 'string',
-    );
-    scanner.evict(store.eventsAfter(0).next().value?.id ?? Infinity);
-    return { findings: scanner.findings, version: scanner.version, more };
+    return this.siteLinks.unclaimedSensitive();
   }
-  /** What a table row shows about its log statement, without matching anything the lens already counted. */
   rowLinks(event: LogEvent): Pick<RowEvent, 'site' | 'finding'> {
-    const siteId = this.siteIdOf(event);
-    const [worst] = siteId ? (this.doctor?.findingsFor(siteId) ?? []) : [];
-    return {
-      ...(siteId || eventLocation(event) ? { site: true } : {}),
-      ...(worst ? { finding: { severity: worst.severity, message: worst.message } } : {}),
-    };
+    return this.siteLinks.rowLinks(event);
   }
-  private siteIdOf(event: LogEvent): string | undefined {
-    if (!this.lens?.enabled) return undefined;
-    const counted = this.siteTracker.siteOf(event.id);
-    // Events newer than the last lens refresh are matched directly.
-    if (counted === undefined)
-      return event.id > this.siteTracker.watermark ? this.logSites.match(event)?.site.id : undefined;
-    return counted ?? undefined;
+  openLogSite(id: number): Promise<void> {
+    return this.siteLinks.openLogSite(id);
   }
-  async openLogSite(id: number): Promise<void> {
-    const event = this.store.find(id);
-    if (!event) {
-      void vscode.window.showInformationMessage('This event has been discarded from retained history.');
-      return;
-    }
-    const site = this.logSiteFor(event);
-    if (site) await site.open();
-    else
-      void vscode.window.showInformationMessage(
-        'Logline could not find the log statement for this event in the workspace.',
-      );
+  doctorAction(action: DoctorAction, siteId?: string): Promise<void> {
+    return this.siteLinks.doctorAction(action, siteId);
   }
-  async doctorAction(action: DoctorAction, siteId?: string): Promise<void> {
-    if (!this.doctor) {
-      void vscode.window.showInformationMessage('Log doctor needs a VS Code host with diagnostics support.');
-      return;
-    }
-    this.usage?.record('doctor_action', { action });
-    this.usage?.milestone('first_doctor_action');
-    await this.doctor.act(action, siteId);
+  breakOnEvent(id: number): Promise<void> {
+    return this.siteLinks.breakOnEvent(id);
   }
-  async breakOnEvent(id: number): Promise<void> {
-    if (!this.breakpoints) {
-      void vscode.window.showInformationMessage('Log breakpoints need a VS Code host with debugging support.');
-      return;
-    }
-    await this.breakpoints.breakOnEvent(id);
+  breakOnQuery(query: string, levels: string[]): Promise<void> {
+    return this.siteLinks.breakOnQuery(query, levels);
   }
-  async breakOnQuery(query: string, levels: string[]): Promise<void> {
-    if (!this.breakpoints) {
-      void vscode.window.showInformationMessage('Log breakpoints need a VS Code host with debugging support.');
-      return;
-    }
-    await this.breakpoints.breakOnMatchingLogs(query, levels);
+  /** Investigate the error an event shows, from the Logs panel. */
+  investigateEvent(id: number, query?: string, from?: InvestigateFrom): Promise<void> {
+    return this.siteLinks.investigateEvent(id, query, from);
   }
   clear(): void {
     // A window sharing everything goes on with the same share; a share of chosen runs ends with its runs.
@@ -1055,36 +954,6 @@ export class LogsController {
   private setCapture(enabled: boolean): void {
     this.terminalCapture.setEnabled(enabled, this.captureSetting() !== enabled);
     this.notifications.send({ type: 'update' });
-  }
-  /** Investigate the error an event shows, from the Logs panel. */
-  async investigateEvent(id: number, query?: string, from: InvestigateFrom = 'inspector'): Promise<void> {
-    const event = this.store.find(id);
-    if (!event || !this.investigator) return;
-    const message = errorLine(event);
-    const site = this.lens?.enabled ? this.logSites.match(event)?.site : undefined;
-    // A test that failed in CI carries where it failed and where it is written.
-    const failure = testFailureFrames(event);
-    const place =
-      failure && event.fields?.file
-        ? `${event.fields.file}${event.fields.line ? `:${event.fields.line}` : ''}`
-        : undefined;
-    await this.investigator.investigate(
-      {
-        message,
-        eventId: id,
-        // The same search Analyze gives the error's group, so its later occurrences are found though their ids differ.
-        query:
-          query ??
-          (failure
-            ? `kind:test-failure test:${JSON.stringify(failure.test)}`
-            : templateQuery(normalizeMessage(message))),
-        location: place ?? (site ? `${site.file}:${site.line}` : undefined),
-        serverId: event.serverId,
-        ...(failure?.ci ? { ci: failure.ci } : {}),
-      },
-      undefined,
-      from,
-    );
   }
   stop(serverId?: string, sessionId?: string): void {
     if (sessionId) {
