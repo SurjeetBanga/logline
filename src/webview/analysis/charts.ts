@@ -242,6 +242,8 @@ export function createAnalysis(elements: Elements, state: ViewerState, actions?:
       }
       svg.append(group);
     });
+    // An image's parts are hidden from assistive technology, so a chart whose bars can be clicked is a group of them.
+    if (svg.querySelector('[role="button"]')) svg.setAttribute('role', 'group');
     const axis = xAxisTicks(bucketCount, range, (index) => index * (barWidth + barGap) + barWidth / 2, width);
     const selection = document.createElement('div');
     selection.className = 'volume-selection-bar';
