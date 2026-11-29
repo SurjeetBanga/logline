@@ -5,7 +5,7 @@ import { appendFileSync, mkdirSync, readFileSync, rmSync, readdirSync, writeFile
 // set just under the current numbers so coverage can only drop by a small margin. They are measured
 // on Node 22 (.nvmrc, CI), which counts lines without code, such as type declarations, as uncovered;
 // newer Node versions report higher line coverage for the same tests.
-const COVERAGE_FLOORS = { lines: 90, branches: 85, functions: 86 };
+const COVERAGE_FLOORS = { lines: 95, branches: 88, functions: 89 };
 // The Logs panel (src/webview) has floors of its own, read from lcov.info, so that the totals cannot
 // hide a drop in it.
 const PANEL = 'src/webview/';
