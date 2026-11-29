@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
+import fc from 'fast-check';
 import test from 'node:test';
+import { fuzz } from '../test/fuzz';
 import { StackJoiner } from './stack-joiner';
 import { parseLogLine } from '../core/log-event';
 import { groupErrors } from '../core/log-analysis';
@@ -240,4 +242,99 @@ test('joined traces headed by an exception are errors; single lines keep their l
 test('frames of a joined TypeError trace are clickable', () => {
   const [block] = extractExceptions(parseLogLine('TypeError: x\n    at f (/srv/a.js:3:7)', 'terminal', 1, new Date()));
   assert.deepEqual(block?.lines[1].source, { file: '/srv/a.js', line: 3, column: 7 });
+});
+
+// Properties over random mixes of log, frame, and structured lines. FUZZ_RUNS and FUZZ_SEED search further.
+const joinerLine = fc.oneof(
+  {
+    weight: 4,
+    arbitrary: fc.constantFrom('INFO starting', 'ERROR failed', 'Error: boom', 'TypeError: x is not a function'),
+  },
+  {
+    weight: 4,
+    arbitrary: fc.constantFrom(
+      '    at handler (/srv/app.js:12:5)',
+      '\tat com.example.App.run(App.java:42)',
+      '    at f (/srv/a.js:1:1) {',
+      '}',
+      '\t... 2 more',
+      'Caused by: java.io.IOException: disk full',
+    ),
+  },
+  {
+    weight: 2,
+    arbitrary: fc.constantFrom(
+      'Traceback (most recent call last):',
+      '  File "a.py", line 1, in <module>',
+      'ValueError: bad input',
+      'During handling of the above exception, another exception occurred:',
+      '/srv/app.js:10',
+      '    throw new Error("x");',
+      '    ^',
+      'Node.js v22.1.0',
+      '(Use `node --trace-uncaught ...` to show where the exception was thrown)',
+    ),
+  },
+  { weight: 2, arbitrary: fc.constantFrom('{"level":"info","msg":"ok"}', '[1,2]', '{broken', '[not json') },
+  { weight: 1, arbitrary: fc.string({ maxLength: 30 }).map((line) => line.replace(/[\r\n]/g, ' ')) },
+);
+
+function joined(lines: readonly string[], limit?: number): string[] {
+  const out: string[] = [];
+  const joiner = new StackJoiner((line) => out.push(line), limit, 0);
+  for (const line of lines) joiner.write(line, false);
+  joiner.end();
+  return out;
+}
+
+function isValidJson(line: string): boolean {
+  try {
+    JSON.parse(line);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+test('stack joiner: random lines never throw, and every line comes out once, in order', () => {
+  fc.assert(
+    fc.property(fc.array(joinerLine, { maxLength: 30 }), fc.integer({ min: 1, max: 200 }), (lines, limit) => {
+      const out = joined(lines, limit);
+      assert.deepEqual(out.join('\n').split('\n'), lines.length ? lines.join('\n').split('\n') : ['']);
+      for (const entry of out)
+        assert.ok(!entry.includes('\n') || entry.length <= limit, 'a joined block stays within the limit');
+    }),
+    fuzz(500),
+  );
+});
+
+test('stack joiner: a JSON line is never joined to its neighbours', () => {
+  fc.assert(
+    fc.property(fc.array(joinerLine, { maxLength: 30 }), (lines) => {
+      const out = joined(lines);
+      for (const line of lines) if (/^\s*[[{]/.test(line) && isValidJson(line)) assert.ok(out.includes(line), line);
+    }),
+    fuzz(500),
+  );
+});
+
+test('stack joiner: a truncated line, and the metadata of each line, reach the output', () => {
+  fc.assert(
+    fc.property(fc.array(fc.tuple(joinerLine, fc.boolean()), { maxLength: 20 }), (lines) => {
+      const out: { line: string; truncated: boolean; meta?: number }[] = [];
+      const joiner = new StackJoiner<number>(
+        (line, truncated, meta) => out.push({ line, truncated, meta }),
+        64 * 1024,
+        0,
+      );
+      lines.forEach(([line, truncated], index) => joiner.write(line, truncated, index));
+      joiner.end();
+      assert.equal(
+        out.some((entry) => entry.truncated),
+        lines.some(([, truncated]) => truncated),
+      );
+      assert.ok(out.every((entry) => entry.meta !== undefined));
+    }),
+    fuzz(300),
+  );
 });
