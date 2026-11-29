@@ -1,10 +1,9 @@
 import { readFileSync } from 'node:fs';
 import * as path from 'node:path';
-import { buildSync } from 'esbuild';
 import assert from 'node:assert/strict';
 import { setMaxListeners } from 'node:events';
 import { afterEach, test } from 'node:test';
-import { createContext, runInContext } from 'node:vm';
+import { type Context, createContext, runInContext } from 'node:vm';
 import type { buildEventDetails } from './inspection/details';
 import type { createViewer } from './viewer';
 import { isTabName, tabOf } from './views';
@@ -215,21 +214,77 @@ const eventRow = (get: (id: string) => Element, id: number) =>
     .find((row) => String(row.dataset.id) === String(id))!;
 const rowButton = (get: (id: string) => Element, id: number) => eventRow(get, id).querySelector('.message-button')!;
 
+/** The browser globals the panel reads, which each viewer's context provides. */
+const panelGlobals = [
+  'document',
+  'window',
+  'acquireVsCodeApi',
+  'ResizeObserver',
+  'requestAnimationFrame',
+  'cancelAnimationFrame',
+  'setTimeout',
+  'clearTimeout',
+  'setInterval',
+  'clearInterval',
+] as const;
+const originalGlobals = new Map(
+  ['Date', ...panelGlobals].map((name) => [name, Object.getOwnPropertyDescriptor(globalThis, name)] as const),
+);
+
+/**
+ * Points the panel's globals at a viewer's context until the test ends. Its `Date` is the context's,
+ * so a test can change `Date.now` there, and a global the test replaces in the context, such as
+ * `setTimeout`, is the one the panel calls.
+ */
+function useGlobals(runtime: Context) {
+  const scope = runtime as Record<string, unknown>;
+  for (const name of panelGlobals)
+    Object.defineProperty(globalThis, name, {
+      configurable: true,
+      get: () => scope[name],
+      set: (value) => {
+        scope[name] = value;
+      },
+    });
+  Object.defineProperty(globalThis, 'Date', {
+    configurable: true,
+    writable: true,
+    value: runInContext('Date', runtime),
+  });
+}
+
+function restoreGlobals() {
+  for (const [name, descriptor] of originalGlobals)
+    if (descriptor) Object.defineProperty(globalThis, name, descriptor);
+    else Reflect.deleteProperty(globalThis, name);
+}
+
+const compiled = path.join(__dirname, '..');
+/** The panel's modules and the core modules it imports, loaded afresh for each viewer so no state carries over. */
+const isPanelModule = (file: string) =>
+  file.startsWith(compiled) &&
+  /[\\/](webview|core)[\\/]/.test(file.slice(compiled.length)) &&
+  !file.endsWith('.test.js');
+
+/**
+ * Loads the panel's modules afresh, as `tsc` compiled them for the tests. Loading them, rather than
+ * a bundle, lets coverage count them against src/webview; V8 reuses each module's compiled script,
+ * so the counts of every viewer add up.
+ */
+function loadPanel() {
+  for (const file of Object.keys(require.cache)) if (isPanelModule(file)) delete require.cache[file];
+  return {
+    createViewer: (require('./viewer') as { createViewer: typeof createViewer }).createViewer,
+    buildEventDetails: (require('./inspection/details') as { buildEventDetails: typeof buildEventDetails })
+      .buildEventDetails,
+  };
+}
+
 const disposables: { dispose(): void }[] = [];
 afterEach(() => {
   for (const item of disposables.splice(0)) item.dispose();
+  restoreGlobals();
 });
-const bundle = buildSync({
-  stdin: {
-    contents:
-      "export { createViewer } from './src/webview/viewer'; export { buildEventDetails } from './src/webview/inspection/details';",
-    resolveDir: process.cwd(),
-  },
-  bundle: true,
-  format: 'cjs',
-  platform: 'browser',
-  write: false,
-}).outputFiles[0].text;
 /**
  * @param options.hidden Elements hidden before the viewer starts, as the page's markup hides them.
  * @param options.snapshot Extra fields of the first snapshot.
@@ -303,11 +358,8 @@ function viewer(
     },
   });
   for (const id of options.hidden ?? []) get(id).hidden = true;
-  runInContext(bundle, runtime);
-  const exports = runtime.module.exports as {
-    createViewer: typeof createViewer;
-    buildEventDetails: typeof buildEventDetails;
-  };
+  useGlobals(runtime);
+  const exports = loadPanel();
   const app = exports.createViewer(runtime.acquireVsCodeApi());
   disposables.push(app);
   const renderDetails = (...args: Parameters<typeof buildEventDetails>) =>
@@ -2567,6 +2619,20 @@ test('the packaged browser entry starts and renders without a module loader', ()
   });
   assert.equal(get('status').textContent, 'Running');
   assert.equal(get('logs').querySelector('.message-button')?.textContent, 'Packaged viewer ready');
+});
+
+test('the panel entry starts the viewer and reports failures of its own script once, by kind only', () => {
+  const { app, runtime, messages } = viewer();
+  app.dispose();
+  messages.length = 0;
+  loadPanel();
+  require('./main');
+  assert.equal(messages[0]?.type, 'snapshot');
+  const { window } = runtime as { window: Element };
+  window.listeners.get('error')!({ message: 'boom at token=abc', error: new Error('boom') });
+  window.listeners.get('unhandledrejection')!({ reason: new Error('later') });
+  const reports = messages.filter((message) => message.type === 'panelError');
+  assert.deepEqual(JSON.parse(JSON.stringify(reports)), [{ type: 'panelError' }]);
 });
 
 test('Help opens What’s new for unread highlights and the guide after acknowledgement', () => {
