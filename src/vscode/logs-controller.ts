@@ -11,7 +11,7 @@ import { OtelIntegration } from './otel-integration';
 import { TelemetryViews } from './telemetry-views';
 import { BrowserCapture } from '../capture/browser-capture';
 import { AgentSessionCapture } from '../capture/agent-sessions';
-import { AGENT_NAMES, agentSource, type AgentName } from '../core/agents/agent-session';
+import type { AgentName } from '../core/agents/agent-session';
 import type { BrowserLauncher } from './browser';
 import { FileFollower } from '../capture/file-follower';
 import { TestRuns } from '../capture/test-runs';
@@ -38,6 +38,7 @@ import { TerminalCapture } from './terminal-capture';
 import type { GuideProgress } from './onboarding/guide-content';
 import { OnboardingProgress } from './onboarding/onboarding-progress';
 import { AgentLogAccess } from './agent/agent-access';
+import { AgentSessionActions } from './agent/agent-session-actions';
 import { AgentSharing, openChat } from './agent/agent-sharing';
 import { ChangedLines, ChangeScope } from '../core/code/changed-lines';
 import { LogSiteIndex, LogSiteTracker } from '../core/code/log-sites';
@@ -61,10 +62,8 @@ import type { FeedbackOpen } from '../core/feedback';
 import type { UpdateCheck } from './onboarding/update-check';
 import { sendFeedback } from './onboarding/feedback';
 
-/** `<agent> <folder>` for each folder where the rail's offer of an agent's sessions was dismissed. */
-const AGENT_HINTS_DISMISSED_KEY = 'logline.agentHints.dismissed';
-const AGENT_SERVER_IDS = new Map<string, AgentName>(AGENT_NAMES.map((agent) => [agentSource(agent).serverId, agent]));
 export { SHARE_ON_START_KEY } from './agent/agent-sharing';
+export { agentCallQuery } from './agent/agent-session-actions';
 
 /** Composition root for services used by commands, tasks and the Logs view. */
 
@@ -167,13 +166,14 @@ export class LogsController {
   private readonly requests = new PanelRequests(this);
   readonly transfer = new LogTransfer(this.store, this.config, this.ingestion, this.state);
   readonly searches: SavedSearches;
-  private readonly globalState: Pick<vscode.ExtensionContext, 'globalState'>['globalState'];
   private readonly configSubscription: vscode.Disposable;
   private readonly sharingSubscriptions: vscode.Disposable[];
   /** Sharing with agents, and connecting them. */
   private readonly sharing: AgentSharing;
   /** The guide, its Get started steps, and the first-run welcome. */
   private readonly onboarding: OnboardingProgress;
+  /** Agent sessions offered in the rail, and the inspector's actions on an agent's tool call. */
+  private readonly agentActions: AgentSessionActions;
   private disposing?: Promise<void>;
   private usageCounter?: Usage;
   /**
@@ -215,8 +215,8 @@ export class LogsController {
     context: Pick<vscode.ExtensionContext, 'globalState'> &
       Partial<Pick<vscode.ExtensionContext, 'environmentVariableCollection' | 'secrets' | 'storageUri'>>,
   ) {
-    this.globalState = context.globalState;
     this.onboarding = new OnboardingProgress(this, context.globalState);
+    this.agentActions = new AgentSessionActions(this, context.globalState);
     this.sharing = new AgentSharing(
       this,
       context.globalState,
@@ -408,42 +408,18 @@ export class LogsController {
   }
   /** Agents whose sessions the rail offers, leaving out those dismissed in an open folder. */
   agentHints(): AgentHintView[] {
-    const dismissed = new Set(this.globalState.get<string[]>(AGENT_HINTS_DISMISSED_KEY) ?? []);
-    const folders = (vscode.workspace.workspaceFolders ?? []).map((folder) => folder.uri.fsPath);
-    return this.agentSessions.hints
-      .filter((hint) => !folders.some((folder) => dismissed.has(`${hint.agent} ${folder}`)))
-      .map(({ agent, label, sessions }) => ({ agent, label, sessions }));
+    return this.agentActions.agentHints();
   }
-  async agentHint(action: 'show' | 'dismiss', agent: AgentName): Promise<void> {
-    if (action === 'show' && this.agentSessions.enabled) {
-      // A removed agent comes back without asking: agent sessions are already on.
-      this.agentSessions.restore(agent);
-      void this.agentSessions.poll();
-      await this.showQuery('kind:agent');
-      return;
-    }
-    if (action === 'show') {
-      // The dialog names the agents on offer here, not every agent Logline can read.
-      const offered = this.agentHints().map((hint) => hint.label);
-      await vscode.commands.executeCommand('logline.showAgentSessions', offered.length ? offered : undefined);
-      return;
-    }
-    const folders = (vscode.workspace.workspaceFolders ?? []).map((folder) => `${agent} ${folder.uri.fsPath}`);
-    const dismissed = new Set(this.globalState.get<string[]>(AGENT_HINTS_DISMISSED_KEY) ?? []);
-    for (const key of folders) dismissed.add(key);
-    // The newest ones are kept, so the list stays small however many folders are opened.
-    await this.globalState.update(AGENT_HINTS_DISMISSED_KEY, [...dismissed].slice(-200));
-    this.state.notify();
+  agentHint(action: 'show' | 'dismiss', agent: AgentName): Promise<void> {
+    return this.agentActions.agentHint(action, agent);
   }
-  /** Removing an agent's source offers it in the rail again, even where its offer was dismissed. */
-  private undismissAgent(agent: AgentName): void {
-    const folders = new Set((vscode.workspace.workspaceFolders ?? []).map((folder) => `${agent} ${folder.uri.fsPath}`));
-    const dismissed = this.globalState.get<string[]>(AGENT_HINTS_DISMISSED_KEY) ?? [];
-    if (dismissed.some((key) => folders.has(key)))
-      void this.globalState.update(
-        AGENT_HINTS_DISMISSED_KEY,
-        dismissed.filter((key) => !folders.has(key)),
-      );
+  /** An agent's tool call, from its actions in the inspector. */
+  agentCall(id: number, action: 'logs' | 'transcript' | 'terminal'): Promise<void> {
+    return this.agentActions.agentCall(id, action);
+  }
+  /** Read agent sessions again from their start; returns how many are read again. */
+  reloadAgentSessions(serverId?: string, sessionId?: string): number {
+    return this.agentActions.reloadAgentSessions(serverId, sessionId);
   }
   guideStatus() {
     return this.onboarding.guideStatus();
@@ -570,53 +546,6 @@ export class LogsController {
   showTrace(traceId: string): Promise<void> {
     return this.requests.showTrace(traceId);
   }
-  /** An agent's tool call, from its actions in the inspector. */
-  async agentCall(id: number, action: 'logs' | 'transcript' | 'terminal'): Promise<void> {
-    const event = this.store.find(id);
-    const fields = event?.fields;
-    if (!event || fields?.kind !== 'agent') {
-      void vscode.window.showWarningMessage('This agent event is no longer available.');
-      return;
-    }
-    if (action === 'logs') {
-      const query = agentCallQuery(event);
-      if (query) await this.showSource('', undefined, query);
-      else void vscode.window.showWarningMessage('This agent event has no time to look around.');
-      return;
-    }
-    if (action === 'transcript') {
-      const file = event.sessionId && this.agentSessions.transcriptOf(event.sessionId);
-      if (!file) {
-        void vscode.window.showWarningMessage("This session's transcript is no longer being read.");
-        return;
-      }
-      await vscode.window.showTextDocument(vscode.Uri.file(file), { preview: true });
-      return;
-    }
-    const command = typeof fields.command === 'string' ? fields.command : undefined;
-    if (!command) return;
-    // Cut short in the log, it is not what the agent ran, and pasted it could run something else.
-    if (command.endsWith('…')) {
-      void vscode.window.showWarningMessage(
-        'This command was cut short in the log. Open the transcript to see all of it.',
-      );
-      return;
-    }
-    const cwd = event.sessionId ? this.registry.records.get(event.sessionId)?.cwd : undefined;
-    const terminal = vscode.window.createTerminal({ name: 'Agent command', ...(cwd ? { cwd } : {}) });
-    terminal.show();
-    // A line break sent to a shell runs the line before it, and other control characters act as keys, so a command
-    // with any is copied for the person to paste, where the terminal asks before pasting several lines.
-    if (/[\u0000-\u0008\u000a-\u001f\u007f]/.test(command)) {
-      await vscode.env.clipboard.writeText(command);
-      void vscode.window.showInformationMessage(
-        'The command has a line break or a control character, so it was copied rather than pasted, where it could run. Paste it into the terminal to review it.',
-      );
-      return;
-    }
-    // Pasted, not run: the person reads it and presses Enter.
-    terminal.sendText(command, false);
-  }
   logSiteFor(event: LogEvent): { label: string; open(): Promise<void> } | undefined {
     return this.siteLinks.logSiteFor(event);
   }
@@ -721,23 +650,6 @@ export class LogsController {
       finished,
       `${finished.length.toLocaleString()} finished run${finished.length === 1 ? '' : 's'} of ${label}`,
     );
-  }
-
-  /**
-   * Read agent sessions again from their start, such as after a clear: one
-   * run's, one agent's, or with neither every one's. Their logs are dropped
-   * first, so nothing shows twice. Returns how many sessions are read again.
-   */
-  reloadAgentSessions(serverId?: string, sessionId?: string): number {
-    if (!this.agentSessions.enabled) return 0;
-    const runs = this.agentSessions.reload({ serverId, sessionId });
-    this.store.removeSessions(new Set(runs));
-    this.state.status = runs.length
-      ? `Reading ${runs.length === 1 ? 'the agent session' : `${runs.length.toLocaleString()} agent sessions`} again`
-      : 'No agent sessions to read again';
-    this.state.invalidate();
-    void this.agentSessions.poll();
-    return runs.length;
   }
 
   private removeRuns(records: SessionSummary[], name: string): number {
@@ -890,8 +802,7 @@ export class LogsController {
       this.files.stopServer(serverId);
       this.browser.stopServer(serverId);
       this.agentSessions.stopServer(serverId);
-      const agent = AGENT_SERVER_IDS.get(serverId);
-      if (agent) this.undismissAgent(agent);
+      this.agentActions.sourceStopped(serverId);
       this.debug.stopServer(serverId);
       this.remote.stopServer(serverId);
     } else {
@@ -1019,17 +930,6 @@ const RECENT_URL_LOOKED = 5000;
 const SEARCH_SETTLE_MS = 1500;
 
 /** What kind of capture a run is, as usage counts name it. */
-/** The app's logs while an agent's tool call ran: every source but the agents, from its start to its end. */
-export function agentCallQuery(event: LogEvent): string | undefined {
-  const start = event.timestampMs;
-  if (start === undefined) return undefined;
-  const duration = typeof event.fields?.durationMs === 'number' ? event.fields.durationMs : 0;
-  // A second either side catches what the call set off as it began and ended.
-  const from = new Date(start - 1000).toISOString();
-  const to = new Date(start + duration + 1000).toISOString();
-  return `-kind:agent @timestamp:[${from} TO ${to}]`;
-}
-
 function captureKind(record: SessionSummary): string {
   switch (record.sourceKind) {
     case 'process':
