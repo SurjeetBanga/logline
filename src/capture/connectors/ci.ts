@@ -1,8 +1,8 @@
-import { parseJobLog, type CiJob } from '../../core/ci-log';
+import { parseJobLog, type CiJob } from '../../core/connections/ci-log';
 import { parseLogLine } from '../../core/log-event';
-import { termGroups } from '../../core/pushdown';
-import { matchesQuery } from '../../core/query';
-import { rowFilter } from '../../core/remote-query';
+import { termGroups } from '../../core/query/pushdown';
+import { matchesQuery } from '../../core/query/query';
+import { rowFilter } from '../../core/query/remote-query';
 import type { Connector, FetchRequest, FetchResult, RemoteRecord } from './types';
 
 /** The newest failed runs whose failed jobs are read in one search. */

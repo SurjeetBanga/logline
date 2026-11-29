@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { extractLogSites } from '../core/log-sites';
+import { extractLogSites } from '../core/code/log-sites';
 import { parseLogLine } from '../core/log-event';
 import { fakeContext, fakeVscode } from '../test/vscode-fake';
 import { withVscode } from '../test/vscode-mock';

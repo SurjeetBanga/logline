@@ -5,7 +5,7 @@ import { fuzz } from '../test/fuzz';
 import { StackJoiner } from './stack-joiner';
 import { parseLogLine } from '../core/log-event';
 import { groupErrors } from '../core/log-analysis';
-import { extractExceptions } from '../core/exceptions';
+import { extractExceptions } from '../core/errors/exceptions';
 
 function join(lines: string[], limit?: number): string[] {
   const out: string[] = [];

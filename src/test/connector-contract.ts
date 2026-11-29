@@ -2,8 +2,8 @@
 // each connector's tests run these against its fake service.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { CONNECTION_KINDS } from '../core/connection-types';
-import type { ConnectionType } from '../core/connections';
+import { CONNECTION_KINDS } from '../core/connections/connection-types';
+import type { ConnectionType } from '../core/connections/connections';
 import type { Connector, RemoteRecord } from '../capture/connectors/types';
 
 /** A log, as each connector's fake service is seeded with it. */

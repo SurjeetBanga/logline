@@ -1,8 +1,8 @@
 // Anonymous usage events: what may leave the machine, and in what shape. Every
 // property is checked against a rule here, so a caller cannot send a string the
 // schema does not name: log text, queries, paths, names, and hosts have no rule.
-import type { ConnectionType } from './connections';
-import { BUILT_IN_FIELDS, type ParsedQuery } from './query';
+import type { ConnectionType } from './connections/connections';
+import { BUILT_IN_FIELDS, type ParsedQuery } from './query/query';
 
 /** Where usage counts are sent: PostHog's EU region. */
 export const USAGE_HOST = 'https://eu.i.posthog.com';

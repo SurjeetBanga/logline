@@ -1,7 +1,7 @@
 import { promises as fs } from 'node:fs';
 import { join } from 'node:path';
 import { JsonlTail, listFolder as list } from './jsonl-tail';
-import { CodexUsageTally, readCodexLine, startOfDay, type CodexUsage } from '../core/codex-usage';
+import { CodexUsageTally, readCodexLine, startOfDay, type CodexUsage } from '../core/agents/codex-usage';
 
 export interface CodexUsageReaderOptions {
   /** Codex's folder, usually `~/.codex`. */

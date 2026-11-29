@@ -1,5 +1,5 @@
-import type { MetricSeriesData } from '../../core/metric-query';
-import type { SqlDialect, SqlValue } from '../../core/remote-query';
+import type { MetricSeriesData } from '../../core/query/metric-query';
+import type { SqlDialect, SqlValue } from '../../core/query/remote-query';
 
 export type Row = Record<string, unknown>;
 

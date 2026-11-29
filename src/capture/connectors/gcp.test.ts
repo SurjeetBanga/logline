@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import type { GcpConnection } from '../../core/connections';
+import type { GcpConnection } from '../../core/connections/connections';
 import { CONTRACT_START, describeConnector, type ContractLog } from '../../test/connector-contract';
 import { startFakeGcp } from '../../test/fake-gcp';
 import { GcpConnector, gcpLine } from './gcp';

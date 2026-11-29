@@ -1,8 +1,8 @@
 import { existsSync } from 'node:fs';
 import * as path from 'node:path';
-import { isRdsHost, type PostgresConnection } from '../../core/connections';
+import { isRdsHost, type PostgresConnection } from '../../core/connections/connections';
 import { rdsCertificates } from './aws-auth';
-import type { SqlValue } from '../../core/remote-query';
+import type { SqlValue } from '../../core/query/remote-query';
 import { timedOut, type QueryOptions, type Row, type SqlDriver } from './types';
 
 // The part of pg's Client this driver uses.

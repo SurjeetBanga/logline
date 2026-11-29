@@ -1,5 +1,5 @@
-import { extractExceptions } from './exceptions';
-import { getField } from './query';
+import { extractExceptions } from './errors/exceptions';
+import { getField } from './query/query';
 import { isSensitiveKey } from './redaction';
 import type { LogEvent } from './types';
 

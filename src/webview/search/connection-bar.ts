@@ -1,5 +1,5 @@
-import { connectionKind, storeName } from '../../core/connection-types';
-import { queryTokens } from '../../core/query-tokens';
+import { connectionKind, storeName } from '../../core/connections/connection-types';
+import { queryTokens } from '../../core/query/query-tokens';
 import type { ConnectionView, HostMessage } from '../../protocol/messages';
 import type { getElements } from '../dom';
 import type { EventScope } from '../event-scope';

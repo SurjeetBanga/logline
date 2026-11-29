@@ -1,7 +1,7 @@
-import type { ExceptionBlock } from '../core/exceptions';
+import type { ExceptionBlock } from '../core/errors/exceptions';
 import type { DetailLinks } from '../protocol/messages';
-import { RANGE_CHOICES, type ConnectionType } from '../core/connections';
-import { CONNECTION_KINDS } from '../core/connection-types';
+import { RANGE_CHOICES, type ConnectionType } from '../core/connections/connections';
+import { CONNECTION_KINDS } from '../core/connections/connection-types';
 export const LEVELS = ['trace', 'debug', 'info', 'warn', 'error', 'fatal', 'unclassified'];
 export interface PersistedState {
   query?: string;

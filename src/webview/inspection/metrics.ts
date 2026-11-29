@@ -1,5 +1,5 @@
-import { connectionKind } from '../../core/connection-types';
-import type { MetricSeriesView } from '../../core/metrics';
+import { connectionKind } from '../../core/connections/connection-types';
+import type { MetricSeriesView } from '../../core/otel/metrics';
 import type { ConnectionView } from '../../protocol/messages';
 import type { Elements } from '../dom';
 import type { EventScope } from '../event-scope';

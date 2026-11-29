@@ -1,4 +1,4 @@
-import type { TraceSummary } from '../../core/traces';
+import type { TraceSummary } from '../../core/otel/traces';
 import type { Elements } from '../dom';
 import { cell } from '../dom';
 import type { EventScope } from '../event-scope';

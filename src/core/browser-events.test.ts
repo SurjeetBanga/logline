@@ -13,9 +13,9 @@ import {
   wantsRequest,
   type RequestMode,
 } from './browser-events';
-import { extractExceptions } from './exceptions';
+import { extractExceptions } from './errors/exceptions';
 import { parseLogLine } from './log-event';
-import { getField } from './query';
+import { getField } from './query/query';
 
 const NOW = Date.UTC(2026, 0, 2, 3, 4, 5);
 const string = (value: string) => ({ type: 'string', value });

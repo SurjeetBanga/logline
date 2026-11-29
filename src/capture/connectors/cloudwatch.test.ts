@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import type { CloudWatchConnection } from '../../core/connections';
+import type { CloudWatchConnection } from '../../core/connections/connections';
 import { describeConnector, CONTRACT_START, type ContractLog } from '../../test/connector-contract';
 import { startFakeCloudWatch, type FakeEvent } from '../../test/fake-cloudwatch';
 import { CloudWatchConnector, cloudwatchLine, cloudwatchService } from './cloudwatch';

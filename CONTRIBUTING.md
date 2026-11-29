@@ -44,7 +44,7 @@ CI runs the checks and the tests on Linux, Windows, and macOS, checks pull reque
 
 ## Tests
 
-- Put a test next to the module it tests: `src/core/query.test.ts` tests `src/core/query.ts`.
+- Put a test next to the module it tests: `src/core/query/query.test.ts` tests `src/core/query/query.ts`.
 - Test `core`, `capture`, and `storage` modules directly. Only tests of VS Code adapters need `withVscode` from `src/test/vscode-mock.ts`, given a `vscode` module built with `fakeVscode()` from `src/test/vscode-fake.ts`. It records notices, commands, settings, the clipboard, and status bar items, and is checked against the real API, so a fake with the wrong shape does not compile; pass what else a test needs as overrides.
 - Test the Logs panel with `viewer()` from `src/test/webview-harness.ts`, which starts the whole panel against a fake DOM, and put the test next to the module it mostly exercises: `src/webview/table/controller.test.ts` for the table.
 - `src/mcp/server.test.ts` compares what MCP agents see (`initialize`, `tools/list`, `prompts/list`) with `src/mcp/tools.snapshot.json`. After changing a tool's name, description, or schema in `package.json`, run `UPDATE_SNAPSHOTS=1 npm test` and review the snapshot's diff.
@@ -82,7 +82,7 @@ By contributing, you agree that your contributions are licensed under the [MIT L
 
 ## Releases
 
-To release, open a pull request from a branch named `release/<version>` (the Release run is titled after its merge commit, "Merge pull request #N from SurjeetBanga/release/<version>") that sets the new version in `package.json` (`npm version <version> --no-git-tag-version`), renames `## Unreleased` in `CHANGELOG.md` to `## <version> — <date>`, and updates the guide's cards and the release highlights in `src/vscode/guide-content.ts` (keep their section IDs aligned with the guide); a patch release only sets the version and dates the changelog, without guide highlights. When the panel looks different, run `npm run screenshots` to refresh the README's images in `media/readme/`. Merge it last, after every other pull request for the release, so the commit the tag points to is the release's own merge. After it merges, tag the merge commit and push the tag:
+To release, open a pull request from a branch named `release/<version>` (the Release run is titled after its merge commit, "Merge pull request #N from SurjeetBanga/release/<version>") that sets the new version in `package.json` (`npm version <version> --no-git-tag-version`), renames `## Unreleased` in `CHANGELOG.md` to `## <version> — <date>`, and updates the guide's cards and the release highlights in `src/vscode/onboarding/guide-content.ts` (keep their section IDs aligned with the guide); a patch release only sets the version and dates the changelog, without guide highlights. When the panel looks different, run `npm run screenshots` to refresh the README's images in `media/readme/`. Merge it last, after every other pull request for the release, so the commit the tag points to is the release's own merge. After it merges, tag the merge commit and push the tag:
 
 ```sh
 git tag v<version> origin/main

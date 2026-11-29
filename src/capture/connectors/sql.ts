@@ -4,8 +4,8 @@ import {
   type ConnectionConfig,
   type LogTableMapping,
   type TimeEncoding,
-} from '../../core/connections';
-import { boundSeries, rowsToSeries } from '../../core/metric-query';
+} from '../../core/connections/connections';
+import { boundSeries, rowsToSeries } from '../../core/query/metric-query';
 import {
   buildSqlLogQuery,
   checkReadOnlySql,
@@ -17,7 +17,7 @@ import {
   valueEncoding,
   type RowRoles,
   type TableInfo,
-} from '../../core/remote-query';
+} from '../../core/query/remote-query';
 import type { Connector, FetchRequest, FetchResult, MetricResult, Row, SqlDriver } from './types';
 import { displayText } from '../../core/display-text';
 

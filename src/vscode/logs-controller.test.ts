@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { spanLine } from '../core/otlp';
+import { spanLine } from '../core/otel/otlp';
 import { FakeMemento, fakeContext, fakeVscode } from '../test/vscode-fake';
 import { withVscode } from '../test/vscode-mock';
 

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import type { Span } from './otlp';
+import type { Span } from './otel/otlp';
 import { telemetryFindings } from './telemetry-findings';
 
 let next = 0;

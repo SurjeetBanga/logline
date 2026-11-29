@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import type { GitHubActionsConnection } from '../../core/connections';
+import type { GitHubActionsConnection } from '../../core/connections/connections';
 import { GitHubActionsConnector, type GitHubAuth } from './github-actions';
 
 const TOKEN = ['gho', 'x'.repeat(10)].join('_');

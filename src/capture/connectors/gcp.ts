@@ -1,5 +1,5 @@
-import type { GcpConnection } from '../../core/connections';
-import { gcpFilter, gcpQuery } from '../../core/gcp-query';
+import type { GcpConnection } from '../../core/connections/connections';
+import { gcpFilter, gcpQuery } from '../../core/query/gcp-query';
 import { googleToken, type GoogleToken } from './gcp-auth';
 import { object, requestJson, retryAfter, type Fetch, type Json } from './http';
 import { readPages } from './paging';

@@ -3,7 +3,7 @@ import * as path from 'node:path';
 import * as vscode from 'vscode';
 import type { OtlpReceiver } from '../capture/otlp-receiver';
 import type { Session } from '../capture/types';
-import { missingOtelVariables, otelDefaults } from '../core/otel-environment';
+import { missingOtelVariables, otelDefaults } from '../core/otel/otel-environment';
 import type { Settings } from '../core/settings';
 
 type Config = Settings & { refresh(): void };

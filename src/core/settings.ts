@@ -1,4 +1,4 @@
-import { normalizeConnections } from './connections';
+import { normalizeConnections } from './connections/connections';
 
 /** Read current settings at use time, so live configuration changes apply. */
 export interface Settings {

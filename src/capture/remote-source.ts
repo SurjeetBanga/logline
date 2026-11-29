@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
-import { matchesQuery, type ParsedQuery } from '../core/query';
-import { rowFilter } from '../core/remote-query';
+import { matchesQuery, type ParsedQuery } from '../core/query/query';
+import { rowFilter } from '../core/query/remote-query';
 import type { Settings } from '../core/settings';
 import type { LogEvent, SessionSummary } from '../core/types';
 import { errorText, type FetchResult, type RemoteConnector, type RemoteRecord } from './connectors/types';

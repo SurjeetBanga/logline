@@ -1,5 +1,5 @@
-import { connectionKind } from '../core/connection-types';
-import type { FormUpdate } from '../core/connection-form';
+import { connectionKind } from '../core/connections/connection-types';
+import type { FormUpdate } from '../core/connections/connection-form';
 import type { ConnectionView } from '../protocol/messages';
 import { createConnectionForm } from './connection-form/form';
 import type { Elements } from './dom';
