@@ -120,7 +120,7 @@ export class TaskLifecycle {
       ),
     );
     event.fields = {
-      ...(event.fields ?? {}),
+      ...event.fields,
       ...extraFields,
       taskName: record.taskName ?? '',
       taskType: record.taskType ?? '',

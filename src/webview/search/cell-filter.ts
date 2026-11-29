@@ -22,6 +22,7 @@ export function valueForCell(event: LogEvent, column: string): CellValue | undef
     const field = column.slice(6);
     return { field, value: Object.hasOwn(event.fields ?? {}, field) ? event.fields![field] : undefined };
   }
+  return undefined;
 }
 
 export function cellFilterQuery(input: string, cell: CellValue, exclude: boolean, limit = 256): FilterChoice {

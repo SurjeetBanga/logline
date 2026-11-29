@@ -117,7 +117,8 @@ export function lokiQuery(input: string, selector = LOKI_SELECTOR): LokiQuery {
   const services = terms.flatMap((term) => (term.kind === 'service' ? [term.matcher] : []));
   const lines = terms.flatMap((term) => (term.kind === 'line' ? [term.filter] : []));
   // Regular expressions have no token for the shared translation; they become line filters here.
-  for (const text of [...local]) {
+  // Copy: the loop splices items out of local.
+  for (const text of Array.from(local)) {
     const filter =
       groups.length === 1 && groups[0].some((term) => term.text === text && !term.token) && regexFilter(text);
     if (!filter) continue;

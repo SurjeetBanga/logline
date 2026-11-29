@@ -428,7 +428,7 @@ function heldRows(value: unknown): HeldRows | undefined {
 
 /** Normalize untrusted webview input once, before dispatching any host action. */
 export function parseViewRequest(value: unknown): ViewRequest | undefined {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return;
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;
   const msg = value as Record<string, unknown>;
   const string = (key: string) => (typeof msg[key] === 'string' ? (msg[key] as string) : undefined);
   const strings = (key: string) =>
@@ -720,4 +720,5 @@ export function parseViewRequest(value: unknown): ViewRequest | undefined {
       return undefined;
     }
   }
+  return undefined;
 }

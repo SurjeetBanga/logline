@@ -1,7 +1,7 @@
 import type { LogEvent } from '../../core/types';
 import type { RowEvent } from '../../protocol/messages';
 import { cell } from '../dom';
-import { buildEventDetails, eventAction, icon, type IconName } from '../inspection/details';
+import { icon, type IconName } from '../inspection/details';
 import { valueForCell } from '../search/cell-filter';
 import type { ViewerState } from '../state';
 

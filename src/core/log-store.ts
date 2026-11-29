@@ -10,6 +10,7 @@ import {
 import { canonicalField, matchesQuery, parseQuery, usesChangedScope, type ParsedQuery } from './query';
 import type { LogEvent } from './types';
 import { completionTarget } from './query-completion';
+import { displayText } from './display-text';
 
 export type { AnalysisResult, ErrorGroup, LogPattern } from './log-analysis';
 
@@ -277,7 +278,7 @@ function tallyEvent(tally: ValueTally, event: LogEvent, delta: 1 | -1): void {
   if (tally.server !== undefined && event.serverId?.toLowerCase() !== tally.server) return;
   const value = fieldValue(event, tally.field);
   if (value === undefined) return;
-  const text = String(value);
+  const text = displayText(value, 'null');
   const entry = tally.counts.get(text);
   if (delta > 0) {
     if (entry) entry.count++;
@@ -321,7 +322,7 @@ export class LogStore {
   }
 
   clear(): void {
-    this.slots = new Array(this.maxRows);
+    this.slots = Array<Slot | undefined>(this.maxRows);
     this.head = 0;
     this.size = 0;
     this.bytes = 0;

@@ -6,6 +6,7 @@ import { parseLogLine } from '../../core/log-event';
 import { describeConnector } from '../../test/connector-contract';
 import { startFakeDatadog, type FakeLog } from '../../test/fake-datadog';
 import { DatadogConnector, datadogLine } from './datadog';
+import { displayText } from '../../core/display-text';
 
 const BASE = Date.parse('2026-10-23T09:00:00Z');
 // Built at runtime: key-shaped literals look like leaked secrets to scanners.
@@ -236,7 +237,7 @@ test('a typed Datadog query is sent as it is, and the default range is the last 
     () => 2000,
     async (url, init) => {
       assert.equal(url, 'https://api.datadoghq.eu/api/v2/logs/events/search');
-      seen.push(JSON.parse(String(init.body)));
+      seen.push(JSON.parse(displayText(init.body)));
       return new Response(JSON.stringify({ data: [], meta: {} }));
     },
   );

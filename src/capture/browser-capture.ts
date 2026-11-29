@@ -16,6 +16,7 @@ import type { SessionSummary } from '../core/types';
 import type { Ingestion } from './ingestion';
 import type { RuntimeState } from './runtime-state';
 import type { SessionRegistry } from './session-registry';
+import { displayText } from '../core/display-text';
 
 /** A protocol message larger than this is skipped rather than held in memory. */
 const MAX_MESSAGE_BYTES = 8 * 1024 * 1024;
@@ -184,7 +185,7 @@ export class CdpPipe {
       this.waiting.delete(id);
       clearTimeout(waiting.timer);
       if (error && typeof error === 'object')
-        waiting.reject(new Error(String((error as Json).message ?? 'The browser refused the command.')));
+        waiting.reject(new Error(displayText((error as Json).message, 'The browser refused the command.')));
       else waiting.resolve(result && typeof result === 'object' ? (result as Json) : {});
       return;
     }

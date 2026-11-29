@@ -101,7 +101,7 @@ export class GitHubActionsConnector extends CiConnector {
       created: `${searchTime(fromMs)}..${searchTime(toMs)}`,
       ...(branch ? { branch } : {}),
     });
-    const answer = await this.json(`/repos/${this.repo()}/actions/runs?${params}`, signal);
+    const answer = await this.json(`/repos/${this.repo()}/actions/runs?${params.toString()}`, signal);
     const list: unknown[] = Array.isArray(answer.workflow_runs) ? answer.workflow_runs : [];
     return list
       .map((item): CiRun => {

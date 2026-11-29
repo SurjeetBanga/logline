@@ -1,3 +1,4 @@
+import { displayText } from './display-text';
 // Turns what a browser reports over the Chrome DevTools Protocol (console calls, uncaught
 // exceptions, its own log entries, and network requests) into the JSON records Logline
 // ingests as log lines. Nothing here talks to a browser; `capture/browser-capture.ts` does.
@@ -50,13 +51,13 @@ function describe(value: unknown): string {
   if (value.subtype !== 'error' && properties.length) {
     const array = value.subtype === 'array';
     const parts = properties.map((property) => {
-      const shown = property.type === 'string' ? JSON.stringify(property.value ?? '') : String(property.value ?? '');
+      const shown = property.type === 'string' ? JSON.stringify(property.value ?? '') : displayText(property.value);
       return array ? shown : `${String(property.name)}: ${shown}`;
     });
     if (preview?.overflow) parts.push('…');
     return array ? `[${parts.join(', ')}]` : `{${parts.join(', ')}}`;
   }
-  return text(value.description) ?? text(value.className) ?? String(value.type ?? '');
+  return text(value.description) ?? text(value.className) ?? displayText(value.type);
 }
 
 /** Console arguments as one line, applying `%s`-style specifiers and dropping `%c` styles. */
@@ -226,7 +227,8 @@ export class RequestTracker {
 
   /** Forget requests in flight, such as when their page's session ends. */
   clear(prefix = ''): void {
-    for (const id of [...this.pending.keys()]) if (id.startsWith(prefix)) this.pending.delete(id);
+    // Copy: deleting from the map while looping.
+    for (const id of Array.from(this.pending.keys())) if (id.startsWith(prefix)) this.pending.delete(id);
   }
 
   /**
@@ -344,7 +346,8 @@ export class RequestTracker {
    */
   sweep(now = Date.now(), afterMs = UNREAD_RESPONSE_MS): [scope: string, record: BrowserRecord][] {
     const records: [string, BrowserRecord][] = [];
-    for (const [id, request] of [...this.pending]) {
+    // Copy: finishing a request may remove it from the map.
+    for (const [id, request] of Array.from(this.pending)) {
       if (request.reported || request.respondedAt === undefined) continue;
       if (now - Math.max(request.respondedAt, request.activeAt ?? 0) < afterMs) continue;
       const record = this.finish(id, request, request.responded, now, {}, true);

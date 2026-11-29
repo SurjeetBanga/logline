@@ -749,7 +749,7 @@ export function createAnalysis(elements: Elements, state: ViewerState, actions?:
     const view = elements.analysisContent;
     const scrollTop = view.scrollTop;
     const focused = document.activeElement as HTMLElement | null;
-    const held = focused && view.contains(focused) ? { ...focused.dataset } : undefined;
+    const held = focused && view.contains(focused) ? Object.assign({}, focused.dataset) : undefined;
     view.replaceChildren(content);
     dragging = false;
     windowSelected = false;

@@ -151,7 +151,8 @@ test('terminal capture records stream failures as failed capture', async () => {
   const execution = {
     commandLine: { value: 'broken' },
     async *read() {
-      throw new Error('reader closed');
+      await Promise.reject(new Error('reader closed'));
+      yield '';
     },
   };
   const terminal = { name: 'Test terminal' };

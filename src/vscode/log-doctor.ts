@@ -539,7 +539,7 @@ export class LogDoctor implements vscode.Disposable, vscode.CodeActionProvider {
         }
       }
       if (finding.code === 'missing-exception' && finding.detail) {
-        const python = /\.py$/.test(document.uri.path);
+        const python = document.uri.path.endsWith('.py');
         const error = /\.error\s*\(/.exec(line.text);
         if (python && error) {
           const start = error.index + 1;
@@ -553,7 +553,7 @@ export class LogDoctor implements vscode.Disposable, vscode.CodeActionProvider {
               ),
             true,
           );
-        } else if (!/\.cs$/.test(document.uri.path)) {
+        } else if (!document.uri.path.endsWith('.cs')) {
           // C# loggers take the exception first; Copilot handles that shape.
           const close = closingParen(line.text, finding.site.column - 1);
           if (close !== undefined)

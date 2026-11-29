@@ -1,4 +1,5 @@
 import type { LogEvent } from './types';
+import { displayText } from './display-text';
 
 export interface SourceLocation {
   file: string;
@@ -151,7 +152,7 @@ export function extractExceptions(event: LogEvent): ExceptionBlock[] {
         .map((frame) => {
           if (!frame || typeof frame !== 'object') return '';
           const item = frame as Record<string, unknown>;
-          return `    at ${String(item.class ?? '')}.${String(item.method ?? '')}(${String(item.file ?? 'Unknown Source')}:${String(item.line ?? '')})`;
+          return `    at ${displayText(item.class)}.${displayText(item.method)}(${displayText(item.file, 'Unknown Source')}:${displayText(item.line)})`;
         })
         .join('\n');
       add(title, frames || title);

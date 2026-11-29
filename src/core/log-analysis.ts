@@ -250,7 +250,7 @@ export function groupErrors(events: LogEvent[], options: AnalysisOptions = {}): 
       count: 0,
       sampleIds: [],
       location,
-      trend: new Array(TREND_BUCKETS).fill(0),
+      trend: Array<number>(TREND_BUCKETS).fill(0),
     };
     track(group, event);
     const bucket = bucketOf(event.timestampMs, from, to, TREND_BUCKETS);
@@ -307,7 +307,7 @@ export function findPatterns(
       level: String(event.level ?? ''),
       count: 0,
       sampleIds: [],
-      trend: new Array(trendBuckets).fill(0),
+      trend: Array<number>(trendBuckets).fill(0),
     };
     track(pattern, event);
     const bucket = bucketOf(event.timestampMs, from, to, trendBuckets);

@@ -1,10 +1,14 @@
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
   "categories": {
-    "correctness": "off"
+    "correctness": "error"
   },
   "rules": {
     "typescript/no-floating-promises": "error",
-    "typescript/no-misused-promises": "error"
+    "typescript/no-misused-promises": "error",
+    // The terminal, ANSI and log parsers match control characters on purpose.
+    "eslint/no-control-regex": "off",
+    // Callbacks taken from plain objects and interfaces that declare members with method syntax; false positives here.
+    "typescript/unbound-method": "off"
   }
 }

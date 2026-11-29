@@ -431,6 +431,6 @@ export function serveStdio(options: McpServerOptions): void {
   });
   // Answer calls already received before exiting when the client closes stdin.
   lines.on('close', () => {
-    void Promise.allSettled([...inFlight]).then(() => process.exit(0));
+    void Promise.allSettled(inFlight).then(() => process.exit(0));
   });
 }

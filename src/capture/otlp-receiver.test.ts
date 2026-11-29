@@ -37,7 +37,7 @@ function harness(settings: Record<string, unknown> = {}, decodeThreshold?: numbe
 function post(
   endpoint: string,
   path: string,
-  body: string | Buffer,
+  body: string | Uint8Array,
   headers: Record<string, string> = {},
   method = 'POST',
 ): Promise<{ status: number; body: string; type?: string }> {

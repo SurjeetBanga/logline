@@ -2,6 +2,12 @@
 
 All notable changes to Logline are documented in this file.
 
+## Unreleased
+
+### Fixes
+
+- **No more "[object Object]"**: when a connector's error, a sample row, a metric series name, an exception frame, or a debug variable holds an object where text was expected, Logline now shows it as JSON.
+
 ## 1.23.0 — 2026-11-27
 
 ### Changes

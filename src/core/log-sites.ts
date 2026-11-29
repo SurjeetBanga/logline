@@ -236,7 +236,7 @@ class CommentScanner {
     return Infinity;
   }
 }
-const LINE_PREFIX = /[^\S\n]*(?:\*|#(?![{\[])|--)/y;
+const LINE_PREFIX = /[^\S\n]*(?:\*|#(?![{[])|--)/y;
 
 function lineOf(starts: number[], offset: number): { line: number; column: number } {
   let low = 0,

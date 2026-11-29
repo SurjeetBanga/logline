@@ -31,6 +31,7 @@ import {
   type MappedField,
 } from './connections';
 import { CONNECTION_KINDS, keepsSecret } from './connection-types';
+import { displayText } from './display-text';
 
 /** What the form offers: a log service, whose logs are searched, a CI system, whose failed jobs are, or a database, which is queried. */
 export const CONNECTION_TYPES: {
@@ -558,9 +559,9 @@ export function sampleText(rows: Record<string, unknown>[], max = 120): SampleRo
           try {
             text = JSON.stringify(value, (_, inner: unknown) => (typeof inner === 'bigint' ? inner.toString() : inner));
           } catch {
-            text = String(value);
+            text = displayText(value, '[unserializable]');
           }
-        } else text = String(value);
+        } else text = displayText(value);
         return [key, text.length > max ? `${text.slice(0, max - 1)}…` : text];
       }),
     ),

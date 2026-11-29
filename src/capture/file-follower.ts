@@ -144,15 +144,18 @@ export class FileFollower {
   }
 
   stopServer(serverId: string): void {
-    for (const follow of [...this.follows.values()]) if (follow.record.serverId === serverId) this.finish(follow);
+    // Copy: finish deletes from this.follows.
+    for (const follow of Array.from(this.follows.values()))
+      if (follow.record.serverId === serverId) this.finish(follow);
   }
 
   stop(): void {
-    for (const follow of [...this.follows.values()]) this.finish(follow);
+    // Copy: finish deletes from this.follows.
+    for (const follow of Array.from(this.follows.values())) this.finish(follow);
   }
 
   async dispose(): Promise<void> {
-    const pending = [...this.follows.values()].map((follow) => follow.pumping);
+    const pending = [...this.follows.values()].map((follow) => follow.pumping ?? Promise.resolve());
     this.stop();
     await Promise.all(pending);
   }

@@ -70,9 +70,7 @@ class Node {
     this.children = [];
     this.append(...children);
   }
-  focus() {
-    focused = this;
-  }
+  focus() {}
   private matches(selector: string): boolean {
     if (selector.startsWith('#')) return this.id === selector.slice(1);
     if (selector.startsWith('.'))
@@ -95,7 +93,6 @@ class Node {
   }
 }
 
-let focused: Node | undefined;
 const root = new Node('div');
 Object.assign(globalThis, {
   document: {

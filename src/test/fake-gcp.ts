@@ -1,4 +1,5 @@
 import { startFakeHttp, type FakeRequest } from './fake-http';
+import { displayText } from '../core/display-text';
 
 type Json = Record<string, unknown>;
 type Condition = (entry: Json) => boolean;
@@ -23,22 +24,19 @@ function at(entry: Json, path: string): unknown {
 function compare(actual: unknown, operator: string, literal: unknown, path: string): boolean {
   if (operator === ':') {
     if (literal === '*') return actual !== undefined;
-    return (
-      actual !== undefined &&
-      String(typeof actual === 'object' ? JSON.stringify(actual) : actual)
-        .toLowerCase()
-        .includes(String(literal).toLowerCase())
-    );
+    return actual !== undefined && displayText(actual, 'null').toLowerCase().includes(String(literal).toLowerCase());
   }
   if (actual === undefined) return operator === '!=';
   if (operator === '=~' || operator === '!~') {
     const source = String(literal);
     const insensitive = source.startsWith('(?i)');
-    const found = new RegExp(insensitive ? source.slice(4) : source, insensitive ? 'is' : 's').test(String(actual));
+    const found = new RegExp(insensitive ? source.slice(4) : source, insensitive ? 'is' : 's').test(
+      displayText(actual, 'null'),
+    );
     return operator === '=~' ? found : !found;
   }
   if (path === 'severity') {
-    const [a, b] = [SEVERITIES.indexOf(String(actual)), SEVERITIES.indexOf(String(literal))];
+    const [a, b] = [SEVERITIES.indexOf(displayText(actual, 'null')), SEVERITIES.indexOf(displayText(literal))];
     return { '=': a === b, '!=': a !== b, '>': a > b, '>=': a >= b, '<': a < b, '<=': a <= b }[operator] ?? false;
   }
   if (typeof literal === 'number') {
@@ -55,7 +53,7 @@ function compare(actual: unknown, operator: string, literal: unknown, path: stri
       }[operator] ?? false
     );
   }
-  const [a, b] = [String(actual), String(literal)];
+  const [a, b] = [displayText(actual, 'null'), displayText(literal)];
   return { '=': a === b, '!=': a !== b, '>': a > b, '>=': a >= b, '<': a < b, '<=': a <= b }[operator] ?? false;
 }
 
@@ -153,7 +151,7 @@ export async function startFakeGcp(options: FakeGcpOptions = {}) {
     if (request.path !== '/v2/entries:list') return error(404, 'NOT_FOUND', 'Not found');
     let condition: Condition;
     try {
-      condition = parseLoggingQuery(String(request.body.filter ?? ''));
+      condition = parseLoggingQuery(displayText(request.body.filter));
     } catch (failure) {
       return error(400, 'INVALID_ARGUMENT', (failure as Error).message);
     }

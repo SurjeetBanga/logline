@@ -83,7 +83,7 @@ export class ProcessRunner {
     this.state.command = args ? [command, ...args].join(' ') : command;
     this.state.status = 'Running';
     this.state.notify();
-    const childEnv: Record<string, string | undefined> = { ...process.env, ...(env ?? {}) };
+    const childEnv: Record<string, string | undefined> = { ...process.env, ...env };
     Object.assign(childEnv, this.environment?.(server, childEnv));
     const spawnOptions: SpawnOptions = {
       cwd,

@@ -2,6 +2,7 @@ import type { LogEvent } from '../../core/types';
 import type { ExceptionBlock } from '../../core/exceptions';
 import type { DetailLinks } from '../../protocol/messages';
 import { DOCTOR_ACTION_TITLES, doctorButton } from './doctor';
+import { displayText } from '../../core/display-text';
 
 type IconPart = [tag: string, attributes: Record<string, string>];
 
@@ -363,7 +364,7 @@ export function renderEventFields(
     const shown = document.createElement('span');
     shown.className = 'event-field-value';
     const scalar = value === null || typeof value !== 'object';
-    shown.textContent = scalar ? String(value) : JSON.stringify(value);
+    shown.textContent = displayText(value, 'null');
     shown.title = shown.textContent;
     row.append(key, shown);
     // A nested value has no single term to search for.
@@ -375,11 +376,11 @@ export function renderEventFields(
         button.type = 'button';
         button.className = 'field-filter';
         button.textContent = exclude ? '−' : '+';
-        const label = exclude ? `Exclude ${name}: ${String(value)}` : `Show only ${name}: ${String(value)}`;
+        const label = exclude ? `Exclude ${name}: ${displayText(value)}` : `Show only ${name}: ${displayText(value)}`;
         button.title = label;
         button.setAttribute('aria-label', label);
         button.dataset.field = name;
-        button.dataset.value = String(value);
+        button.dataset.value = displayText(value);
         if (exclude) button.dataset.exclude = 'true';
         filters.append(button);
       }

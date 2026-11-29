@@ -136,15 +136,14 @@ test('Show Status reads each part of the running window', () => {
 
 test('Show Status works before the optional parts of the window exist', () => {
   const { statusInput } = load(() => undefined);
-  const bare = {
-    ...controller(),
+  const bare = Object.assign({}, controller(), {
     agentBridge: undefined,
     lens: undefined,
     doctor: undefined,
     gitChanges: undefined,
     browser: { active: undefined, sites: [] },
     browserLauncher: { executable: () => undefined },
-  } as unknown as LogsController;
+  }) as unknown as LogsController;
   const input = withHome(() => statusInput(bare));
   assert.deepEqual(input.capture.browser, { site: undefined, events: 0, unavailable: 'missing' });
   assert.equal(input.agents.bridgeRunning, false);
@@ -155,13 +154,12 @@ test('Show Status works before the optional parts of the window exist', () => {
 test('Show Status lists every area with its state, counts problems, and runs the chosen fix', async () => {
   const { showStatus, calls } = load((picks) => picks.find((pick) => pick.item?.action));
   // The receiver could not start: a problem, with a fix.
-  const failed = {
-    ...controller(),
+  const failed = Object.assign({}, controller(), {
     otlp: {
       requestedPort: 4318,
       status: () => ({ running: false, endpoint: undefined, error: 'Port 4318 is in use' }),
     },
-  } as unknown as LogsController;
+  }) as unknown as LogsController;
   await withHome(() => showStatus(failed, '1.2.3'));
   const areas = calls.picks.filter((pick) => pick.item).map((pick) => pick.item!.area);
   assert.ok(areas.includes('OpenTelemetry receiver'), areas.join(', '));

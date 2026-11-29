@@ -5,6 +5,7 @@ import { object, requestJson, retryAfter, type Fetch, type Json } from './http';
 import { readPages } from './paging';
 import { LogFields } from './record';
 import type { Connector, FetchRequest, FetchResult, MetricResult, RemoteRecord } from './types';
+import { displayText } from '../../core/display-text';
 
 /** API and application keys, or an access token, kept in secret storage. */
 export interface DatadogKeys {
@@ -36,7 +37,7 @@ export function datadogLine(item: unknown): RemoteRecord {
   fields.message(attributes.message);
   fields.put('service', attributes.service);
   fields.put('host', attributes.host);
-  if (traceId !== undefined) fields.put('traceId', String(traceId));
+  if (traceId !== undefined) fields.put('traceId', displayText(traceId));
   for (const name in custom) {
     if (!Object.hasOwn(custom, name)) continue;
     // The trace id is already the event's traceId; keep the rest of `dd`, such as its span id.
@@ -254,9 +255,9 @@ export class DatadogConnector implements Connector {
       to: String(Math.ceil(toMs / 1000)),
       query,
     });
-    const response = await this.request('GET', `/api/v1/query?${params}`, undefined, signal);
+    const response = await this.request('GET', `/api/v1/query?${params.toString()}`, undefined, signal);
     if (response.status === 'error')
-      throw new Error(`Datadog could not run the query: ${String(response.error ?? 'error')}`);
+      throw new Error(`Datadog could not run the query: ${displayText(response.error, 'error')}`);
     return { series: boundSeries(datadogSeries(response)), statement: query, elapsedMs: Date.now() - started };
   }
 

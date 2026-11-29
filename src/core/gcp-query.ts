@@ -144,7 +144,8 @@ export function gcpQuery(input: string, serviceField = 'resource.labels.service_
   const { branches, pushed, local, unrestricted } = pushDown(groups, (token, text) => term(token, text, serviceField));
   // A field's regular expression joins a search without OR.
   if (groups.length === 1)
-    for (const text of [...local]) {
+    // Copy: the loop splices items out of local.
+    for (const text of Array.from(local)) {
       const condition = !groups[0].find((typed) => typed.text === text)?.token && regexTerm(text, serviceField);
       if (!condition) continue;
       (branches[0] ??= []).push(condition);

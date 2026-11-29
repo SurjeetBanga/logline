@@ -170,7 +170,7 @@ function resource(r: Reader, depth: number): Json {
   return { attributes };
 }
 
-function scope(r: Reader, depth: number): Json {
+function scope(r: Reader): Json {
   const value: Json = {};
   r.fields((field, wire) => {
     if (field === 1 && wire === 2) value.name = r.string();

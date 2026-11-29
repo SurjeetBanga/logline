@@ -134,7 +134,7 @@ export function detectLogCall(text: string): LogCall | undefined {
   if (!call.method) {
     if (call.receiver === '') call.method = 'info!';
     else if (call.receiver === 'console.') call.method = 'log';
-    else if (/^Log(?:\.|::)$/.test(call.receiver)) call.method = /::$/.test(call.receiver) ? 'info' : 'Information';
+    else if (/^Log(?:\.|::)$/.test(call.receiver)) call.method = call.receiver.endsWith('::') ? 'info' : 'Information';
     else
       call.method =
         /^[A-Z]|slog\.$/.test(call.receiver) || /^[A-Z]/.test(firstMethod(text, call.receiver)) ? 'Info' : 'info';
@@ -246,10 +246,10 @@ function buildStatement(
         : `${call.receiver}${method}(${message})`;
     }
     case 'go': {
-      if (call && /w$/.test(call.method)) {
+      if (call && call.method.endsWith('w')) {
         return expression ? `${target}(${message}, ${JSON.stringify(name)}, ${expression})` : `${target}(${message})`;
       }
-      if (call && /f$/.test(call.method)) {
+      if (call && call.method.endsWith('f')) {
         return expression ? `${target}(${formatted(label, family, '%+v')}, ${expression})` : `${target}(${message})`;
       }
       if (call && call.receiver !== 'log.' && call.receiver !== 'fmt.') {
@@ -282,7 +282,7 @@ function buildStatement(
     }
     case 'csharp': {
       if (call && call.receiver !== 'Console.') {
-        const hole = /^Log/.test(call.method) ? name[0].toUpperCase() + name.slice(1) : 'Value';
+        const hole = call.method.startsWith('Log') ? name[0].toUpperCase() + name.slice(1) : 'Value';
         return expression
           ? `${target}(${formatted(label, family, `{@${hole}}`)}, ${expression});`
           : `${target}(${quote(label, family, true)});`;

@@ -7,6 +7,7 @@ import {
   type SnapshotVariable,
 } from '../core/exception-snapshot';
 import { isAppFile } from '../core/runtime-errors';
+import { displayText } from '../core/display-text';
 
 type SessionLike = Pick<vscode.DebugSession, 'id' | 'name' | 'type' | 'configuration'> & {
   parentSession?: SessionLike;
@@ -86,7 +87,7 @@ async function variables(
   const read: SnapshotVariable[] = [];
   for (const variable of list) {
     if (typeof variable.name !== 'string') continue;
-    const value = typeof variable.value === 'string' ? variable.value : String(variable.value ?? '');
+    const value = typeof variable.value === 'string' ? variable.value : displayText(variable.value);
     const children =
       depth > 1 && typeof variable.variablesReference === 'number' && variable.variablesReference > 0
         ? await variables(request, variable.variablesReference, depth - 1, SNAPSHOT_LIMITS.children)
@@ -114,7 +115,7 @@ export async function readSnapshot(request: Request, threadId: number): Promise<
     const scopes = await ask(request, 'scopes', { frameId: frame.id });
     const list = Array.isArray(scopes?.scopes) ? (scopes.scopes as Record<string, unknown>[]) : [];
     // The frame's own scope; globals and scopes the debugger calls expensive are left alone.
-    const local = list.find((scope) => scope.expensive !== true && !/global/i.test(String(scope.name ?? '')));
+    const local = list.find((scope) => scope.expensive !== true && !/global/i.test(displayText(scope.name)));
     frames.push({
       name: typeof frame.name === 'string' ? frame.name : 'anonymous',
       file,

@@ -1,5 +1,6 @@
 import { getField } from './query';
 import type { LogEvent } from './types';
+import { displayText } from './display-text';
 
 export function fieldValue(event: LogEvent, field: string): unknown {
   if (field === 'id') return event.id;
@@ -21,7 +22,7 @@ function sortKey(event: LogEvent, field: string): SortKey {
   const value = fieldValue(event, field);
   const empty = value === undefined || value === null || value === '';
   const number = empty ? NaN : typeof value === 'number' ? value : Number(value);
-  return { event, empty, number, text: empty ? '' : String(value) };
+  return { event, empty, number, text: empty ? '' : displayText(value) };
 }
 
 function compareKeys(a: SortKey, b: SortKey, sign: number): number {
@@ -59,7 +60,7 @@ export function mergeSortedKeys(
   if (!fresh.length) return sorted.slice();
   const sign = direction === 'desc' ? -1 : 1;
   const incoming = sortedKeys(fresh, field, direction);
-  const merged: SortKey[] = new Array(sorted.length + incoming.length);
+  const merged: SortKey[] = Array<SortKey>(sorted.length + incoming.length);
   let i = 0,
     j = 0,
     k = 0;

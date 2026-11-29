@@ -4,6 +4,7 @@ import { object, requestJson, retryAfter, type Fetch, type Json } from './http';
 import { readPages } from './paging';
 import { LogFields } from './record';
 import type { Connector, FetchRequest, FetchResult, RemoteRecord } from './types';
+import { displayText } from '../../core/display-text';
 
 // The most lines Loki returns for one query unless its limits are raised (max_entries_limit_per_query).
 const PAGE = 5000;
@@ -94,7 +95,7 @@ export class LokiConnector implements Connector {
     if (this.connection.tenant) headers['X-Scope-OrgID'] = this.connection.tenant;
     const answer = await requestJson({
       service: `Loki at ${this.connection.url}`,
-      url: `${this.connection.url}${path}?${new URLSearchParams(params)}`,
+      url: `${this.connection.url}${path}?${new URLSearchParams(params).toString()}`,
       method: 'GET',
       headers,
       timeoutMs: this.timeoutMs(),
@@ -229,7 +230,7 @@ export class LokiConnector implements Connector {
       const result = object(answer.data).result;
       return (Array.isArray(result) ? result : [])
         .map((item) => ({
-          name: String(object(object(item).metric).service_name ?? ''),
+          name: displayText(object(object(item).metric).service_name),
           count: Number((object(item).value as unknown[] | undefined)?.[1]) || 0,
         }))
         .filter((service) => service.name)

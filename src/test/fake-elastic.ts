@@ -1,4 +1,5 @@
 import { startFakeHttp, type FakeRequest } from './fake-http';
+import { displayText } from '../core/display-text';
 
 /** A document in an index. */
 export interface FakeDocument {
@@ -31,11 +32,7 @@ function flatten(value: unknown, prefix = '', into: Json = {}): Json {
   return into;
 }
 
-const words = (value: unknown) =>
-  String(value ?? '')
-    .toLowerCase()
-    .split(/\W+/)
-    .filter(Boolean);
+const words = (value: unknown) => displayText(value).toLowerCase().split(/\W+/).filter(Boolean);
 const phrase = (field: unknown, text: string) => {
   const have = words(field).join(' ');
   const want = words(text).join(' ');
@@ -60,7 +57,7 @@ function matches(document: Json, clause: Clause, options: FakeElasticOptions): b
       const [name, limits] = Object.entries(body)[0] as [string, Json];
       const raw = field(name);
       if (raw === undefined) return false;
-      const value = options.dateFields?.includes(name) ? Date.parse(String(raw)) : Number(raw);
+      const value = options.dateFields?.includes(name) ? Date.parse(displayText(raw)) : Number(raw);
       return (
         (limits.gt === undefined || value > Number(limits.gt)) &&
         (limits.gte === undefined || value >= Number(limits.gte)) &&
@@ -76,7 +73,9 @@ function matches(document: Json, clause: Clause, options: FakeElasticOptions): b
           special === '*' ? '.*' : special === '?' ? '.' : (escaped ?? plain).replace(/[.+^${}()|[\]\\]/g, '\\$&'),
       );
       const value = field(name);
-      return value !== undefined && new RegExp(`^${source}$`, spec.case_insensitive ? 'is' : 's').test(String(value));
+      return (
+        value !== undefined && new RegExp(`^${source}$`, spec.case_insensitive ? 'is' : 's').test(displayText(value))
+      );
     }
     case 'match_phrase': {
       const [name, text] = Object.entries(body)[0] as [string, string];
@@ -91,7 +90,7 @@ function matches(document: Json, clause: Clause, options: FakeElasticOptions): b
     case 'simple_query_string': {
       const text = String(body.query).replace(/^"|"$/g, '');
       return (body.fields as string[]).some((name) =>
-        options.textFields?.includes(name) ? phrase(field(name), text) : String(field(name) ?? '') === text,
+        options.textFields?.includes(name) ? phrase(field(name), text) : displayText(field(name)) === text,
       );
     }
     case 'query_string': {
@@ -100,7 +99,7 @@ function matches(document: Json, clause: Clause, options: FakeElasticOptions): b
         .split(/\s+AND\s+/)
         .every((term) => {
           const [name, value] = term.split(':');
-          return String(field(name) ?? '').toLowerCase() === value.toLowerCase();
+          return displayText(field(name)).toLowerCase() === value.toLowerCase();
         });
     }
     default:
@@ -198,7 +197,7 @@ export async function startFakeElastic(options: FakeElasticOptions = {}) {
         const counts = new Map<string, number>();
         for (const { fields } of found) {
           const value = fields[String(terms.field).replace(/\.keyword$/, '')];
-          if (value !== undefined) counts.set(String(value), (counts.get(String(value)) ?? 0) + 1);
+          if (value !== undefined) counts.set(displayText(value), (counts.get(displayText(value)) ?? 0) + 1);
         }
         return {
           status: 200,

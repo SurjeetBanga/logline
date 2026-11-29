@@ -164,7 +164,8 @@ export class Investigator implements vscode.Disposable {
   check(): void {
     if (!this.watches.length) return;
     const runs = [...this.sources.runs()];
-    for (const watch of [...this.watches]) {
+    // Copy: the loop removes finished watches.
+    for (const watch of Array.from(this.watches)) {
       const outcome = watch.check(runs, (afterId) => this.sources.store.eventsAfter(afterId));
       if (!outcome) continue;
       this.watches.splice(this.watches.indexOf(watch), 1);

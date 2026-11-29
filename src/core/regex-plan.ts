@@ -452,7 +452,9 @@ export function planRegex(source: string, flags: string): RegexPlan {
       return { native: new RegExp(native.source, nativeFlags) };
     const required = alternativesFacts(alternatives, read).required;
     // One character rejects too little text to be worth testing first.
+    // oxlint-disable-next-line typescript/no-misused-spread -- splitting into code points is intended
     if (!required || required.some((text) => [...text].length < 2)) return {};
+    // oxlint-disable-next-line typescript/no-misused-spread -- escaping by code point is intended
     return { prefilter: new RegExp(required.map((text) => [...text].map(literal).join('')).join('|'), nativeFlags) };
   } catch {
     return {};

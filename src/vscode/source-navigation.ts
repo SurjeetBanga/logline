@@ -57,7 +57,7 @@ export async function resolveSourceUri(
   }
   if (!candidates.length) {
     const filename = normalized.split('/').at(-1)!;
-    const escaped = filename.replace(/[\[\]{}*?]/g, (char) => `[${char}]`);
+    const escaped = filename.replace(/[[\]{}*?]/g, (char) => `[${char}]`);
     const matches = await vscode.workspace.findFiles(`**/${escaped}`, '**/{node_modules,.git,out,dist,build}/**', 100);
     const suffix = matches.filter((uri) => uri.path.endsWith('/' + normalized));
     candidates.push(...(suffix.length ? suffix : matches));
