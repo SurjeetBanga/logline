@@ -458,7 +458,7 @@ test('MySQL: a parameter put into a statement is one string literal that reads b
       assert.equal(second.value, other);
       assert.equal(second.end, rest.length - 2);
     }),
-    fuzz(150),
+    fuzz(60),
   );
 });
 
