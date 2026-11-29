@@ -44,6 +44,7 @@ CI runs the checks and the tests on Linux, Windows, and macOS, checks pull reque
 
 - Put a test next to the module it tests: `src/core/query.test.ts` tests `src/core/query.ts`.
 - Test `core`, `capture`, and `storage` modules directly. Only tests of VS Code adapters need `withVscode` from `src/test/vscode-mock.ts`.
+- `src/mcp/server.test.ts` compares what MCP agents see (`initialize`, `tools/list`, `prompts/list`) with `src/mcp/tools.snapshot.json`. After changing a tool's name, description, or schema in `package.json`, run `UPDATE_SNAPSHOTS=1 npm test` and review the snapshot's diff.
 - Use made-up log data. Build strings that look like real credentials at runtime (for example, `['ghp', 'x'.repeat(36)].join('_')`), because GitHub blocks pushes that contain them literally.
 
 ## Performance
