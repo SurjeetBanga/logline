@@ -1,4 +1,5 @@
 import { defineConfig } from '@playwright/test';
+import { THEMES, type ThemeName } from './src/test/ui/panel';
 
 // The Logs panel's browser tests (src/test/ui). Run with `npm run test:layout`, after `npm run compile`
 // has built media/viewer.js. A failed test keeps its trace and a screenshot in test-results/, and
@@ -31,5 +32,11 @@ export default defineConfig({
     })),
     // Behaviour tests choose their own sizes, starting from a wide editor panel.
     { name: 'behaviour', testMatch: /behaviour\.spec\.ts/, use: { viewport: { width: 1400, height: 600 } } },
+    // Accessibility checks run in each of VS Code's default themes, in a wide editor panel.
+    ...THEMES.map((theme) => ({
+      name: `a11y ${theme}`,
+      testMatch: /a11y\.spec\.ts/,
+      use: { theme: theme satisfies ThemeName, viewport: { width: 1400, height: 600 } },
+    })),
   ],
 });
