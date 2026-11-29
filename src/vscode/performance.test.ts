@@ -3,60 +3,37 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import * as path from 'node:path';
 import test from 'node:test';
+import { fakeContext, fakeVscode, Uri } from '../test/vscode-fake';
 import { withVscode } from '../test/vscode-mock';
 
-const settings = new Map<string, unknown>();
-const warnings: string[] = [];
-let importUris: { scheme: string; path: string; fsPath: string }[] = [];
-let clipboard = '';
-let configurationListener: ((event: { affectsConfiguration: (key: string) => boolean }) => void) | undefined;
-const mock = {
-  ConfigurationTarget: { Workspace: 1 },
-  env: {
-    clipboard: {
-      writeText: async (text: string) => {
-        clipboard = text;
-      },
-    },
-  },
+let importUris: Uri[] = [];
+const fake = fakeVscode({
   workspace: {
-    getConfiguration: () => ({ get: (key: string, fallback: unknown) => settings.get(key) ?? fallback }),
-    onDidChangeConfiguration: (listener: (event: { affectsConfiguration: (key: string) => boolean }) => void) => {
-      configurationListener = listener;
-      return {
-        dispose() {
-          configurationListener = undefined;
-        },
-      };
-    },
     fs: {
       readFile: () => {
         throw new Error('Native imports must stream instead of reading the whole file');
       },
     },
   },
-  window: {
-    showWarningMessage: (message: string) => {
-      warnings.push(message);
-    },
-    showInformationMessage() {},
-    showOpenDialog: async () => importUris,
-  },
-};
-const { LogsController } = withVscode(mock, () => require('./logs-controller') as typeof import('./logs-controller'));
+  window: { showOpenDialog: async () => importUris },
+});
+const warnings = fake.messages.warnings;
+const { LogsController } = withVscode(
+  fake.vscode,
+  () => require('./logs-controller') as typeof import('./logs-controller'),
+);
 
-function provider() {
-  settings.clear();
-  warnings.length = 0;
-  return new LogsController({
-    globalState: { get: (_key: string, fallback: unknown) => fallback, update: async () => {} },
-  } as unknown as import('vscode').ExtensionContext);
+/** A window whose Logline settings are `settings`. */
+function provider(settings: Record<string, unknown> = {}) {
+  fake.settings.clear();
+  for (const [key, value] of Object.entries(settings)) fake.settings.set(`logline.${key}`, value);
+  fake.messages.clear();
+  return new LogsController(fakeContext());
 }
 
 test('single-stream capture drains excluded output so the child can finish', { timeout: 10000 }, async () => {
   for (const source of ['stdout', 'stderr']) {
-    const p = provider();
-    settings.set('source', source);
+    const p = provider({ source });
     const excluded = source === 'stdout' ? 'stderr' : 'stdout';
     const program = `const stream = process.${excluded}; let remaining = 64;
       function write() { while (remaining-- > 0) {
@@ -97,8 +74,7 @@ test('single-stream capture drains excluded output so the child can finish', { t
 });
 
 test('native imports stream, yield to the host, retain session boundaries and truncate oversized records', async () => {
-  const p = provider();
-  settings.set('maxLineLength', 1024);
+  const p = provider({ maxLineLength: 1024 });
   const dir = await mkdtemp(path.join(tmpdir(), 'logline-import-'));
   try {
     const a = path.join(dir, 'a.jsonl');
@@ -110,7 +86,7 @@ test('native imports stream, yield to the host, retain session boundaries and tr
         'x'.repeat(2048),
     );
     await writeFile(b, '[{"message":"last"}]');
-    importUris = [a, b].map((file) => ({ scheme: 'file', path: file, fsPath: file }));
+    importUris = [a, b].map((file) => Uri.file(file));
     let ticked = false;
     setImmediate(() => {
       ticked = true;
@@ -208,8 +184,7 @@ test('snapshot projects selected custom columns and exposes server-scoped payloa
 });
 
 test('configured canonical columns resolve aliases in structured payloads', async () => {
-  const p = provider();
-  settings.set('columns', ['service', 'status']);
+  const p = provider({ columns: ['service', 'status'] });
   p.store.add({ id: 1, level: 'info', fields: { 'service.name': 'api', 'http.response.status_code': 201 } });
   const messages: Record<string, any>[] = [];
 
@@ -223,8 +198,7 @@ test('configured canonical columns resolve aliases in structured payloads', asyn
 });
 
 test('snapshot projects own prototype-named fields without inherited values', () => {
-  const p = provider();
-  settings.set('columns', ['__proto__', 'toString', 'constructor']);
+  const p = provider({ columns: ['__proto__', 'toString', 'constructor'] });
   p.ingestion.accept('{"__proto__":"payload","constructor":"value"}', 'stdout', {
     serverId: 'api',
     server: 'API',
@@ -260,7 +234,7 @@ test('clipboard and AI exports only read raw data for the latest 1,000 matching 
   }
   const request = { serverId: 'api', levels: ['error'] };
   await p.transfer.copyFiltered(request);
-  const rows = clipboard
+  const rows = fake.clipboard.text
     .trim()
     .split('\n')
     .map((line) => JSON.parse(line));
@@ -268,7 +242,7 @@ test('clipboard and AI exports only read raw data for the latest 1,000 matching 
   assert.equal(rows[0].id, 2001);
   assert.equal(rows.at(-1).id, 3999);
   assert.ok(rawReads > 0);
-  assert.ok(!clipboard.includes('secret'));
+  assert.ok(!fake.clipboard.text.includes('secret'));
   let markdown = '';
   p.transfer.saveExport = async (content) => {
     markdown = content;
@@ -282,22 +256,21 @@ test('clipboard and AI exports only read raw data for the latest 1,000 matching 
 
 test('controller applies configuration changes, refreshes sharing redaction, and shuts down idempotently', async () => {
   const p = provider();
-  settings.set('maxEvents', 1000);
-  settings.set('redactionFields', ['customer']);
+  fake.settings.set('logline.maxEvents', 1000);
+  fake.settings.set('logline.redactionFields', ['customer']);
+  fake.settings.set('logline.captureTerminals', false);
   p.store.add({ id: 1, serverId: 'api', sessionId: 'run', level: 'info', message: 'customer=secret' });
   const share = p.agentAccess.shareAll();
   p.persistence.persistedBytes = 42;
   const updates: unknown[] = [];
   const subscription = p.notifications.subscribe((message) => updates.push(message));
-  const changed = new Set([
-    'logline',
+  fake.settings.fire(
     'logline.maxEvents',
     'logline.persistLogs',
     'logline.redactionFields',
     'logline.captureTerminals',
     'logline.servers',
-  ]);
-  configurationListener!({ affectsConfiguration: (key) => changed.has(key) });
+  );
   assert.equal(p.store.maxRows, 1000);
   assert.equal(p.persistence.persistedBytes, undefined);
   assert.equal(p.terminalCapture.isEnabled, false);
