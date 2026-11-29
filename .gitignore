@@ -14,3 +14,7 @@ playwright-report/
 
 # Kept by Logline for its vscode:uninstall script; never shipped or committed.
 .usage-uninstall.json
+
+# Only the Linux screenshot references are committed.
+src/test/ui/__screenshots__/*
+!src/test/ui/__screenshots__/linux/
