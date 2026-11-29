@@ -1,0 +1,182 @@
+import type { LogEvent } from '../../core/types';
+import type { Elements } from '../dom';
+import type { EventScope } from '../event-scope';
+import type { createInspector, InspectorContent } from '../inspector';
+import { cellFilterQuery } from '../search/cell-filter';
+import type { ViewerState } from '../state';
+import type { createTable } from '../table/controller';
+import type { WebviewApi } from '../types';
+import { agentCallActions, buildEventDetails, eventAction, eventFieldEntries, renderEventFields } from './details';
+
+/**
+ * An event of the table in the inspector: the row clicked to open it, the keys that move to the
+ * next one or close it, and the buttons on it, such as its actions and its fields' filters.
+ */
+export function createEventPane(
+  elements: Elements,
+  state: ViewerState,
+  api: WebviewApi,
+  scope: EventScope,
+  table: ReturnType<typeof createTable>,
+  inspector: ReturnType<typeof createInspector>,
+  formatTimestamp: (event: LogEvent) => string | undefined,
+  search: { query(): string; setQuery(query: string, notify?: boolean): void },
+  inspection: { showContext(id: number): void; handleDetailAction(event: Event): void },
+  traceView: { show(traceId: string): void },
+  /** Runs a finding's button; false when the click was not on one. */
+  doctor: { handleAction(event: Event): boolean },
+  saveState: () => void,
+  /** A source's name, by its id. */
+  sourceLabel: (id: string) => string,
+) {
+  scope.listen(elements.logs, 'click', (event) => {
+    const target = event.target as HTMLElement;
+    const rowButton = target.closest<HTMLElement>('.row-icon, .row-action');
+    const rowId = Number(rowButton?.dataset.id);
+    if (rowButton && Number.isSafeInteger(rowId)) {
+      if (rowButton.classList.contains('row-site-button')) api.postMessage({ type: 'openLogSite', id: rowId });
+      else if (rowButton.classList.contains('row-break-button')) api.postMessage({ type: 'breakOnEvent', id: rowId });
+      else if (
+        rowButton.classList.contains('row-context-button') ||
+        rowButton.classList.contains('row-attached-button')
+      )
+        inspection.showContext(rowId);
+      else if (rowButton.classList.contains('row-finding-button') && state.selected !== rowId) selectEvent(rowId);
+      return;
+    }
+    const trace = (event.target as HTMLElement).closest<HTMLElement>('.row-trace-button');
+    if (trace?.dataset.traceId) {
+      traceView.show(trace.dataset.traceId);
+      return;
+    }
+    // A click anywhere in a row opens it, not just on its message. Other controls in the row keep
+    // their own clicks, and a drag that selects text to copy does not open the row.
+    const button = target.closest<HTMLElement>('.message-button');
+    let row = button?.closest<HTMLElement>('tr');
+    if (!row) {
+      if (target.closest('button, a, input, select, textarea')) return;
+      if (window.getSelection?.()?.isCollapsed === false) return;
+      row = target.closest<HTMLElement>('tr.event-row');
+    }
+    if (row) selectEvent(Number(row.dataset.id));
+  });
+  // With an event open, Escape anywhere in a row closes it, and the arrow keys on a message move to
+  // the one above or below. On a cell they move between cells instead.
+  scope.listen(elements.logs, 'keydown', (event) => {
+    const target = event.target as HTMLElement;
+    if (inspector.kind() !== 'event' || !target.closest?.('tr.event-row')) return;
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      inspector.close('event');
+      return;
+    }
+    if ((event.key !== 'ArrowDown' && event.key !== 'ArrowUp') || !target.closest('.message-button')) return;
+    const next = table.neighbor(event.key === 'ArrowDown' ? 1 : -1);
+    if (!next) return;
+    event.preventDefault();
+    selectEvent(next.id);
+    elements.logs
+      .querySelector<HTMLElement>(`tr.event-row[data-id="${next.id}"] .message-button`)
+      ?.focus({ preventScroll: false });
+  });
+  // The buttons of the event in the inspector: its actions, its findings, and its fields' filters.
+  scope.listen(elements.inspectorBody, 'click', (event) => {
+    const target = event.target as HTMLElement;
+    const dismiss = target.closest<HTMLElement>('.dismiss-hint');
+    if (dismiss) {
+      state.cellHintDismissed = true;
+      saveState();
+      dismiss.closest('.detail-hint')?.remove();
+      return;
+    }
+    const filter = target.closest<HTMLElement>('.field-filter');
+    if (filter?.dataset.field) {
+      const choice = cellFilterQuery(
+        search.query(),
+        { field: filter.dataset.field, value: filter.dataset.value },
+        filter.dataset.exclude === 'true',
+      );
+      if (choice.query === undefined) filter.title = choice.reason;
+      else search.setQuery(choice.query, true);
+      return;
+    }
+    if (inspector.kind() === 'event' && !doctor.handleAction(event)) inspection.handleDetailAction(event);
+  });
+
+  // Findings shown on an event inside Surrounding logs act the same way.
+  scope.listen(elements.contextDetails, 'click', (event) => {
+    doctor.handleAction(event);
+  });
+  scope.listen(elements.rowHintDismiss, 'click', dismissRowHint);
+  function dismissRowHint() {
+    if (!state.rowHintDismissed) {
+      state.rowHintDismissed = true;
+      saveState();
+    }
+    elements.rowHint.hidden = true;
+  }
+  /** Shows an event in the inspector; choosing the open one again closes it. */
+  function selectEvent(id: number) {
+    dismissRowHint();
+    if (table.select(id))
+      inspector.open('event', eventContent(), {
+        closed: () => table.clearSelection(),
+        // Rows are rebuilt as logs arrive, so the event's row is looked up when the pane closes.
+        home: () => elements.logs.querySelector<HTMLElement>(`tr.event-row[data-id="${id}"] .message-button`),
+      });
+    else inspector.close('event');
+  }
+  // The selected event's details parsed once, not again each time the inspector is drawn.
+  let parsedFields: { text: string | undefined; entries: [string, unknown][] | undefined } | undefined;
+  function selectedFields(): [string, unknown][] | undefined {
+    const text = state.selectedDetailText;
+    if (!parsedFields || parsedFields.text !== text) parsedFields = { text, entries: eventFieldEntries(text) };
+    return parsedFields.entries;
+  }
+  /** The selected event for the inspector: its message, where and when it was logged, its actions and fields. */
+  function eventContent(): InspectorContent {
+    const id = state.selected!;
+    const event = table.selectedEvent();
+    const context = eventAction(
+      'context-button',
+      'context',
+      'Surrounding logs',
+      'Show the logs just before and after this event from the same run',
+    );
+    context.dataset.id = String(id);
+    const leading = [context, ...agentCallActions(id, event)];
+    const body: Node[] = [
+      buildEventDetails(
+        id,
+        state.selectedDetailText,
+        state.selectedExceptions,
+        state.selectedLinks,
+        leading,
+        renderEventFields(selectedFields()),
+      ),
+    ];
+    if (!state.cellHintDismissed) {
+      const hint = document.createElement('p');
+      hint.className = 'detail-hint';
+      const dismiss = document.createElement('button');
+      dismiss.type = 'button';
+      dismiss.className = 'dismiss-hint';
+      dismiss.textContent = 'Got it';
+      hint.append(
+        document.createTextNode('Tip: right-click any cell in the table to include or exclude its value.'),
+        dismiss,
+      );
+      body.push(hint);
+    }
+    const source = event?.serverId ? sourceLabel(event.serverId) : undefined;
+    return {
+      title: event?.message ?? 'Event',
+      meta: event
+        ? [event.level.toUpperCase(), formatTimestamp(event), source, event.stream].filter(Boolean).join(' · ')
+        : undefined,
+      body,
+    };
+  }
+
+  return eventContent;
+}
