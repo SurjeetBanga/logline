@@ -1,14 +1,14 @@
 import { connectionKind, storeName } from '../../core/connections/connection-types';
 import { queryTokens } from '../../core/query/query-tokens';
 import type { ConnectionView, HostMessage } from '../../protocol/messages';
-import type { getElements } from '../dom';
+import type { Elements as PanelElements } from '../dom';
 import type { EventScope } from '../event-scope';
 import type { ViewerState } from '../state';
 import { createSuggestionList } from '../suggestion-list';
 import type { WebviewApi } from '../types';
 
 type Elements = Pick<
-  ReturnType<typeof getElements>,
+  PanelElements,
   | 'connectionBar'
   | 'connectionRange'
   | 'connectionRun'
