@@ -2,31 +2,13 @@ import { dirname, join } from 'node:path';
 import * as vscode from 'vscode';
 import { DebugCapture } from '../capture/debug-capture';
 import { OtlpReceiver } from '../capture/otlp-receiver';
-import {
-  genAiCallDetail,
-  genAiMarkdown,
-  readGenAiCalls,
-  summarizeGenAiCalls,
-  type GenAiCall,
-  type GenAiCallDetail,
-  type GenAiContentOptions,
-  type GenAiSummary,
-} from '../core/otel/gen-ai';
+import type { GenAiCall, GenAiCallDetail, GenAiContentOptions, GenAiSummary } from '../core/otel/gen-ai';
 import { localUrls } from '../core/browser-events';
 import { MetricStore, type MetricSeriesView } from '../core/otel/metrics';
-import { createRedactor } from '../core/redaction';
-import { telemetryFindings, type TelemetryFinding } from '../core/telemetry-findings';
-import {
-  buildTrace,
-  spanDetail,
-  SpanStore,
-  summarizeTraces,
-  traceLogs,
-  type SpanDetail,
-  type TraceSummary,
-  type TraceView,
-} from '../core/otel/traces';
+import type { TelemetryFinding } from '../core/telemetry-findings';
+import { SpanStore, type SpanDetail, type TraceSummary, type TraceView } from '../core/otel/traces';
 import { OtelIntegration } from './otel-integration';
+import { TelemetryViews } from './telemetry-views';
 import { BrowserCapture } from '../capture/browser-capture';
 import { AgentSessionCapture } from '../capture/agent-sessions';
 import { AGENT_NAMES, agentSource, type AgentName } from '../core/agents/agent-session';
@@ -126,10 +108,6 @@ const AGENT_SERVER_IDS = new Map<string, AgentName>(AGENT_NAMES.map((agent) => [
 export const SHARE_ON_START_KEY = 'logline.shareOnStart.v1';
 
 /** Composition root for services used by commands, tasks and the Logs view. */
-// A trend line is 100 units wide; more points than this only make the message bigger.
-const METRIC_TREND_POINTS = 60;
-/** How many traces the Traces tab lists, newest first. */
-const TRACE_LIST_LIMIT = 200;
 
 export class LogsController {
   readonly config = new Configuration();
@@ -184,6 +162,8 @@ export class LogsController {
   );
   readonly spans = new SpanStore();
   readonly metrics = new MetricStore();
+  /** The Traces, Metrics, and AI calls tabs. */
+  private readonly telemetry = new TelemetryViews(this);
   readonly otlp = new OtlpReceiver(
     this.config,
     this.registry,
@@ -1237,109 +1217,38 @@ export class LogsController {
   toggleOtlp(enabled: boolean): Promise<void> {
     return this.otel.toggle(enabled);
   }
-  /** Spans and retained logs that share a trace id. */
   traceView(traceId: string): TraceView {
-    const id = traceId.toLowerCase();
-    const spans = this.spans.trace(id);
-    const hasSpans = spans.length > 0;
-    // Span rows shown in Logs carry the trace id too, and are not wanted when the spans are drawn; leaving them
-    // out of the query keeps them from using up the 500 logs read. `kind:/^span$/` matches only that exact value.
-    const query = `traceId:${JSON.stringify(id)}${hasSpans ? ' -kind:/^span$/' : ''}`;
-    const read = this.store.reversePage({ query }, 500);
-    return {
-      ...buildTrace(id, spans, traceLogs(read.events, id, hasSpans)),
-      ...(read.hasMore ? { logsLimited: true as const } : {}),
-    };
+    return this.telemetry.traceView(traceId);
   }
-  /** Recent traces from spans and from logs that carry a trace id. */
   traceList(): TraceSummary[] {
-    // An open list asks again as spans and logs arrive, so an unchanged one is answered from the last answer.
-    const basis = `${this.spans.revision}:${this.ingestion.sequence}:${this.state.generation}`;
-    if (this.traceListCache?.basis !== basis) {
-      // summarizeTraces skips span rows whether or not their spans are retained, so they only take room here.
-      const events = this.store.reversePage({ query: 'exists:traceId -kind:/^span$/' }, 5000).events;
-      const all = summarizeTraces(this.spans.entries(), events, Infinity);
-      this.traceListCache = { basis, traces: all.slice(0, TRACE_LIST_LIMIT), total: all.length };
-    }
-    return this.traceListCache.traces;
+    return this.telemetry.traceList();
   }
-  /** How many traces there are to list, of which `traceList` holds the newest. */
   traceTotal(): number {
-    this.traceList();
-    return this.traceListCache!.total;
+    return this.telemetry.traceTotal();
   }
-  private traceListCache?: { basis: string; traces: TraceSummary[]; total: number };
-  /** Semantic convention findings in received spans and metrics, recomputed only when either changes. */
   telemetryFindings(): { findings: TelemetryFinding[]; version: number } {
-    const basis = `${this.spans.revision}:${this.metrics.revision}`;
-    if (this.telemetryCache?.basis !== basis) {
-      this.telemetryCache = {
-        basis,
-        version: (this.telemetryCache?.version ?? 0) + 1,
-        findings: telemetryFindings(this.spans.entries(), this.metrics.names()),
-      };
-    }
-    return this.telemetryCache;
+    return this.telemetry.telemetryFindings();
   }
-  private telemetryCache?: { basis: string; findings: TelemetryFinding[]; version: number };
-  /** LLM calls, tool executions, and agent runs from received spans, recomputed only when GenAI spans change. */
   aiCallList(): GenAiSummary {
-    return this.aiCalls().summary;
+    return this.telemetry.aiCallList();
   }
-  /** Every retained GenAI call, newest first: the same array until one arrives or leaves. */
   aiCallRecords(): readonly GenAiCall[] {
-    return this.aiCalls().calls;
+    return this.telemetry.aiCallRecords();
   }
-  private aiCalls(): { calls: GenAiCall[]; summary: GenAiSummary } {
-    if (this.aiCallCache?.revision !== this.spans.genAiRevision) {
-      const calls = readGenAiCalls(this.spans.entries());
-      this.aiCallCache = { revision: this.spans.genAiRevision, calls, summary: summarizeGenAiCalls(calls) };
-    }
-    return this.aiCallCache;
+  aiCallDetail(traceId: string, spanId: string, options?: GenAiContentOptions): GenAiCallDetail | undefined {
+    return this.telemetry.aiCallDetail(traceId, spanId, options);
   }
-  private aiCallCache?: { revision: number; calls: GenAiCall[]; summary: GenAiSummary };
-  /** One call with its conversation, the tools it ran, and the rest of its conversation across traces. */
-  aiCallDetail(traceId: string, spanId: string, options: GenAiContentOptions = {}): GenAiCallDetail | undefined {
-    return genAiCallDetail(this.spans.trace(traceId.toLowerCase()), spanId.toLowerCase(), {
-      ...options,
-      conversationCalls: this.aiCalls().calls,
-    });
+  copyAiCall(traceId: string, spanId: string): Promise<void> {
+    return this.telemetry.copyAiCall(traceId, spanId);
   }
-  /** Copy a call's conversation as Markdown, redacted like exports. */
-  async copyAiCall(traceId: string, spanId: string): Promise<void> {
-    const redactor = createRedactor(this.transfer.redactionOptions());
-    // Message text is redacted before it is cut to length; the rest of the call afterwards.
-    const detail = this.aiCallDetail(traceId, spanId, { text: redactor.text });
-    if (!detail) {
-      void vscode.window.showWarningMessage('That AI call is no longer retained.');
-      return;
-    }
-    await vscode.env.clipboard.writeText(genAiMarkdown(redactor.value(detail) as GenAiCallDetail));
-    void vscode.window.showInformationMessage('Copied the AI call as Markdown.');
-  }
-  /** One span of a trace in full: every attribute and event kept. */
   spanDetail(traceId: string, spanId: string): SpanDetail | undefined {
-    return spanDetail(this.spans.trace(traceId.toLowerCase()), spanId.toLowerCase());
+    return this.telemetry.spanDetail(traceId, spanId);
   }
-  /** Copy a trace's id, a span's id, or the whole span as JSON, redacted like exports. */
-  async copySpan(traceId: string, spanId?: string, whole = false): Promise<void> {
-    if (!spanId || !whole) {
-      await vscode.env.clipboard.writeText((spanId ?? traceId).toLowerCase());
-      void vscode.window.showInformationMessage(spanId ? 'Copied the span id.' : 'Copied the trace id.');
-      return;
-    }
-    const detail = this.spanDetail(traceId, spanId);
-    if (!detail) {
-      void vscode.window.showWarningMessage('That span is no longer retained.');
-      return;
-    }
-    const redactor = createRedactor(this.transfer.redactionOptions());
-    await vscode.env.clipboard.writeText(JSON.stringify(redactor.value(detail), null, 2));
-    void vscode.window.showInformationMessage('Copied the span as JSON.');
+  copySpan(traceId: string, spanId?: string, whole?: boolean): Promise<void> {
+    return this.telemetry.copySpan(traceId, spanId, whole);
   }
-  /** Recent OpenTelemetry metric series, most recently updated first, with enough points for a trend line. */
   metricList(): MetricSeriesView[] {
-    return this.metrics.list(METRIC_TREND_POINTS);
+    return this.telemetry.metricList();
   }
   /**
    * Turn terminal capture on or off for this workspace, or with `everywhere` for
