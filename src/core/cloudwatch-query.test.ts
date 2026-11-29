@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
+import fc from 'fast-check';
 import { test } from 'node:test';
+import { benign, fuzz, nastyTerm, rawSearch, termShapes, withoutStrings } from '../test/fuzz';
 import { cloudwatchQuery } from './cloudwatch-query';
 
 test('field terms become a JSON filter pattern, matched whole and with case as CloudWatch does', () => {
@@ -65,4 +67,45 @@ test('a service chooses log groups, and what CloudWatch cannot say is applied by
   const local = cloudwatchQuery('env:prod -env:dev /time.?out/ changed:true last:15m exists:userId');
   assert.equal(local.pattern, '{ $.env = "prod" }');
   assert.deepEqual(local.local, ['-env:dev', '/time.?out/', 'changed:true', 'last:15m', 'exists:userId']);
+});
+
+// A term typed with quotes, backslashes, and operator characters stays one string literal: the pattern's
+// structure is that of a plain word in the same place. FUZZ_RUNS and FUZZ_SEED search further.
+test('CloudWatch: a quoted term with operator characters keeps the structure of a plain word', () => {
+  fc.assert(
+    fc.property(nastyTerm, fc.constantFrom(...termShapes), (term, shape) => {
+      const actual = cloudwatchQuery(shape(JSON.stringify(term)));
+      const expected = cloudwatchQuery(shape(JSON.stringify(benign(term))));
+      assert.equal(withoutStrings(actual.pattern), withoutStrings(expected.pattern), actual.pattern);
+      assert.equal(actual.services?.length, expected.services?.length);
+    }),
+    fuzz(1500),
+  );
+});
+
+test('CloudWatch: the typed text is the string in the pattern, whole', () => {
+  fc.assert(
+    fc.property(nastyTerm, (term) => {
+      assert.equal(cloudwatchQuery(JSON.stringify(term)).pattern, JSON.stringify(term));
+      assert.equal(cloudwatchQuery(`-${JSON.stringify(term)}`).pattern, '');
+      assert.match(
+        cloudwatchQuery(`user:${JSON.stringify(term)}`).pattern,
+        new RegExp(`\\$\\.user = ${escapeRegex(JSON.stringify(term))}`),
+      );
+    }),
+    fuzz(500),
+  );
+});
+
+function escapeRegex(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+test('CloudWatch: any search text gives a pattern whose strings are all closed', () => {
+  fc.assert(
+    fc.property(rawSearch, (input) => {
+      assert.ok(!withoutStrings(cloudwatchQuery(input).pattern).replaceAll('""', '').includes('"'), input);
+    }),
+    fuzz(1000),
+  );
 });

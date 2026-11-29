@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
+import fc from 'fast-check';
 import { test } from 'node:test';
+import { benign, fuzz, nastyTerm, rawSearch, termShapes } from '../test/fuzz';
 import { datadogQuery, parseDatadogLink } from './datadog-query';
 
 test('a Logline search becomes Datadog log search syntax', () => {
@@ -81,4 +83,70 @@ test('Log Explorer links and trace ids are read for what they point at', () => {
   });
   for (const input of ['', 'short', 'https://app.datadoghq.com/apm/traces', 'ftp://x/logs?query=a', 'not a url at all'])
     assert.equal(parseDatadogLink(input, now), undefined, input);
+});
+
+// A term typed with quotes, backslashes, and operator characters stays one term: the query's structure is
+// that of a plain word in the same place. FUZZ_RUNS and FUZZ_SEED search further.
+/** The structure of a Datadog query: each run of escaped or ordinary characters, and each phrase, is one piece. */
+function datadogStructure(query: string): string {
+  let out = '';
+  const piece = (mark: string) => {
+    if (!out.endsWith(mark) || mark !== 'V') out += mark;
+  };
+  for (let i = 0; i < query.length;) {
+    const character = query[i];
+    if (character === '"') {
+      let end = i + 1;
+      while (end < query.length && query[end] !== '"') end += query[end] === '\\' ? 2 : 1;
+      piece(end >= query.length ? '<unclosed>' : 'Q');
+      i = end + 1;
+    } else if (character === '\\') {
+      piece('V');
+      i += 2;
+    } else if (/[^+\-=&|><!(){}[\]^~?:/\s“”]/.test(character) || (character === '-' && out.endsWith('V'))) {
+      // A dash inside a name (`@k-_`) is part of it; one that starts a term is a NOT.
+      piece('V');
+      i++;
+    } else {
+      out += character;
+      i++;
+    }
+  }
+  return out;
+}
+
+test('Datadog: a quoted term with operator characters keeps the structure of a plain word', () => {
+  fc.assert(
+    fc.property(nastyTerm, fc.constantFrom(...termShapes), (term, shape) => {
+      const actual = datadogStructure(datadogQuery(shape(JSON.stringify(term))).query);
+      const expected = datadogStructure(datadogQuery(shape(JSON.stringify(benign(term)))).query);
+      assert.equal(
+        actual,
+        expected,
+        `${shape(JSON.stringify(term))} -> ${datadogQuery(shape(JSON.stringify(term))).query}`,
+      );
+    }),
+    fuzz(1500),
+  );
+});
+
+test('Datadog: every special character of a typed value is escaped, so the value stays one term', () => {
+  fc.assert(
+    fc.property(nastyTerm, (term) => {
+      const { query } = datadogQuery(`@user:${JSON.stringify(term)}`);
+      const value = query.slice(query.indexOf(':') + 1);
+      // Every character that Datadog reads as syntax follows a backslash.
+      assert.doesNotMatch(value.replace(/\\./gs, ''), /[+\-=&|><!(){}[\]^"“”~?:/\s]/);
+    }),
+    fuzz(500),
+  );
+});
+
+test('Datadog: any search text gives a query whose phrases are all closed', () => {
+  fc.assert(
+    fc.property(rawSearch, (input) => {
+      assert.ok(!datadogStructure(datadogQuery(input).query).includes('<unclosed>'), input);
+    }),
+    fuzz(1000),
+  );
 });

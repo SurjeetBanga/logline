@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
+import fc from 'fast-check';
 import { test } from 'node:test';
+import { benign, fuzz, nastyTerm, rawSearch, termShapes } from '../test/fuzz';
 import type { LogTableMapping } from './connections';
 import { matchesQuery } from './query';
 import { parseLogLine } from './log-event';
@@ -9,12 +11,14 @@ import {
   inlineMysqlParams,
   limitedSql,
   rangedSql,
+  quoteIdentifier,
   quoteTable,
   rowFilter,
   rowRoles,
   valueEncoding,
   rowToLine,
   timeValueMs,
+  type SqlDialect,
   type SqlLogRequest,
   type TableInfo,
 } from './remote-query';
@@ -382,4 +386,104 @@ test('MySQL parameters fill only the placeholders outside strings, quoted names,
   assert.equal(inlineMysqlParams("SELECT 'a\\'?', ?", ['x\\y\n']), "SELECT 'a\\'?', 'x\\\\y\\n'");
   assert.equal(inlineMysqlParams('SELECT 1--?', [2]), 'SELECT 1--2', 'a -- without a space is minus minus');
   assert.equal(inlineMysqlParams('SELECT ?', []), 'SELECT ?');
+});
+
+// A typed value reaches the database only as a parameter, so the statement is that of a plain word in the same
+// place, and the LIKE pattern in the parameter reads back as the typed text. FUZZ_RUNS and FUZZ_SEED search further.
+const dialects: SqlDialect[] = ['sqlite', 'postgres', 'mysql'];
+
+/** What a LIKE pattern matches: its characters, and whether an unescaped `_` or `%` stands for others. */
+function readLike(pattern: string, dialect: SqlDialect): { literal: string; underscores: number } {
+  const escape = dialect === 'mysql' ? '!' : '\\';
+  let literal = '';
+  let underscores = 0;
+  for (let i = 0; i < pattern.length; i++) {
+    if (pattern[i] === escape) literal += pattern[++i] ?? '';
+    else if (pattern[i] === '%') literal += '*';
+    else if (pattern[i] === '_') underscores++;
+    else literal += pattern[i];
+  }
+  return { literal, underscores };
+}
+
+test('SQL: a quoted term with operator characters changes parameters, never the statement', () => {
+  fc.assert(
+    fc.property(nastyTerm, fc.constantFrom(...termShapes), fc.constantFrom(...dialects), (term, shape, dialect) => {
+      const actual = build(shape(JSON.stringify(term)), { dialect });
+      const expected = build(shape(JSON.stringify(benign(term))), { dialect });
+      assert.equal(actual.select.sql, expected.select.sql, shape(JSON.stringify(term)));
+      assert.equal(actual.count.sql, expected.count.sql);
+      assert.equal(actual.select.params.length, expected.select.params.length);
+    }),
+    fuzz(1000),
+  );
+});
+
+test('SQL: the LIKE pattern of a typed value matches the value, with only its own * as a wildcard', () => {
+  fc.assert(
+    fc.property(nastyTerm, fc.constantFrom(...dialects), (term, dialect) => {
+      const [pattern] = build(`msg:${JSON.stringify(term)}`, { dialect }).select.params;
+      const { literal, underscores } = readLike(String(pattern), dialect);
+      assert.equal(underscores, 0, 'a typed _ is an underscore');
+      assert.equal(literal, `*${term.toLowerCase()}*`);
+    }),
+    fuzz(500),
+  );
+});
+
+/** The string a MySQL literal reads as, and where it ends. */
+function readMysqlString(sql: string): { value: string; end: number } {
+  const escapes: Record<string, string> = { '0': '\0', b: '\b', t: '\t', n: '\n', r: '\r', Z: '\x1a' };
+  assert.equal(sql[0], "'");
+  let value = '';
+  for (let i = 1; i < sql.length; i++) {
+    if (sql[i] === '\\') {
+      const next = sql[++i];
+      value += escapes[next] ?? next;
+    } else if (sql[i] === "'") return { value, end: i + 1 };
+    else value += sql[i];
+  }
+  throw new Error('unterminated string');
+}
+
+test('MySQL: a parameter put into a statement is one string literal that reads back as the value', () => {
+  fc.assert(
+    fc.property(fc.string({ unit: 'binary', maxLength: 20 }), fc.string({ maxLength: 6 }), (value, other) => {
+      const sql = inlineMysqlParams('SELECT ?, ?', [value, other]);
+      const first = readMysqlString(sql.slice('SELECT '.length));
+      assert.equal(first.value, value);
+      const rest = sql.slice('SELECT '.length + first.end);
+      assert.ok(rest.startsWith(', '));
+      const second = readMysqlString(rest.slice(2));
+      assert.equal(second.value, other);
+      assert.equal(second.end, rest.length - 2);
+    }),
+    fuzz(150),
+  );
+});
+
+test('a quoted table or column name is one name, whatever characters it has', () => {
+  fc.assert(
+    fc.property(nastyTerm, fc.constantFrom(...dialects), (name, dialect) => {
+      const quote = dialect === 'mysql' ? '`' : '"';
+      const quoted = quoteIdentifier(name, dialect);
+      assert.ok(quoted.startsWith(quote) && quoted.endsWith(quote));
+      // Inside, the quote character only appears doubled.
+      assert.equal(quoted.slice(1, -1).replaceAll(quote + quote, ''), name.replaceAll(quote, ''));
+    }),
+    fuzz(300),
+  );
+});
+
+test('SQL: any search text gives a statement with none of the typed text in it', () => {
+  fc.assert(
+    fc.property(rawSearch, fc.constantFrom(...dialects), (input, dialect) => {
+      const { sql } = build(input, { dialect }).select;
+      // The only strings are the statement's own (an ESCAPE character, and the T, Z, and space MySQL times replace).
+      for (const [, literal] of sql.matchAll(/'([^']*)'/g))
+        assert.ok(['\\', '!', 'T', 'Z', ' ', ''].includes(literal), sql);
+      assert.doesNotMatch(sql, /;|--|\/\*/);
+    }),
+    fuzz(500),
+  );
 });
