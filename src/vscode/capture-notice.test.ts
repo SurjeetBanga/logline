@@ -1,34 +1,19 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { FakeMemento, fakeVscode } from '../test/vscode-fake';
 import { withVscode } from '../test/vscode-mock';
 
-const ui = { said: [] as string[], errors: [] as string[], answer: undefined as string | undefined };
-const mock = {
-  window: {
-    showInformationMessage: async (message: string) => {
-      ui.said.push(message);
-      return ui.answer;
-    },
-    showErrorMessage: async (message: string) => void ui.errors.push(message),
-  },
-};
+const fake = fakeVscode();
+const ui = { said: fake.messages.info, errors: fake.messages.errors };
 const { CaptureNotice, CAPTURE_NOTICE_KEY } = withVscode(
-  mock,
+  fake.vscode,
   () => require('./capture-notice') as typeof import('./capture-notice'),
 );
 
-function memento() {
-  const stored = new Map<string, unknown>();
-  return {
-    stored,
-    get: <T>(key: string, fallback?: T) => (stored.has(key) ? (stored.get(key) as T) : fallback),
-    update: async (key: string, value: unknown) => void stored.set(key, value),
-  };
-}
-
 function notice(answer: string | undefined, options: { byDefault?: boolean; turnOff?: () => Promise<unknown> } = {}) {
-  Object.assign(ui, { said: [], errors: [], answer });
-  const global = memento();
+  fake.messages.clear();
+  fake.messages.answer = answer;
+  const global = new FakeMemento();
   const calls = { turnedOff: 0, shown: 0, steps: [] as string[] };
   const instance = new CaptureNotice({
     global,

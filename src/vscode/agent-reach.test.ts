@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { fakeVscode } from '../test/vscode-fake';
 import { withVscode } from '../test/vscode-mock';
 
-const said: string[] = [];
+const fake = fakeVscode();
+const said = fake.messages.warnings;
 const { AgentReachNotice, unreachableMessage } = withVscode(
-  { window: { showWarningMessage: async (message: string) => void said.push(message) } },
+  fake.vscode,
   () => require('./agent-reach') as typeof import('./agent-reach'),
 );
 

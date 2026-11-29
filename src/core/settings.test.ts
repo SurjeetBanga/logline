@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
 import { normalizeSetting, normalizeServers } from './settings';
+import { fakeVscode } from '../test/vscode-fake';
 import { withVscode } from '../test/vscode-mock';
 
 interface SettingSchema {
@@ -71,18 +72,12 @@ test('numeric settings follow manifest bounds and reject values that cannot size
 });
 
 test('configuration adapter validates changed settings and refreshes its cache', () => {
-  const values = new Map<string, unknown>([
-    ['maxEvents', 1000.9],
-    ['source', 'invalid'],
-  ]);
+  const fake = fakeVscode();
+  const values = { set: (key: string, value: unknown) => fake.settings.set(`logline.${key}`, value) };
+  values.set('maxEvents', 1000.9);
+  values.set('source', 'invalid');
   const { Configuration } = withVscode(
-    {
-      workspace: {
-        getConfiguration: () => ({
-          get: (key: string, fallback: unknown) => (values.has(key) ? values.get(key) : fallback),
-        }),
-      },
-    },
+    fake.vscode,
     () => require('../vscode/configuration') as typeof import('../vscode/configuration'),
   );
   const config = new Configuration();

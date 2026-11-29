@@ -3,46 +3,32 @@ import { mkdir, mkdtemp, rm, stat, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import * as path from 'node:path';
 import { test } from 'node:test';
+import type * as vscode from 'vscode';
 import { BrowserCapture } from '../capture/browser-capture';
 import { Ingestion } from '../capture/ingestion';
 import { RuntimeState } from '../capture/runtime-state';
 import { SessionRegistry } from '../capture/session-registry';
 import { LogStore } from '../core/log-store';
 import { fakeSpawner } from '../test/fake-browser';
+import { FakeMemento, fakeVscode } from '../test/vscode-fake';
 import { withVscode } from '../test/vscode-mock';
 
+const fake = fakeVscode();
+fake.workspace.folders = ['/work/shop'];
 const ui = {
-  warnings: [] as string[],
-  errors: [] as string[],
-  asked: [] as string[],
-  inputs: [] as { value?: string; validateInput?: (value: string) => string | undefined }[],
-  commands: [] as unknown[][],
-  answer: undefined as string | undefined,
+  warnings: fake.messages.warnings,
+  errors: fake.messages.errors,
+  asked: fake.messages.info,
+  inputs: fake.prompts.inputs as vscode.InputBoxOptions[],
+  commands: fake.commands.calls,
+  /** The button chosen in any notice. */
+  set answer(answer: string | undefined) {
+    fake.messages.answer = answer;
+  },
+  /** What is typed in any input box. */
   typed: undefined as string | undefined,
 };
-const mock = {
-  env: { remoteName: undefined as string | undefined },
-  workspace: {
-    isTrusted: true,
-    workspaceFolders: [{ uri: { toString: () => 'file:///work/shop' } }] as unknown[] | undefined,
-  },
-  window: {
-    showWarningMessage: async (message: string) => {
-      ui.warnings.push(message);
-      return ui.answer;
-    },
-    showErrorMessage: async (message: string) => void ui.errors.push(message),
-    showInformationMessage: async (message: string) => {
-      ui.asked.push(message);
-      return ui.answer;
-    },
-    showInputBox: async (options: (typeof ui.inputs)[number]) => {
-      ui.inputs.push(options);
-      return ui.typed;
-    },
-  },
-  commands: { executeCommand: async (...args: unknown[]) => void ui.commands.push(args) },
-};
+fake.prompts.input = () => ui.typed;
 const {
   BrowserLauncher,
   BrowserOffer,
@@ -50,29 +36,18 @@ const {
   BROWSER_OFFER_WORKSPACE_KEY,
   BROWSER_URL_KEY,
   profileInUse,
-} = withVscode(mock, () => require('./browser') as typeof import('./browser'));
+} = withVscode(fake.vscode, () => require('./browser') as typeof import('./browser'));
 
-function memento() {
-  const stored = new Map<string, unknown>();
-  return {
-    stored,
-    get: <T>(key: string) => stored.get(key) as T | undefined,
-    update: async (key: string, value: unknown) => void stored.set(key, value),
-  };
-}
+const memento = () => new FakeMemento();
 
 function reset() {
-  Object.assign(ui, {
-    warnings: [],
-    errors: [],
-    asked: [],
-    inputs: [],
-    commands: [],
-    answer: undefined,
-    typed: undefined,
-  });
-  mock.env.remoteName = undefined;
-  mock.workspace.isTrusted = true;
+  fake.messages.clear();
+  fake.prompts.clear();
+  fake.prompts.input = () => ui.typed;
+  fake.commands.clear();
+  ui.typed = undefined;
+  fake.vscode.env.remoteName = undefined;
+  fake.workspace.trusted = true;
 }
 
 async function launcher(settings: Record<string, unknown> = {}, installed = ['/opt/chrome']) {
@@ -164,11 +139,11 @@ test('with nothing to go on, the address suggested is a common one, and one not 
 test('a remote window and an untrusted workspace are told why no browser opens', async () => {
   const h = await launcher();
   try {
-    mock.env.remoteName = 'ssh-remote';
+    fake.vscode.env.remoteName = 'ssh-remote';
     assert.equal(await h.browser.open('http://localhost:3000'), false);
     assert.match(ui.warnings[0], /remote machine/);
-    mock.env.remoteName = undefined;
-    mock.workspace.isTrusted = false;
+    fake.vscode.env.remoteName = undefined;
+    fake.workspace.trusted = false;
     assert.equal(await h.browser.open('http://localhost:3000'), false);
     assert.match(ui.warnings[1], /Trust this workspace/);
     assert.equal(h.browsers.length, 0);
@@ -200,7 +175,7 @@ test('a missing browser points at the setting, and a missing configured one is n
 
 test('a browser that does not start is reported, and a window without a folder still gets a profile', async () => {
   reset();
-  mock.workspace.workspaceFolders = undefined;
+  fake.workspace.folders = undefined;
   const storagePath = await mkdtemp(path.join(tmpdir(), 'logline-browser-'));
   const spawner = fakeSpawner((browser) => {
     browser.answer = () => 'silent';
@@ -230,7 +205,7 @@ test('a browser that does not start is reported, and a window without a folder s
     assert.deepEqual(ui.errors, ['Logline could not open the browser: spawn EACCES']);
     assert.match(spawner.browsers[0].args[1], /browser-profiles/);
   } finally {
-    mock.workspace.workspaceFolders = [{ uri: { toString: () => 'file:///work/shop' } }];
+    fake.workspace.folders = ['/work/shop'];
     await rm(storagePath, { recursive: true, force: true });
   }
 });

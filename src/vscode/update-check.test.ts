@@ -1,47 +1,29 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { FakeMemento, fakeVscode } from '../test/vscode-fake';
 import { withVscode } from '../test/vscode-mock';
 
-const ui = {
-  settings: { autoUpdate: false, autoCheckUpdates: true } as Record<string, unknown>,
-  warnings: [] as string[],
-  commands: [] as string[],
-  installFails: false,
-};
+const fake = fakeVscode();
+const ui = { warnings: fake.messages.warnings, commands: fake.commands.executed, installFails: false };
+// VS Code's own command, which fails when the Marketplace cannot be reached.
+fake.vscode.commands.registerCommand('workbench.extensions.installExtension', () => {
+  if (ui.installFails) throw new Error('offline');
+});
 const { UpdateCheck, UPDATE_DELAY_MS, UPDATE_EVERY_MS, UPDATE_POLL_MS, isNewer, storeVersion, wantsUpdateNotice } =
-  withVscode(
-    {
-      env: { appName: 'Visual Studio Code' },
-      workspace: { getConfiguration: () => ({ get: (key: string) => ui.settings[key] }) },
-      window: {
-        showWarningMessage: (message: string) => ui.warnings.push(message),
-      },
-      commands: {
-        executeCommand: async (command: string) => {
-          ui.commands.push(command);
-          if (ui.installFails && command.includes('installExtension')) throw new Error('offline');
-        },
-      },
-    },
-    () => require('./update-check') as typeof import('./update-check'),
-  );
+  withVscode(fake.vscode, () => require('./update-check') as typeof import('./update-check'));
 
 function setup(latest: string | undefined = '1.20.0', initial: Record<string, unknown> = {}) {
-  Object.assign(ui, {
-    settings: { autoUpdate: 'off', autoCheckUpdates: true },
-    warnings: [],
-    commands: [],
-    installFails: false,
-  });
-  const stored = new Map<string, unknown>([['logline.update', initial]]);
+  fake.settings.clear();
+  fake.settings.set('extensions.autoUpdate', 'off');
+  fake.settings.set('extensions.autoCheckUpdates', true);
+  fake.messages.clear();
+  fake.commands.clear();
+  ui.installFails = false;
   let now = 1_000_000;
   let asked = 0;
   let changes = 0;
   const answers: string[] = [];
-  const memento = {
-    get: <T>(key: string) => stored.get(key) as T | undefined,
-    update: async (key: string, value: unknown) => void stored.set(key, value),
-  };
+  const memento = new FakeMemento({ 'logline.update': initial });
   const make = () =>
     new UpdateCheck(
       memento,
@@ -93,7 +75,7 @@ test('a store answer gives its version, and a surprising one gives nothing', () 
 
 test('with automatic updates on, the store is never asked and no button shows', async () => {
   const { check, asked } = setup('1.20.0', { available: '1.20.0' });
-  ui.settings.autoUpdate = 'on';
+  fake.settings.set('extensions.autoUpdate', 'on');
   check.start();
   check.dispose();
   assert.equal(await check.check(), false);

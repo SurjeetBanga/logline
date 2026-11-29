@@ -2,27 +2,18 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { extractLogSites } from '../core/log-sites';
 import { parseLogLine } from '../core/log-event';
+import { fakeContext, fakeVscode } from '../test/vscode-fake';
 import { withVscode } from '../test/vscode-mock';
 
-const executed: string[] = [];
-const mock = {
-  workspace: {
-    onDidChangeConfiguration: () => ({ dispose() {} }),
-    getConfiguration: () => ({ get: (_key: string, fallback: unknown) => fallback }),
-  },
-  window: { showInformationMessage: async () => undefined },
-  commands: {
-    executeCommand: async (name: string) => {
-      executed.push(name);
-    },
-  },
-};
-const { LogsController } = withVscode(mock, () => require('./logs-controller') as typeof import('./logs-controller'));
+const fake = fakeVscode();
+const executed = fake.commands.executed;
+const { LogsController } = withVscode(
+  fake.vscode,
+  () => require('./logs-controller') as typeof import('./logs-controller'),
+);
 
 function setup(t: { after(fn: () => Promise<void>): void }) {
-  const controller = new LogsController({
-    globalState: { get: (_key: string, fallback: unknown) => fallback, update: async () => undefined },
-  } as never);
+  const controller = new LogsController(fakeContext());
   t.after(() => controller.dispose());
   return controller;
 }

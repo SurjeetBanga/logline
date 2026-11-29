@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import type * as vscode from 'vscode';
 import type { AgentShareStatus } from '../core/agent-types';
 import { LogStore } from '../core/log-store';
 import type { SessionSummary } from '../core/types';
+import { FakeMemento, fakeVscode, partial } from '../test/vscode-fake';
 import { withVscode } from '../test/vscode-mock';
 
 interface Options {
@@ -15,69 +17,25 @@ interface Options {
 }
 
 function harness(options: Options = {}) {
-  const commands = new Map<string, (...args: unknown[]) => unknown>();
-  const messages: string[] = [];
-  const terminals: { name: string; sent: string[] }[] = [];
+  const fake = fakeVscode();
+  if (options.copilot) fake.installed.add('GitHub.copilot-chat');
+  fake.workspace.folders = ['/w'];
+  const commands = fake.commands.registered;
+  const messages = fake.messages.said;
+  const terminals = fake.terminals;
   const chats: string[] = [];
   const shares: [string[], number | undefined, string[] | undefined][] = [];
   const queries: string[] = [];
-  const picks: string[][] = [];
-  const state = new Map<string, unknown>();
-  let clipboard = '';
-  let saveListener: ((document: { uri: { scheme: string } }) => void) | undefined;
+  const state = new FakeMemento();
   let warningAnswer: string | undefined;
+  fake.messages.answer = (notice) => (notice.severity === 'warning' ? warningAnswer : undefined);
+  fake.prompts.pick = (items: { label: string }[]) => items.find((item) => item.label === options.pick) ?? items[0];
   let shared = options.shared ?? true;
   let sharedSources = [options.sharedSource ?? 'api'];
-  const vscode = {
-    commands: {
-      registerCommand: (id: string, handler: (...args: unknown[]) => unknown) => {
-        commands.set(id, handler);
-        return { dispose() {} };
-      },
-    },
-    extensions: {
-      getExtension: (id: string) => (options.copilot && id === 'GitHub.copilot-chat' ? { id } : undefined),
-    },
-    env: {
-      appName: 'Visual Studio Code',
-      shell: '/bin/zsh',
-      clipboard: {
-        writeText: async (text: string) => {
-          clipboard = text;
-        },
-      },
-    },
-    window: {
-      createTerminal: (options: { name: string }) => {
-        const terminal = { name: options.name, sent: [] as string[] };
-        terminals.push(terminal);
-        return { show() {}, sendText: (text: string) => terminal.sent.push(text) };
-      },
-      showQuickPick: async (items: { label: string }[]) => {
-        picks.push(items.map((item) => item.label));
-        return items.find((item) => item.label === options.pick) ?? items[0];
-      },
-      showInformationMessage: (message: string) => {
-        messages.push(message);
-        return Promise.resolve(undefined);
-      },
-      showWarningMessage: (message: string) => {
-        messages.push(message);
-        return Promise.resolve(warningAnswer);
-      },
-    },
-    workspace: {
-      workspaceFolders: [{ uri: { fsPath: '/w' } }],
-      onDidSaveTextDocument: (listener: typeof saveListener) => {
-        saveListener = listener;
-        return { dispose() {} };
-      },
-    },
-  };
   const store = new LogStore(1000, 10 * 1024 * 1024);
   const runs: SessionSummary[] = [];
   for (const module of ['./investigate', './agent-setup']) delete require.cache[require.resolve(module)];
-  const { Investigator } = withVscode(vscode, () => require('./investigate') as typeof import('./investigate'));
+  const { Investigator } = withVscode(fake.vscode, () => require('./investigate') as typeof import('./investigate'));
   const status = (): AgentShareStatus =>
     shared
       ? {
@@ -104,12 +62,7 @@ function harness(options: Options = {}) {
     showQuery: async (query) => {
       queries.push(query);
     },
-    globalState: {
-      get: ((key: string) => state.get(key)) as never,
-      update: async (key: string, value: unknown) => {
-        state.set(key, value);
-      },
-    },
+    globalState: state,
     connected: () => options.connected ?? [],
   });
   const error = (id: number, sessionId = 'run-1') =>
@@ -122,12 +75,15 @@ function harness(options: Options = {}) {
     chats,
     shares,
     queries,
-    picks,
+    /** The labels offered in each quick pick. */
+    get picks() {
+      return fake.prompts.picks.map((shown) => shown.items.map((item) => (item as { label: string }).label));
+    },
     runs,
     store,
     error,
-    clipboard: () => clipboard,
-    save: () => saveListener!({ uri: { scheme: 'file' } }),
+    clipboard: () => fake.clipboard.text,
+    save: () => fake.events.onDidSaveTextDocument.fire(partial<vscode.TextDocument>({ uri: { scheme: 'file' } })),
     answerWarning: (answer: string) => {
       warningAnswer = answer;
     },

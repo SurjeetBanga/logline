@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import type { QuickPickItem } from 'vscode';
+import { fakeVscode } from '../test/vscode-fake';
 import { withVscode } from '../test/vscode-mock';
 import type { LogsController } from './logs-controller';
 
@@ -37,42 +38,24 @@ function controller(settings: Record<string, unknown> = {}) {
 
 /** Load the status module with a VS Code whose quick pick answers with `choose`. */
 function load(choose: (picks: Pick[]) => Pick | undefined) {
+  const fake = fakeVscode();
+  fake.prompts.pick = choose;
   const calls = {
-    picks: [] as Pick[],
-    title: '',
-    clipboard: '',
-    info: [] as string[],
-    commands: [] as unknown[][],
-  };
-  const mock = {
-    QuickPickItemKind: { Separator: -1 },
-    extensions: { getExtension: () => undefined },
-    window: {
-      showQuickPick: async (picks: Pick[], options: { title: string }) => {
-        calls.picks = picks;
-        calls.title = options.title;
-        return choose(picks);
-      },
-      showInformationMessage: async (message: string) => {
-        calls.info.push(message);
-      },
+    get picks() {
+      return (fake.prompts.picks.at(-1)?.items ?? []) as Pick[];
     },
-    env: {
-      clipboard: {
-        writeText: async (text: string) => {
-          calls.clipboard = text;
-        },
-      },
+    get title() {
+      return fake.prompts.picks.at(-1)?.options?.title ?? '';
     },
-    commands: {
-      executeCommand: async (...args: unknown[]) => {
-        calls.commands.push(args);
-      },
+    get clipboard() {
+      return fake.clipboard.text;
     },
+    info: fake.messages.info,
+    commands: fake.commands.calls,
   };
   // Each test gets its own VS Code, so the module must load again rather than come from the cache.
   delete require.cache[require.resolve('./status')];
-  const status = withVscode(mock, () => require('./status') as typeof import('./status'));
+  const status = withVscode(fake.vscode, () => require('./status') as typeof import('./status'));
   return { ...status, calls };
 }
 

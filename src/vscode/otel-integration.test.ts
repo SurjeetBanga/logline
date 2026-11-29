@@ -5,6 +5,8 @@ import { LogStore } from '../core/log-store';
 import { SessionRegistry } from '../capture/session-registry';
 import { SpanStore } from '../core/traces';
 import { parseLogLine } from '../core/log-event';
+import type * as vscode from 'vscode';
+import { fakeContext, fakeVscode } from '../test/vscode-fake';
 import { withVscode } from '../test/vscode-mock';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
@@ -42,7 +44,10 @@ test('OpenTelemetry defaults never replace a configured destination or set value
 });
 
 test('span rows shown in Logs do not use up the logs an agent reads for a trace', async () => {
-  const { AgentLogAccess } = withVscode({}, () => require('./agent-access') as typeof import('./agent-access'));
+  const { AgentLogAccess } = withVscode(
+    fakeVscode().vscode,
+    () => require('./agent-access') as typeof import('./agent-access'),
+  );
   const store = new LogStore();
   const spans = new SpanStore();
   const traceId = '4bf92f3577b34da6a3ce929d0e0e4736';
@@ -73,7 +78,10 @@ test('span rows shown in Logs do not use up the logs an agent reads for a trace'
 });
 
 test('agent traces include only spans and logs from shared sources, redacted', async () => {
-  const { AgentLogAccess } = withVscode({}, () => require('./agent-access') as typeof import('./agent-access'));
+  const { AgentLogAccess } = withVscode(
+    fakeVscode().vscode,
+    () => require('./agent-access') as typeof import('./agent-access'),
+  );
   const store = new LogStore();
   const registry = new SessionRegistry();
   const spans = new SpanStore();
@@ -159,7 +167,10 @@ test('agent traces include only spans and logs from shared sources, redacted', a
 });
 
 test('agents read AI calls only from shared services, redacted and within the result budget', () => {
-  const { AgentLogAccess } = withVscode({}, () => require('./agent-access') as typeof import('./agent-access'));
+  const { AgentLogAccess } = withVscode(
+    fakeVscode().vscode,
+    () => require('./agent-access') as typeof import('./agent-access'),
+  );
   const spans = new SpanStore();
   // Secret-shaped values are built here so the repository holds no literal secret.
   const apiKey = ['sk', 'live', 'q'.repeat(24)].join('_');
@@ -216,8 +227,10 @@ test('agents read AI calls only from shared services, redacted and within the re
 });
 
 test('the controller runs the receiver from settings and points new processes at it', async (t) => {
-  const settings: Record<string, unknown> = { 'otlp.enabled': true, 'otlp.port': 0 };
-  let changeListener: ((event: { affectsConfiguration(name: string): boolean }) => void) | undefined;
+  const fake = fakeVscode();
+  fake.workspace.folders = ['/w'];
+  fake.settings.set('logline.otlp.enabled', true);
+  fake.settings.set('logline.otlp.port', 0);
   const environment = new Map<string, string>();
   const collection = {
     replace: (name: string, value: string) => environment.set(name, value),
@@ -225,29 +238,11 @@ test('the controller runs the receiver from settings and points new processes at
     description: '',
     persistent: true,
   };
-  const mock = {
-    ConfigurationTarget: { Workspace: 2, Global: 1 },
-    workspace: {
-      workspaceFolders: [{ uri: { fsPath: '/w' } }],
-      onDidChangeConfiguration: (listener: typeof changeListener) => {
-        changeListener = listener;
-        return { dispose() {} };
-      },
-      getConfiguration: () => ({
-        get: (key: string, fallback: unknown) => (key in settings ? settings[key] : fallback),
-        update: async (key: string, value: unknown) => {
-          settings[key] = value;
-        },
-      }),
-    },
-    window: { showInformationMessage: async () => undefined, showWarningMessage: async () => undefined },
-    commands: { executeCommand: async () => undefined },
-  };
-  const { LogsController } = withVscode(mock, () => require('./logs-controller') as typeof import('./logs-controller'));
-  const controller = new LogsController({
-    globalState: { get: (_key: string, fallback: unknown) => fallback, update: async () => undefined },
-    environmentVariableCollection: collection,
-  } as never);
+  const { LogsController } = withVscode(
+    fake.vscode,
+    () => require('./logs-controller') as typeof import('./logs-controller'),
+  );
+  const controller = new LogsController(fakeContext({ environmentVariableCollection: collection }));
   t.after(() => controller.dispose());
   for (let i = 0; i < 50 && !environment.size; i++) await new Promise((resolve) => setTimeout(resolve, 10));
   assert.equal(controller.otlp.running, true);
@@ -318,7 +313,11 @@ test('the controller runs the receiver from settings and points new processes at
 
   await controller.toggleOtlp(false);
   assert.equal(controller.otlp.running, false);
-  assert.equal(settings['otlp.enabled'], true, 'Stop affects this window only and leaves shared settings alone');
+  assert.equal(
+    fake.settings.get('logline.otlp.enabled'),
+    true,
+    'Stop affects this window only and leaves shared settings alone',
+  );
   await controller.otel.sync();
   assert.equal(controller.otlp.running, false, 'the window keeps the stopped state across re-syncs');
   controller.otel.settingChanged();
@@ -327,7 +326,7 @@ test('the controller runs the receiver from settings and points new processes at
   await controller.toggleOtlp(false);
   assert.equal(environment.size, 0, 'the terminal environment is restored');
   assert.equal(controller.otel.variables(), undefined);
-  assert.ok(changeListener);
+  assert.ok(fake.settings.changed.size > 0);
 });
 
 test('debug launch configurations receive OpenTelemetry variables while the receiver runs', () => {
@@ -341,14 +340,14 @@ test('debug launch configurations receive OpenTelemetry variables while the rece
     | undefined;
   delete require.cache[require.resolve('./otel-integration')];
   const { OtelIntegration, envFileVariables } = withVscode(
-    {
+    fakeVscode({
       debug: {
-        registerDebugConfigurationProvider: (_type: string, value: typeof provider) => {
-          provider = value;
+        registerDebugConfigurationProvider: (_type: string, value: vscode.DebugConfigurationProvider) => {
+          provider = value as unknown as typeof provider;
           return { dispose() {} };
         },
       },
-    },
+    }).vscode,
     () => require('./otel-integration') as typeof import('./otel-integration'),
   );
   const receiver = { running: true, endpoint: 'http://127.0.0.1:4318' };
@@ -412,7 +411,7 @@ test('changing the port restarts a receiver that fell back to another port', asy
   const taken = (blocker.address() as { port: number }).port;
   const settings: Record<string, unknown> = { 'otlp.enabled': true, 'otlp.port': taken };
   const { OtelIntegration } = withVscode(
-    {},
+    fakeVscode().vscode,
     () => require('./otel-integration') as typeof import('./otel-integration'),
   );
   const config = {
@@ -447,11 +446,12 @@ test('a receiver that cannot start when asked to is reported for usage counts', 
     stop: async () => undefined,
   };
   const config = { get: (_key: string, fallback: unknown) => fallback };
-  const warnings: string[] = [];
-  // The module keeps the mock it first loaded with, and this one needs its own.
+  const fake = fakeVscode();
+  const warnings = fake.messages.warnings;
+  // The module keeps the VS Code it first loaded with, and this one needs its own.
   delete require.cache[require.resolve('./otel-integration')];
   const { OtelIntegration } = withVscode(
-    { window: { showWarningMessage: (message: string) => warnings.push(message) } },
+    fake.vscode,
     () => require('./otel-integration') as typeof import('./otel-integration'),
   );
   const integration = new OtelIntegration(config as any, receiver as any, () => {});

@@ -1,37 +1,27 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { FakeMemento, fakeVscode } from '../test/vscode-fake';
 import { withVscode } from '../test/vscode-mock';
 
-const ui = { asked: [] as string[], answer: undefined as string | undefined, appName: 'Visual Studio Code' };
-const installed = new Set<string>();
-const mock = {
-  window: {
-    showInformationMessage: async (message: string) => {
-      ui.asked.push(message);
-      return ui.answer;
-    },
-  },
-  env: {
-    get appName() {
-      return ui.appName;
-    },
-  },
-  extensions: { getExtension: (id: string) => (installed.has(id) ? {} : undefined) },
-};
+const fake = fakeVscode();
+const ui = { asked: fake.messages.info };
+const installed = fake.installed;
 const { AgentOnboarding, AGENT_OFFER_KEY, detectAgent, setupSummary, AGENT_FIRST_PROMPT } = withVscode(
-  mock,
+  fake.vscode,
   () => require('./agent-onboarding') as typeof import('./agent-onboarding'),
 );
+function reset(answer: string | undefined) {
+  fake.messages.clear();
+  fake.messages.answer = answer;
+}
 
 function setup(options: { ready?: boolean; agent?: { kind: 'claude' | 'copilot'; name: string } | null } = {}) {
-  const stored = new Map<string, unknown>();
+  const memento = new FakeMemento();
+  const stored = memento.stored;
   const steps: string[] = [];
   const setUps: string[] = [];
   const onboarding = new AgentOnboarding({
-    memento: {
-      get: <T>(key: string) => stored.get(key) as T | undefined,
-      update: async (key: string, value: unknown) => void stored.set(key, value),
-    },
+    memento,
     ready: () => options.ready ?? false,
     setUp: async (agent) => void setUps.push(agent.kind),
     detect: () => (options.agent === null ? undefined : (options.agent ?? { kind: 'claude', name: 'Claude Code' })),
@@ -69,7 +59,7 @@ test('the agent found is the editor’s own, then Claude Code or Codex, then Cop
 });
 
 test('the setup is offered once, names the agent, and runs only on Set Up', async () => {
-  Object.assign(ui, { asked: [], answer: 'Set Up' });
+  reset('Set Up');
   const accepted = setup();
   assert.equal(await accepted.onboarding.offer(), true);
   assert.match(ui.asked[0], /Let Claude Code read your app's logs/);
@@ -80,21 +70,21 @@ test('the setup is offered once, names the agent, and runs only on Set Up', asyn
   assert.equal(await accepted.onboarding.offer(), false, 'never a second time');
   assert.equal(ui.asked.length, 1);
 
-  Object.assign(ui, { asked: [], answer: 'Not Now' });
+  reset('Not Now');
   const declined = setup();
   assert.equal(await declined.onboarding.offer(), true);
   assert.deepEqual(declined.setUps, []);
   assert.deepEqual(declined.steps, ['offered:claude', 'declined:claude']);
   assert.equal(await declined.onboarding.offer(), false);
 
-  Object.assign(ui, { asked: [], answer: undefined });
+  reset(undefined);
   const closed = setup({ agent: { kind: 'copilot', name: 'Copilot' } });
   await closed.onboarding.offer();
   assert.deepEqual(closed.steps, ['offered:copilot', 'dismissed:copilot']);
 });
 
 test('nothing is offered without an agent, or when agents already read the logs', async () => {
-  Object.assign(ui, { asked: [], answer: 'Set Up' });
+  reset('Set Up');
   const none = setup({ agent: null });
   assert.equal(await none.onboarding.offer(), false);
   assert.equal(none.stored.size, 0, 'so an agent installed later is still offered');
@@ -104,7 +94,7 @@ test('nothing is offered without an agent, or when agents already read the logs'
 });
 
 test('start offers a while into the session, and not after it was offered or disposed', async () => {
-  Object.assign(ui, { asked: [], answer: 'Not Now' });
+  reset('Not Now');
   const first = setup();
   first.onboarding.start();
   await new Promise((resolve) => setTimeout(resolve, 5));

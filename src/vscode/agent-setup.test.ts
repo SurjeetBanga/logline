@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
+import { fakeVscode } from '../test/vscode-fake';
 import { withVscode } from '../test/vscode-mock';
 import type { AgentLaunch } from './agent-setup';
 
@@ -21,51 +22,21 @@ interface Answers {
 
 /** Connect Agent with a VS Code that answers its picker and dialog, in a home folder of its own. */
 async function connect(answers: Answers, host?: { name: string; file: string }) {
-  const seen = {
-    offered: [] as string[],
-    clipboard: undefined as string | undefined,
-    info: [] as string[],
-    warnings: [] as string[],
-    terminal: undefined as { name: string; sent: string[]; shown: boolean } | undefined,
-  };
-  const mock = {
-    env: {
-      shell: '/bin/zsh',
-      clipboard: {
-        writeText: async (text: string) => {
-          seen.clipboard = text;
-        },
-      },
-    },
-    extensions: { getExtension: () => undefined },
-    window: {
-      showQuickPick: async (items: { label: string }[]) => {
-        seen.offered = items.map((item) => item.label);
-        return items.find((item) => item.label === answers.agent);
-      },
-      showInformationMessage: async (message: string, options?: { modal?: boolean }) => {
-        if (options?.modal) return answers.button;
-        seen.info.push(message);
-        return undefined;
-      },
-      showWarningMessage: async (message: string) => {
-        seen.warnings.push(message);
-      },
-      createTerminal: ({ name }: { name: string }) => {
-        seen.terminal = { name, sent: [], shown: false };
-        return {
-          show: () => {
-            seen.terminal!.shown = true;
-          },
-          sendText: (text: string) => seen.terminal!.sent.push(text),
-        };
-      },
-    },
-  };
+  const fake = fakeVscode();
+  fake.prompts.pick = (items: { label: string }[]) => items.find((item) => item.label === answers.agent);
+  // Only the confirmation dialog is answered; other notices are closed.
+  fake.messages.answer = (notice) => (notice.modal ? answers.button : undefined);
   delete require.cache[require.resolve('./agent-setup')];
-  const { connectAgent } = withVscode(mock, () => require('./agent-setup') as typeof import('./agent-setup'));
+  const { connectAgent } = withVscode(fake.vscode, () => require('./agent-setup') as typeof import('./agent-setup'));
   await connectAgent(launch, host);
-  return seen;
+  const terminal = fake.terminals.at(-1);
+  return {
+    offered: fake.prompts.labels,
+    clipboard: fake.clipboard.written.at(-1),
+    info: fake.messages.notices.info.filter((notice) => !notice.modal).map((notice) => notice.message),
+    warnings: fake.messages.warnings,
+    terminal: terminal && { name: terminal.name, sent: terminal.sent, shown: terminal.shown },
+  };
 }
 
 /** Point HOME and the Claude Code config folder at a fresh temporary folder for the duration of `run`. */
@@ -183,14 +154,10 @@ test('an MCP file that is not a JSON object is left alone, and the entry is copi
 test("VS Code's built-in Copilot counts as Copilot, though no extension shows it; other editors' chat does not", async () => {
   const load = (appName: string, commands: string[], extension?: object) => {
     delete require.cache[require.resolve('./agent-setup')];
-    return withVscode(
-      {
-        env: { appName },
-        extensions: { getExtension: (id: string) => (id === 'GitHub.copilot-chat' ? extension : undefined) },
-        commands: { getCommands: async () => commands },
-      },
-      () => require('./agent-setup') as typeof import('./agent-setup'),
-    );
+    const fake = fakeVscode({ commands: { getCommands: async () => commands } });
+    fake.vscode.env.appName = appName;
+    if (extension) fake.installed.add('GitHub.copilot-chat');
+    return withVscode(fake.vscode, () => require('./agent-setup') as typeof import('./agent-setup'));
   };
   const builtIn = load('Visual Studio Code', ['workbench.action.chat.open']);
   assert.equal(builtIn.copilotAvailable(), false, 'not until the commands are looked up');
@@ -211,10 +178,9 @@ test("VS Code's built-in Copilot counts as Copilot, though no extension shows it
 
 test('the agents ready to read a share are Copilot, those with the skills, and the editor’s own once it lists Logline', () => {
   delete require.cache[require.resolve('./agent-setup')];
-  const { readyAgents } = withVscode(
-    { env: { appName: 'Cursor' }, extensions: { getExtension: () => undefined } },
-    () => require('./agent-setup') as typeof import('./agent-setup'),
-  );
+  const cursor = fakeVscode();
+  cursor.vscode.env.appName = 'Cursor';
+  const { readyAgents } = withVscode(cursor.vscode, () => require('./agent-setup') as typeof import('./agent-setup'));
   const file = join(mkdtempSync(join(tmpdir(), 'logline-ready-')), 'mcp.json');
   const host = { name: 'Cursor', file };
   assert.deepEqual(readyAgents(host, []), [], 'no settings file yet');
@@ -227,7 +193,7 @@ test('the agents ready to read a share are Copilot, those with the skills, and t
 
 test('shellQuote and promptCommand quote a prompt for each shell', () => {
   const { shellQuote, promptCommand } = withVscode(
-    { env: { appName: 'Visual Studio Code' } },
+    fakeVscode().vscode,
     () => require('./agent-setup') as typeof import('./agent-setup'),
   );
   assert.equal(shellQuote('plain', 'posix'), 'plain');

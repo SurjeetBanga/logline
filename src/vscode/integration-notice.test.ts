@@ -1,40 +1,25 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { FakeMemento, fakeVscode } from '../test/vscode-fake';
 import { withVscode } from '../test/vscode-mock';
 
-const ui = {
-  said: [] as string[],
-  answer: undefined as string | undefined,
-  commands: [] as string[],
-  opened: [] as string[],
-};
-const mock = {
-  window: {
-    showWarningMessage: async (message: string) => {
-      ui.said.push(message);
-      return ui.answer;
-    },
-  },
-  commands: { executeCommand: async (id: string) => void ui.commands.push(id) },
-  env: { openExternal: async (uri: { toString(): string }) => void ui.opened.push(uri.toString()) },
-  Uri: { parse: (value: string) => ({ toString: () => value }) },
-};
+const fake = fakeVscode();
+const ui = { said: fake.messages.warnings, commands: fake.commands.executed, opened: fake.opened };
 const { IntegrationNotice, INTEGRATION_NOTICE_KEY, integrationHint } = withVscode(
-  mock,
+  fake.vscode,
   () => require('./integration-notice') as typeof import('./integration-notice'),
 );
 
-function memento() {
-  const stored = new Map<string, unknown>();
-  return {
-    stored,
-    get: <T>(key: string) => stored.get(key) as T | undefined,
-    update: async (key: string, value: unknown) => void stored.set(key, value),
-  };
+const memento = () => new FakeMemento();
+function reset(answer: string | undefined) {
+  fake.messages.clear();
+  fake.messages.answer = answer;
+  fake.commands.clear();
+  fake.opened.length = 0;
 }
 
 test('a terminal without shell integration is said once a window, with a way to capture anyway', async () => {
-  Object.assign(ui, { said: [], answer: 'Run Command', commands: [], opened: [] });
+  reset('Run Command');
   const steps: string[] = [];
   const notice = new IntegrationNotice({ global: memento(), record: (step) => steps.push(step) });
   assert.equal(await notice.noIntegration('C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe'), true);
@@ -45,11 +30,11 @@ test('a terminal without shell integration is said once a window, with a way to 
 });
 
 test("Learn More opens the shell integration guide, and Don't Show Again lasts", async () => {
-  Object.assign(ui, { said: [], answer: 'Learn More', commands: [], opened: [] });
+  reset('Learn More');
   await new IntegrationNotice({ global: memento() }).noIntegration(undefined);
   assert.deepEqual(ui.opened, ['https://code.visualstudio.com/docs/terminal/shell-integration']);
 
-  ui.answer = "Don't Show Again";
+  fake.messages.answer = "Don't Show Again";
   const global = memento();
   const steps: string[] = [];
   await new IntegrationNotice({ global, record: (step) => steps.push(step) }).noIntegration('bash');
@@ -57,7 +42,7 @@ test("Learn More opens the shell integration guide, and Don't Show Again lasts",
   assert.equal(await new IntegrationNotice({ global }).noIntegration('bash'), false, 'not in a later window either');
   assert.deepEqual(steps, ['shown', 'never']);
 
-  ui.answer = undefined;
+  fake.messages.answer = undefined;
   const dismissed: string[] = [];
   await new IntegrationNotice({ global: memento(), record: (step) => dismissed.push(step) }).noIntegration('zsh');
   assert.deepEqual(dismissed, ['shown', 'dismissed']);

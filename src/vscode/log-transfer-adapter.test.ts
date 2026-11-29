@@ -3,22 +3,18 @@ import test from 'node:test';
 import { Ingestion } from '../capture/ingestion';
 import { LogStore } from '../core/log-store';
 import { RuntimeState } from '../capture/runtime-state';
+import { fakeVscode, Uri } from '../test/vscode-fake';
 import { withVscode } from '../test/vscode-mock';
 
 let format: 'jsonl' | 'json' | 'csv' | 'md' | undefined;
-let destination: { scheme: string; path: string; fsPath: string } | undefined;
-let imported: { scheme: string; path: string; fsPath: string }[] = [];
+let destination: Uri | undefined;
+let imported: Uri[] = [];
+// What reached a file or the clipboard, in order.
 const writes: string[] = [];
-const errors: string[] = [];
-const warnings: string[] = [];
 let failWrite = false;
 let failRead = false;
-const mock = {
-  Uri: { file: (fsPath: string) => ({ scheme: 'file', path: fsPath, fsPath }) },
-  ProgressLocation: { Notification: 15 },
-  ConfigurationTarget: { Workspace: 1 },
+const fake = fakeVscode({
   workspace: {
-    workspaceFolders: [{ uri: { fsPath: '/workspace' } }],
     fs: {
       writeFile: async (_uri: unknown, bytes: Uint8Array) => {
         if (failWrite) throw new Error('provider full');
@@ -31,30 +27,16 @@ const mock = {
     },
   },
   window: {
-    showQuickPick: async (items: { format: typeof format }[]) => items.find((item) => item.format === format),
     showSaveDialog: async () => destination,
     showOpenDialog: async () => imported,
-    withProgress: async (
-      _options: unknown,
-      task: (progress: unknown, token: { isCancellationRequested: boolean }) => Promise<void>,
-    ) => task({}, { isCancellationRequested: false }),
-    showInformationMessage: () => undefined,
-    showWarningMessage: (message: string) => {
-      warnings.push(message);
-    },
-    showErrorMessage: (message: string) => {
-      errors.push(message);
-    },
   },
-  env: {
-    clipboard: {
-      writeText: async (text: string) => {
-        writes.push(text);
-      },
-    },
-  },
-};
-const { LogTransfer } = withVscode(mock, () => require('./log-transfer') as typeof import('./log-transfer'));
+  env: { clipboard: { writeText: async (text: string) => void writes.push(text) } },
+});
+fake.workspace.folders = ['/workspace'];
+fake.prompts.pick = (items: { format: typeof format }[]) => items.find((item) => item.format === format);
+const errors = fake.messages.errors;
+const warnings = fake.messages.warnings;
+const { LogTransfer } = withVscode(fake.vscode, () => require('./log-transfer') as typeof import('./log-transfer'));
 
 function transfer() {
   const store = new LogStore();
@@ -84,12 +66,11 @@ function transfer() {
 
 test('log transfer covers provider export, markdown/context/copy actions, and non-file imports', async () => {
   writes.length = 0;
-  errors.length = 0;
-  warnings.length = 0;
+  fake.messages.clear();
   failWrite = false;
   failRead = false;
   format = 'jsonl';
-  destination = { scheme: 'mem', path: '/export.jsonl', fsPath: '/export.jsonl' };
+  destination = Uri.parse('mem:/export.jsonl');
   const { service, store } = transfer();
   await service.exportLogs({ serverId: 'api' });
   assert.ok(writes[0].includes('[REDACTED]'));
@@ -109,7 +90,7 @@ test('log transfer covers provider export, markdown/context/copy actions, and no
   format = 'csv';
   await service.exportContext([1]);
   assert.match(saved, /id,timestamp/);
-  imported = [{ scheme: 'mem', path: '/import.jsonl', fsPath: '/import.jsonl' }];
+  imported = [Uri.parse('mem:/import.jsonl')];
   const timed: [number, number][] = [];
   service.imported = (ms, events) => timed.push([ms, events]);
   await service.importLogs();

@@ -1,51 +1,33 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { FakeMemento, fakeContext, fakeVscode } from '../test/vscode-fake';
 import { withVscode } from '../test/vscode-mock';
 
 type Choice = { sourceId: string; runId: string };
-const notices: string[] = [];
 let choices: Choice[] = [];
 let pick: (items: Choice[]) => Choice[] | undefined = (items) => items;
 let confirm: () => string | undefined | Promise<string | undefined> = () => 'Share logs';
-const warnings: { message: string; options: { modal: boolean; detail: string }; actions: string[] }[] = [];
 const preferences = new Map<string, unknown>();
-const mock = {
-  ConfigurationTarget: { Global: 1, Workspace: 2 },
-  workspace: {
-    onDidChangeConfiguration: () => ({ dispose() {} }),
-    getConfiguration: () => ({ get: (_key: string, fallback: unknown) => fallback, update: async () => undefined }),
-  },
-  window: {
-    showWarningMessage: async (message: string, options: { modal: boolean; detail: string }, ...actions: string[]) => {
-      warnings.push({ message, options, actions });
-      return confirm();
-    },
-    showInformationMessage: async (message: string) => {
-      notices.push(message);
-    },
-    showQuickPick: async (items: Choice[]) => {
-      choices = items;
-      return pick(items);
-    },
-  },
+const fake = fakeVscode();
+const notices = fake.messages.info;
+const warnings = fake.messages.notices.warning;
+fake.prompts.pick = (items: Choice[]) => {
+  choices = items;
+  return pick(items);
 };
-const { LogsController } = withVscode(mock, () => require('./logs-controller') as typeof import('./logs-controller'));
+const { LogsController } = withVscode(
+  fake.vscode,
+  () => require('./logs-controller') as typeof import('./logs-controller'),
+);
 
 function setup(t: { after(fn: () => Promise<void>): void }) {
-  notices.length = 0;
+  fake.messages.clear();
+  fake.messages.answer = (notice) => (notice.severity === 'warning' ? confirm() : undefined);
   choices = [];
   pick = (items) => items;
-  warnings.length = 0;
   preferences.clear();
   confirm = () => 'Share logs';
-  const controller = new LogsController({
-    globalState: {
-      get: (key: string, fallback: unknown) => preferences.get(key) ?? fallback,
-      update: async (key: string, value: unknown) => {
-        preferences.set(key, value);
-      },
-    },
-  } as unknown as import('vscode').ExtensionContext);
+  const controller = new LogsController(fakeContext({ globalState: new FakeMemento(preferences) }));
   t.after(() => controller.dispose());
   return controller;
 }
@@ -135,10 +117,10 @@ test('share all confirms once and starts without a run picker, even before captu
   assert.equal(controller.agentAccess.status().active, true);
   assert.equal(controller.agentAccess.status().scope, 'all');
   assert.equal(warnings.length, 1);
-  assert.equal(warnings[0].options.modal, true);
-  assert.match(warnings[0].options.detail, /new command runs/);
-  assert.match(warnings[0].options.detail, /sensitive information/);
-  assert.deepEqual(warnings[0].actions, ['Share logs', 'Choose specific runs…']);
+  assert.equal(warnings[0].options?.modal, true);
+  assert.match(warnings[0].options!.detail!, /new command runs/);
+  assert.match(warnings[0].options!.detail!, /sensitive information/);
+  assert.deepEqual(warnings[0].buttons, ['Share logs', 'Choose specific runs…']);
   assert.equal(choices.length, 0);
   controller.stopSharing();
   assert.equal(controller.agentAccess.status().active, false);
@@ -222,8 +204,8 @@ test('the one-step setup turns capture on, shares after the usual warning, and k
   await controller.setUpForAgent(copilot);
   assert.equal(controller.terminalCapture.isEnabled, true);
   assert.equal(warnings.length, 1);
-  assert.deepEqual(warnings[0].actions, ['Share logs'], 'the setup shares everything or nothing');
-  assert.match(warnings[0].options.detail, /every window you open later/);
+  assert.deepEqual(warnings[0].buttons, ['Share logs'], 'the setup shares everything or nothing');
+  assert.match(warnings[0].options!.detail!, /every window you open later/);
   assert.equal(controller.agentAccess.status().scope, 'all');
   assert.equal(preferences.get('logline.shareOnStart.v1'), true);
   assert.equal(controller.agentReady(), true);
@@ -231,12 +213,7 @@ test('the one-step setup turns capture on, shares after the usual warning, and k
   assert.deepEqual(steps, ['finished']);
 
   // The next window on this profile shares from its start, without asking again.
-  const later = new LogsController({
-    globalState: {
-      get: (key: string, fallback: unknown) => preferences.get(key) ?? fallback,
-      update: async (key: string, value: unknown) => void preferences.set(key, value),
-    },
-  } as unknown as import('vscode').ExtensionContext);
+  const later = new LogsController(fakeContext({ globalState: new FakeMemento(preferences) }));
   t.after(() => later.dispose());
   assert.equal(later.agentAccess.status().active, false);
   later.restoreSharing();
@@ -256,7 +233,7 @@ test('the setup asks for every window even after one window was shared, and wide
   const controller = setup(t);
   // Sharing one window was agreed to before: that is not sharing every later one.
   await controller.shareWithAgent();
-  assert.doesNotMatch(warnings[0].options.detail, /every window/);
+  assert.doesNotMatch(warnings[0].options!.detail!, /every window/);
   controller.stopSharing();
   controller.store.add({ level: 'info', id: 1, serverId: 'api', sessionId: 'a', message: 'first' });
   controller.agentAccess.share(['api'], undefined, ['a']);

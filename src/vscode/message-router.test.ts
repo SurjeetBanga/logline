@@ -1,51 +1,36 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { LogStore } from '../core/log-store';
+import { fakeVscode } from '../test/vscode-fake';
 import { withVscode } from '../test/vscode-mock';
 
+// What the router did, in order: notices, links opened, the clipboard, commands, and the services it called.
 const calls: { name: string; value?: unknown }[] = [];
-let trusted = true;
 let commandConfig: unknown[] = [{ id: 'api', label: 'API', command: 'npm start' }];
-const mockVscode = {
-  workspace: {
-    isTrusted: true,
-    workspaceFolders: undefined,
-    getConfiguration: () => ({ get: (_key: string, fallback: unknown) => fallback, update: async () => undefined }),
-  },
+const say = (name: string) => async (message: string) => void calls.push({ name, value: message });
+const fake = fakeVscode({
   window: {
-    showWarningMessage: (message: string) => {
-      calls.push({ name: 'warning', value: message });
-    },
-    showInformationMessage: (message: string) => {
-      calls.push({ name: 'info', value: message });
-    },
-    showErrorMessage: (message: string) => {
-      calls.push({ name: 'error', value: message });
-    },
-    showQuickPick: async () => undefined,
+    showWarningMessage: say('warning'),
+    showInformationMessage: say('info'),
+    showErrorMessage: say('error'),
   },
   env: {
     openExternal: async (uri: { toString(): string }) => {
       calls.push({ name: 'open', value: uri.toString() });
       return true;
     },
-    clipboard: {
-      writeText: async (text: string) => {
-        calls.push({ name: 'clipboard', value: text });
-      },
-    },
+    clipboard: { writeText: async (text: string) => void calls.push({ name: 'clipboard', value: text }) },
   },
-  Uri: { parse: (value: string) => ({ toString: () => value }) },
   commands: {
     executeCommand: async (name: string, ...args: unknown[]) => {
       calls.push({ name: 'command', value: name });
       if (args.length) calls.push({ name: 'commandArgs', value: args });
     },
   },
-};
+});
 
 const { handleMessage } = withVscode(
-  mockVscode,
+  fake.vscode,
   () => require('./message-router') as typeof import('./message-router'),
 );
 
@@ -228,7 +213,7 @@ test('message router dispatches every public action and preserves normalized inp
       calls.some((call) => call.name === name),
       `missing routed action ${name}`,
     );
-  assert.equal((mockVscode.workspace as any).isTrusted, true);
+  assert.equal(fake.vscode.workspace.isTrusted, true);
 });
 
 test('message router follows a file through its command', async () => {
@@ -247,7 +232,7 @@ test('message router follows a file through its command', async () => {
 test('message router enforces workspace trust for run and ignores malformed requests', async () => {
   calls.length = 0;
   const service = services();
-  (mockVscode.workspace as any).isTrusted = false;
+  fake.workspace.trusted = false;
   await handleMessage(service as any, () => undefined, { type: 'run', serverId: 'api' });
   assert.ok(calls.some((call) => call.name === 'warning'));
   assert.equal(
@@ -257,7 +242,7 @@ test('message router enforces workspace trust for run and ignores malformed requ
   await handleMessage(service as any, () => undefined, { type: 'run', serverId: 'api', command: 'rm -rf /' });
   await handleMessage(service as any, () => undefined, { type: 'unknown' });
   assert.equal(calls.filter((call) => call.name === 'warning').length, 2);
-  (mockVscode.workspace as any).isTrusted = trusted;
+  fake.workspace.trusted = true;
 });
 
 test('message router correlates snapshot failures to the requesting view', async () => {

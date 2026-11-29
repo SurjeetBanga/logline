@@ -1,28 +1,19 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { FakeMemento, fakeVscode } from '../test/vscode-fake';
 import { withVscode } from '../test/vscode-mock';
 
-const ui = {
-  answers: [] as (string | undefined)[],
-  messages: [] as string[],
-  opened: [] as string[],
-};
-const mock = {
-  Uri: { parse: (value: string) => ({ toString: () => value }) },
-  env: { openExternal: async (uri: { toString(): string }) => void ui.opened.push(uri.toString()) },
-  window: {
-    showInformationMessage: async (message: string) => {
-      ui.messages.push(message);
-      return ui.answers.shift();
-    },
-  },
-};
-const feedback = withVscode(mock, () => require('./feedback') as typeof import('./feedback'));
+const fake = fakeVscode();
+const ui = { answers: [] as (string | undefined)[], messages: fake.messages.info, opened: fake.opened };
+const feedback = withVscode(fake.vscode, () => require('./feedback') as typeof import('./feedback'));
 const { sendFeedback, feedbackSendable, FeedbackPrompt, SUGGEST_SURVEY, VOTE_SURVEY, VOTE_AFTER_MS, QUIET_MS } =
   feedback;
 
 function reset() {
-  Object.assign(ui, { answers: [], messages: [], opened: [] });
+  fake.messages.clear();
+  fake.messages.answer = () => ui.answers.shift();
+  ui.answers.length = 0;
+  fake.opened.length = 0;
 }
 /** Usage counts that are on or off, and whose answers PostHog accepts or not. */
 function fakeUsage(enabled = true, accepted = true) {
@@ -121,11 +112,8 @@ test('answers PostHog does not accept are reported as not sent', async () => {
 
 test('the vote question waits for two weeks of use, asks once, keeps a month from the rating question, and opens the vote', async () => {
   reset();
-  const stored = new Map<string, unknown>();
-  const memento = {
-    get: <T>(key: string) => stored.get(key) as T | undefined,
-    update: async (key: string, value: unknown) => void stored.set(key, value),
-  };
+  const memento = new FakeMemento();
+  const stored = memento.stored;
   let now = 10 * VOTE_AFTER_MS;
   let opened = 0;
   const prompt = new FeedbackPrompt(
@@ -150,19 +138,13 @@ test('the vote question waits for two weeks of use, asks once, keeps a month fro
 });
 
 test('the rating question keeps a month from the vote question', async () => {
-  const rating = withVscode(
-    { window: { showInformationMessage: async () => undefined }, env: {}, Uri: { parse: (value: string) => value } },
-    () => require('./rating-prompt') as typeof import('./rating-prompt'),
-  );
+  const rating = withVscode(fakeVscode().vscode, () => require('./rating-prompt') as typeof import('./rating-prompt'));
   const now = 100 * QUIET_MS;
-  const stored = new Map<string, unknown>([
-    ['logline.rating', { firstUsed: 0, sessions: 5 }],
-    ['logline.feedbackPrompt', { asked: now - 1 }],
-  ]);
-  const memento = {
-    get: <T>(key: string) => stored.get(key) as T | undefined,
-    update: async (key: string, value: unknown) => void stored.set(key, value),
-  };
+  const memento = new FakeMemento({
+    'logline.rating': { firstUsed: 0, sessions: 5 },
+    'logline.feedbackPrompt': { asked: now - 1 },
+  });
+  const stored = memento.stored;
   const prompt = new rating.RatingPrompt(
     memento,
     () => true,
@@ -181,13 +163,9 @@ test('the answer to the vote question is reported, whichever it was', async () =
   ] as const) {
     reset();
     ui.answers.push(answer);
-    const stored = new Map<string, unknown>([['logline.rating', { firstUsed: 0 }]]);
     const answers: string[] = [];
     const prompt = new FeedbackPrompt(
-      {
-        get: <T>(key: string) => stored.get(key) as T | undefined,
-        update: async (key: string, value: unknown) => void stored.set(key, value),
-      },
+      new FakeMemento({ 'logline.rating': { firstUsed: 0 } }),
       () => undefined,
       () => true,
       () => 10 * VOTE_AFTER_MS,

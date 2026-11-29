@@ -12,6 +12,7 @@ import { emptyDraft, type FormDraft } from '../core/connection-form';
 import { normalizeConnections, secretKey, type PostgresConnection } from '../core/connections';
 import { LogStore } from '../core/log-store';
 import { startFakeDatadog } from '../test/fake-datadog';
+import { FakeMemento, FakeSecrets, fakeVscode, Uri } from '../test/vscode-fake';
 import { withVscode } from '../test/vscode-mock';
 
 const hasSqlite = isBuiltin('node:sqlite');
@@ -28,10 +29,6 @@ const ui = {
   errorChoice: undefined as string | undefined,
   messages: [] as string[],
 };
-let trusted = true;
-let folder = tmpdir();
-const raw: { workspace?: unknown[]; global?: unknown[] } = {};
-const updates: { value: unknown[]; target: number }[] = [];
 type Posted = { type: string; [key: string]: any };
 
 /** The Connection form's tab: what the extension posts to it, and messages sent as the form would. */
@@ -72,44 +69,44 @@ class FakePanel {
 }
 const panels: FakePanel[] = [];
 
-const mock = {
-  ConfigurationTarget: { Global: 1, Workspace: 2, WorkspaceFolder: 3 },
-  ProgressLocation: { Notification: 15 },
-  workspace: {
-    get isTrusted() {
-      return trusted;
-    },
-    get workspaceFolders() {
-      return [{ uri: { fsPath: folder } }];
-    },
-    getConfiguration: () => ({
-      inspect: () => ({ workspaceValue: raw.workspace, globalValue: raw.global }),
-      update: async (_key: string, value: unknown[], target: number) => {
-        updates.push({ value, target });
-        if (target === 2) raw.workspace = value;
-        else raw.global = value;
-      },
-    }),
-  },
+const editor = fakeVscode({
   window: {
-    showQuickPick: async (items: Item[]) => ui.picks.shift()?.(items),
-    showInputBox: async () => ui.inputs.shift(),
-    showOpenDialog: async () => (ui.file ? [{ scheme: 'file', fsPath: ui.file }] : undefined),
+    showOpenDialog: async () => (ui.file ? [Uri.file(ui.file)] : undefined),
     showWarningMessage: async (message: string, ...rest: unknown[]) => {
       ui.messages.push(`warning: ${message}`);
       ui.buttons = rest.slice(1);
       return typeof rest[0] === 'object' ? ui.modal : undefined;
     },
-    showInformationMessage: async (message: string) => ui.messages.push(`info: ${message}`),
+    showInformationMessage: async (message: string) => void ui.messages.push(`info: ${message}`),
     showErrorMessage: async (message: string) => {
       ui.messages.push(`error: ${message}`);
       return ui.errorChoice;
     },
-    withProgress: (_options: unknown, task: () => Promise<unknown>) => task(),
+  },
+});
+editor.prompts.pick = (items: Item[]) => ui.picks.shift()?.(items);
+editor.prompts.input = () => ui.inputs.shift();
+editor.workspace.folders = [tmpdir()];
+/** `logline.connections` as saved for the workspace and for every workspace. */
+const raw = {
+  get workspace() {
+    return editor.settings.values.get('logline.connections')?.workspace as unknown[] | undefined;
+  },
+  set workspace(value: unknown[] | undefined) {
+    editor.settings.set('logline.connections', value, 'workspace');
+  },
+  get global() {
+    return editor.settings.values.get('logline.connections')?.global as unknown[] | undefined;
+  },
+  set global(value: unknown[] | undefined) {
+    editor.settings.set('logline.connections', value, 'global');
   },
 };
+/** Each change saved to the settings, with the ConfigurationTarget it went to. */
+const updates = () =>
+  editor.settings.updates.map(({ value, scope }) => ({ value, target: scope === 'workspace' ? 2 : 1 }));
 const { ConnectionManager, parseMongoUrl, parsePostgresUrl, parseServerUrl } = withVscode(
-  mock,
+  editor.vscode,
   () => require('./connections') as typeof import('./connections'),
 );
 
@@ -130,24 +127,18 @@ function setup() {
           : fallback,
   };
   const remote = new RemoteSource(config, registry, new Ingestion(store, () => undefined), state);
-  const secrets = new Map<string, string>();
+  const storage = new FakeSecrets();
+  const secrets = storage.stored;
   const shown: string[] = [];
   const memento = new Map<string, unknown>();
   const manager = new ConnectionManager(
     config,
     remote,
-    {
-      get: async (key: string) => secrets.get(key),
-      store: async (key: string, value: string) => void secrets.set(key, value),
-      delete: async (key: string) => void secrets.delete(key),
-    },
+    storage,
     async (sourceId, runId, query) =>
       void shown.push(`${runId ? `${sourceId}#${runId}` : sourceId}${query !== undefined ? `?${query}` : ''}`),
     undefined,
-    {
-      get: <T>(key: string, fallback?: T) => (memento.has(key) ? memento.get(key) : fallback) as T,
-      update: async (key: string, value: unknown) => void memento.set(key, value),
-    },
+    new FakeMemento(memento),
     // The Logs panel shows each form opened as a tab.
     async (open, focus) => {
       // Opening focuses the panel; showing the open form again in a new view does not add a form.
@@ -173,15 +164,16 @@ async function openForm(manager: { add(): Promise<void> }): Promise<{ panel: Fak
 }
 
 function reset() {
-  ui.picks.length = ui.inputs.length = ui.messages.length = updates.length = 0;
+  ui.picks.length = ui.inputs.length = ui.messages.length = editor.settings.updates.length = 0;
   ui.file = ui.modal = ui.errorChoice = undefined;
   raw.workspace = raw.global = undefined;
-  trusted = true;
+  editor.workspace.trusted = true;
 }
 
 /** A workspace with an app.db whose rows were logged in the last few minutes. */
 function workspaceDatabase(): string {
-  folder = mkdtempSync(join(tmpdir(), 'logline-workspace-'));
+  const folder = mkdtempSync(join(tmpdir(), 'logline-workspace-'));
+  editor.workspace.folders = [folder];
   const file = join(folder, 'app.db');
   const { DatabaseSync } = require('node:sqlite') as {
     DatabaseSync: new (path: string) => { exec(sql: string): void; close(): void };
@@ -266,7 +258,7 @@ test(
       },
       'saved',
     );
-    assert.deepEqual(updates, [
+    assert.deepEqual(updates(), [
       {
         value: [
           {
@@ -307,7 +299,7 @@ test('a connection that cannot be reached is reported in the form, keeps what wa
   // An incomplete draft is answered with what is missing, without connecting.
   const incomplete = await panel.send({ type: 'test', draft: { ...form, user: '' } }, 'tested');
   assert.deepEqual(incomplete, { type: 'tested', ok: false, error: 'Enter the user to sign in as' });
-  assert.equal(updates.length, 0);
+  assert.equal(updates().length, 0);
   assert.equal(secrets.size, 0);
   panel.post({ type: 'cancel' });
   assert.equal(panel.disposed, true);
@@ -371,7 +363,7 @@ test(
 
 test('connections stay closed in untrusted workspaces', async () => {
   reset();
-  trusted = false;
+  editor.workspace.trusted = false;
   raw.workspace = [{ id: 'app', type: 'sqlite', path: 'app.db', logs: { table: 't', timestamp: 'ts' } }];
   const { manager, registry } = setup();
   await manager.fetch('app', '', '1h');
@@ -400,7 +392,7 @@ test('removing a connection takes it out of settings, and forgets its password w
   secrets.set(secretKey(orders), 'pw');
   ui.modal = undefined;
   await manager.remove('orders');
-  assert.equal(updates.length, 0, 'cancelled');
+  assert.equal(updates().length, 0, 'cancelled');
   ui.modal = 'Remove';
   await manager.remove('orders');
   assert.deepEqual(raw.workspace, [{ id: 'other', type: 'sqlite', path: 'x.db' }, 'kept as it was']);
@@ -638,7 +630,7 @@ test('a Datadog site that cannot be reached is reported in the form and not save
   const tested = await panel.send({ type: 'test', draft: form }, 'tested');
   assert.equal(tested.ok, false);
   assert.match(tested.error, /Could not reach Datadog/);
-  assert.equal(updates.length, 0);
+  assert.equal(updates().length, 0);
   manager.dispose();
 });
 
@@ -991,7 +983,7 @@ test('editing a connection replaces it where it is kept, and keeps its id and sa
   );
   assert.match(changed.error, /changed since the last test/);
   await panel.send({ type: 'save', draft: form, mapping: { table: 'events', timestamp: 'at', level: 'lvl' } }, 'saved');
-  assert.deepEqual(updates, [
+  assert.deepEqual(updates(), [
     {
       value: [
         {
