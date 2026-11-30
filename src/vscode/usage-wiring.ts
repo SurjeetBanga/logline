@@ -32,11 +32,12 @@ export function attachUsage(services: CountingServices, usage: Usage | undefined
     usage && (() => usage.record('error', { area: 'capture', code: 'stream_failed' }));
   services.terminalCapture.checked =
     usage &&
-    ((integrated, shell) => {
+    ((integrated, shell, late) => {
       const path = shell ?? vscode.env.shell;
       const setting = vscode.workspace.getConfiguration?.('terminal.integrated')?.get?.('shellIntegration.enabled');
       usage.terminalChecked(shellKind(path), integrated, {
         variant: shellVariant(path),
+        ...(late ? { late: true } : {}),
         // Turned off in settings is a cause the Status panel can name; left alone it is on.
         ...(integrated ? {} : { settingOff: setting === false }),
       });
