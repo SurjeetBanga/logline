@@ -239,8 +239,8 @@ export function createAnalysis(elements: Elements, state: ViewerState, actions?:
     const patterns = Math.max(analysis.patterns?.length ?? 0, analysis.totals?.patterns ?? 0);
     return [
       { id: 'volume', label: 'Volume', on: analysis.rate?.some((item) => item.count > 0) },
-      { id: 'latency', label: 'Latency', on: analysis.latency?.some((item) => item.count > 0) },
       { id: 'series', label: `Series ${state.series.length}`, on: state.series.length },
+      { id: 'latency', label: 'Latency', on: analysis.latency?.some((item) => item.count > 0) },
       {
         id: 'operations',
         label: `Requests ${count(analysis.totals?.operations ?? analysis.operations?.length ?? 0)}`,
@@ -276,12 +276,11 @@ export function createAnalysis(elements: Elements, state: ViewerState, actions?:
       'Volume by level',
     );
     volume.children[0].append(series.addButton());
-    content.append(
-      volume,
-      chrome.decorate(charts.latencyChart(analysis.latency ?? [], analysis.range), 'latency', 'Latency'),
-    );
+    content.append(volume);
+    // The series sit right under the volume chart whose header adds them, so the form opens by its button.
     const charted = series.section(analysis);
     if (charted) content.append(charted);
+    content.append(chrome.decorate(charts.latencyChart(analysis.latency ?? [], analysis.range), 'latency', 'Latency'));
     const requests = operations.section(analysis);
     if (requests) content.append(requests);
     content.append(sections.errorSection(analysis));

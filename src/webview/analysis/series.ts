@@ -39,7 +39,7 @@ function numericFields(analysis: AnalysisResult, series: SeriesSpec[]): string[]
 
 /**
  * The Analyze tab's own series: a small line chart for each search or numeric field the reader chose, under the
- * volume and latency charts and on their time axis. A form adds one or changes it; the series are kept in the
+ * volume chart and on its time axis. A form adds one or changes it; the series are kept in the
  * panel's saved state and sent with every analysis.
  */
 export function createSeries(
@@ -56,8 +56,8 @@ export function createSeries(
 ) {
   /** The form while it is open: the series it changes, if any, and what it holds, which a redraw keeps. */
   let draft: { id?: string; query: string; measure: string } | undefined;
-  /** Bring the series into view once drawn, after one was added from a row. */
-  let reveal = false;
+  /** What to bring into view once drawn: the series, after one was added from a row, or the form just opened. */
+  let reveal: 'section' | 'form' | undefined;
   const newId = () => `${Date.now().toString(36)}${state.series.length}`;
 
   function open(spec?: Partial<SeriesSpec>) {
@@ -66,6 +66,9 @@ export function createSeries(
       query: spec ? (spec.query ?? '') : search(),
       measure: spec?.field ? `${spec.measure}:${spec.field}` : 'count',
     };
+    // The form is in the section even when it was collapsed, and below the fold of a short panel.
+    state.collapsedSections.delete('series');
+    reveal = 'form';
     redraw();
   }
 
@@ -97,7 +100,8 @@ export function createSeries(
       changed();
       analyzed = true;
     }
-    reveal = true;
+    state.collapsedSections.delete('series');
+    reveal = 'section';
     redraw();
     return analyzed;
   }
@@ -202,10 +206,19 @@ export function createSeries(
     return chrome.decorate(element, 'series', 'Series');
   }
 
-  /** After a draw: a series just added from a row comes into view, with focus on its section, which redraws keep. */
+  /**
+   * After a draw: a series just added from a row comes into view, with focus on its section, and a form just opened
+   * with focus on its search. Redraws keep either.
+   */
   function drawn() {
-    if (reveal) view()?.querySelector<HTMLElement>('[data-toggle="series"]')?.focus();
-    reveal = false;
+    const target = view()?.querySelector<HTMLElement>(
+      reveal === 'form' ? '[data-filter="series"]' : '[data-toggle="series"]',
+    );
+    if (reveal && target) {
+      target.focus();
+      target.scrollIntoView({ block: 'nearest' });
+    }
+    reveal = undefined;
   }
 
   return { section, addButton, add, drawn };
