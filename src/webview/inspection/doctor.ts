@@ -224,7 +224,7 @@ export function createDoctor(
     if (panel.contains(target)) hostActionTaken(action);
     return true;
   }
-  scope.listen(panel, 'click', handleAction);
+  scope.click(panel, handleAction);
 
   return { receive, handleAction, revision: () => revision };
 }

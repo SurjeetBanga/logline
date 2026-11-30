@@ -97,8 +97,8 @@ export function createTraceList(
     if (actions.visible()) elements.tracesStatus.textContent = `Could not load traces: ${message}`;
   }
 
-  scope.listen(elements.tracesStartReceiver, 'click', () => actions.startReceiver());
-  scope.listen(elements.tracesRows, 'click', (event) => {
+  scope.click(elements.tracesStartReceiver, () => actions.startReceiver());
+  scope.click(elements.tracesRows, (event) => {
     const row = (event.target as HTMLElement).closest<HTMLElement>('[data-trace-id]');
     if (!row?.dataset.traceId) return;
     open(row.dataset.traceId);

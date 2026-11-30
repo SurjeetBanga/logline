@@ -13,6 +13,7 @@ import { createOperations, MIN_OPERATIONS } from './operations';
 import { createChrome } from './section-chrome';
 import { createFilters } from './section-filter';
 import { createSections } from './sections';
+import { createSeries } from './series';
 import { createPaging } from './show-more';
 import { createTimeCharts } from './time-charts';
 import type { TimeWindow } from './zoom';
@@ -34,6 +35,8 @@ export interface AnalysisActions {
   compare?(window?: TimeWindow): void;
   /** Show a trace in the Traces tab. */
   openTrace?(traceId: string): void;
+  /** The current search, which a new series starts from. */
+  query?(): string;
 }
 
 /** The controls a redraw puts focus back on, by the data attribute that names them. */
@@ -50,6 +53,8 @@ const FOCUS_KEYS = [
   'filter',
   'sort',
   'gap',
+  'series',
+  'chart',
 ] as const;
 
 /**
@@ -57,7 +62,7 @@ const FOCUS_KEYS = [
  * way into the matching logs.
  */
 export function createAnalysis(elements: Elements, state: ViewerState, actions?: AnalysisActions, scope?: EventScope) {
-  scope?.listen(elements.analysisContent, 'click', (event) => {
+  scope?.click(elements.analysisContent, (event) => {
     chrome.outside(event);
     const investigate = (event.target as Element).closest?.<HTMLElement>('.group-investigate');
     if (investigate?.classList.contains('group-investigate')) {
@@ -69,6 +74,8 @@ export function createAnalysis(elements: Elements, state: ViewerState, actions?:
       actions?.openTrace?.(trace.dataset.trace!);
       return;
     }
+    const chart = (event.target as Element).closest?.<HTMLElement>('[data-chart]');
+    if (chart?.dataset.chart) return series.add(chart.dataset.chart);
     const target = (event.target as Element).closest?.<HTMLElement | SVGElement>('[data-term], [data-source]');
     if (!target || !actions) return;
     if (target.dataset.source !== undefined) actions.selectSource(target.dataset.source);
@@ -141,6 +148,18 @@ export function createAnalysis(elements: Elements, state: ViewerState, actions?:
     filters,
   );
   const operations = createOperations(paging, chrome, () => actions?.more?.(), redraw);
+  const series = createSeries(
+    state,
+    charts,
+    chrome,
+    redraw,
+    () => {
+      actions?.save?.();
+      actions?.more?.();
+    },
+    () => actions?.query?.() ?? '',
+    () => elements.analysisContent,
+  );
 
   function tile(label: string, value: string, detail?: string, tone?: 'error') {
     const element = create('div', tone ? `analysis-tile tone-${tone}` : 'analysis-tile');
@@ -218,6 +237,7 @@ export function createAnalysis(elements: Elements, state: ViewerState, actions?:
     return [
       { id: 'volume', label: 'Volume', on: analysis.rate?.some((item) => item.count > 0) },
       { id: 'latency', label: 'Latency', on: analysis.latency?.some((item) => item.count > 0) },
+      { id: 'series', label: `Series ${state.series.length}`, on: state.series.length },
       {
         id: 'operations',
         label: `Requests ${count(analysis.totals?.operations ?? analysis.operations?.length ?? 0)}`,
@@ -247,20 +267,18 @@ export function createAnalysis(elements: Elements, state: ViewerState, actions?:
       content.append(note);
     }
     // Volume and latency share one time axis, one under the other, so a spike lines up in both.
+    const volume = chrome.decorate(
+      charts.volumeChart(analysis.rate ?? [], analysis.errors ?? [], analysis.range, analysis.warnings, analysis.gaps),
+      'volume',
+      'Volume by level',
+    );
+    volume.children[0].append(series.addButton());
     content.append(
-      chrome.decorate(
-        charts.volumeChart(
-          analysis.rate ?? [],
-          analysis.errors ?? [],
-          analysis.range,
-          analysis.warnings,
-          analysis.gaps,
-        ),
-        'volume',
-        'Volume by level',
-      ),
+      volume,
       chrome.decorate(charts.latencyChart(analysis.latency ?? [], analysis.range), 'latency', 'Latency'),
     );
+    const charted = series.section(analysis);
+    if (charted) content.append(charted);
     const requests = operations.section(analysis);
     if (requests) content.append(requests);
     content.append(sections.errorSection(analysis));
@@ -291,6 +309,7 @@ export function createAnalysis(elements: Elements, state: ViewerState, actions?:
     refocus?.focus();
     if (input && refocus) (refocus as HTMLInputElement).setSelectionRange(...caret);
     chrome.drawn();
+    series.drawn();
     crosshair.restore();
   }
 

@@ -81,6 +81,8 @@ export function createSharePanel(
     panel: HTMLElement,
   ) => { open(): void; close(restore?: boolean): void },
 ) {
+  // Shorter than `api.postMessage` at each of this module's many requests, once minified.
+  const post: WebviewApi['postMessage'] = (request) => api.postMessage(request);
   let sharing = false;
   let scopeAll = true;
   let signature = '';
@@ -106,9 +108,9 @@ export function createSharePanel(
         const agent = row.connect;
         const connect = create('button', 'share-connect', 'Connect…');
         connect.title = `Register Logline's MCP server and skills with ${row.name}`;
-        scope.listen(connect, 'click', () => {
+        scope.click(connect, () => {
           popover.close();
-          api.postMessage({ type: 'connectAgent', agent });
+          post({ type: 'connectAgent', agent });
         });
         item.append(connect);
       }
@@ -126,8 +128,8 @@ export function createSharePanel(
       toggle.title = connection.agents
         ? `Agents may fetch logs from ${connection.label}. Click to stop them.`
         : `Let agents you share with fetch logs from ${connection.label}`;
-      scope.listen(toggle, 'click', () =>
-        api.postMessage({ type: 'connectionAgents', connectionId: connection.id, enabled: !connection.agents }),
+      scope.click(toggle, () =>
+        post({ type: 'connectionAgents', connectionId: connection.id, enabled: !connection.agents }),
       );
       item.append(name, toggle);
       return item;
@@ -136,29 +138,27 @@ export function createSharePanel(
 
   // The button and Start sharing both share what the panel's scope says.
   const toggleSharing = () => {
-    if (sharing) api.postMessage({ type: 'stopSharing' });
-    else if (scopeAll) api.postMessage({ type: 'shareWithAgent' });
-    else api.postMessage({ type: 'shareWithAgent', chooseRuns: true });
+    if (sharing) post({ type: 'stopSharing' });
+    else if (scopeAll) post({ type: 'shareWithAgent' });
+    else post({ type: 'shareWithAgent', chooseRuns: true });
   };
-  scope.listen(elements.shareAgent, 'click', toggleSharing);
-  scope.listen(elements.shareToggle, 'click', toggleSharing);
+  scope.click(elements.shareAgent, toggleSharing);
+  scope.click(elements.shareToggle, toggleSharing);
   // Everything takes effect at once while sharing; otherwise it is what Start sharing shares.
   scope.listen(elements.shareScopeAll, 'change', () => {
     scopeAll = true;
     elements.shareSpecificRuns.hidden = true;
-    if (sharing) api.postMessage({ type: 'shareWithAgent' });
+    if (sharing) post({ type: 'shareWithAgent' });
   });
   scope.listen(elements.shareScopeRuns, 'change', () => {
     scopeAll = false;
     elements.shareSpecificRuns.hidden = false;
-    if (sharing) api.postMessage({ type: 'shareWithAgent', chooseRuns: true });
+    if (sharing) post({ type: 'shareWithAgent', chooseRuns: true });
   });
-  scope.listen(elements.shareSpecificRuns, 'click', () =>
-    api.postMessage({ type: 'shareWithAgent', chooseRuns: true }),
-  );
-  scope.listen(elements.statusAction, 'click', () => {
+  scope.click(elements.shareSpecificRuns, () => post({ type: 'shareWithAgent', chooseRuns: true }));
+  scope.click(elements.statusAction, () => {
     popover.close();
-    api.postMessage({ type: 'showStatus' });
+    post({ type: 'showStatus' });
   });
 
   return {

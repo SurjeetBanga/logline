@@ -38,7 +38,7 @@ export function createFilterActions(
         : `${on ? 'Showing' : 'Show'} only logs from code changed since the last commit (${numberFormat.format(changedFiles)} ${changedFiles === 1 ? 'file' : 'files'}): the statement that logged them, or a stack frame in their exception, is on a changed line`;
   }
 
-  scope.listen(elements.copyResults, 'click', () => {
+  scope.click(elements.copyResults, () => {
     if (!hasActiveFilter()) return;
     api.postMessage({
       type: 'copyFiltered',
@@ -49,14 +49,14 @@ export function createFilterActions(
     });
   });
 
-  scope.listen(elements.saveSearch, 'click', () => {
+  scope.click(elements.saveSearch, () => {
     for (const popover of popovers) popover.close();
     elements.saveSearchName.value = search.query() || '';
     elements.saveSearchDialog.showModal();
     elements.saveSearchName.select?.();
   });
 
-  scope.listen(elements.saveSearchCancel, 'click', () => elements.saveSearchDialog.close());
+  scope.click(elements.saveSearchCancel, () => elements.saveSearchDialog.close());
 
   scope.listen(elements.saveSearchForm, 'submit', (event) => {
     event.preventDefault();
@@ -71,7 +71,7 @@ export function createFilterActions(
     });
   });
 
-  scope.listen(elements.changedOnly, 'click', () => {
+  scope.click(elements.changedOnly, () => {
     search.setQuery(withChangedScope(search.query(), !hasChangedScope(search.query())), true);
   });
 
@@ -85,9 +85,9 @@ export function createFilterActions(
     });
   }
 
-  scope.listen(elements.export, 'click', () => exportRequest('export'));
+  scope.click(elements.export, () => exportRequest('export'));
 
-  scope.listen(elements.breakOnLogs, 'click', () =>
+  scope.click(elements.breakOnLogs, () =>
     api.postMessage({ type: 'breakOnQuery', query: search.query(), levels: state.currentLevels() }),
   );
 

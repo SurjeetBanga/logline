@@ -62,9 +62,12 @@ test.describe('the inspector', () => {
     await expect(handle).toBeVisible();
 
     await page.setViewportSize({ width: 899, height: 600 });
-    ({ table, inspector: box } = await boxes());
+    // The table fits its columns to the new width once the resize is observed, a frame later.
+    await expect(async () => {
+      ({ table, inspector: box } = await boxes());
+      expect(box.width, 'as wide as the list').toBeGreaterThan(table.width - 40);
+    }).toPass();
     expect(box.y, 'below the list').toBeGreaterThanOrEqual(table.y);
-    expect(box.width, 'as wide as the list').toBeGreaterThan(table.width - 40);
     await expect(handle, 'no edge to drag below the list').toBeHidden();
   });
 

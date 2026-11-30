@@ -69,7 +69,7 @@ export function createViews(
   }
 
   for (const name of TABS) {
-    scope.listen(tabs[name], 'click', () => activate(name));
+    scope.click(tabs[name], () => activate(name));
     scope.listen(tabs[name], 'keydown', (event) => {
       const visible = TABS.filter((tab) => !tabs[tab].hidden);
       const index = visible.indexOf(name);

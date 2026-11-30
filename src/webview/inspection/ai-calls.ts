@@ -124,7 +124,7 @@ export function createAiCalls(
     const row = (target as HTMLElement | null)?.closest<HTMLElement>('[data-span-id]');
     if (row?.dataset.traceId && row.dataset.spanId) open(row.dataset.traceId, row.dataset.spanId);
   }
-  scope.listen(elements.aiCallRows, 'click', (event) => openRow(event.target));
+  scope.click(elements.aiCallRows, (event) => openRow(event.target));
   scope.listen(elements.aiCallRows, 'keydown', (event) => {
     const key = (event as KeyboardEvent).key;
     if (key !== 'Enter' && key !== ' ') return;
@@ -132,18 +132,18 @@ export function createAiCalls(
     openRow(event.target);
   });
   scope.listen(elements.aiCallsFilter, 'input', render);
-  scope.listen(elements.aiCallTrace, 'click', () => {
+  scope.click(elements.aiCallTrace, () => {
     if (current) actions.showTrace(current.traceId);
   });
-  scope.listen(elements.aiCallCopy, 'click', () => {
+  scope.click(elements.aiCallCopy, () => {
     if (current) api.postMessage({ type: 'copyAiCall', ...current });
   });
   const step = (offset: number) => {
     const target = detail?.conversation[detail.position + offset];
     if (target) open(target.traceId, target.spanId);
   };
-  scope.listen(elements.aiCallPrevious, 'click', () => step(-1));
-  scope.listen(elements.aiCallNext, 'click', () => step(1));
+  scope.click(elements.aiCallPrevious, () => step(-1));
+  scope.click(elements.aiCallNext, () => step(1));
 
   /**
    * The snapshot's call count: keeps the shown list current, and shows the

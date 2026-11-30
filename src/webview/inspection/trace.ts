@@ -100,7 +100,7 @@ export function createTraceView(
   }
 
   // A hotspot leads to the first span of its operation in the waterfall.
-  scope.listen(elements.traceHotspotList, 'click', (event) => {
+  scope.click(elements.traceHotspotList, (event) => {
     const button = (event.target as HTMLElement).closest<HTMLElement>('.trace-hotspot');
     const span =
       button &&
@@ -115,11 +115,11 @@ export function createTraceView(
     void row.offsetWidth; // restart the animation when the same hotspot is chosen again
     row.classList.add('trace-flash');
   });
-  scope.listen(elements.traceFilter, 'click', () => {
+  scope.click(elements.traceFilter, () => {
     if (!current) return;
     actions.applyQuery(`traceId:${current}`);
   });
-  scope.listen(elements.traceRows, 'click', (event) => {
+  scope.click(elements.traceRows, (event) => {
     const chip = (event.target as HTMLElement).closest<HTMLElement>('.trace-genai');
     if (chip?.dataset.spanId && current) {
       actions.openAiCall(current, chip.dataset.spanId);
@@ -141,7 +141,7 @@ export function createTraceView(
     const row = (event.target as HTMLElement).closest<HTMLElement>('.trace-span');
     if (row?.dataset.spanId) toggle(row.dataset.spanId);
   });
-  scope.listen(elements.traceCopyId, 'click', () => {
+  scope.click(elements.traceCopyId, () => {
     if (current) api.postMessage({ type: 'copySpan', traceId: current });
   });
   // One span row is a tab stop; the arrow keys move between them and Enter or Space opens one.

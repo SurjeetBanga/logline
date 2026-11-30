@@ -19,14 +19,14 @@ export function createLogsStep(ctx: FormContext) {
       logs.replaceChildren(
         h(
           'p',
-          { className: 'hint' },
+          'hint',
           ready ? `${kind.label} logs need no table. ${kind.fields ?? ''}`.trim() : 'Test the connection first.',
         ),
       );
       return;
     }
     if (!ready || s.test.state !== 'ok') {
-      logs.replaceChildren(h('p', { className: 'hint' }, 'Test the connection to list its tables.'));
+      logs.replaceChildren(h('p', 'hint', 'Test the connection to list its tables.'));
       return;
     }
     const query = s.draft.type === 'mongodb' ? 'queries' : 'SQL';
@@ -54,17 +54,17 @@ export function createLogsStep(ctx: FormContext) {
     const children: Child[] = [
       h(
         'div',
-        { className: 'field' },
+        'field',
         h(
           'label',
           { for: 'field-table' },
           h('span', {}, `Log ${word}`),
-          required ? undefined : h('span', { className: 'required' }, ' optional'),
+          required ? undefined : h('span', 'required', ' optional'),
         ),
         select,
         h(
           'div',
-          { className: 'hint' },
+          'hint',
           required
             ? tables.length
               ? `Choose the data stream, index pattern, or index whose documents are log events, then the fields that hold their time, level, and message.`
@@ -76,8 +76,8 @@ export function createLogsStep(ctx: FormContext) {
       ),
     ];
     if (s.table) {
-      if (s.columnsState === 'loading') children.push(h('p', { className: 'hint' }, `Reading ${s.table}…`));
-      else if (s.columnsState === 'failed') children.push(h('p', { className: 'error' }, s.columnsError));
+      if (s.columnsState === 'loading') children.push(h('p', 'hint', `Reading ${s.table}…`));
+      else if (s.columnsState === 'failed') children.push(h('p', 'error', s.columnsError));
       else if (s.columnsState === 'ready') children.push(mappingGrid(), act.preview());
     }
     logs.replaceChildren(...children.filter((child): child is Node => !!child && typeof child !== 'string'));
@@ -103,12 +103,8 @@ export function createLogsStep(ctx: FormContext) {
   function mappingGrid(): HTMLElement {
     return h(
       'div',
-      { className: 'mapping', role: 'group', 'aria-label': 'Which column holds what' },
-      h(
-        'p',
-        { className: 'hint' },
-        'Logline guessed these from the column names. Every other column becomes a searchable field.',
-      ),
+      { class: 'mapping', role: 'group', 'aria-label': 'Which column holds what' },
+      h('p', 'hint', 'Logline guessed these from the column names. Every other column becomes a searchable field.'),
       ...MAPPED_FIELDS.map((role) => {
         const id = `map-${role}`;
         const select = h(
@@ -138,15 +134,10 @@ export function createLogsStep(ctx: FormContext) {
         );
         return h(
           'div',
-          { className: `mapping-row${role === 'timestamp' && !s.mapping.timestamp ? ' missing' : ''}` },
-          h(
-            'label',
-            { for: id },
-            ROLE_LABELS[role],
-            role === 'timestamp' ? h('span', { className: 'required' }, ' required') : '',
-          ),
+          `mapping-row${role === 'timestamp' && !s.mapping.timestamp ? ' missing' : ''}`,
+          h('label', { for: id }, ROLE_LABELS[role], role === 'timestamp' ? h('span', 'required', ' required') : ''),
           select,
-          h('span', { className: 'sample', title: sampleOf(s.mapping[role]) }, sampleOf(s.mapping[role])),
+          h('span', { class: 'sample', title: sampleOf(s.mapping[role]) }, sampleOf(s.mapping[role])),
         );
       }),
     );

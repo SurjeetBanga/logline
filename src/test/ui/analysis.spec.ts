@@ -266,4 +266,58 @@ test.describe('the Analyze sections', () => {
     await expect(page.getByRole('tab', { name: 'Logs' })).toHaveAttribute('aria-selected', 'true');
     await expect(page.locator('#searchChips')).toContainText('region:"eu-west-1"');
   });
+
+  test('a series added with + Series is charted, kept after a reload, in the crosshair, and removed', async ({
+    openPanel,
+  }) => {
+    const panel = await openPanel();
+    const { page } = panel;
+    await page.getByRole('tab', { name: 'Analyze' }).click();
+    await answer(panel, analysis as typeof withGaps);
+    const content = page.locator('#analysisContent');
+    await content.getByRole('button', { name: '+ Series' }).click();
+    await content.getByRole('textbox', { name: 'Search to chart, such as cache miss' }).fill('cache miss');
+    await content.getByRole('button', { name: 'Add', exact: true }).click();
+    /** Answers the latest request with a spike at bucket 10 for each series it asks for. */
+    const chart = async () => {
+      const requests = (await panel.posted()).filter((posted) => posted.type === 'analysis');
+      const asked = requests.at(-1)!;
+      const series = ((asked.series ?? []) as { id: string }[]).map(({ id }) => ({
+        id,
+        buckets: Array.from({ length: 24 }, (_, bucket) => (bucket === 10 ? 40 : 2)),
+        anomalous: Array.from({ length: 24 }, (_, bucket) => bucket === 10),
+      }));
+      await panel.post({ ...analysis, requestId: asked.requestId, analysis: { ...analysis.analysis, series } });
+      return asked;
+    };
+    const asked = await chart();
+    expect(asked.series).toEqual([{ id: expect.any(String), query: 'cache miss', measure: 'count' }]);
+    const section = content.locator('[data-section="series"]');
+    await expect(section.locator('.series-chart')).toBeVisible();
+    await expect(section).toContainText('up to 40');
+    await expect(content.locator('.jump-chip[data-jump="series"]')).toHaveText('Series 1');
+    await panel.fits('a series charted');
+    // The crosshair over the volume chart lists the series' value at the same time.
+    const volume = content.locator('.volume-chart');
+    await volume.scrollIntoViewIfNeeded();
+    const box = (await volume.boundingBox())!;
+    await page.mouse.move(box.x + box.width * (10.5 / 24), box.y + box.height / 2);
+    await expect(content.locator('.chart-tooltip')).toContainText('cache miss40');
+    // Kept in the panel's state: a reload asks for it again at once.
+    await page.reload();
+    await chart();
+    await expect(section.locator('.series-chart')).toBeVisible();
+    await section.getByRole('button', { name: 'Remove' }).click();
+    await expect(section).toHaveCount(0);
+    const removed = (await panel.posted()).filter((posted) => posted.type === 'analysis').at(-1)!;
+    expect(removed.series).toBeUndefined();
+    // Chart over time, beside a pattern, adds a series for its search.
+    const pattern = content.locator('[data-section="patterns"] .group-item').first();
+    await pattern.scrollIntoViewIfNeeded();
+    await pattern.hover();
+    await pattern.getByRole('button', { name: 'Chart over time' }).click();
+    const charted = await chart();
+    expect(charted.series).toEqual([{ id: expect.any(String), query: 'message:"responded in"', measure: 'count' }]);
+    await expect(section).toBeInViewport();
+  });
 });

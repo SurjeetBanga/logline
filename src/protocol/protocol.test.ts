@@ -382,6 +382,33 @@ test('an analysis request contrasts a window only when its ends are finite and i
   assert.equal(focus(undefined), undefined);
 });
 
+test('an analysis request charts at most six series, each with a short id and the field its measure needs', () => {
+  const series = (value: unknown) =>
+    (parseViewRequest({ type: 'analysis', series: value }) as { series?: unknown }).series;
+  assert.deepEqual(
+    series([
+      { id: 'a', query: 'cache miss', measure: 'count', extra: 1 },
+      { id: 'b', field: 'queue.depth', measure: 'max' },
+      { id: 'c', query: 'path:/a', field: 'durationMs', measure: 'p95' },
+    ]),
+    [
+      { id: 'a', query: 'cache miss', measure: 'count' },
+      { id: 'b', field: 'queue.depth', measure: 'max' },
+      { id: 'c', query: 'path:/a', field: 'durationMs', measure: 'p95' },
+    ],
+  );
+  // A count keeps no field; avg, p95, and max need one with a field's name.
+  assert.deepEqual(series([{ id: 'a', field: 'ms', measure: 'count' }]), [{ id: 'a', measure: 'count' }]);
+  assert.equal(series([{ id: 'a', measure: 'avg' }]), undefined);
+  assert.equal(series([{ id: 'a', field: 'x y', measure: 'avg' }]), undefined);
+  assert.equal(series([{ id: 'x'.repeat(41), measure: 'count' }]), undefined);
+  assert.equal(series([{ id: 'a', query: 'q'.repeat(501), measure: 'count' }]), undefined);
+  assert.equal(series([{ id: 'a', measure: 'median' }]), undefined);
+  assert.equal((series(Array.from({ length: 9 }, (_, i) => ({ id: `s${i}`, measure: 'count' }))) as []).length, 6);
+  assert.equal(series({ id: 'a', measure: 'count' }), undefined);
+  assert.equal(series(undefined), undefined);
+});
+
 test('investigate messages keep a short search and need an event id', () => {
   assert.deepEqual(parseViewRequest({ type: 'investigate', id: 3 }), { type: 'investigate', id: 3 });
   // Where it was started is kept only as one of its two names.

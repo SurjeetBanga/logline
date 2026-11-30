@@ -11,17 +11,17 @@ export function createDatabases(ctx: FormContext) {
     const name = s.draft.type === 'mysql' ? 'MySQL' : 'Postgres';
     const example =
       s.draft.type === 'mysql' ? 'mysql://user@db.example.com:3306/app' : 'postgres://user@db.example.com:5432/app';
-    const urlPreview = h('code', { className: 'url-preview' }, draftUrl(s.draft) || '—');
+    const urlPreview = h('code', 'url-preview', draftUrl(s.draft) || '—');
     const iamHint = h(
       'div',
-      { className: 'hint callout', hidden: !(suggestsIam(s.draft) && s.draft.auth === 'password') },
+      { class: 'hint callout', hidden: !(suggestsIam(s.draft) && s.draft.auth === 'password') },
       'This is an Amazon RDS or Aurora host: it can sign in with an AWS IAM token instead of a password.',
     );
     const refresh = () => {
       urlPreview.textContent = draftUrl(s.draft) || '—';
       iamHint.hidden = !(suggestsIam(s.draft) && s.draft.auth === 'password');
     };
-    const urlError = h('div', { className: 'error', id: 'error-url-entry', hidden: true });
+    const urlError = h('div', { class: 'error', id: 'error-url-entry', hidden: true });
     const urlInput = h('input', {
       id: 'field-url-entry',
       type: 'text',
@@ -57,22 +57,22 @@ export function createDatabases(ctx: FormContext) {
       s.entry === 'url'
         ? h(
             'div',
-            { className: 'field wide' },
+            'field wide',
             h('label', { for: 'field-url-entry' }, `${name} URL`),
             urlInput,
-            h('div', { className: 'hint' }, 'A password in the URL moves to the password field below.'),
+            h('div', 'hint', 'A password in the URL moves to the password field below.'),
             urlError,
           )
         : h(
             'div',
-            { className: 'grid server' },
+            'grid server',
             field('host', 'Host', { placeholder: 'db.example.com', onInput: (value) => set('host', value) }),
             field('port', 'Port', { inputMode: 'numeric', onInput: (value) => set('port', value) }),
             field('database', 'Database', { onInput: (value) => set('database', value) }),
             field('user', 'User', { onInput: (value) => set('user', value) }),
             h(
               'label',
-              { className: 'check wide' },
+              'check wide',
               h('input', {
                 type: 'checkbox',
                 checked: s.draft.ssl || s.draft.auth === 'iam',
@@ -85,7 +85,7 @@ export function createDatabases(ctx: FormContext) {
               }),
               'Require TLS, checking the server’s certificate',
             ),
-            h('div', { className: 'wide hint' }, 'URL: ', urlPreview),
+            h('div', 'wide hint', 'URL: ', urlPreview),
           );
     function set(key: 'host' | 'port' | 'user' | 'database', value: string) {
       s.draft[key] = value;
@@ -177,11 +177,11 @@ export function createDatabases(ctx: FormContext) {
     return [
       h(
         'div',
-        { className: 'field wide' },
+        'field wide',
         h('label', { for: 'field-path' }, 'Database file'),
         h(
           'div',
-          { className: 'inline' },
+          'inline',
           h('input', {
             id: 'field-path',
             type: 'text',
@@ -200,18 +200,18 @@ export function createDatabases(ctx: FormContext) {
           }),
           h(
             'button',
-            { type: 'button', className: 'secondary', onclick: () => api.postMessage({ type: 'browse' }) },
+            { type: 'button', class: 'secondary', onclick: () => api.postMessage({ type: 'browse' }) },
             'Browse…',
           ),
         ),
         h(
           'div',
-          { className: 'hint' },
+          'hint',
           s.outsideWorkspace
             ? 'This file is outside the workspace, so its full path is saved and the setting only works on this machine.'
             : 'A file inside the workspace is saved relative to it, so the setting works on every clone. It is opened read-only.',
         ),
-        h('div', { className: 'error', id: 'error-path', 'data-error-for': 'path', hidden: true }),
+        h('div', { class: 'error', id: 'error-path', 'data-error-for': 'path', hidden: true }),
       ),
     ];
   }

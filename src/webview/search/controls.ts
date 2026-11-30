@@ -147,7 +147,7 @@ export function createSearch(
           const label = create('button', 'filter-chip-label', value);
           label.title = `Edit filter: ${value}`;
           label.ariaLabel = `Edit filter: ${value}`;
-          scope.listen(label, 'click', (event) => {
+          scope.click(label, (event) => {
             event.stopPropagation();
             beginEdit(index);
           });
@@ -173,7 +173,7 @@ export function createSearch(
         remove.append(cross);
         remove.title = `Remove filter: ${value}`;
         remove.ariaLabel = `Remove filter: ${value}`;
-        scope.listen(remove, 'click', (event) => {
+        scope.click(remove, (event) => {
           event.stopPropagation();
           removeAt(index);
         });
@@ -294,7 +294,7 @@ export function createSearch(
       ['None', false],
     ] as const) {
       const button = create('button', '', label);
-      scope.listen(button, 'click', (event) => {
+      scope.click(button, (event) => {
         // buildLevelMenu() below replaces this button's DOM node, detaching it
         // before the document-level click listener runs in the bubble phase —
         // without stopping propagation here, container.contains(event.target)
@@ -334,7 +334,7 @@ export function createSearch(
     const makeButton = (item: SavedSearch, label: string, removable = false) => {
       const button = create('button', 'search-item', label);
       button.title = item.query || item.serverId || '';
-      scope.listen(button, 'click', () => {
+      scope.click(button, () => {
         // A saved query that no longer validates is reported by setQuery.
         // Leave every other filter as is rather than restoring half a search.
         if (!setQuery(item.query || '')) return;
@@ -357,7 +357,7 @@ export function createSearch(
       const remove = create('button', 'search-remove', '×');
       remove.title = 'Delete saved search';
       remove.ariaLabel = `Delete saved search: ${item.name}`;
-      scope.listen(remove, 'click', (event) => {
+      scope.click(remove, (event) => {
         event.stopPropagation();
         api.postMessage({ type: 'deleteSavedSearch', id: item.id });
       });
@@ -405,7 +405,7 @@ export function createSearch(
   scope.listen(elements.search, 'input', () => {
     setError();
   });
-  scope.listen(elements.searchClear, 'click', (event) => {
+  scope.click(elements.searchClear, (event) => {
     event.stopPropagation();
     clear();
   });

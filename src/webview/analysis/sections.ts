@@ -3,6 +3,7 @@ import type { AnalysisResult, ErrorGroup, FieldValues, LogPattern } from '../../
 import { create } from '../dom';
 import { iso } from './analysis-copy';
 import { count, percent } from './chart-parts';
+import { chartable } from './series';
 import type { createChrome } from './section-chrome';
 import type { createFilters } from './section-filter';
 import type { createPaging } from './show-more';
@@ -71,7 +72,7 @@ export function createSections(
     track.append(fill);
     const amount = create('span', 'bar-count', count(value));
     row.append(name, track, amount);
-    return row;
+    return chartable(row, target.term);
   }
 
   function statusSection(statusCodes: AnalysisResult['statusCodes']) {
@@ -224,7 +225,7 @@ export function createSections(
     }
     const patternMax = Math.max(1, ...patterns.map((item) => item.count));
     const rows = groupList(element, 'patterns', 'patterns', patterns, analysis.totals?.patterns, (item) =>
-      groupRow(item, total, patternMax, { level: item.level }),
+      chartable(groupRow(item, total, patternMax, { level: item.level }), item.query),
     );
     return chrome.decorate(element, 'patterns', 'Log patterns', () => ({
       head: ['Count', 'Level', 'Pattern', 'Example'],

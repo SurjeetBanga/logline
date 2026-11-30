@@ -59,7 +59,7 @@ export function createTabRail(
     button.title = action.label;
     button.append(icon(action.icon, 13));
     handlers.set(key, action.onSelect);
-    scope.listen(button, 'click', (event) => {
+    scope.click(button, (event) => {
       event.stopPropagation();
       handlers.get(key)?.();
     });
@@ -136,7 +136,7 @@ export function createTabRail(
       button.append(meta);
     }
     handlers.set(item.key, item.onSelect);
-    scope.listen(button, 'click', () => handlers.get(item.key)?.());
+    scope.click(button, () => handlers.get(item.key)?.());
     wrapper.append(button);
     if (item.actions?.length) {
       wrapper.classList.add('has-actions');
@@ -174,7 +174,7 @@ export function createTabRail(
         ?.focus();
   }
 
-  scope.listen(elements.tabRailToggle, 'click', () => {
+  scope.click(elements.tabRailToggle, () => {
     state.railCollapsed = !collapsed();
     applyCollapsed();
     actions.saveState();

@@ -54,9 +54,7 @@ export function createTestPane(ctx: FormContext) {
   /** Under the test's answer: the tables it can read, or what a s.test is for before one has run. */
   function renderFound(): void {
     if (s.test.state === 'idle') {
-      found.replaceChildren(
-        h('p', { className: 'hint' }, 'Test the connection to see what Logline can reach. Nothing is saved yet.'),
-      );
+      found.replaceChildren(h('p', 'hint', 'Test the connection to see what Logline can reach. Nothing is saved yet.'));
       return;
     }
     const tables = s.test.state === 'ok' ? (s.test.tables ?? []) : [];
@@ -67,14 +65,12 @@ export function createTestPane(ctx: FormContext) {
     const word = connectionKind(s.draft.type).container ?? 'table';
     const shown = tables.slice(0, FOUND_TABLES);
     found.replaceChildren(
-      h('div', { className: 'found-caption' }, `${tables.length} ${word}${tables.length === 1 ? '' : 's'}`),
+      h('div', 'found-caption', `${tables.length} ${word}${tables.length === 1 ? '' : 's'}`),
       h(
         'ul',
-        { className: 'found-list' },
+        'found-list',
         ...shown.map((name) => h('li', { title: name }, name)),
-        tables.length > shown.length
-          ? h('li', { className: 'more' }, `and ${tables.length - shown.length} more`)
-          : undefined,
+        tables.length > shown.length ? h('li', 'more', `and ${tables.length - shown.length} more`) : undefined,
       ),
     );
   }

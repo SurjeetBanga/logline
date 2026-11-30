@@ -2,6 +2,7 @@ import { createContrast, type Contrast, type ContrastTotals } from './analysis-c
 import { createRequestTracker, type OperationStat } from './analysis-requests';
 import { findGaps, type LogGap } from './analysis-gaps';
 import { ANALYSIS_DEFAULTS, type AnalysisLimits } from './analysis-limits';
+import { createSeries, flagAnomalies, percentile, type SeriesResult, type SeriesSpec } from './analysis-series';
 import { maskVariables } from './mask-variables';
 import { extractExceptions } from './errors/exceptions';
 import { canonicalField, numberReader } from './query/query';
@@ -11,6 +12,7 @@ export type { Contrast, ContrastItem } from './analysis-contrast';
 export type { LogGap } from './analysis-gaps';
 export type { AnalysisLimits } from './analysis-limits';
 export type { OperationStat } from './analysis-requests';
+export type { SeriesResult, SeriesSpec } from './analysis-series';
 
 interface AnalysisOptions {
   from?: number;
@@ -22,6 +24,10 @@ interface AnalysisOptions {
   limits?: AnalysisLimits;
   /** Contrast the events in this window with the rest, rather than the errors. */
   focus?: { from: number; to: number };
+  /** Searches and numeric fields to chart over the same buckets as volume. */
+  series?: SeriesSpec[];
+  /** Answers a series search's `changed:true`, as for the Logs search. */
+  changed?: (event: LogEvent) => boolean;
 }
 
 export interface ErrorGroup {
@@ -91,6 +97,8 @@ export interface AnalysisResult {
   gaps?: LogGap[];
   /** Field values far more common among the errors, or in the focus window, than in the rest; left out when none is. */
   contrast?: Contrast;
+  /** The series asked for, in their order; left out when none was. */
+  series?: SeriesResult[];
 }
 
 const TREND_BUCKETS = 10;
@@ -191,17 +199,6 @@ function errorFingerprint(event: LogEvent, message: string): { key: string; loca
     return { key: `${type}@${location}`, location };
   }
   return { key: eventTemplate(event, message) };
-}
-
-// Flags buckets whose value is a clear outlier against the series' own mean/stddev.
-// Deliberately only flags spikes (not dips) and requires a minimum absolute count,
-// so quiet or near-constant series don't get flagged on statistical noise.
-function flagAnomalies(values: number[]): boolean[] {
-  const mean = values.reduce((sum, value) => sum + value, 0) / (values.length || 1);
-  const variance = values.reduce((sum, value) => sum + (value - mean) ** 2, 0) / (values.length || 1);
-  const stddev = Math.sqrt(variance);
-  const threshold = mean + Math.max(stddev * 2.5, mean * 0.5, 1);
-  return values.map((value) => value >= 3 && value > threshold);
 }
 
 // The status and duration fields, with their aliases resolved once: they are read for every event analysed.
@@ -509,10 +506,6 @@ function topValues(
   return facets;
 }
 
-function percentile(sorted: ArrayLike<number>, share: number): number {
-  return sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * share))];
-}
-
 export function analyzeEvents(events: LogEvent[], options: AnalysisOptions = {}): AnalysisResult {
   // Sorted once, for the range and for the silences in it.
   const times = sortedTimes(events);
@@ -526,6 +519,7 @@ export function analyzeEvents(events: LogEvent[], options: AnalysisOptions = {})
   const sources = new Set<string>();
   const requests = createRequestTracker();
   const contrast = createContrast(options.focus);
+  const series = createSeries(options.series, 30, options.changed);
   let errorCount = 0;
   let outside = 0;
   for (const event of events) {
@@ -546,6 +540,7 @@ export function analyzeEvents(events: LogEvent[], options: AnalysisOptions = {})
       continue;
     }
     rate[index].count++;
+    series?.add(event, index);
     if (error) errors[index].count++;
     else if (event.level === 'warn' || event.level === 'warning') warnings[index].count++;
     if (latency !== undefined) latencyBuckets[index].push(latency);
@@ -611,5 +606,6 @@ export function analyzeEvents(events: LogEvent[], options: AnalysisOptions = {})
     ...(gaps.length ? { gaps } : {}),
     ...(operations.operations.length ? { operations: operations.operations } : {}),
     ...(contrasted ? { contrast: contrasted } : {}),
+    ...(series ? { series: series.result() } : {}),
   };
 }

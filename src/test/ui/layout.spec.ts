@@ -298,6 +298,37 @@ test('a populated Analyze view with a Requests table fits', async ({ openPanel }
   await panel.fits('a Requests table with a long operation');
 });
 
+test('Analyze with series and the series form open fits, with a long search', async ({ openPanel }) => {
+  const long = `message:"${'a very long search for one kind of log line '.repeat(4)}"`;
+  const series = [
+    { id: 'a', query: long, measure: 'count' },
+    { id: 'b', query: 'path:/orders', field: 'durationMs', measure: 'p95' },
+  ];
+  const panel = await openPanel({ saved: { series } });
+  const { page } = panel;
+  await page.getByRole('tab', { name: 'Analyze' }).click();
+  const asked = (await panel.posted()).filter((message) => message.type === 'analysis').at(-1)!;
+  const buckets = analysis.analysis.rate.length;
+  await panel.post({
+    ...analysis,
+    requestId: asked.requestId,
+    analysis: {
+      ...analysis.analysis,
+      series: series.map(({ id }) => ({
+        id,
+        buckets: Array.from({ length: buckets }, (_, bucket) => (bucket * 13) % 17),
+        anomalous: Array.from({ length: buckets }, () => false),
+      })),
+    },
+  });
+  const section = page.locator('#analysisContent [data-section="series"]');
+  await expect(section.locator('.series-chart')).toHaveCount(2);
+  await page.locator('#analysisContent').getByRole('button', { name: '+ Series' }).click();
+  await expect(section.getByRole('combobox', { name: 'What to chart' })).toBeVisible();
+  await section.scrollIntoViewIfNeeded();
+  await panel.fits('series, with the form open');
+});
+
 test('what sets errors apart fits, with a long value', async ({ openPanel }) => {
   const panel = await openPanel();
   const { page } = panel;

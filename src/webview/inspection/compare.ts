@@ -282,7 +282,7 @@ export function createCompare(
           selected = selected === row.signature ? undefined : row.signature;
           render(next);
         };
-        scope.listen(element, 'click', choose);
+        scope.click(element, choose);
         scope.listen(element, 'keydown', (event) => {
           if (event.key === 'Enter' || event.key === ' ') {
             event.preventDefault();
@@ -322,7 +322,7 @@ export function createCompare(
     for (const [name, value] of Object.entries(sample.fields)) add(name, value, sample.differs.includes(name));
     const open = create('button', '', 'Surrounding logs');
     open.title = 'Show the logs around this event';
-    scope.listen(open, 'click', () => actions.showContext(sample.id));
+    scope.click(open, () => actions.showContext(sample.id));
     column.append(list, open);
     return column;
   }

@@ -1,6 +1,7 @@
 import type { AnalysisResult } from '../../core/log-analysis';
 import { create } from '../dom';
-import { percent } from './chart-parts';
+import { chartLegend, percent } from './chart-parts';
+import { chartable } from './series';
 import type { createChrome } from './section-chrome';
 
 /**
@@ -17,16 +18,13 @@ export function contrastSection(
   const focus = errors ? 'errors' : 'the window';
   const title = `What sets ${errors ? 'errors' : 'this window'} apart`;
   const element = create('section', 'chart-section chart-wide');
-  const legend = create('div', 'chart-legend');
-  for (const [swatch, label] of [
-    [errors ? 'error' : 'warn', focus],
-    ['ok', 'other logs'],
-  ]) {
-    const entry = create('span', 'chart-legend-item');
-    entry.append(create('span', `chart-legend-swatch swatch-${swatch}`), document.createTextNode(label));
-    legend.append(entry);
-  }
-  element.append(create('h3', '', title), legend);
+  element.append(
+    create('h3', '', title),
+    chartLegend([
+      [errors ? 'error' : 'warn', focus],
+      ['ok', 'other logs'],
+    ]),
+  );
   const shares = (item: (typeof contrast.items)[number]) =>
     [percent(item.focusShare, 1), percent(item.restShare, 1)] as const;
   for (const item of contrast.items) {
@@ -47,7 +45,7 @@ export function contrastSection(
     }
     const lift = item.restShare ? `${item.lift}× more common` : `only in ${errors ? 'errors' : 'window'}`;
     row.append(create('span', 'bar-label', name), track, create('span', 'bar-count', lift));
-    element.append(row);
+    element.append(chartable(row, item.query));
   }
   return chrome.decorate(element, 'contrast', title, () => ({
     head: ['Field', 'Value', `Share of ${focus}`, 'Share of other logs', 'Lift'],

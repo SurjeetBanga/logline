@@ -57,7 +57,7 @@ export function createMenus(elements: Elements, api: WebviewApi, scope: EventSco
   // Copy filtered results is hidden without a filter; keyboard navigation skips it.
   const shownActions = () => actionItems.filter((item) => !item.hidden);
   menuKeys(actionsContainer, elements.moreActions, elements.actionsMenu, actionsMenu, shownActions);
-  for (const item of actionItems) scope.listen(item, 'click', () => actionsMenu.close(true));
+  for (const item of actionItems) scope.click(item, () => actionsMenu.close(true));
 
   // Suggest a feature and Vote on what's next, from More actions or the Command Palette.
   const feedback = createFeedbackForm(
@@ -102,18 +102,22 @@ export function createMenus(elements: Elements, api: WebviewApi, scope: EventSco
     scope,
   );
 
-  scope.listen(elements.config, 'click', () => api.postMessage({ type: 'config' }));
-
-  scope.listen(elements.help, 'click', () =>
-    api.postMessage({ type: 'showGuide', section: guideUnread ? 'whatsNew' : 'guide' }),
-  );
-
-  scope.listen(elements.manage, 'click', () => api.postMessage({ type: 'manageServers' }));
-
-  scope.listen(elements.import, 'click', () => api.postMessage({ type: 'import' }));
-  scope.listen(elements.openBrowser, 'click', () => api.postMessage({ type: 'openBrowser' }));
-  scope.listen(elements.suggestFeature, 'click', () => api.postMessage({ type: 'suggestFeature' }));
-  scope.listen(elements.about, 'click', () => api.postMessage({ type: 'showAbout' }));
+  scope.click(elements.help, () => api.postMessage({ type: 'showGuide', section: guideUnread ? 'whatsNew' : 'guide' }));
+  // Buttons that only ask the host for something, as a list: each name is then spelled once in the shipped script.
+  for (const [button, request] of [
+    [elements.config, { type: 'config' }],
+    [elements.manage, { type: 'manageServers' }],
+    [elements.import, { type: 'import' }],
+    [elements.openBrowser, { type: 'openBrowser' }],
+    [elements.suggestFeature, { type: 'suggestFeature' }],
+    [elements.about, { type: 'showAbout' }],
+    [elements.railAddRun, { type: 'run' }],
+    [elements.railAddFile, { type: 'followFile' }],
+    [elements.railAddConnectionItem, { type: 'addConnection' }],
+    [elements.railAddAgents, { type: 'showAgentSessions' }],
+    [elements.railAddOtlp, { type: 'toggleOtlp', enabled: true }],
+  ] as const)
+    scope.click(button, () => api.postMessage(request));
   // Add logs, on the Sources rail: every way to bring logs in.
   const addContainer = elements.railAdd.closest<HTMLElement>('.popover-container')!;
   const addMenu = createPopover(addContainer, elements.railAdd, elements.railAddMenu);
@@ -129,12 +133,7 @@ export function createMenus(elements: Elements, api: WebviewApi, scope: EventSco
   menuKeys(addContainer, elements.railAdd, elements.railAddMenu, addMenu, () =>
     addItems.filter((item) => !item.hidden),
   );
-  for (const item of addItems) scope.listen(item, 'click', () => addMenu.close(true));
-  scope.listen(elements.railAddRun, 'click', () => api.postMessage({ type: 'run' }));
-  scope.listen(elements.railAddFile, 'click', () => api.postMessage({ type: 'followFile' }));
-  scope.listen(elements.railAddConnectionItem, 'click', () => api.postMessage({ type: 'addConnection' }));
-  scope.listen(elements.railAddAgents, 'click', () => api.postMessage({ type: 'showAgentSessions' }));
-  scope.listen(elements.railAddOtlp, 'click', () => api.postMessage({ type: 'toggleOtlp', enabled: true }));
+  for (const item of addItems) scope.click(item, () => addMenu.close(true));
 
   /** Whether the guide has news, which its button in More actions says. */
   function updateGuideStatus(status: GuideStatus): void {
@@ -153,7 +152,7 @@ export function createMenus(elements: Elements, api: WebviewApi, scope: EventSco
     popover: { isOpen(): boolean; open(): void; close(restoreFocus?: boolean): void },
     shownItems: () => HTMLElement[],
   ): void {
-    scope.listen(trigger, 'click', () => {
+    scope.click(trigger, () => {
       if (popover.isOpen()) shownItems()[0].focus();
     });
     scope.listen(trigger, 'keydown', (event) => {

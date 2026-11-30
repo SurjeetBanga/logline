@@ -320,7 +320,7 @@ export function createMetricQuery(
     elements.metricShowLogs.textContent = `Show logs from ${selected()?.label ?? 'the connection'}`;
   }
 
-  scope.listen(elements.metricRun, 'click', run);
+  scope.click(elements.metricRun, run);
   scope.listen(elements.metricInput, 'keydown', (event) => {
     // With a name highlighted, Enter picks it rather than running the query.
     if (suggestions.keydown(event as KeyboardEvent)) return;
@@ -350,7 +350,7 @@ export function createMetricQuery(
     updateWatch();
   }
   scope.listen(elements.metricConnection, 'change', connectionChanged);
-  scope.listen(elements.metricWatch, 'click', () => {
+  scope.click(elements.metricWatch, () => {
     const connection = selected();
     const query = elements.metricInput.value.trim();
     if (!connection || !query) return;
@@ -361,11 +361,11 @@ export function createMetricQuery(
       enabled: !connection.watching?.includes(query),
     });
   });
-  scope.listen(elements.metricShowLogs, 'click', () => {
+  scope.click(elements.metricShowLogs, () => {
     const connection = selected();
     if (connection && selection) actions.showLogs(connection.id, selection[0], selection[1]);
   });
-  scope.listen(elements.metricShowLocal, 'click', () => {
+  scope.click(elements.metricShowLocal, () => {
     if (selection) actions.showLocal(selection[0], selection[1]);
   });
   scope.track(() => clearTimeout(suggestTimer));

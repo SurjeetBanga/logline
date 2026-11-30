@@ -29,6 +29,8 @@ export function createConnectionTab(
   },
   rail: (title: string, items: TabRailItem[]) => void,
 ) {
+  // Shorter than `api.postMessage` at each of this module's many requests, once minified.
+  const post: WebviewApi['postMessage'] = (request) => api.postMessage(request);
   const numbers = new Intl.NumberFormat();
   let connections: ConnectionView[] = [];
   /** The connection the open form edits; none while one is added. */
@@ -47,10 +49,10 @@ export function createConnectionTab(
       const root = create('div');
       elements.connectionView.replaceChildren(root);
       form = createConnectionForm(
-        { postMessage: (request) => api.postMessage({ type: 'connectionForm', session: next.session, request }) },
+        { postMessage: (request) => post({ type: 'connectionForm', session: next.session, request }) },
         root,
       );
-      api.postMessage({ type: 'connectionForm', session, request: { type: 'ready' } });
+      post({ type: 'connectionForm', session, request: { type: 'ready' } });
     }
     elements.connectionTabLabel.textContent = next.title;
     elements.connectionTab.hidden = false;
@@ -65,14 +67,14 @@ export function createConnectionTab(
     const add = {
       icon: 'add' as const,
       label: 'Add connection',
-      onSelect: () => api.postMessage({ type: 'addConnection' }),
+      onSelect: () => post({ type: 'addConnection' }),
     };
     const items: TabRailItem[] = [{ kind: 'group', label: 'Connections', action: add }];
     // The connection being added has no row of its own yet; it shows as New connection until saved.
     if (session && !editing)
       items.push({ kind: 'item', key: '', label: 'New connection', icon: 'add', selected: true, onSelect: () => {} });
     for (const connection of connections) {
-      const edit = () => api.postMessage({ type: 'editConnection', connectionId: connection.id });
+      const edit = () => post({ type: 'editConnection', connectionId: connection.id });
       items.push({
         kind: 'item',
         key: connection.id,
@@ -86,7 +88,7 @@ export function createConnectionTab(
           {
             icon: 'remove',
             label: `Remove connection ${connection.label}…`,
-            onSelect: () => api.postMessage({ type: 'removeConnection', connectionId: connection.id }),
+            onSelect: () => post({ type: 'removeConnection', connectionId: connection.id }),
           },
         ],
         onSelect: edit,
@@ -114,7 +116,7 @@ export function createConnectionTab(
     },
     /** Ask for a form left open before this view started, which then comes back as its tab. */
     resume(): void {
-      api.postMessage({ type: 'connectionForm', session: 0, request: { type: 'resume' } });
+      post({ type: 'connectionForm', session: 0, request: { type: 'resume' } });
     },
     /** An answer for the form; one meant for an earlier form is dropped. */
     receive(message: { session: number; update: FormUpdate }): void {

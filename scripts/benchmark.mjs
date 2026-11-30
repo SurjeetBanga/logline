@@ -89,6 +89,7 @@ const WEIGHTS = {
   'analysis-zoomed': 4,
   'analysis-operations': 4,
   'analysis-contrast': 4,
+  'analysis-series': 5,
   'elastic-logs': 4,
   'gcp-logs': 4,
   sort: 4,
@@ -844,6 +845,23 @@ timed('analysis-contrast', 'Analyze 50,000 events, contrasting the errors over 2
     store.add(event);
   }
   return () => store.analysis();
+});
+timed('analysis-series', 'Analyze 50,000 retained events with 6 series', async () => {
+  const { store } = await retained();
+  // Searches and fields as a reader charts them: plain words, a field term, a regular expression, and measures.
+  const series = [
+    { id: 'words', query: 'request 1', measure: 'count' },
+    { id: 'errors', query: 'level:error', measure: 'count' },
+    { id: 'regex', query: '/request \\d+5/', measure: 'count' },
+    { id: 'avg', field: 'durationMs', measure: 'avg' },
+    { id: 'p95', query: 'service:api', field: 'durationMs', measure: 'p95' },
+    { id: 'max', field: 'status', measure: 'max' },
+  ];
+  assert.ok(
+    store.analysis({ series }).series.every((item) => !item.error),
+    'every series reads',
+  );
+  return () => store.analysis({ series });
 });
 timed('sort', 'Sort 50,000 events by durationMs', async () => {
   const { store } = await retained();

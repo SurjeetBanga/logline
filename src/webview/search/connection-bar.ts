@@ -134,6 +134,8 @@ export function createConnectionBar(
   /** Apply a filter typed but not yet entered; false when it is not valid. */
   applyPending: () => boolean = () => true,
 ) {
+  // Shorter than `api.postMessage` at each of this module's many requests, once minified.
+  const post: WebviewApi['postMessage'] = (request) => api.postMessage(request);
   let connections: ConnectionView[] = [];
   let previewKey = '';
   let previewTimer: ReturnType<typeof setTimeout> | undefined;
@@ -293,7 +295,7 @@ export function createConnectionBar(
     const key = `${connection.id}\n${state.connectionRange}`;
     if ((services?.key === key && Date.now() < services.until) || servicesAsked === key) return;
     servicesAsked = key;
-    api.postMessage({ type: 'connectionServices', connectionId: connection.id, range: state.connectionRange });
+    post({ type: 'connectionServices', connectionId: connection.id, range: state.connectionRange });
   }
 
   function receiveServices(answer: Services): void {
@@ -401,7 +403,7 @@ export function createConnectionBar(
     if (key === previewKey) return;
     previewKey = key;
     clearTimeout(previewTimer);
-    previewTimer = setTimeout(() => api.postMessage(message), PREVIEW_DELAY_MS);
+    previewTimer = setTimeout(() => post(message), PREVIEW_DELAY_MS);
   }
 
   function receivePreview(preview: Preview): void {
@@ -433,13 +435,13 @@ export function createConnectionBar(
     if (connection.mapped && !applyPending()) return true;
     alignFilter(connection);
     if (connection.mapped)
-      api.postMessage({
+      post({
         type: 'connectionFetch',
         connectionId: connection.id,
         ...search(connection),
         range: state.connectionRange,
       });
-    else api.postMessage({ type: 'connectionSql', connectionId: connection.id });
+    else post({ type: 'connectionSql', connectionId: connection.id });
     return true;
   }
 
@@ -518,7 +520,7 @@ export function createConnectionBar(
       elements.connectionService.blur();
     }
   });
-  scope.listen(elements.connectionSyntax, 'click', () => {
+  scope.click(elements.connectionSyntax, () => {
     const connection = selected();
     if (!connection) return;
     const on = !state.nativeOf(connection.type).on;
@@ -539,35 +541,34 @@ export function createConnectionBar(
   scope.listen(elements.connectionNative, 'keydown', (event) => {
     if ((event as KeyboardEvent).key === 'Enter') run();
   });
-  scope.listen(elements.connectionRun, 'click', () => run());
-  scope.listen(elements.connectionTail, 'click', () => {
+  scope.click(elements.connectionRun, () => run());
+  scope.click(elements.connectionTail, () => {
     const connection = selected();
     if (!connection || !applyPending()) return;
     alignFilter(connection);
-    api.postMessage({
+    post({
       type: 'connectionTail',
       connectionId: connection.id,
       ...search(connection),
       enabled: !connection.tailing || retargets(connection),
     });
   });
-  scope.listen(elements.connectionCompare, 'click', () => {
+  scope.click(elements.connectionCompare, () => {
     const connection = selected();
     const run = state.selectedSession || connection?.last?.sessionId;
     if (connection && run) compare(connection.sourceId, run);
   });
-  scope.listen(elements.connectionAgents, 'click', () => {
+  scope.click(elements.connectionAgents, () => {
     const connection = selected();
-    if (connection)
-      api.postMessage({ type: 'connectionAgents', connectionId: connection.id, enabled: !connection.agents });
+    if (connection) post({ type: 'connectionAgents', connectionId: connection.id, enabled: !connection.agents });
   });
-  scope.listen(elements.connectionLink, 'click', () => {
+  scope.click(elements.connectionLink, () => {
     const connection = selected();
-    if (connection) api.postMessage({ type: 'connectionLink', connectionId: connection.id });
+    if (connection) post({ type: 'connectionLink', connectionId: connection.id });
   });
-  scope.listen(elements.connectionSql, 'click', () => {
+  scope.click(elements.connectionSql, () => {
     const connection = selected();
-    if (connection) api.postMessage({ type: 'connectionSql', connectionId: connection.id });
+    if (connection) post({ type: 'connectionSql', connectionId: connection.id });
   });
   scope.track(() => clearTimeout(previewTimer));
 

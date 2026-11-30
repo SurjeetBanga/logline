@@ -137,11 +137,11 @@ export function createFeedbackForm(elements: FeedbackElements, api: WebviewApi, 
     update();
   }
 
-  scope.listen(elements.suggestTab, 'click', () => show('suggest'));
-  scope.listen(elements.voteTab, 'click', () => show('vote'));
+  scope.click(elements.suggestTab, () => show('suggest'));
+  scope.click(elements.voteTab, () => show('vote'));
   scope.listen(elements.text, 'input', () => update());
-  scope.listen(elements.cancel, 'click', () => elements.dialog.close());
-  scope.listen(elements.github, 'click', () => submit(true));
+  scope.click(elements.cancel, () => elements.dialog.close());
+  scope.click(elements.github, () => submit(true));
   scope.listen(elements.form, 'submit', (event) => {
     event.preventDefault();
     submit(false);

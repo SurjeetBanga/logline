@@ -18,9 +18,9 @@ export function createAboutDialog(elements: AboutElements, api: WebviewApi, scop
   // Copy reads Copied for a moment; copying again restarts the moment rather than cutting it short.
   let copied: ReturnType<typeof setTimeout> | undefined;
   scope.track(() => clearTimeout(copied));
-  scope.listen(elements.close, 'click', () => elements.dialog.close());
+  scope.click(elements.close, () => elements.dialog.close());
   for (const [action, button] of Object.entries(elements.buttons) as [AboutAction, HTMLButtonElement][])
-    scope.listen(button, 'click', () => {
+    scope.click(button, () => {
       // The host copies the details it showed, rather than whatever the panel sends back.
       api.postMessage({ type: 'aboutAction', action });
       if (action === 'copy') {

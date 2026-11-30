@@ -11,13 +11,13 @@ export function buildLayout(api: FormApi, s: FormState, act: FormActions, root: 
   // What a connection is shows from the i beside the title, on hover or focus, like the type cards' i.
   const heading = h(
     'div',
-    { className: 'form-title' },
+    'form-title',
     title,
     h(
       'button',
       {
         type: 'button',
-        className: 'type-info',
+        class: 'type-info',
         'aria-label': 'About connections',
         'aria-describedby': 'connection-about',
       },
@@ -25,28 +25,24 @@ export function buildLayout(api: FormApi, s: FormState, act: FormActions, root: 
     ),
     h(
       'span',
-      { className: 'type-description', id: 'connection-about', role: 'tooltip' },
+      { class: 'type-description', id: 'connection-about', role: 'tooltip' },
       `A connection searches the logs in ${new Intl.ListFormat('en', { type: 'disjunction' }).format(
         CONNECTION_TYPES.map((entry) => entry.label),
       )} beside your local runs. It only reads, and nothing is saved until you add it.`,
     ),
   );
-  const lead = h(
-    'p',
-    { className: 'lead' },
-    'Every connection is read-only, and passwords and keys stay in VS Code secret storage.',
-  );
-  const types = h('div', { className: 'type-groups', role: 'radiogroup', 'aria-label': 'What to connect' });
-  const details = h('div', { className: 'details' });
+  const lead = h('p', 'lead', 'Every connection is read-only, and passwords and keys stay in VS Code secret storage.');
+  const types = h('div', { class: 'type-groups', role: 'radiogroup', 'aria-label': 'What to connect' });
+  const details = h('div', 'details');
   const testButton = h(
     'button',
-    { type: 'button', className: 'secondary', onclick: () => act.runTest() },
+    { type: 'button', class: 'secondary', onclick: () => act.runTest() },
     'Test connection',
   );
-  const testStatus = h('div', { className: 'test-status', role: 'status', 'aria-live': 'polite' });
+  const testStatus = h('div', { class: 'test-status', role: 'status', 'aria-live': 'polite' });
   /** What a good test found, such as the tables it can read. */
-  const found = h('div', { className: 'found' });
-  const logs = h('div', { className: 'logs' });
+  const found = h('div', 'found');
+  const logs = h('div', 'logs');
   const labelInput = h('input', {
     id: 'field-label',
     type: 'text',
@@ -64,21 +60,17 @@ export function buildLayout(api: FormApi, s: FormState, act: FormActions, root: 
   const saveButton = h('button', { type: 'button', onclick: () => act.save() }, 'Add connection');
   const cancelButton = h(
     'button',
-    { type: 'button', className: 'secondary', onclick: () => api.postMessage({ type: 'cancel' }) },
+    { type: 'button', class: 'secondary', onclick: () => api.postMessage({ type: 'cancel' }) },
     'Cancel',
   );
-  const backButton = h(
-    'button',
-    { type: 'button', className: 'secondary', onclick: () => act.go(s.current - 1) },
-    'Back',
-  );
+  const backButton = h('button', { type: 'button', class: 'secondary', onclick: () => act.go(s.current - 1) }, 'Back');
   const nextButton = h('button', { type: 'button', onclick: () => act.next() }, 'Next');
-  const footerNote = h('span', { className: 'footer-note', role: 'status', 'aria-live': 'polite' });
+  const footerNote = h('span', { class: 'footer-note', role: 'status', 'aria-live': 'polite' });
 
   const step = (name: string, heading: Child, ...children: Child[]) =>
     h(
       'section',
-      { className: 'step', 'aria-labelledby': `step-${name}`, hidden: true },
+      { class: 'step', 'aria-labelledby': `step-${name}`, hidden: true },
       h('h2', { id: `step-${name}`, tabindex: '-1' }, heading),
       ...children,
     );
@@ -91,50 +83,44 @@ export function buildLayout(api: FormApi, s: FormState, act: FormActions, root: 
   const nameStep = step(
     'name',
     'Name',
-    h('div', { className: 'field' }, h('label', { for: 'field-label' }, 'Shown in the Sources list'), labelInput),
+    h('div', 'field', h('label', { for: 'field-label' }, 'Shown in the Sources list'), labelInput),
   );
   const sections = [typeStep, connectStep, logsStep, nameStep];
   /** The shown step, which scrolls by itself in a wide panel. */
-  const body = h('div', { className: 'wizard-body' }, ...sections);
+  const body = h('div', 'wizard-body', ...sections);
   /** The list of steps: each a button that shows it, with where it stands under its name. */
   const stepButtons = sections.map((_, index) => {
-    const marker = h('span', { className: 'wizard-marker', 'aria-hidden': 'true' }, String(index + 1));
-    const name = h('span', { className: 'wizard-name' });
-    const summary = h('span', { className: 'wizard-summary' });
+    const marker = h('span', { class: 'wizard-marker', 'aria-hidden': 'true' }, String(index + 1));
+    const name = h('span', 'wizard-name');
+    const summary = h('span', 'wizard-summary');
     const button = h(
       'button',
-      { type: 'button', className: 'wizard-step', onclick: () => act.go(index) },
+      { type: 'button', class: 'wizard-step', onclick: () => act.go(index) },
       marker,
-      h('span', { className: 'wizard-text' }, name, summary),
+      h('span', 'wizard-text', name, summary),
     );
     return { button, marker, name, summary };
   });
   root.replaceChildren(
     h(
       'main',
-      { className: 'form' },
+      'form',
       h(
         'nav',
-        { className: 'wizard-nav', 'aria-label': 'Steps' },
+        { class: 'wizard-nav', 'aria-label': 'Steps' },
         heading,
-        h('div', { className: 'wizard-steps' }, ...stepButtons.map((item) => item.button)),
+        h('div', 'wizard-steps', ...stepButtons.map((item) => item.button)),
       ),
       h(
         'div',
-        { className: 'wizard-main' },
+        'wizard-main',
         body,
-        h(
-          'footer',
-          {},
-          cancelButton,
-          footerNote,
-          h('div', { className: 'buttons' }, backButton, nextButton, saveButton),
-        ),
+        h('footer', {}, cancelButton, footerNote, h('div', 'buttons', backButton, nextButton, saveButton)),
       ),
       h(
         'aside',
-        { className: 'wizard-result', 'aria-label': 'Test result' },
-        h('div', { className: 'result-header' }, h('strong', {}, 'Test result'), testButton),
+        { class: 'wizard-result', 'aria-label': 'Test result' },
+        h('div', 'result-header', h('strong', {}, 'Test result'), testButton),
         testStatus,
         found,
       ),

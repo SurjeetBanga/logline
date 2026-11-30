@@ -152,7 +152,7 @@ export function createSuggestionList(
   });
   // Pressing a suggestion keeps focus in the box, so leaving it does not close the list before the click lands.
   scope.listen(list, 'mousedown', (event) => event.preventDefault());
-  scope.listen(list, 'click', (event) => {
+  scope.click(list, (event) => {
     const row = (event.target as HTMLElement | null)?.closest<HTMLElement>('[role="option"]');
     if (row) pick(items[Number(row.dataset.index)]);
   });

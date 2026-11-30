@@ -91,7 +91,7 @@ export function createPopovers(scope: EventScope) {
         }
       },
     };
-    scope.listen(button, 'click', (event) => {
+    scope.click(button, (event) => {
       event.stopPropagation();
       if (api.isOpen()) api.close();
       else api.open();
@@ -100,7 +100,7 @@ export function createPopovers(scope: EventScope) {
     return api;
   }
 
-  scope.listen(document, 'click', (event) => {
+  scope.click(document, (event) => {
     for (const popover of popovers)
       if (popover.isOpen() && !popover.container.contains(event.target as Node)) popover.close();
   });

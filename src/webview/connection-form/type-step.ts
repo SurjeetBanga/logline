@@ -10,9 +10,9 @@ export function createTypeStep(ctx: FormContext) {
     const group = (kind: 'logs' | 'ci' | 'database', caption: string) =>
       h(
         'div',
-        { className: `type-group ${kind === 'logs' ? 'service' : kind}` },
-        h('div', { className: 'type-caption' }, caption),
-        h('div', { className: 'type-grid' }, ...cards(kind)),
+        `type-group ${kind === 'logs' ? 'service' : kind}`,
+        h('div', 'type-caption', caption),
+        h('div', 'type-grid', ...cards(kind)),
       );
     types.replaceChildren(
       group('logs', 'Log service'),
@@ -27,7 +27,7 @@ export function createTypeStep(ctx: FormContext) {
       return h(
         'label',
         {
-          className: `type-card${selected ? ' selected' : ''}${s.mode === 'edit' && !selected ? ' disabled' : ''}`,
+          class: `type-card${selected ? ' selected' : ''}${s.mode === 'edit' && !selected ? ' disabled' : ''}`,
         },
         h('input', {
           type: 'radio',
@@ -37,13 +37,13 @@ export function createTypeStep(ctx: FormContext) {
           disabled: s.mode === 'edit' && !selected,
           onchange: () => chooseType(entryType.type),
         }),
-        h('span', { className: 'type-name' }, entryType.label),
+        h('span', 'type-name', entryType.label),
         // What the store is shows from its i, on hover or focus, so the cards stay one line each.
         h(
           'button',
           {
             type: 'button',
-            className: 'type-info',
+            class: 'type-info',
             'aria-label': `About ${entryType.label}`,
             'aria-describedby': `type-about-${entryType.type}`,
             // Inside the card's label, a click would otherwise choose the type.
@@ -53,7 +53,7 @@ export function createTypeStep(ctx: FormContext) {
         ),
         h(
           'span',
-          { className: 'type-description', id: `type-about-${entryType.type}`, role: 'tooltip' },
+          { class: 'type-description', id: `type-about-${entryType.type}`, role: 'tooltip' },
           entryType.description,
         ),
       );

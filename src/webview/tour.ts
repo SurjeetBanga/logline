@@ -82,7 +82,7 @@ export function createTour(
 
   function button(label: string, className: string, onClick: () => void): HTMLButtonElement {
     const element = create('button', `tour-button ${className}`, label);
-    scope.listen(element, 'click', onClick);
+    scope.click(element, onClick);
     return element;
   }
 
