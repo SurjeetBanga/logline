@@ -234,19 +234,19 @@ export function createMetricQuery(
     const cursor = svg('line', { class: 'metric-cursor', x1: 0, x2: 0, y1: MARGIN.top, y2: HEIGHT - MARGIN.bottom });
     cursor.setAttribute('visibility', 'hidden');
     root.append(brush, cursor);
-    const tooltip = create('div');
-    tooltip.className = 'metric-tooltip';
+    const tooltip = create('div', 'metric-tooltip');
     tooltip.hidden = true;
-    const legend = create('ul');
-    legend.className = 'metric-legend';
+    const legend = create('ul', 'metric-legend');
     legend.append(
       ...data.series.map((series, index) => {
         const item = create('li');
-        const swatch = create('span');
-        swatch.className = `metric-swatch metric-color-${index % COLORS}`;
+        const swatch = create('span', `metric-swatch metric-color-${index % COLORS}`);
         const latest = series.points.at(-1);
-        const text = create('span');
-        text.textContent = `${seriesName(series)}${latest ? ` · ${formatMetric(latest[1], series.unit)}` : ''}`;
+        const text = create(
+          'span',
+          '',
+          `${seriesName(series)}${latest ? ` · ${formatMetric(latest[1], series.unit)}` : ''}`,
+        );
         item.append(swatch, text);
         return item;
       }),

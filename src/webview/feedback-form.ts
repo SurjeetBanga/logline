@@ -53,8 +53,7 @@ export function createFeedbackForm(elements: FeedbackElements, api: WebviewApi, 
     check.type = 'checkbox';
     check.value = choice;
     check.id = `feedbackChoice${index}`;
-    const text = create('span');
-    text.textContent = choice;
+    const text = create('span', '', choice);
     label.append(check, text);
     elements.choices.append(label);
     checks.push(check);

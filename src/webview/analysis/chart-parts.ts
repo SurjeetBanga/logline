@@ -15,6 +15,20 @@ export function duration(ms: number) {
   return ms >= 10000 ? `${(ms / 1000).toFixed(ms >= 100000 ? 0 : 1)} s` : `${count(Math.round(ms))} ms`;
 }
 
+/** A stretch of time as people say it: `850 ms`, `42s`, `5m 12s`, `2h 5m`. */
+export function elapsed(ms: number) {
+  if (ms < 1000) return `${Math.round(ms)} ms`;
+  const seconds = Math.round(ms / 1000);
+  const minutes = Math.floor(seconds / 60);
+  const hours = Math.floor(minutes / 60);
+  const [whole, part] = hours
+    ? [`${hours}h`, minutes % 60 && `${minutes % 60}m`]
+    : minutes
+      ? [`${minutes}m`, seconds % 60 && `${seconds % 60}s`]
+      : [`${seconds}s`];
+  return part ? `${whole} ${part}` : whole;
+}
+
 /** `n thing` or `n things`. */
 export const plural = (value: number, noun: string) => `${count(value)} ${noun}${value === 1 ? '' : 's'}`;
 

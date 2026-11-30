@@ -18,8 +18,7 @@ export function createFilters(redraw: () => void) {
 
   /** The filter box and sort switch, to put above a list's rows. */
   function tools(id: string, placeholder: string): HTMLElement {
-    const bar = create('div');
-    bar.className = 'section-tools';
+    const bar = create('div', 'section-tools');
     const input = create('input');
     input.type = 'text';
     input.className = 'section-filter';
@@ -31,14 +30,11 @@ export function createFilters(redraw: () => void) {
       text.set(id, input.value);
       redraw();
     });
-    const group = create('div');
-    group.className = 'section-sort';
+    const group = create('div', 'section-sort');
     group.setAttribute('role', 'group');
     group.setAttribute('aria-label', 'Sort by');
     for (const [key, label] of SORTS) {
-      const button = create('button');
-      button.type = 'button';
-      button.textContent = label;
+      const button = create('button', '', label);
       button.dataset.sort = `${id}|${key}`;
       button.setAttribute('aria-pressed', String((sorts.get(id) ?? 'count') === key));
       button.addEventListener('click', () => {

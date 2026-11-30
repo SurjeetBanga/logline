@@ -81,10 +81,7 @@ export function createTour(
   let previousFocus: HTMLElement | undefined;
 
   function button(label: string, className: string, onClick: () => void): HTMLButtonElement {
-    const element = create('button');
-    element.type = 'button';
-    element.className = `tour-button ${className}`;
-    element.textContent = label;
+    const element = create('button', `tour-button ${className}`, label);
     scope.listen(element, 'click', onClick);
     return element;
   }
@@ -106,8 +103,7 @@ export function createTour(
     if (!layer) return;
     // Past the last stop, so a resize shows this card again rather than the last stop.
     index = steps.length;
-    const card = create('div');
-    card.className = 'tour-card tour-done';
+    const card = create('div', 'tour-card tour-done');
     card.setAttribute('role', 'dialog');
     card.setAttribute('aria-modal', 'true');
     card.setAttribute('aria-labelledby', 'tourTitle');
@@ -117,8 +113,7 @@ export function createTour(
     const text = create('p');
     text.textContent =
       'Run your app in a terminal, and its logs show up here; Capture in the status bar turns capture on and off. See the tour again from More actions → Take the tour.';
-    const row = create('div');
-    row.className = 'tour-actions';
+    const row = create('div', 'tour-actions');
     const done = button('Done', 'tour-primary', () => close(true));
     row.append(
       button('Replay', 'tour-secondary', () => start()),
@@ -130,8 +125,7 @@ export function createTour(
   }
 
   function backdrop(): HTMLElement {
-    const element = create('div');
-    element.className = 'tour-backdrop';
+    const element = create('div', 'tour-backdrop');
     return element;
   }
 
@@ -148,17 +142,13 @@ export function createTour(
       step.select ? document.querySelector<HTMLElement>(step.select) : null,
       ...[step.target, step.fallback].map((id) => (id ? document.getElementById(id) : null)),
     ].find(shown);
-    const card = create('div');
-    card.className = 'tour-card';
+    const card = create('div', 'tour-card');
     card.setAttribute('role', 'dialog');
     card.setAttribute('aria-modal', 'true');
     card.setAttribute('aria-labelledby', 'tourTitle');
     card.setAttribute('aria-describedby', 'tourText');
-    const head = create('div');
-    head.className = 'tour-head';
-    const counter = create('span');
-    counter.className = 'tour-counter';
-    counter.textContent = `${index + 1} of ${steps.length}`;
+    const head = create('div', 'tour-head');
+    const counter = create('span', 'tour-counter', `${index + 1} of ${steps.length}`);
     head.append(
       counter,
       button('Skip tour', 'tour-skip', () => close(false)),
@@ -171,22 +161,17 @@ export function createTour(
     text.textContent = step.text;
     card.append(head, title, text);
     if (step.example) {
-      const example = create('p');
-      example.className = 'tour-example';
+      const example = create('p', 'tour-example');
       example.append(document.createTextNode('Try it: '));
-      const code = create('code');
-      code.textContent = step.example;
+      const code = create('code', '', step.example);
       example.append(code);
       card.append(example);
     }
-    const row = create('div');
-    row.className = 'tour-actions';
-    const dots = create('span');
-    dots.className = 'tour-dots';
+    const row = create('div', 'tour-actions');
+    const dots = create('span', 'tour-dots');
     dots.setAttribute('aria-hidden', 'true');
     for (let dot = 0; dot < steps.length; dot++) {
-      const item = create('span');
-      item.className = dot === index ? 'tour-dot current' : dot < index ? 'tour-dot seen' : 'tour-dot';
+      const item = create('span', dot === index ? 'tour-dot current' : dot < index ? 'tour-dot seen' : 'tour-dot');
       dots.append(item);
     }
     row.append(dots);
@@ -198,8 +183,7 @@ export function createTour(
     if (target) {
       target.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
       const box = target.getBoundingClientRect();
-      const spot = create('div');
-      spot.className = 'tour-spotlight';
+      const spot = create('div', 'tour-spotlight');
       const pad = 4;
       spot.style.left = `${Math.max(0, box.left - pad)}px`;
       spot.style.top = `${Math.max(0, box.top - pad)}px`;

@@ -1141,9 +1141,6 @@ body:not([data-view='compare']):not([data-view='traces']):not([data-view='aiCall
   font-size: 10px;
   line-height: 1.3;
 }
-.new-badge[hidden] {
-  display: none;
-}
 /* flex: none: scrolling sideways would otherwise let a tall tab like Analyze squeeze it and clip the box. */
 .search-toolbar {
   display: flex;
@@ -1173,14 +1170,11 @@ body:not([data-view='compare']):not([data-view='traces']):not([data-view='aiCall
 }
 input,
 select,
-button {
-  font: inherit;
-  border: 1px solid var(--vscode-input-border, #555);
-  border-radius: 3px;
-}
 /* Buttons are filled, like VS Code's own; a theme that outlines them sets button.border. */
 button {
-  border-color: var(--vscode-button-border, transparent);
+  font: inherit;
+  border: 1px solid var(--vscode-button-border, transparent);
+  border-radius: 3px;
 }
 input,
 select {
@@ -1356,9 +1350,6 @@ select {
 }
 .metric-query[hidden],
 .metric-chart[hidden],
-.metric-selection[hidden] {
-  display: none;
-}
 .metric-query-controls {
   display: flex;
   flex-wrap: wrap;
@@ -1684,9 +1675,6 @@ select {
   border-radius: 6px;
   background: var(--vscode-sideBar-background, transparent);
 }
-.connection-bar[hidden] {
-  display: none;
-}
 .connection-controls {
   display: flex;
   flex-wrap: wrap;
@@ -1703,9 +1691,6 @@ select {
 .connection-range select {
   height: 26px;
   padding: 2px 6px;
-}
-.connection-range[hidden] {
-  display: none;
 }
 #connectionService {
   box-sizing: border-box;
@@ -1728,9 +1713,6 @@ select {
   background: var(--vscode-menu-background, var(--vscode-editorWidget-background, #252526));
   box-shadow: 0 2px 8px var(--vscode-widget-shadow, rgba(0, 0, 0, 0.36));
   color: var(--vscode-menu-foreground, var(--vscode-foreground, #d4d4d4));
-}
-.suggestion-list[hidden] {
-  display: none;
 }
 .suggestion-list [role='option'] {
   display: flex;
@@ -1804,9 +1786,6 @@ select {
 .connection-native:focus {
   outline: 1px solid var(--vscode-focusBorder);
   outline-offset: -1px;
-}
-.connection-native[hidden] {
-  display: none;
 }
 .connection-preview:empty {
   display: none;
@@ -1891,9 +1870,6 @@ select {
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
   padding: 8px;
 }
-.popover[hidden] {
-  display: none;
-}
 .cell-filter-menu {
   box-sizing: border-box;
   min-width: min(180px, calc(100vw - 16px));
@@ -1907,9 +1883,6 @@ select {
   border: 1px solid var(--vscode-editorWidget-border, var(--vscode-input-border, #555));
   border-radius: 4px;
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
-}
-.cell-filter-menu[hidden] {
-  display: none;
 }
 .cell-filter-menu button {
   display: block;
@@ -2345,9 +2318,6 @@ select {
 .section-toggle[aria-expanded='false']::before {
   transform: rotate(-45deg);
 }
-.section-body[hidden] {
-  display: none;
-}
 .section-menu {
   position: relative;
   flex: none;
@@ -2461,9 +2431,6 @@ select {
   font-variant-numeric: tabular-nums;
   pointer-events: none;
 }
-.chart-tooltip[hidden] {
-  display: none;
-}
 .chart-tooltip-time {
   margin-bottom: 2px;
   font-weight: 600;
@@ -2497,7 +2464,6 @@ select {
 }
 .paged-footer .show-more {
   margin-top: 0;
-  font-size: 12px;
 }
 .paged-loading,
 .paged-note {
@@ -2531,10 +2497,13 @@ select {
   font-size: 11px;
   font-weight: 400;
 }
-.volume-bar-ok {
+.volume-bar-ok,
+.latency-point {
   fill: var(--vscode-charts-blue, #75beff);
 }
-.volume-bar-error {
+.volume-bar-error,
+.anomaly-marker,
+.latency-point.anomalous {
   fill: var(--vscode-charts-red, #f14c4c);
 }
 .volume-bar-warn {
@@ -2551,20 +2520,47 @@ select {
   touch-action: none;
   user-select: none;
 }
-.volume-selection-bar {
+.volume-selection-bar,
+.gap-list,
+.analysis-zoom {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: 4px 8px;
   margin-top: 8px;
   font-size: 12px;
 }
-.volume-selection-bar button {
+.volume-selection-bar button,
+.analysis-zoom button {
   padding: 1px 8px;
-  font-size: 12px;
 }
-.anomaly-marker {
-  fill: var(--vscode-charts-red, #f14c4c);
+/* The windows Analyze is zoomed into, above its charts. */
+.analysis-zoom {
+  margin: 0 0 6px;
+}
+.zoom-trail {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+/* Silences in the logs: hatched across the volume chart, in its legend and tooltip, and listed under it. */
+.gap-band {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  min-width: 2px;
+  pointer-events: none;
+}
+.swatch-gap {
+  background: repeating-linear-gradient(135deg, var(--vscode-descriptionForeground, #aaa) 0 1px, transparent 1px 4px);
+}
+.gap-band.swatch-gap {
+  opacity: 0.6;
+  border-inline: 1px dashed var(--vscode-descriptionForeground, #aaa);
+}
+.gap-list {
+  gap: 2px 16px;
+  margin-top: 4px;
 }
 .latency-line {
   fill: none;
@@ -2576,12 +2572,6 @@ select {
 .latency-p95 {
   stroke: var(--vscode-charts-purple, #b180d7);
   stroke-dasharray: 3 2;
-}
-.latency-point {
-  fill: var(--vscode-charts-blue, #75beff);
-}
-.latency-point.anomalous {
-  fill: var(--vscode-charts-red, #f14c4c);
 }
 .chart-legend {
   display: flex;
@@ -2601,7 +2591,8 @@ select {
   border-radius: 2px;
   display: inline-block;
 }
-.chart-legend-swatch.swatch-ok {
+.chart-legend-swatch.swatch-ok,
+.chart-legend-swatch.swatch-average {
   background: var(--vscode-charts-blue, #75beff);
 }
 .chart-legend-swatch.swatch-error {
@@ -2609,9 +2600,6 @@ select {
 }
 .chart-legend-swatch.swatch-warn {
   background: var(--vscode-charts-yellow, #cca700);
-}
-.chart-legend-swatch.swatch-average {
-  background: var(--vscode-charts-blue, #75beff);
 }
 .chart-legend-swatch.swatch-p95 {
   background: var(--vscode-charts-purple, #b180d7);
@@ -3425,9 +3413,6 @@ body[data-empty='true'] .empty-actions {
   gap: 8px;
   padding: 0 14px 18px;
 }
-.empty-actions[hidden] {
-  display: none;
-}
 /* What the table shows on the left; what is running, kept, and shared on the right, each one click away. */
 .status-bar {
   display: flex;
@@ -3665,9 +3650,6 @@ td[data-column]:focus-visible {
   line-height: 15px;
   text-align: center;
 }
-.count-badge[hidden] {
-  display: none;
-}
 .row-trace-button {
   flex: none;
   display: inline-flex;
@@ -3698,9 +3680,6 @@ td[data-column]:focus-visible {
 }
 .otlp-chip[aria-pressed='true']::before {
   background: var(--vscode-testing-iconPassed, #73c991);
-}
-.otlp-chip[hidden] {
-  display: none;
 }
 
 #metricsFilter {
@@ -4567,9 +4546,6 @@ td[data-column]:focus-visible {
   opacity: 0.7;
   cursor: default;
 }
-.view-bar-actions > .update-button[hidden] {
-  display: none;
-}
 .share-toggle.primary {
   border-color: transparent;
   background: var(--vscode-button-background, #0e639c);
@@ -4609,9 +4585,6 @@ td[data-column]:focus-visible {
   gap: 3px 14px;
   padding: 7px 10px;
   white-space: normal;
-}
-.tooltip.tooltip-facts[hidden] {
-  display: none;
 }
 .tooltip-label {
   color: var(--vscode-descriptionForeground, #9d9d9d);

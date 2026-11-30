@@ -35,10 +35,7 @@ export function createChrome(
   }
 
   function button(label: string, className: string, data: [string, string]) {
-    const element = create('button');
-    element.type = 'button';
-    element.className = className;
-    element.textContent = label;
+    const element = create('button', className, label);
     element.dataset[data[0]] = data[1];
     return element;
   }
@@ -57,12 +54,10 @@ export function createChrome(
       save();
       redraw();
     });
-    const head = create('div');
-    head.className = 'section-head';
+    const head = create('div', 'section-head');
     head.append(toggle, heading);
     if (table) {
-      const wrap = create('div');
-      wrap.className = 'section-menu';
+      const wrap = create('div', 'section-menu');
       const open = button('⋯', 'menu-button', ['menu', id]);
       open.setAttribute('aria-haspopup', 'menu');
       open.setAttribute('aria-expanded', String(menu === id));
@@ -74,8 +69,7 @@ export function createChrome(
       });
       wrap.append(open);
       if (menu === id) {
-        const list = create('div');
-        list.className = 'menu-list';
+        const list = create('div', 'menu-list');
         list.setAttribute('role', 'menu');
         for (const [format, label] of MENU_ITEMS) {
           const item = button(label, 'menu-item', ['copy', `${id}|${format}`]);
@@ -93,8 +87,7 @@ export function createChrome(
       }
       head.append(wrap);
     }
-    const body = create('div');
-    body.className = 'section-body';
+    const body = create('div', 'section-body');
     body.hidden = collapsed;
     body.append(...rest);
     section.replaceChildren(head, body);
@@ -103,8 +96,7 @@ export function createChrome(
 
   /** The bar of chips, one to each section there is, and the button that copies the summary. */
   function nav(chips: { id: string; label: string }[]): HTMLElement {
-    const bar = create('nav');
-    bar.className = 'analysis-nav chart-wide';
+    const bar = create('nav', 'analysis-nav chart-wide');
     bar.setAttribute('aria-label', 'Sections');
     for (const { id, label } of chips) {
       const chip = button(label, 'jump-chip', ['jump', id]);
@@ -121,8 +113,7 @@ export function createChrome(
     }
     const copySummary = button('Copy summary', 'jump-chip summary-button', ['summary', '']);
     copySummary.addEventListener('click', () => copy(summary()));
-    const note = create('span');
-    note.className = 'analysis-copied';
+    const note = create('span', 'analysis-copied');
     note.setAttribute('role', 'status');
     bar.append(copySummary, note);
     return bar;

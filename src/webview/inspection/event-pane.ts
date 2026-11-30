@@ -157,12 +157,8 @@ export function createEventPane(
       ),
     ];
     if (!state.cellHintDismissed) {
-      const hint = create('p');
-      hint.className = 'detail-hint';
-      const dismiss = create('button');
-      dismiss.type = 'button';
-      dismiss.className = 'dismiss-hint';
-      dismiss.textContent = 'Got it';
+      const hint = create('p', 'detail-hint');
+      const dismiss = create('button', 'dismiss-hint', 'Got it');
       hint.append(
         document.createTextNode('Tip: right-click any cell in the table to include or exclude its value.'),
         dismiss,

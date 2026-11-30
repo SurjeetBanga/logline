@@ -274,6 +274,31 @@ test('a populated Analyze view fits', async ({ openPanel }) => {
   await panel.fits('Analyze scrolled to its end');
 });
 
+test('Analyze zoomed into a window, with gaps listed, fits', async ({ openPanel }) => {
+  const panel = await openPanel();
+  const { page } = panel;
+  const { from } = analysis.analysis.range;
+  await page.getByRole('tab', { name: 'Analyze' }).click();
+  const gaps = {
+    ...analysis,
+    analysis: {
+      ...analysis.analysis,
+      gaps: Array.from({ length: 5 }, (_, index) => ({
+        from: from + index * 200_000,
+        to: from + index * 200_000 + 60_000,
+        durationMs: 60_000,
+      })),
+    },
+  };
+  await panel.post(gaps);
+  await page.locator('#analysisContent .gap-list button').first().click();
+  const requests = (await panel.posted()).filter((message) => message.type === 'analysis');
+  await panel.post({ ...gaps, requestId: requests.at(-1)!.requestId });
+  await expect(page.getByRole('navigation', { name: 'Zoom' })).toBeVisible();
+  await expect(page.locator('#analysisContent .gap-list')).toBeVisible();
+  await panel.fits('Analyze zoomed, with gaps listed');
+});
+
 test('a section expanded with Show more fits, scrolls inside itself, and stays expanded as it refreshes', async ({
   openPanel,
 }) => {

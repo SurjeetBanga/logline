@@ -26,29 +26,23 @@ export function createSections(
   filters: ReturnType<typeof createFilters>,
 ) {
   function section(title: string, className = 'chart-section') {
-    const element = create('section');
-    element.className = className;
-    const heading = create('h3');
-    heading.textContent = title;
+    const element = create('section', className);
+    const heading = create('h3', '', title);
     element.append(heading);
     return element;
   }
 
   function empty(text: string) {
-    const element = create('p');
-    element.className = 'analysis-empty';
-    element.textContent = text;
+    const element = create('p', 'analysis-empty', text);
     return element;
   }
 
   function sparkline(values: number[]) {
-    const el = create('span');
-    el.className = 'sparkline';
+    const el = create('span', 'sparkline');
     el.setAttribute('aria-hidden', 'true');
     const max = Math.max(1, ...values);
     for (const value of values) {
-      const bar = create('span');
-      bar.className = value ? 'sparkline-bar' : 'sparkline-bar empty';
+      const bar = create('span', value ? 'sparkline-bar' : 'sparkline-bar empty');
       bar.style.height = `${Math.max(8, (value / max) * 100)}%`;
       el.append(bar);
     }
@@ -66,23 +60,16 @@ export function createSections(
   ) {
     const interactive = target.source !== undefined || !!target.term;
     const row = create(interactive ? 'button' : 'div');
-    if (interactive) (row as HTMLButtonElement).type = 'button';
     row.className = interactive ? 'bar-row' : 'bar-row static';
     if (target.source !== undefined) row.dataset.source = target.source;
     else if (target.term) row.dataset.term = target.term;
     row.title = `${label}: ${count(value)} (${percent(value, total)})${interactive ? '. Click to show these events.' : ''}`;
-    const name = create('span');
-    name.className = 'bar-label';
-    name.textContent = label;
-    const track = create('span');
-    track.className = 'bar-track';
-    const fill = create('span');
-    fill.className = `bar-fill${tone ? ` ${tone}` : ''}`;
+    const name = create('span', 'bar-label', label);
+    const track = create('span', 'bar-track');
+    const fill = create('span', `bar-fill${tone ? ` ${tone}` : ''}`);
     fill.style.width = `${Math.max(1, (value / Math.max(1, max)) * 100)}%`;
     track.append(fill);
-    const amount = create('span');
-    amount.className = 'bar-count';
-    amount.textContent = count(value);
+    const amount = create('span', 'bar-count', count(value));
     row.append(name, track, amount);
     return row;
   }
@@ -141,9 +128,7 @@ export function createSections(
   }
 
   function newBadge() {
-    const badge = create('span');
-    badge.className = 'new-pattern';
-    badge.textContent = 'New';
+    const badge = create('span', 'new-pattern', 'New');
     badge.title = 'First seen in the last quarter of this range';
     return badge;
   }
@@ -156,36 +141,23 @@ export function createSections(
     extra: { level?: string; detail?: string },
   ) {
     const row = create(item.query ? 'button' : 'div');
-    if (item.query) (row as HTMLButtonElement).type = 'button';
     row.className = item.query ? 'group-row' : 'group-row static';
     if (item.query) row.dataset.term = item.query;
     row.title = `${item.pattern && item.pattern !== item.message ? `Example: ${item.message}` : item.message}${item.query ? '\nClick to show these events' : ''}`;
     if (extra.level) {
-      const level = create('span');
-      level.className = `level ${extra.level}`;
-      level.textContent = extra.level;
+      const level = create('span', `level ${extra.level}`, extra.level);
       row.append(level);
     }
-    const amount = create('span');
-    amount.className = 'group-count';
-    amount.textContent = count(item.count);
-    const share = create('span');
-    share.className = 'group-share';
-    share.textContent = percent(item.count, total);
-    const shareBar = create('span');
-    shareBar.className = 'group-share-bar';
+    const amount = create('span', 'group-count', count(item.count));
+    const share = create('span', 'group-share', percent(item.count, total));
+    const shareBar = create('span', 'group-share-bar');
     shareBar.style.width = `${Math.max(2, (item.count / Math.max(1, max)) * 100)}%`;
     share.append(shareBar);
-    const body = create('span');
-    body.className = 'group-body';
-    const text = create('span');
-    text.className = 'group-text';
-    text.textContent = item.pattern ?? item.message;
+    const body = create('span', 'group-body');
+    const text = create('span', 'group-text', item.pattern ?? item.message);
     body.append(text);
     if (extra.detail) {
-      const detail = create('span');
-      detail.className = 'group-detail';
-      detail.textContent = extra.detail;
+      const detail = create('span', 'group-detail', extra.detail);
       body.append(detail);
     }
     row.append(amount, share, body);
@@ -220,12 +192,8 @@ export function createSections(
       const sample = item.sampleIds[item.sampleIds.length - 1];
       if (sample === undefined || !investigate) return row;
       // The row is itself a button, so Investigate sits beside it rather than in it.
-      const entry = create('div');
-      entry.className = 'group-item';
-      const button = create('button');
-      button.type = 'button';
-      button.className = 'group-investigate';
-      button.textContent = 'Investigate';
+      const entry = create('div', 'group-item');
+      const button = create('button', 'group-investigate', 'Investigate');
       button.title =
         'Hand this error to an agent, such as Copilot, Claude Code, or Codex, and check whether its fix works';
       button.setAttribute('aria-label', `Investigate ${item.message} with an agent`);

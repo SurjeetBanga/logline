@@ -55,9 +55,7 @@ export function icon(name: string, size = 14): SVGElement {
 }
 
 function span(className: string, text = ''): HTMLElement {
-  const element = create('span');
-  element.className = className;
-  element.textContent = text;
+  const element = create('span', className, text);
   return element;
 }
 
@@ -165,9 +163,7 @@ export function createSourceRail(
     label: string,
     onClick: () => void,
   ): HTMLButtonElement {
-    const button = create('button');
-    button.type = 'button';
-    button.className = `rail-action rail-${kind}`;
+    const button = create('button', `rail-action rail-${kind}`);
     button.setAttribute('aria-label', label);
     button.title = label;
     button.append(icon(kind, 13));
@@ -191,12 +187,9 @@ export function createSourceRail(
     actions?: HTMLElement[];
   }): HTMLElement {
     const selected = options.id === state.selectedServer;
-    const wrapper = create('div');
-    wrapper.className = `rail-row${selected ? ' selected' : ''}`;
+    const wrapper = create('div', `rail-row${selected ? ' selected' : ''}`);
     wrapper.dataset.sourceId = options.id;
-    const select = create('button');
-    select.type = 'button';
-    select.className = 'rail-select rail-focusable';
+    const select = create('button', 'rail-select rail-focusable');
     select.dataset.sourceId = options.id;
     select.title = options.title;
     select.tabIndex = selected ? 0 : -1;
@@ -349,16 +342,14 @@ export function createSourceRail(
   }
 
   function runRows(): HTMLElement {
-    const group = create('div');
-    group.className = 'rail-runs';
+    const group = create('div', 'rail-runs');
     group.setAttribute('role', 'group');
     group.setAttribute('aria-label', 'Runs');
     const all = runButton('', sessions.length ? `All runs · ${sessions.length}` : 'All runs', '');
     // Several finished runs, such as searches of a connection, can go at once; the source and running runs stay.
     const finished = sessions.filter((session) => session.status !== 'running' && session.status !== 'stopping');
     if (finished.length > 1) {
-      const wrapper = create('div');
-      wrapper.className = 'run-option-row';
+      const wrapper = create('div', 'run-option-row');
       const serverId = state.selectedServer;
       const remove = actionButton('remove', `Remove the ${finished.length} finished runs and their logs`, () => {
         if (finished.some((session) => session.id === state.selectedSession)) actions.selectRun('');
@@ -380,8 +371,7 @@ export function createSourceRail(
     // Newest first, as the run wanted is usually the latest; runs arrive as they were registered, not as they started.
     const ordered = [...sessions].sort((a, b) => b.startedAt - a.startedAt);
     for (const session of ordered) {
-      const wrapper = create('div');
-      wrapper.className = 'run-option-row';
+      const wrapper = create('div', 'run-option-row');
       const started = session.startedAt ? startTime(session.startedAt, byTime) : '';
       const stateText = session.status === 'running' ? 'running' : session.exitReason || session.status;
       // A run named by what it fetched or imported has a long name, so its time and status go on a line of their own.
@@ -456,9 +446,7 @@ export function createSourceRail(
 
   function runButton(id: string, label: string, meta: string, stacked = false): HTMLButtonElement {
     const selected = id === state.selectedSession;
-    const button = create('button');
-    button.type = 'button';
-    button.className = `run-select rail-focusable${stacked ? ' stacked' : ''}`;
+    const button = create('button', `run-select rail-focusable${stacked ? ' stacked' : ''}`);
     button.dataset.runId = id;
     button.tabIndex = -1;
     button.setAttribute('aria-current', String(selected));
@@ -482,12 +470,9 @@ export function createSourceRail(
    */
   function hintRow(hint: AgentHintView): HTMLElement {
     const id = `hint:${hint.agent}`;
-    const wrapper = create('div');
-    wrapper.className = 'rail-row rail-hint has-actions';
+    const wrapper = create('div', 'rail-row rail-hint has-actions');
     wrapper.dataset.sourceId = id;
-    const select = create('button');
-    select.type = 'button';
-    select.className = 'rail-select rail-focusable';
+    const select = create('button', 'rail-select rail-focusable');
     select.dataset.sourceId = id;
     select.tabIndex = -1;
     select.title = `See what ${hint.label} did here: each prompt, tool call, and reply as logs beside your app's. Read on this machine only.`;
@@ -502,9 +487,7 @@ export function createSourceRail(
     scope.listen(select, 'click', () => api.postMessage({ type: 'agentHint', action: 'show', agent: hint.agent }));
     const dismiss = () => api.postMessage({ type: 'agentHint', action: 'dismiss', agent: hint.agent });
     removers.set(id, dismiss);
-    const close = create('button');
-    close.type = 'button';
-    close.className = 'rail-action rail-hint-dismiss';
+    const close = create('button', 'rail-action rail-hint-dismiss');
     const label = `Stop offering ${hint.label} sessions in this folder`;
     close.setAttribute('aria-label', label);
     close.title = label;
@@ -520,8 +503,7 @@ export function createSourceRail(
   }
 
   function group(label: string, extra?: HTMLElement): HTMLElement {
-    const heading = create('div');
-    heading.className = 'rail-group';
+    const heading = create('div', 'rail-group');
     heading.append(span('rail-group-label', label));
     if (extra) heading.append(extra);
     return heading;
@@ -529,7 +511,6 @@ export function createSourceRail(
 
   function addButton(): HTMLButtonElement {
     const button = create('button');
-    button.type = 'button';
     button.id = 'railAddConnection';
     button.className = 'rail-action rail-add';
     button.setAttribute('aria-label', 'Add connection');
@@ -571,10 +552,8 @@ export function createSourceRail(
     for (const connection of connections) withRuns(connectionRow(connection), connection.sourceId);
     for (const server of detached) withRuns(detachedRow(server), server.id);
     if (none) {
-      const empty = create('div');
-      empty.className = 'rail-empty';
+      const empty = create('div', 'rail-empty');
       const button = create('button');
-      button.type = 'button';
       // The tour and the guide's Show me point here while the + is not shown.
       button.id = 'railAddConnection';
       button.className = 'rail-empty-add';

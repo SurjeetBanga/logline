@@ -45,8 +45,7 @@ export function createCrosshair(scope: EventScope | undefined, paused: () => boo
   let active: TimeChart | undefined;
   /** The chart that had it before a redraw, by its class, to show it again on the new one. */
   let kept: string | undefined;
-  const tooltip = create('div');
-  tooltip.className = 'chart-tooltip';
+  const tooltip = create('div', 'chart-tooltip');
   tooltip.setAttribute('role', 'status');
   tooltip.hidden = true;
 
@@ -59,29 +58,21 @@ export function createCrosshair(scope: EventScope | undefined, paused: () => boo
       entry.line.setAttribute('x2', x);
       entry.line.setAttribute('visibility', 'visible');
     }
-    const heading = create('div');
-    heading.className = 'chart-tooltip-time';
-    heading.textContent = title(index);
+    const heading = create('div', 'chart-tooltip-time', title(index));
     const lines = charts.flatMap(({ chart: each }) => each.rows(Math.min(index!, each.buckets - 1)));
     tooltip.replaceChildren(
       heading,
       ...lines.map((row) => {
-        const line = create('div');
-        line.className = 'chart-tooltip-row';
-        const swatch = create('span');
-        swatch.className = `chart-legend-swatch ${row.swatch ?? ''}`;
-        const label = create('span');
-        label.textContent = row.label;
-        const value = create('strong');
-        value.textContent = row.value;
+        const line = create('div', 'chart-tooltip-row');
+        const swatch = create('span', `chart-legend-swatch ${row.swatch ?? ''}`);
+        const label = create('span', '', row.label);
+        const value = create('strong', '', row.value);
         line.append(swatch, label, value);
         return line;
       }),
     );
     if (chart.hint) {
-      const hint = create('div');
-      hint.className = 'chart-tooltip-hint';
-      hint.textContent = chart.hint;
+      const hint = create('div', 'chart-tooltip-hint', chart.hint);
       tooltip.append(hint);
     }
     if (tooltip.parentNode !== chart.host) chart.host.append(tooltip);

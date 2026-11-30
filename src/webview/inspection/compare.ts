@@ -235,8 +235,7 @@ export function createCompare(
       (row) => (status === 'all' || row.status === status) && (!changedOnly || row.changed),
     );
     const header = (text: string, title = '', className = '') => {
-      const element = create('th');
-      element.textContent = text;
+      const element = create('th', '', text);
       element.title = title;
       element.className = className;
       return element;
@@ -262,17 +261,14 @@ export function createCompare(
     if (rows.length < errors) elements.compareStatus.textContent += ` · ${rows.length} shown`;
     elements.compareRows.replaceChildren(
       ...rows.map((row) => {
-        const element = create('tr');
-        element.className = `compare-row${row.signature === selected ? ' selected' : ''}`;
+        const element = create('tr', `compare-row${row.signature === selected ? ' selected' : ''}`);
         element.tabIndex = 0;
         element.dataset.signature = row.signature;
         const message = cell(row.pattern, 'compare-message');
         message.title = row.message;
         // From changed code: a tag by the error, where it is read, rather than more text in Status.
         if (row.changed) {
-          const changed = create('span');
-          changed.className = 'compare-changed';
-          changed.textContent = 'changed';
+          const changed = create('span', 'compare-changed', 'changed');
           changed.title = `Thrown from code changed since the last commit${row.location ? `, at ${row.location}` : ''}, so most likely from your change`;
           message.prepend(changed);
         }
@@ -302,24 +298,18 @@ export function createCompare(
   }
 
   function side(title: string, sample: CompareSample | undefined): HTMLElement {
-    const column = create('section');
-    column.className = 'compare-side';
-    const heading = create('h3');
-    heading.textContent = title;
+    const column = create('section', 'compare-side');
+    const heading = create('h3', '', title);
     column.append(heading);
     if (!sample) {
-      const none = create('p');
-      none.className = 'compare-none';
-      none.textContent = 'Not seen here.';
+      const none = create('p', 'compare-none', 'Not seen here.');
       column.append(none);
       return column;
     }
     const list = create('dl');
     const add = (name: string, value: string | number | boolean | undefined, differs = false) => {
-      const term = create('dt');
-      term.textContent = name;
-      const description = create('dd');
-      description.textContent = String(value ?? '');
+      const term = create('dt', '', name);
+      const description = create('dd', '', String(value ?? ''));
       if (differs) {
         term.className = description.className = 'compare-diff';
         description.title = 'Differs from the other side';
@@ -330,9 +320,7 @@ export function createCompare(
     add('level', sample.level);
     add('message', sample.message);
     for (const [name, value] of Object.entries(sample.fields)) add(name, value, sample.differs.includes(name));
-    const open = create('button');
-    open.type = 'button';
-    open.textContent = 'Surrounding logs';
+    const open = create('button', '', 'Surrounding logs');
     open.title = 'Show the logs around this event';
     scope.listen(open, 'click', () => actions.showContext(sample.id));
     column.append(list, open);
@@ -340,8 +328,7 @@ export function createCompare(
   }
 
   function detail(row: Row, next: CompareView): HTMLElement {
-    const container = create('div');
-    container.className = 'compare-sides';
+    const container = create('div', 'compare-sides');
     // The local event may come from an earlier run than the newest, which the source is named after.
     const run = next.runs.find((candidate) => candidate.id === row.samples.local?.sessionId);
     container.append(

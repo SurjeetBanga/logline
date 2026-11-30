@@ -174,10 +174,8 @@ export function createStatusBar(
     ];
     elements.memoryDetails.replaceChildren(
       ...rows.flatMap(([label, value]) => {
-        const term = create('dt');
-        term.textContent = label;
-        const detail = create('dd');
-        detail.textContent = value;
+        const term = create('dt', '', label);
+        const detail = create('dd', '', value);
         return [term, detail];
       }),
     );
