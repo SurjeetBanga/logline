@@ -284,10 +284,13 @@ test.describe('the Analyze sections', () => {
       content.locator('[data-section="volume"] + [data-section="series"]'),
       'right under Volume',
     ).toBeVisible();
+    // Collapsing the section and opening the form again keeps what was typed.
+    await query.fill('cache mis');
     await content.getByRole('button', { name: 'Series', exact: true }).click();
     await expect(query).toBeHidden();
     await content.getByRole('button', { name: '+ Series' }).click();
     await expect(query).toBeFocused();
+    await expect(query).toHaveValue('cache mis');
     await query.fill('cache miss');
     await content.getByRole('button', { name: 'Add', exact: true }).click();
     /** Answers the latest request with a spike at bucket 10 for each series it asks for. */
@@ -331,6 +334,11 @@ test.describe('the Analyze sections', () => {
     const charted = await chart();
     expect(charted.series).toEqual([{ id: expect.any(String), query: 'message:"responded in"', measure: 'count' }]);
     await expect(section).toBeInViewport();
+    // The section's header, focused, lands below the sticky bar of chips rather than under it.
+    const toggle = section.locator('[data-toggle="series"]');
+    await expect(toggle).toBeFocused();
+    const nav = (await content.locator('.analysis-nav').boundingBox())!;
+    expect((await toggle.boundingBox())!.y).toBeGreaterThanOrEqual(nav.y + nav.height);
   });
 
   test('Chart over time in the search box opens Analyze with the search as a series', async ({ openPanel }) => {

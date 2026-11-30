@@ -6,7 +6,7 @@
  */
 import { snapshotPlace, snapshotSummary } from './exception-snapshot';
 import { extractExceptions, type SourceLocation } from './exceptions';
-import { normalizeMessage, templateQuery } from '../log-analysis';
+import { irregularSpace, normalizeMessage, templateQuery } from '../log-analysis';
 import type { LogEvent } from '../types';
 
 export interface RuntimeError {
@@ -160,7 +160,7 @@ export class RuntimeErrorTracker {
           lastId: event.id,
           query: failure
             ? `kind:test-failure test:${JSON.stringify(failure.test)}`
-            : templateQuery(normalizeMessage(found.message), found.message),
+            : templateQuery(normalizeMessage(found.message), irregularSpace(found.message)),
           ...(failure ? { test: failure.test } : {}),
           ...(failure?.ci ? { ci: failure.ci } : {}),
         };
@@ -168,6 +168,9 @@ export class RuntimeErrorTracker {
       }
       error.count++;
       error.lastId = event.id;
+      // A later occurrence spaced apart from the first: the search allows any whitespace from then on.
+      if (!failure && error.count > 1 && irregularSpace(found.message))
+        error.query = templateQuery(normalizeMessage(found.message), true);
       const locals = failure ? undefined : this.snapshots.get(snapshotPlace(top.file, top.line));
       if (locals) error.locals = locals;
       if (failure?.ci) error.ci = failure.ci;

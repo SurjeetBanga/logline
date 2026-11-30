@@ -4,7 +4,7 @@ import { eventLocation, type LogSiteIndex, type LogSiteTracker } from '../../cor
 import { extractExceptions } from '../../core/errors/exceptions';
 import { testFailureFrames } from '../../core/errors/runtime-errors';
 import { errorLine } from '../../core/investigation';
-import { isErrorEvent, normalizeMessage, templateQuery } from '../../core/log-analysis';
+import { irregularSpace, isErrorEvent, normalizeMessage, templateQuery } from '../../core/log-analysis';
 import type { SensitiveScanner, SourceSensitive } from '../../core/log-findings';
 import type { LogStore } from '../../core/log-store';
 import { getField } from '../../core/query/query';
@@ -185,12 +185,13 @@ export class LogSiteLinks {
       {
         message,
         eventId: id,
-        // The same search Analyze gives the error's group, so its later occurrences are found though their ids differ.
+        // The search Analyze gives a group of this message alone, so its later occurrences are found though their ids
+        // differ. A group keyed by its stack may also hold other messages, which Analyze's search adds.
         query:
           query ??
           (failure
             ? `kind:test-failure test:${JSON.stringify(failure.test)}`
-            : templateQuery(normalizeMessage(message), message)),
+            : templateQuery(normalizeMessage(message), irregularSpace(message))),
         location: place ?? (site ? `${site.file}:${site.line}` : undefined),
         serverId: event.serverId,
         ...(failure?.ci ? { ci: failure.ci } : {}),

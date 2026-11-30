@@ -156,6 +156,7 @@ export function createAnalysis(elements: Elements, state: ViewerState, actions?:
     charts,
     chrome,
     redraw,
+    () => actions?.save?.(),
     () => {
       actions?.save?.();
       actions?.more?.();
@@ -269,7 +270,7 @@ export function createAnalysis(elements: Elements, state: ViewerState, actions?:
       note.classList.add('chart-wide');
       content.append(note);
     }
-    // Volume and latency share one time axis, one under the other, so a spike lines up in both.
+    // Volume, the reader's series, and latency share one time axis, one under the other, so a spike lines up in all.
     const volume = chrome.decorate(
       charts.volumeChart(analysis.rate ?? [], analysis.errors ?? [], analysis.range, analysis.warnings, analysis.gaps),
       'volume',
