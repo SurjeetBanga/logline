@@ -72,8 +72,8 @@ export function createLive(
   }
 
   function updateFollowControl() {
-    elements.follow.setAttribute('aria-pressed', String(state.following));
-    elements.follow.setAttribute('aria-label', state.following ? 'Live updates' : 'Browse retained history');
+    elements.follow.ariaPressed = String(state.following);
+    elements.follow.ariaLabel = state.following ? 'Live updates' : 'Browse retained history';
     elements.follow.title = state.following
       ? 'Live: new logs appear as they arrive. Click to stop following and browse history.'
       : 'Browsing history: the table stays where it is. Click to follow live logs.';
@@ -84,9 +84,9 @@ export function createLive(
   function updateModeLabel() {
     const older = state.selectedSort ? 'Next page' : 'Older page';
     const newer = state.selectedSort ? 'Previous page' : 'Newer page';
-    elements.older.setAttribute('aria-label', older);
+    elements.older.ariaLabel = older;
     elements.older.title = older;
-    elements.newer.setAttribute('aria-label', newer);
+    elements.newer.ariaLabel = newer;
     elements.newer.title = newer;
     elements.mode.textContent = state.selectedSort
       ? `Sorted ${state.selectedSortDirection === 'asc' ? 'ascending' : 'descending'}${state.following ? ' · Live updates' : ''}`

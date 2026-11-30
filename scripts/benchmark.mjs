@@ -88,6 +88,7 @@ const WEIGHTS = {
   'analysis-expanded': 5,
   'analysis-zoomed': 4,
   'analysis-operations': 4,
+  'analysis-contrast': 4,
   'elastic-logs': 4,
   'gcp-logs': 4,
   sort: 4,
@@ -827,6 +828,22 @@ timed('analysis-operations', 'Analyze 50,000 request logs across 50 operations',
     store.add(event);
   }
   return () => store.analysis({ more: { operations: 50 } });
+});
+timed('analysis-contrast', 'Analyze 50,000 events, contrasting the errors over 20 candidate fields', async () => {
+  const { LogStore } = await load('core/log-store.js');
+  const { parseLogLine } = await load('core/log-event.js');
+  const store = new LogStore(RETAINED, 100 * 1024 * 1024);
+  for (let id = 1; id <= RETAINED; id++) {
+    // One in ten fails, and the failures lean towards one value of each of the first five fields.
+    const error = id % 10 === 0;
+    const fields = { level: error ? 'error' : 'info', message: `job ${id % 40} finished` };
+    for (let field = 0; field < 20; field++)
+      fields[`f${field}`] = error && field < 5 && id % 30 ? `v0` : `v${(id * (field + 3)) % (4 + field)}`;
+    const event = parseLogLine(JSON.stringify(fields), 'stdout', id, receivedAt);
+    event.serverId = 'api';
+    store.add(event);
+  }
+  return () => store.analysis();
 });
 timed('sort', 'Sort 50,000 events by durationMs', async () => {
   const { store } = await retained();

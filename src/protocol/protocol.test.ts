@@ -370,6 +370,18 @@ test('an analysis request asks for more rows only as counts, each held to its ca
   assert.equal(more(undefined), undefined);
 });
 
+test('an analysis request contrasts a window only when its ends are finite and in order', () => {
+  const focus = (value: unknown) => (parseViewRequest({ type: 'analysis', focus: value }) as { focus?: unknown }).focus;
+  assert.deepEqual(focus({ from: 1000, to: 2000, other: 3 }), { from: 1000, to: 2000 });
+  assert.equal(focus({ from: 2000, to: 1000 }), undefined);
+  assert.equal(focus({ from: 1000, to: 1000 }), undefined);
+  assert.equal(focus({ from: 1000, to: Infinity }), undefined);
+  assert.equal(focus({ from: '1000', to: 2000 }), undefined);
+  assert.equal(focus({ from: Number.NaN, to: 2000 }), undefined);
+  assert.equal(focus([1000, 2000]), undefined);
+  assert.equal(focus(undefined), undefined);
+});
+
 test('investigate messages keep a short search and need an event id', () => {
   assert.deepEqual(parseViewRequest({ type: 'investigate', id: 3 }), { type: 'investigate', id: 3 });
   // Where it was started is kept only as one of its two names.

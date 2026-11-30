@@ -34,7 +34,7 @@ export function createInspection(
     contextSelected = id;
     elements.contextDetails.textContent = 'Loading…';
     for (const button of elements.contextLogs.querySelectorAll<HTMLElement>('.context-event')) {
-      button.setAttribute('aria-pressed', String(Number(button.dataset.id) === id));
+      button.ariaPressed = String(Number(button.dataset.id) === id);
     }
     api.postMessage({ type: 'details', id, target: 'context' });
   }

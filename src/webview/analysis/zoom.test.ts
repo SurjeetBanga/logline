@@ -60,7 +60,7 @@ test('a window dragged out says how long it is, and Zoom analyzes only it, with 
   const zoom = selection.children.find((child) => child.textContent === 'Zoom')!;
   assert.deepEqual(
     selection.children.slice(1).map((child) => child.textContent),
-    ['Show in Logs', 'Zoom', 'Clear'],
+    ['Show in Logs', 'Zoom', 'Compare window', 'Clear'],
   );
   const asked = requests().length;
   zoom.listeners.get('click')!();

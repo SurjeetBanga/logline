@@ -1,4 +1,4 @@
-import { analysis, withOperations } from './data';
+import { analysis, withContrast, withOperations } from './data';
 import { expect, test, type Panel } from './panel';
 
 const { from } = analysis.analysis.range;
@@ -216,5 +216,54 @@ test.describe('the Analyze sections', () => {
     await page.locator('#analysisContent .op-row').filter({ hasText: 'GET /orders/*' }).click();
     await expect(page.getByRole('tab', { name: 'Logs' })).toHaveAttribute('aria-selected', 'true');
     await expect(page.locator('#searchChips')).toContainText('path:/orders/*');
+  });
+
+  test('what sets errors apart drills into a value, and Compare window asks what sets a window apart', async ({
+    openPanel,
+  }) => {
+    const panel = await openPanel();
+    const { page } = panel;
+    await page.getByRole('tab', { name: 'Analyze' }).click();
+    await answer(panel, withContrast as unknown as typeof withGaps);
+    const section = page.locator('#analysisContent [data-section="contrast"]');
+    await expect(section.getByRole('heading')).toHaveText('What sets errors apart');
+    await expect(section.locator('.bar-row').first()).toContainText('region = eu-west-1');
+    await expect(section.locator('.bar-row').first()).toContainText('5.1× more common');
+    await page.locator('#analysisContent .jump-chip[data-jump="contrast"]').click();
+    await expect(section).toBeInViewport();
+    // Compare window, on a window dragged out of the volume chart.
+    const volume = page.locator('#analysisContent .volume-chart');
+    await volume.scrollIntoViewIfNeeded();
+    const box = (await volume.boundingBox())!;
+    await page.mouse.move(box.x + box.width * 0.5, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width * 0.7, box.y + box.height / 2, { steps: 4 });
+    await page.mouse.up();
+    await page
+      .locator('#analysisContent .volume-selection-bar')
+      .getByRole('button', { name: 'Compare window' })
+      .click();
+    const window = { ...withContrast.analysis.contrast, focus: 'window' as const };
+    const compared = await answer(panel, {
+      ...withContrast,
+      analysis: { ...withContrast.analysis, contrast: window },
+    } as unknown as typeof withGaps);
+    const focus = compared.focus as { from: number; to: number };
+    expect(focus.from).toBeGreaterThan(from);
+    expect(focus.to).toBeGreaterThan(focus.from);
+    expect(compared.from, 'the whole range is still analyzed').toBeUndefined();
+    await expect(section.getByRole('heading')).toHaveText('What sets this window apart');
+    const zoomBar = page.getByRole('navigation', { name: 'Zoom' });
+    await expect(zoomBar).toContainText(/comparing \d\d:\d\d–\d\d:\d\d with the rest/);
+    await panel.fits('comparing a window');
+    await zoomBar.getByRole('button', { name: 'Stop comparing' }).click();
+    const stopped = await answer(panel, withContrast as unknown as typeof withGaps);
+    expect(stopped.focus).toBeUndefined();
+    await expect(zoomBar).toBeHidden();
+    await expect(section.getByRole('heading')).toHaveText('What sets errors apart');
+    // A row shows its logs.
+    await section.locator('.bar-row').first().click();
+    await expect(page.getByRole('tab', { name: 'Logs' })).toHaveAttribute('aria-selected', 'true');
+    await expect(page.locator('#searchChips')).toContainText('region:"eu-west-1"');
   });
 });

@@ -102,9 +102,9 @@ function createEdgeResize(edge: EdgeResize, scope: EventScope) {
     if (chosen === undefined) document.body.style.removeProperty(edge.variable);
     else document.body.style.setProperty(edge.variable, `${width}px`);
     for (const handle of handles) {
-      handle.setAttribute('aria-valuenow', String(width));
-      handle.setAttribute('aria-valuemin', String(bounds.min));
-      handle.setAttribute('aria-valuemax', String(widest));
+      handle.ariaValueNow = String(width);
+      handle.ariaValueMin = String(bounds.min);
+      handle.ariaValueMax = String(widest);
     }
   }
   // Resizing the panel fires many events; the width is applied once a frame rather than for each one.

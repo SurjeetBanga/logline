@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { reflectAria } from '../../test/aria-reflection';
 import {
   CONNECTION_TYPES,
   draftSecretKey,
@@ -92,6 +93,7 @@ class Node {
     return this.querySelectorAll(selector)[0] ?? null;
   }
 }
+reflectAria(Node);
 
 const root = new Node('div');
 Object.assign(globalThis, {

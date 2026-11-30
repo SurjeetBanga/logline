@@ -47,7 +47,7 @@ export function icon(name: string, size = 14): SVGElement {
   svg.setAttribute('stroke-width', '1.4');
   svg.setAttribute('stroke-linecap', 'round');
   svg.setAttribute('stroke-linejoin', 'round');
-  svg.setAttribute('aria-hidden', 'true');
+  svg.ariaHidden = 'true';
   const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
   path.setAttribute('d', ICONS[name] ?? ICONS.terminal);
   svg.append(path);
@@ -152,9 +152,9 @@ export function createSourceRail(
   function applyCollapsed(): void {
     const value = collapsed();
     elements.sourceRail.classList[value ? 'add' : 'remove']('collapsed');
-    elements.railToggle.setAttribute('aria-expanded', String(!value));
+    elements.railToggle.ariaExpanded = String(!value);
     const label = value ? 'Expand sources' : 'Collapse sources';
-    elements.railToggle.setAttribute('aria-label', label);
+    elements.railToggle.ariaLabel = label;
     elements.railToggle.title = label;
   }
 
@@ -164,7 +164,7 @@ export function createSourceRail(
     onClick: () => void,
   ): HTMLButtonElement {
     const button = create('button', `rail-action rail-${kind}`);
-    button.setAttribute('aria-label', label);
+    button.ariaLabel = label;
     button.title = label;
     button.append(icon(kind, 13));
     scope.listen(button, 'click', (event) => {
@@ -193,10 +193,10 @@ export function createSourceRail(
     select.dataset.sourceId = options.id;
     select.title = options.title;
     select.tabIndex = selected ? 0 : -1;
-    select.setAttribute('aria-current', String(selected));
+    select.ariaCurrent = String(selected);
     // The selected source's runs show under it; clicking it again hides them, and again shows them.
     const hasRuns = selected && options.id !== '' && sessions.length > 0;
-    if (hasRuns) select.setAttribute('aria-expanded', String(!runsHidden));
+    if (hasRuns) select.ariaExpanded = String(!runsHidden);
     const glyph = span('rail-glyph');
     glyph.append(icon(options.icon));
     select.append(glyph);
@@ -213,7 +213,7 @@ export function createSourceRail(
     if (options.meta) select.append(span('rail-meta', options.meta));
     if (options.dot) {
       const dot = span(`rail-dot ${options.dot}`);
-      dot.setAttribute('aria-label', options.dot);
+      dot.ariaLabel = options.dot;
       select.append(dot);
     }
     scope.listen(select, 'click', () => {
@@ -343,8 +343,8 @@ export function createSourceRail(
 
   function runRows(): HTMLElement {
     const group = create('div', 'rail-runs');
-    group.setAttribute('role', 'group');
-    group.setAttribute('aria-label', 'Runs');
+    group.role = 'group';
+    group.ariaLabel = 'Runs';
     const all = runButton('', sessions.length ? `All runs · ${sessions.length}` : 'All runs', '');
     // Several finished runs, such as searches of a connection, can go at once; the source and running runs stay.
     const finished = sessions.filter((session) => session.status !== 'running' && session.status !== 'stopping');
@@ -449,7 +449,7 @@ export function createSourceRail(
     const button = create('button', `run-select rail-focusable${stacked ? ' stacked' : ''}`);
     button.dataset.runId = id;
     button.tabIndex = -1;
-    button.setAttribute('aria-current', String(selected));
+    button.ariaCurrent = String(selected);
     if (stacked) {
       const text = span('rail-text');
       text.append(span('rail-name', label));
@@ -489,7 +489,7 @@ export function createSourceRail(
     removers.set(id, dismiss);
     const close = create('button', 'rail-action rail-hint-dismiss');
     const label = `Stop offering ${hint.label} sessions in this folder`;
-    close.setAttribute('aria-label', label);
+    close.ariaLabel = label;
     close.title = label;
     close.append(icon('dismiss', 12));
     scope.listen(close, 'click', (event) => {
@@ -513,7 +513,7 @@ export function createSourceRail(
     const button = create('button');
     button.id = 'railAddConnection';
     button.className = 'rail-action rail-add';
-    button.setAttribute('aria-label', 'Add connection');
+    button.ariaLabel = 'Add connection';
     button.title = 'Add a connection to a log service or a database';
     button.append(icon('add', 13));
     scope.listen(button, 'click', () => api.postMessage({ type: 'addConnection' }));

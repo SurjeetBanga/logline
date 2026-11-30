@@ -7,6 +7,7 @@ import { timeZoneOption } from '../time';
 import { create } from '../dom';
 import { summaryMarkdown } from './analysis-copy';
 import { bucketTime, count, duration, elapsed, percent } from './chart-parts';
+import { contrastSection } from './contrast';
 import { createCrosshair } from './crosshair';
 import { createOperations, MIN_OPERATIONS } from './operations';
 import { createChrome } from './section-chrome';
@@ -29,6 +30,8 @@ export interface AnalysisActions {
   save?(): void;
   /** Analyze only a window of time, inside the one shown. */
   zoom?(window: TimeWindow): void;
+  /** Contrast a window with the rest of the logs, rather than the errors; none goes back to the errors. */
+  compare?(window?: TimeWindow): void;
   /** Show a trace in the Traces tab. */
   openTrace?(traceId: string): void;
 }
@@ -110,7 +113,7 @@ export function createAnalysis(elements: Elements, state: ViewerState, actions?:
 
   const paging = createPaging();
   const crosshair = createCrosshair(scope, () => charts.dragging());
-  const charts = createTimeCharts(scope, formatClock, crosshair, actions?.zoom);
+  const charts = createTimeCharts(scope, formatClock, crosshair, actions?.zoom, actions?.compare);
   /** The analysis drawn last, which a filter, a collapsed section or a sort draws again. */
   let last: AnalysisResult | undefined;
   let tiles: HTMLElement | undefined;
@@ -221,6 +224,7 @@ export function createAnalysis(elements: Elements, state: ViewerState, actions?:
         on: (analysis.operations?.length ?? 0) >= MIN_OPERATIONS,
       },
       { id: 'errors', label: `Errors ${count(groups)}`, on: groups },
+      { id: 'contrast', label: "What's different", on: analysis.contrast?.items.length },
       { id: 'status', label: 'Status', on: analysis.statusCodes?.length },
       { id: `values:${analysis.topValues?.[0]?.field}`, label: 'Fields', on: analysis.topValues?.length },
       { id: 'patterns', label: `Patterns ${count(patterns)}`, on: patterns },
@@ -260,6 +264,8 @@ export function createAnalysis(elements: Elements, state: ViewerState, actions?:
     const requests = operations.section(analysis);
     if (requests) content.append(requests);
     content.append(sections.errorSection(analysis));
+    const contrast = contrastSection(analysis, chrome);
+    if (contrast) content.append(contrast);
     const breakdowns = create('div', 'analysis-breakdowns chart-wide');
     breakdowns.append(
       sections.statusSection(analysis.statusCodes ?? []),

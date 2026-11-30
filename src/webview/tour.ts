@@ -104,8 +104,8 @@ export function createTour(
     // Past the last stop, so a resize shows this card again rather than the last stop.
     index = steps.length;
     const card = create('div', 'tour-card tour-done');
-    card.setAttribute('role', 'dialog');
-    card.setAttribute('aria-modal', 'true');
+    card.role = 'dialog';
+    card.ariaModal = 'true';
     card.setAttribute('aria-labelledby', 'tourTitle');
     const title = create('h2');
     title.id = 'tourTitle';
@@ -143,8 +143,8 @@ export function createTour(
       ...[step.target, step.fallback].map((id) => (id ? document.getElementById(id) : null)),
     ].find(shown);
     const card = create('div', 'tour-card');
-    card.setAttribute('role', 'dialog');
-    card.setAttribute('aria-modal', 'true');
+    card.role = 'dialog';
+    card.ariaModal = 'true';
     card.setAttribute('aria-labelledby', 'tourTitle');
     card.setAttribute('aria-describedby', 'tourText');
     const head = create('div', 'tour-head');
@@ -169,7 +169,7 @@ export function createTour(
     }
     const row = create('div', 'tour-actions');
     const dots = create('span', 'tour-dots');
-    dots.setAttribute('aria-hidden', 'true');
+    dots.ariaHidden = 'true';
     for (let dot = 0; dot < steps.length; dot++) {
       const item = create('span', dot === index ? 'tour-dot current' : dot < index ? 'tour-dot seen' : 'tour-dot');
       dots.append(item);

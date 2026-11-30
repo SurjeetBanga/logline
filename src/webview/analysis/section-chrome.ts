@@ -47,8 +47,8 @@ export function createChrome(
     const collapsed = state.collapsedSections.has(id);
     section.dataset.section = id;
     const toggle = button('', 'section-toggle', ['toggle', id]);
-    toggle.setAttribute('aria-expanded', String(!collapsed));
-    toggle.setAttribute('aria-label', label);
+    toggle.ariaExpanded = String(!collapsed);
+    toggle.ariaLabel = label;
     toggle.addEventListener('click', () => {
       if (!state.collapsedSections.delete(id)) state.collapsedSections.add(id);
       save();
@@ -59,9 +59,9 @@ export function createChrome(
     if (table) {
       const wrap = create('div', 'section-menu');
       const open = button('⋯', 'menu-button', ['menu', id]);
-      open.setAttribute('aria-haspopup', 'menu');
-      open.setAttribute('aria-expanded', String(menu === id));
-      open.setAttribute('aria-label', `Copy ${label}`);
+      open.ariaHasPopup = 'menu';
+      open.ariaExpanded = String(menu === id);
+      open.ariaLabel = `Copy ${label}`;
       open.addEventListener('click', () => {
         menu = menu === id ? undefined : id;
         next = menu && `[data-copy="${id}|md"]`;
@@ -70,10 +70,10 @@ export function createChrome(
       wrap.append(open);
       if (menu === id) {
         const list = create('div', 'menu-list');
-        list.setAttribute('role', 'menu');
+        list.role = 'menu';
         for (const [format, label] of MENU_ITEMS) {
           const item = button(label, 'menu-item', ['copy', `${id}|${format}`]);
-          item.setAttribute('role', 'menuitem');
+          item.role = 'menuitem';
           item.addEventListener('click', () => {
             const rows = table();
             copy(format === 'md' ? toMarkdown(rows) : toCsv(rows));
@@ -97,7 +97,7 @@ export function createChrome(
   /** The bar of chips, one to each section there is, and the button that copies the summary. */
   function nav(chips: { id: string; label: string }[]): HTMLElement {
     const bar = create('nav', 'analysis-nav chart-wide');
-    bar.setAttribute('aria-label', 'Sections');
+    bar.ariaLabel = 'Sections';
     for (const { id, label } of chips) {
       const chip = button(label, 'jump-chip', ['jump', id]);
       chip.addEventListener('click', () => {
@@ -114,7 +114,7 @@ export function createChrome(
     const copySummary = button('Copy summary', 'jump-chip summary-button', ['summary', '']);
     copySummary.addEventListener('click', () => copy(summary()));
     const note = create('span', 'analysis-copied');
-    note.setAttribute('role', 'status');
+    note.role = 'status';
     bar.append(copySummary, note);
     return bar;
   }

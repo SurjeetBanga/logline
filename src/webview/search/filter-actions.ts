@@ -28,7 +28,7 @@ export function createFilterActions(
     const on = hasChangedScope(search.query());
     const button = elements.changedOnly;
     button.hidden = changedFiles === undefined && !on;
-    button.setAttribute('aria-pressed', String(on));
+    button.ariaPressed = String(on);
     const tooLong = !on && withChangedScope(search.query(), true).length > 256;
     button.disabled = tooLong;
     button.title = tooLong

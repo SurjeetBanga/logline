@@ -53,7 +53,7 @@ function sparkline(points: MetricSeriesView['points'], className = 'metric-spark
   svg.setAttribute('class', className);
   svg.setAttribute('viewBox', '0 0 100 24');
   svg.setAttribute('preserveAspectRatio', 'none');
-  svg.setAttribute('aria-hidden', 'true');
+  svg.ariaHidden = 'true';
   if (points.length < 2) return svg;
   const values = points.map((point) => point.value);
   const low = Math.min(...values),
@@ -243,7 +243,7 @@ export function createMetricList(
     const title = create('h3', '', series.name);
     const value = create('strong', 'metric-detail-value', latestText(series));
     const close = create('button', 'icon-button', '×');
-    close.setAttribute('aria-label', 'Close the chart');
+    close.ariaLabel = 'Close the chart';
     close.title = 'Close the chart';
     scope.listen(close, 'click', () => {
       selected = undefined;
@@ -256,11 +256,11 @@ export function createMetricList(
 
   function card(series: MetricSeriesView): HTMLElement {
     const item = create('div');
-    item.setAttribute('role', 'listitem');
+    item.role = 'listitem';
     const button = create('button', `metric-card${series.key === selected ? ' selected' : ''}`);
     button.dataset.key = series.key;
     button.title = details(series);
-    button.setAttribute('aria-pressed', String(series.key === selected));
+    button.ariaPressed = String(series.key === selected);
     const name = create('span', 'metric-name', series.name);
     const source = create('span', 'metric-service');
     const dot = create('span', 'service-dot');

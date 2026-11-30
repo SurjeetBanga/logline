@@ -54,7 +54,7 @@ export function createViews(
     for (const name of Object.keys(panels) as ViewName[]) panels[name].hidden = name !== view;
     const selected = tabOf(view);
     for (const name of TABS) {
-      tabs[name].setAttribute('aria-selected', String(name === selected));
+      tabs[name].ariaSelected = String(name === selected);
       tabs[name].tabIndex = name === selected ? 0 : -1;
     }
     // Lets the stylesheet hide controls that only apply to the table, such as paging.

@@ -23,7 +23,7 @@ export function createTooltips(scope: EventScope) {
   const body = document.body;
   if (!body) return;
   const tip = create('div', 'tooltip');
-  tip.setAttribute('role', 'tooltip');
+  tip.role = 'tooltip';
   tip.hidden = true;
   body.append(tip);
   scope.track(() => tip.remove());
@@ -47,7 +47,7 @@ export function createTooltips(scope: EventScope) {
         element.getAttribute('aria-labelledby') ||
         (element as HTMLInputElement).labels?.length ||
         element.textContent?.trim();
-      if (!named) element.setAttribute('aria-label', element.title);
+      if (!named) element.ariaLabel = element.title;
       else element.setAttribute('aria-description', element.title);
       element.removeAttribute('title');
     }

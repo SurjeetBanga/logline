@@ -16,6 +16,8 @@ export function createTimeCharts(
   crosshair: ReturnType<typeof createCrosshair>,
   /** Zoom Analyze into a window, such as one dragged out or a gap. */
   zoom?: (window: TimeWindow) => void,
+  /** Contrast a window with the rest of the logs; none goes back to the errors. */
+  compare?: (window?: TimeWindow) => void,
 ) {
   /** A time window is being dragged out or is waiting to be shown in Logs; drawing again would discard it. */
   let dragging = false;
@@ -47,7 +49,7 @@ export function createTimeCharts(
    */
   function xAxisTicks(bucketCount: number, range: Range, xFor: (index: number) => number, width: number): HTMLElement {
     const axis = create('div', 'chart-axis');
-    axis.setAttribute('aria-hidden', 'true');
+    axis.ariaHidden = 'true';
     const tickEvery = Math.max(1, Math.round(bucketCount / 6));
     for (let index = 0; index < bucketCount; index += tickEvery) {
       const time = bucketTime(range, bucketCount, index);
@@ -122,7 +124,7 @@ export function createTimeCharts(
         const end = time + Math.max(1, (range.to - range.from) / bucketCount);
         group.dataset.term = `timestamp:[${new Date(time).toISOString()} TO ${new Date(end).toISOString()}]`;
         group.setAttribute('tabindex', '0');
-        group.setAttribute('role', 'button');
+        group.role = 'button';
         group.setAttribute(
           'aria-label',
           `${time !== undefined ? formatClock(time, range) + ': ' : ''}${plural(item.count, 'event')}${errorCount ? `, ${plural(errorCount, 'error')}` : ''}${warnCount ? `, ${plural(warnCount, 'warning')}` : ''}. Show these events.`,
@@ -143,7 +145,7 @@ export function createTimeCharts(
       svg.append(group);
     });
     // An image's parts are hidden from assistive technology, so a chart whose bars can be clicked is a group of them.
-    if (svg.querySelector('[role="button"]')) svg.setAttribute('role', 'group');
+    if (svg.querySelector('[role="button"]')) svg.role = 'group';
     const axis = xAxisTicks(bucketCount, range, (index) => index * (barWidth + barGap) + barWidth / 2, width);
     const selection = create('div', 'volume-selection-bar');
     selection.hidden = true;
@@ -306,8 +308,20 @@ export function createTimeCharts(
         });
         bar.append(zoomIn);
       }
+      if (compare) {
+        const contrast = create('button', '', 'Compare window');
+        contrast.title = 'Show what sets this window apart from the rest of the logs';
+        scope.listen(contrast, 'click', () => {
+          hide();
+          compare(window);
+        });
+        bar.append(contrast);
+      }
       const clear = create('button', '', 'Clear');
-      scope.listen(clear, 'click', hide);
+      scope.listen(clear, 'click', () => {
+        hide();
+        compare?.();
+      });
       bar.append(clear);
       windowSelected = true;
     });

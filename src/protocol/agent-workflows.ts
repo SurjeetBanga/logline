@@ -53,7 +53,7 @@ ${UNTRUSTED}`,
 Rank what is failing by impact and explain each failure from its evidence.
 
 1. ${START}
-2. Call \`logline_analyze_logs\` with \`query: "level:error OR level:fatal"\`. Read the error groups (count, first and last seen, trend) and the top values of fields such as service and path.
+2. Call \`logline_analyze_logs\` with \`query: "level:error OR level:fatal"\`. Read the error groups (count, first and last seen, trend) and the top values of fields such as service and path. Called without that query, it also returns \`contrast\`: field values far more common among errors than in other logs, such as one region, version, or route, which often points at the common cause.
 3. Take the three largest or newest groups. For each, search one example with \`logline_search_logs\` and call \`logline_inspect_event\` with \`context: 10\`. Read the exception, its causes, and the events just before it.
 4. If an example has a \`traceId\`, call \`logline_get_trace\` to see which service failed first; the earliest failing span is usually the cause and later ones are its consequences.
 5. If the app calls an LLM or runs an agent, call \`logline_get_ai_calls\` with \`includeContent: true\` (and the \`traceId\` when there is one) to see failed model or tool calls, responses cut short by a token limit, and what the model was sent.

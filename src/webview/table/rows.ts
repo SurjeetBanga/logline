@@ -14,7 +14,7 @@ export interface Column {
 function rowIcon(className: string, iconName: IconName, label: string, id: number): HTMLButtonElement {
   const button = create('button', `row-icon ${className}`);
   button.title = label;
-  button.setAttribute('aria-label', label);
+  button.ariaLabel = label;
   button.dataset.id = String(id);
   button.append(icon(iconName));
   return button;
@@ -35,7 +35,7 @@ export function createRows(
     const button = create('button', 'message-button', `${event.message}${event.truncated ? ' [truncated]' : ''}`);
     // No tooltip: it would repeat a possibly long message. Clicking the row shows all of it in the inspector.
     // A toggle: pressed while the inspector shows this event, and pressing it again closes it.
-    button.setAttribute('aria-pressed', String(event.id === state.selected));
+    button.ariaPressed = String(event.id === state.selected);
     button.setAttribute('aria-controls', 'inspector');
     if (event.id === state.selected) row.classList.add('selected');
     messageContent.append(button);
@@ -51,7 +51,7 @@ export function createRows(
       const trace = create('button', 'row-trace-button');
       trace.dataset.traceId = event.traceId;
       trace.title = 'Trace: show this request across services';
-      trace.setAttribute('aria-label', 'Show trace');
+      trace.ariaLabel = 'Show trace';
       trace.innerHTML =
         '<svg aria-hidden="true" viewBox="0 0 16 16" width="12" height="12"><path d="M2 3.5h7M4 7.5h8M7 11.5h7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>';
       messageContent.append(trace);
@@ -89,8 +89,8 @@ export function createRows(
       else tableCell = cell(valueForCell(event, column.key)?.value ?? '');
       tableCell.dataset.column = column.key;
       tableCell.tabIndex = -1;
-      tableCell.setAttribute('aria-label', `${column.label}: ${tableCell.textContent ?? ''}`);
-      tableCell.setAttribute('aria-haspopup', 'menu');
+      tableCell.ariaLabel = `${column.label}: ${tableCell.textContent ?? ''}`;
+      tableCell.ariaHasPopup = 'menu';
       row.append(tableCell);
     }
     return row;

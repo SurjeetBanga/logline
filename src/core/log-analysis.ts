@@ -1,3 +1,4 @@
+import { createContrast, type Contrast, type ContrastTotals } from './analysis-contrast';
 import { createRequestTracker, type OperationStat } from './analysis-requests';
 import { findGaps, type LogGap } from './analysis-gaps';
 import { ANALYSIS_DEFAULTS, type AnalysisLimits } from './analysis-limits';
@@ -6,6 +7,7 @@ import { extractExceptions } from './errors/exceptions';
 import { canonicalField, numberReader } from './query/query';
 import type { LogEvent } from './types';
 
+export type { Contrast, ContrastItem } from './analysis-contrast';
 export type { LogGap } from './analysis-gaps';
 export type { AnalysisLimits } from './analysis-limits';
 export type { OperationStat } from './analysis-requests';
@@ -18,6 +20,8 @@ interface AnalysisOptions {
    * With limits, the result also counts what they leave out, for a reader who can ask for more.
    */
   limits?: AnalysisLimits;
+  /** Contrast the events in this window with the rest, rather than the errors. */
+  focus?: { from: number; to: number };
 }
 
 export interface ErrorGroup {
@@ -85,6 +89,8 @@ export interface AnalysisResult {
   operations?: OperationStat[];
   /** The longest silences between logs in the range, longest first; left out when there are none. */
   gaps?: LogGap[];
+  /** Field values far more common among the errors, or in the focus window, than in the rest; left out when none is. */
+  contrast?: Contrast;
 }
 
 const TREND_BUCKETS = 10;
@@ -360,6 +366,7 @@ const FACET_PREFERRED = [
   'container',
   'pod',
 ];
+/** Fields no breakdown looks at: the level and message, ids, durations, and times. */
 const FACET_SKIPPED = new Set([
   'level',
   'message',
@@ -394,8 +401,7 @@ function facetFields(events: LogEvent[]): string[] {
   const keys = [...seen.keys()];
   const candidates = keys.filter((key) => {
     const entry = seen.get(key)!;
-    const canonical = canonicalField(key).toLowerCase();
-    if (FACET_SKIPPED.has(canonical) || canonical.endsWith('.time') || entry.long) return false;
+    if (skippedField(key) || entry.long) return false;
     if (entry.present < sampled * 0.2 || entry.values.size < 2) return false;
     // Mostly distinct values are identifiers, not categories.
     if (entry.values.size > 50 && entry.values.size > entry.present * 0.2) return false;
@@ -442,7 +448,19 @@ export function topCounts(counts: Map<string, number>, limit: number): [string, 
   return top;
 }
 
-function topValues(events: LogEvent[], limit: number, counted: boolean): FieldValues[] {
+/** Whether no breakdown looks at a field, such as an id or a time. */
+function skippedField(key: string): boolean {
+  const canonical = canonicalField(key).toLowerCase();
+  return FACET_SKIPPED.has(canonical) || canonical.endsWith('.time');
+}
+
+/** The most common values of the fields worth breaking down; `all` gets every value's count of each. */
+function topValues(
+  events: LogEvent[],
+  limit: number,
+  counted: boolean,
+  all: ContrastTotals['facets'] = [],
+): FieldValues[] {
   const facets: FieldValues[] = [];
   const sources = new Map<string, { label: string; count: number }>();
   for (const event of events) {
@@ -452,6 +470,12 @@ function topValues(events: LogEvent[], limit: number, counted: boolean): FieldVa
     sources.set(event.serverId, entry);
   }
   if (sources.size > 1) {
+    all.push({
+      field: 'serverId',
+      label: 'Source',
+      counts: new Map([...sources].map(([id, entry]) => [id, entry.count])),
+      labels: new Map([...sources].map(([id, entry]) => [id, entry.label])),
+    });
     facets.push({
       field: 'serverId',
       label: 'Source',
@@ -473,6 +497,7 @@ function topValues(events: LogEvent[], limit: number, counted: boolean): FieldVa
       total++;
       counts.set(value, (counts.get(value) ?? 0) + 1);
     }
+    all.push({ field, label: field, counts });
     facets.push({
       field,
       label: field,
@@ -500,6 +525,7 @@ export function analyzeEvents(events: LogEvent[], options: AnalysisOptions = {})
   const status = new Map<string, number>();
   const sources = new Set<string>();
   const requests = createRequestTracker();
+  const contrast = createContrast(options.focus);
   let errorCount = 0;
   let outside = 0;
   for (const event of events) {
@@ -514,7 +540,7 @@ export function analyzeEvents(events: LogEvent[], options: AnalysisOptions = {})
     }
     if (event.serverId !== undefined) sources.add(event.serverId);
     const index = bucketOf(event.timestampMs, from, to, 30);
-    requests.add(event, error, code, latency);
+    contrast.add(event, error, requests.add(event, error, code, latency));
     if (index < 0) {
       outside++;
       continue;
@@ -543,6 +569,9 @@ export function analyzeEvents(events: LogEvent[], options: AnalysisOptions = {})
   const errorGroups = errorGroupList(events, { from, to }, limits.errorGroups);
   const gaps = findGaps(times, from, to);
   const patterns = patternList(events, { from, to }, TREND_BUCKETS, limits.patterns);
+  const facets: ContrastTotals['facets'] = [];
+  const values = topValues(events, limits.values, !!options.limits, facets);
+  const contrasted = contrast.result(events, { facets, operation: requests.count, skip: skippedField });
   return {
     rate: rate.map((item, index) => ({ ...item, anomalous: rateAnomalies[index] })),
     errors: errors.map((item, index) => ({ ...item, anomalous: errorAnomalies[index] })),
@@ -568,7 +597,7 @@ export function analyzeEvents(events: LogEvent[], options: AnalysisOptions = {})
           }
         : {}),
     },
-    topValues: topValues(events, limits.values, !!options.limits),
+    topValues: values,
     ...(options.limits
       ? {
           totals: {
@@ -581,5 +610,6 @@ export function analyzeEvents(events: LogEvent[], options: AnalysisOptions = {})
       : {}),
     ...(gaps.length ? { gaps } : {}),
     ...(operations.operations.length ? { operations: operations.operations } : {}),
+    ...(contrasted ? { contrast: contrasted } : {}),
   };
 }

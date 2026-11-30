@@ -17,13 +17,13 @@ export function createPopovers(scope: EventScope) {
       isOpen: () => !panel.hidden,
       close(restoreFocus = false) {
         panel.hidden = true;
-        button.setAttribute('aria-expanded', 'false');
+        button.ariaExpanded = 'false';
         if (restoreFocus) button.focus();
       },
       open() {
         for (const other of popovers) if (other !== api) other.close();
         panel.hidden = false;
-        button.setAttribute('aria-expanded', 'true');
+        button.ariaExpanded = 'true';
         // Keep menus inside the panel even when their trigger wraps to a new row.
         panel.style.left = '0px';
         panel.style.top = '';

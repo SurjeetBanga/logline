@@ -39,7 +39,7 @@ export function createSections(
 
   function sparkline(values: number[]) {
     const el = create('span', 'sparkline');
-    el.setAttribute('aria-hidden', 'true');
+    el.ariaHidden = 'true';
     const max = Math.max(1, ...values);
     for (const value of values) {
       const bar = create('span', value ? 'sparkline-bar' : 'sparkline-bar empty');
@@ -196,7 +196,7 @@ export function createSections(
       const button = create('button', 'group-investigate', 'Investigate');
       button.title =
         'Hand this error to an agent, such as Copilot, Claude Code, or Codex, and check whether its fix works';
-      button.setAttribute('aria-label', `Investigate ${item.message} with an agent`);
+      button.ariaLabel = `Investigate ${item.message} with an agent`;
       button.dataset.id = String(sample);
       if (item.query) button.dataset.query = item.query;
       entry.append(row, button);

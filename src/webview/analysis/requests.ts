@@ -61,6 +61,7 @@ export function createAnalysisView(
       more: () => request(true),
       save,
       zoom: (window) => zoom.push(window),
+      compare: (window) => zoom.compare(window),
       openTrace,
     },
     scope,
@@ -105,6 +106,7 @@ export function createAnalysisView(
       to: window?.to,
       // The rows of the sections the reader expanded, which a refresh keeps.
       more: analysis.more(),
+      focus: zoom.compared(),
     });
   }
   /** Logs arrived or were cleared while Analyze is shown: analyze again, at most once per interval. */

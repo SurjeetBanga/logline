@@ -34,12 +34,12 @@ export function createOperations(
 
   function head() {
     const row = create('div', 'op-head op-grid');
-    row.setAttribute('role', 'row');
+    row.role = 'row';
     for (const [key, label] of COLUMNS) {
       const cell = create('span', 'op-cell');
-      cell.setAttribute('role', 'columnheader');
+      cell.role = 'columnheader';
       const on = sort[0] === key;
-      if (on) cell.setAttribute('aria-sort', sort[1] ? 'descending' : 'ascending');
+      if (on) cell.ariaSort = sort[1] ? 'descending' : 'ascending';
       const button = create('button', 'op-sort', label);
       button.dataset.sort = `operations|${key}`;
       button.addEventListener('click', () => {
@@ -54,7 +54,7 @@ export function createOperations(
 
   function row(stat: OperationStat) {
     const item = create('div', 'group-item');
-    item.setAttribute('role', 'row');
+    item.role = 'row';
     const line = create(stat.query ? 'button' : 'div', stat.query ? 'op-row op-grid' : 'op-row op-grid static');
     if (stat.query) line.dataset.term = stat.query;
     const { ok, client, server } = stat.status;
@@ -79,12 +79,12 @@ export function createOperations(
       const trace = create('button', 'op-trace', 'Trace');
       trace.dataset.trace = stat.slowest.traceId;
       trace.title = `Open the slowest trace of ${stat.operation} (${duration(stat.slowest.ms)})`;
-      trace.setAttribute('aria-label', `Open slowest trace of ${stat.operation}`);
+      trace.ariaLabel = `Open slowest trace of ${stat.operation}`;
       cells.push(trace);
     }
     for (const content of cells) {
       const wrap = create('span');
-      wrap.setAttribute('role', 'cell');
+      wrap.role = 'cell';
       wrap.append(content);
       item.append(wrap);
     }
@@ -105,8 +105,8 @@ export function createOperations(
       return (x < y ? -1 : x > y ? 1 : 0) * (descending ? -1 : 1);
     });
     const table = create('div', 'op-table');
-    table.setAttribute('role', 'table');
-    table.setAttribute('aria-label', 'Requests by operation');
+    table.role = 'table';
+    table.ariaLabel = 'Requests by operation';
     table.append(head());
     element.append(table);
     paging.pagedList(table, {
