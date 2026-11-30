@@ -871,6 +871,8 @@ test('terminals report shell integration once for each shell and outcome, and th
   usage.terminalChecked('powershell', false);
   usage.terminalChecked('powershell', false);
   usage.terminalChecked('powershell', true);
+  usage.terminalChecked('powershell', true, { late: true });
+  usage.terminalChecked('powershell', true, { late: true });
   usage.terminalChecked('secret-shell', true);
   usage.panelSize(320);
   usage.panelSize(1400);
@@ -880,7 +882,9 @@ test('terminals report shell integration once for each shell and outcome, and th
     { ...checks[0], shell: 'powershell', integrated: false },
     { ...checks[1], shell: 'powershell', integrated: true },
   ]);
-  assert.equal(checks[2].shell, undefined, 'a shell outside the schema is not sent');
+  assert.equal(checks[2].late, true, 'a late outcome is kept apart from the on-time one, and told once');
+  assert.equal(checks[2].integrated, true);
+  assert.equal(checks[3].shell, undefined, 'a shell outside the schema is not sent');
   const sizes = sent.filter((item) => item.event === 'panel_size').map((item) => item.properties.width);
   assert.deepEqual(sizes, ['narrow']);
 });
@@ -1001,7 +1005,7 @@ test('an investigation is told when an agent reads the shared logs after it, and
     memoryMb: () => 0,
     trimmed: () => false,
     connections: () => ({}),
-    terminal: () => ({ captured: 12, uncaptured: 3, unreadable: 1, unintegrated: 2 }),
+    terminal: () => ({ captured: 12, uncaptured: 3, unreadable: 1, unintegrated: 2, late: 1 }),
     inlineValues: () => 4,
   });
   const call = {
@@ -1044,6 +1048,7 @@ test('an investigation is told when an agent reads the shared logs after it, and
   assert.equal(summary.commands_uncaptured, '1-9');
   assert.equal(summary.commands_unreadable, '1-9');
   assert.equal(summary.terminals_unintegrated, '1-9');
+  assert.equal(summary.terminals_late, '1-9');
   assert.equal(summary.inline_values, '1-9');
 });
 

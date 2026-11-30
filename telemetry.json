@@ -888,6 +888,11 @@
         "purpose": "FeatureInsight",
         "comment": "Terminals that did not bring up shell integration, whose commands capture cannot see. A count, bucketed (0, 1-9, 10-99, ...)."
       },
+      "terminals_late": {
+        "classification": "SystemMetaData",
+        "purpose": "FeatureInsight",
+        "comment": "Of those, how many brought up shell integration after all, later than expected. A count, bucketed (0, 1-9, 10-99, ...)."
+      },
       "inline_values": {
         "classification": "SystemMetaData",
         "purpose": "FeatureInsight",
@@ -930,6 +935,11 @@
         "classification": "SystemMetaData",
         "purpose": "FeatureInsight",
         "comment": "Whether shell integration came up."
+      },
+      "late": {
+        "classification": "SystemMetaData",
+        "purpose": "FeatureInsight",
+        "comment": "True when shell integration came up only after the terminal had been judged without it."
       },
       "variant": {
         "classification": "SystemMetaData",

@@ -100,7 +100,7 @@ export interface UsageSummarySource {
   /** Agent sessions read, and which agents they came from. */
   agentSessions?(): { sessions: number; agents: string[] };
   /** Terminal commands captured, run while capture was off, or with no stream to read; terminals without integration. */
-  terminal?(): { captured: number; uncaptured: number; unreadable: number; unintegrated: number };
+  terminal?(): { captured: number; uncaptured: number; unreadable: number; unintegrated: number; late: number };
   /** Log statements showing their latest value at the end of their line now. */
   inlineValues?(): number;
   /** Whether terminal capture is on only because nobody set it. */
@@ -530,14 +530,15 @@ export class Usage implements vscode.Disposable {
   terminalChecked(
     shell: string,
     integrated: boolean,
-    detail: { variant?: 'windows_powershell' | 'pwsh' | 'other'; settingOff?: boolean } = {},
+    detail: { variant?: 'windows_powershell' | 'pwsh' | 'other'; settingOff?: boolean; late?: boolean } = {},
   ): void {
-    const key = `${shell}:${detail.variant ?? ''}:${integrated}`;
+    const key = `${shell}:${detail.variant ?? ''}:${integrated}:${detail.late ? 'late' : ''}`;
     if (this.terminalsChecked.has(key)) return;
     this.terminalsChecked.add(key);
     this.record('terminal_checked', {
       shell,
       integrated,
+      ...(detail.late ? { late: true } : {}),
       ...(shell === 'powershell' && detail.variant ? { variant: detail.variant } : {}),
       ...(detail.settingOff === undefined ? {} : { setting_off: detail.settingOff }),
     });
@@ -754,6 +755,7 @@ export class Usage implements vscode.Disposable {
             commands_uncaptured: terminal.uncaptured,
             commands_unreadable: terminal.unreadable,
             terminals_unintegrated: terminal.unintegrated,
+            terminals_late: terminal.late,
           }
         : {}),
       ...(source?.inlineValues ? { inline_values: source.inlineValues() } : {}),
