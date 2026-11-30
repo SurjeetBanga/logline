@@ -32,7 +32,9 @@ interface Group {
   durations: number[];
   totalMs: number;
   status: OperationStat['status'];
-  slowest?: OperationStat['slowest'];
+  /** The slowest event and its duration; its trace is looked up only for the operations sent. */
+  slowest?: LogEvent;
+  slowestMs: number;
 }
 
 /** `GET /orders/123` as `GET /orders/*`: path segments that are numbers or hex ids are starred. */
@@ -89,6 +91,7 @@ export function createRequestTracker() {
           durations: [],
           totalMs: 0,
           status: { ok: 0, client: 0, server: 0 },
+          slowestMs: -Infinity,
         };
         groups.set(key, group);
       }
@@ -103,33 +106,38 @@ export function createRequestTracker() {
       group.durations.push(duration);
       group.totalMs += duration;
       allMs += duration;
-      if (!group.slowest || duration > group.slowest.ms) {
-        const traceId = getField(event, 'traceId');
-        group.slowest = { id: event.id, ms: duration, ...(traceId ? { traceId: String(traceId) } : {}) };
+      if (duration > group.slowestMs) {
+        group.slowest = event;
+        group.slowestMs = duration;
       }
     },
     /** The `limit` operations with the most request time, and how many there are, up to the most kept. */
     result(limit: number): { total: number; operations: OperationStat[] } {
-      const operations = [...groups]
+      const ranked = [...groups]
         .sort((a, b) => b[1].totalMs - a[1].totalMs || b[1].count - a[1].count || a[0].localeCompare(b[0]))
-        .slice(0, OPERATION_LIMIT)
-        .map(([operation, group]): OperationStat => {
-          const sorted = Float64Array.from(group.durations).sort();
-          const at = (share: number) => sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * share))];
-          const query = operationQuery(operation);
-          return {
-            operation,
-            count: group.count,
-            errors: group.errors,
-            ...(sorted.length ? { p50: at(0.5), p95: at(0.95) } : {}),
-            totalMs: group.totalMs,
-            share: allMs ? group.totalMs / allMs : 0,
-            status: group.status,
-            ...(query ? { query } : {}),
-            ...(group.slowest ? { slowest: group.slowest } : {}),
-          };
-        });
-      return { total: operations.length, operations: operations.slice(0, limit) };
+        .slice(0, OPERATION_LIMIT);
+      // Only the operations sent are summarised: sorting every kept operation's durations would be wasted.
+      const operations = ranked.slice(0, limit).map(([operation, group]): OperationStat => {
+        const slowest = group.slowest;
+        const traceId = slowest && getField(slowest, 'traceId');
+        const sorted = Float64Array.from(group.durations).sort();
+        const at = (share: number) => sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * share))];
+        const query = operationQuery(operation);
+        return {
+          operation,
+          count: group.count,
+          errors: group.errors,
+          ...(sorted.length ? { p50: at(0.5), p95: at(0.95) } : {}),
+          totalMs: group.totalMs,
+          share: allMs ? group.totalMs / allMs : 0,
+          status: group.status,
+          ...(query ? { query } : {}),
+          ...(slowest
+            ? { slowest: { id: slowest.id, ms: group.slowestMs, ...(traceId ? { traceId: String(traceId) } : {}) } }
+            : {}),
+        };
+      });
+      return { total: ranked.length, operations };
     },
   };
 }

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { parseLogLine } from '../log-event';
-import { matchesQuery, parseQuery, queryError } from './query';
+import { matchesQuery, numberReader, parseQuery, queryError } from './query';
 import { queryError as webviewQueryError } from './query-validation';
 import type { LogEvent } from '../types';
 
@@ -211,4 +211,18 @@ test('a * in free text stands for any text, except in quotes', () => {
   assert.equal(matches('conn*by'), true);
   assert.equal(matches('"connect*"'), false);
   assert.equal(matches('-connect*'), false);
+});
+
+test('numberReader finds a number under a field or its aliases, as getField would', () => {
+  const status = numberReader(['statusCode', 'status']);
+  const withFields = (fields: Record<string, unknown>) => ({ id: 1, message: '', fields }) as unknown as LogEvent;
+  assert.equal(status(withFields({ statusCode: 503 })), 503);
+  assert.equal(status(withFields({ status: '404' })), 404);
+  assert.equal(status(withFields({ status_code: 201 })), 201);
+  assert.equal(status(withFields({ statusCode: 'n/a', 'http.response.status_code': 500 })), 500);
+  assert.equal(status(withFields({ status: '' })), undefined);
+  assert.equal(status(withFields({ tags: 'env:prod,status:418' })), 418);
+  assert.equal(status(withFields({})), undefined);
+  assert.equal(status({ id: 1, message: '' } as LogEvent), undefined);
+  assert.equal(numberReader(['id'])(withFields({})), 1);
 });

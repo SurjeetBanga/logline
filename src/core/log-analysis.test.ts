@@ -1,6 +1,14 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { analyzeEvents, findPatterns, groupErrors, normalizeMessage, patternText, templateQuery } from './log-analysis';
+import {
+  analyzeEvents,
+  findPatterns,
+  groupErrors,
+  normalizeMessage,
+  patternText,
+  templateQuery,
+  topCounts,
+} from './log-analysis';
 import { matchesQuery } from './query/query';
 import type { LogEvent } from './types';
 
@@ -153,4 +161,15 @@ test('limits choose how many patterns, error groups, and values are listed, and 
     plain.patterns.map((item) => item.key),
     'a longer list starts with the shorter one',
   );
+});
+
+test('topCounts matches sorting every value and taking the first ones', () => {
+  const counts = new Map<string, number>();
+  let seed = 7;
+  for (let i = 0; i < 500; i++) {
+    seed = (seed * 48271) % 2147483647;
+    counts.set(`v${seed % 97}-${i % 13}`, (seed % 5) + 1);
+  }
+  const sorted = [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+  for (const limit of [0, 1, 5, 20, 1000]) assert.deepEqual(topCounts(counts, limit), sorted.slice(0, limit));
 });
