@@ -6,7 +6,7 @@ All notable changes to Logline are documented in this file.
 
 ### Changes
 
-- **Late shell integration in usage data**: a terminal whose shell integration starts after the first ten seconds is now reported as having it, marked late, instead of as having none.
+- **Late shell integration in usage data**: a terminal whose shell integration starts after the first ten seconds, once it has been counted as having none, is now reported again as having it, marked late.
 - **Analyze lists expand on demand**: error groups, log patterns, status codes, and the top values of each field show a first page, with a **Show N more · M left** footer and **Show less** to fold them back. Rows beyond the first page are fetched only when asked, and how far each list is expanded is kept when Analyze refreshes. Expanded lists scroll within their section. Lists longer than the cap (200 patterns, 100 error groups, 50 values per field) end with a note to narrow the search.
 - **Crosshair on the Analyze charts**: hovering or focusing the volume or latency chart shows a crosshair in both charts at once, with a tooltip giving the time range, errors, warnings, other logs, and average and p95 latency. Left and Right arrows move it, Home and End jump to its ends, and Escape hides it.
 - **Jump to a section in Analyze**: a bar at the top lists the sections with data (Volume, Latency, Errors, Status, Fields, Patterns) with their counts, and each one scrolls to its section. Each section header collapses its section, and collapsed sections are remembered across reloads.
