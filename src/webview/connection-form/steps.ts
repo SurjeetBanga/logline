@@ -83,7 +83,7 @@ export function createSteps(ctx: FormContext) {
       const done = open && index !== s.current && index <= s.visited && !blockedAt(index);
       item.button.className = `wizard-step${index === s.current ? ' current' : ''}${done ? ' done' : ''}`;
       item.button.disabled = !open;
-      item.button.setAttribute('aria-current', index === s.current ? 'step' : 'false');
+      item.button.ariaCurrent = index === s.current ? 'step' : 'false';
       item.marker.textContent = done ? '✓' : String(index + 1);
       item.name.textContent = names[index];
       item.summary.textContent = stepSummary(index);

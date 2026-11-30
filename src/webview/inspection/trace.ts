@@ -247,7 +247,7 @@ export function createTraceView(
     for (const span of trace.spans) {
       const row = spanRow(span, total);
       row.tabIndex = span.spanId === tabStop ? 0 : -1;
-      row.setAttribute('aria-expanded', String(span.spanId === selected));
+      row.ariaExpanded = String(span.spanId === selected);
       if (span.spanId === selected) row.classList.add('selected');
       rows.push(row);
       if (span.spanId === selected) rows.push(spanDetails(span, detail));
@@ -374,7 +374,7 @@ function spanRow(span: TraceRow, total: number): HTMLTableRowElement {
     const text = create('span', 'trace-genai-text', facts.join(' · '));
     chip.append(icon('aiCall'), ...(facts.length ? [text] : []));
     if (!facts.length) chip.classList.add('icon-only');
-    chip.setAttribute('aria-label', `Open ${subjectLabel} in AI calls`);
+    chip.ariaLabel = `Open ${subjectLabel} in AI calls`;
     chip.title = `${[subjectLabel, ...details].join(', ')}. Open this call in AI calls.`;
     content.append(label, chip);
     name.replaceChildren(content);
@@ -382,7 +382,7 @@ function spanRow(span: TraceRow, total: number): HTMLTableRowElement {
   // The name is often cut to fit; the rest of the span is in its details, a click away.
   name.title = `${span.name} (${span.kind}). Show this span's attributes and events.`;
   const bar = timeline(span.offsetMs, span.durationMs, total, 'trace-bar');
-  bar.setAttribute('aria-label', `Starts at +${formatDuration(span.offsetMs)}`);
+  bar.ariaLabel = `Starts at +${formatDuration(span.offsetMs)}`;
   row.append(
     name,
     cell(span.service, 'trace-service'),

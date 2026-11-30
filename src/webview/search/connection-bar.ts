@@ -235,7 +235,7 @@ export function createConnectionBar(
         ? 'Stop the search that is running, and fetch with this filter instead'
         : `Fetch the newest rows from ${connection.label} in this range that match the filter`;
     elements.connectionTail.disabled = !connection.mapped;
-    elements.connectionTail.setAttribute('aria-pressed', String(connection.tailing));
+    elements.connectionTail.ariaPressed = String(connection.tailing);
     // A tail follows the filter it started with; once the filter changes, Tail follows the new one instead.
     const retarget = retargets(connection);
     elements.connectionTail.textContent = retarget ? 'Tail this filter' : connection.tailing ? 'Stop tail' : 'Tail';
@@ -254,7 +254,7 @@ export function createConnectionBar(
         ? 'Run a read-only filter or pipeline you type, in JSON'
         : 'Run a read-only SELECT you type';
     elements.connectionAgents.hidden = !connection.mapped;
-    elements.connectionAgents.setAttribute('aria-pressed', String(!!connection.agents));
+    elements.connectionAgents.ariaPressed = String(!!connection.agents);
     elements.connectionAgents.textContent = connection.agents ? 'Agents allowed' : 'Allow agents';
     elements.connectionAgents.title = connection.agents
       ? 'Agents you share logs with can fetch logs from this connection. Click to stop them.'
@@ -268,7 +268,7 @@ export function createConnectionBar(
       elements.connectionSyntax.textContent = kind.native.label;
       elements.connectionSyntax.title = kind.native.title;
     }
-    elements.connectionSyntax.setAttribute('aria-pressed', String(native(connection)));
+    elements.connectionSyntax.ariaPressed = String(native(connection));
     elements.connectionNative.hidden = !native(connection);
     const typed = state.nativeOf(connection.type).query;
     if (elements.connectionNative.value !== typed) elements.connectionNative.value = typed;

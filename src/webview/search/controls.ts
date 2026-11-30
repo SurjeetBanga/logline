@@ -115,7 +115,7 @@ export function createSearch(
       ...values.map((value, index) => {
         if (value === 'OR') {
           const separator = create('span', 'search-or', 'OR');
-          separator.setAttribute('aria-hidden', 'true');
+          separator.ariaHidden = 'true';
           return separator;
         }
         const chip = create(
@@ -130,7 +130,7 @@ export function createSearch(
           input.value = value;
           input.maxLength = MAX_QUERY_LENGTH;
           input.title = `Edit filter: ${value}`;
-          input.setAttribute('aria-label', `Edit filter: ${value}`);
+          input.ariaLabel = `Edit filter: ${value}`;
           scope.listen(input, 'input', () => setError());
           scope.listen(input, 'keydown', (event) => {
             if (event.key === 'Enter') {
@@ -146,7 +146,7 @@ export function createSearch(
         } else {
           const label = create('button', 'filter-chip-label', value);
           label.title = `Edit filter: ${value}`;
-          label.setAttribute('aria-label', `Edit filter: ${value}`);
+          label.ariaLabel = `Edit filter: ${value}`;
           scope.listen(label, 'click', (event) => {
             event.stopPropagation();
             beginEdit(index);
@@ -172,7 +172,7 @@ export function createSearch(
         cross.append(path);
         remove.append(cross);
         remove.title = `Remove filter: ${value}`;
-        remove.setAttribute('aria-label', `Remove filter: ${value}`);
+        remove.ariaLabel = `Remove filter: ${value}`;
         scope.listen(remove, 'click', (event) => {
           event.stopPropagation();
           removeAt(index);
@@ -356,7 +356,7 @@ export function createSearch(
       row.append(button);
       const remove = create('button', 'search-remove', '×');
       remove.title = 'Delete saved search';
-      remove.setAttribute('aria-label', `Delete saved search: ${item.name}`);
+      remove.ariaLabel = `Delete saved search: ${item.name}`;
       scope.listen(remove, 'click', (event) => {
         event.stopPropagation();
         api.postMessage({ type: 'deleteSavedSearch', id: item.id });

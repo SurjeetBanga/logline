@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { reflectAria } from '../../test/aria-reflection';
 
 // buildEventFields only creates elements and sets their text, attributes, and classes, so a small
 // document is enough to check what it builds.
@@ -27,6 +28,7 @@ class Node {
     ]);
   }
 }
+reflectAria(Node);
 (globalThis as { document?: unknown }).document = {
   createElement: () => new Node(),
   createElementNS: () => new Node(),

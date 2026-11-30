@@ -46,7 +46,7 @@ export function createCrosshair(scope: EventScope | undefined, paused: () => boo
   /** The chart that had it before a redraw, by its class, to show it again on the new one. */
   let kept: string | undefined;
   const tooltip = create('div', 'chart-tooltip');
-  tooltip.setAttribute('role', 'status');
+  tooltip.role = 'status';
   tooltip.hidden = true;
 
   function show(at: number, chart: TimeChart): void {

@@ -1,4 +1,14 @@
-import { aiCallDetail, aiCalls, analysis, snapshot, spanDetail, traceDetail, traces, withOperations } from './data';
+import {
+  aiCallDetail,
+  aiCalls,
+  analysis,
+  snapshot,
+  spanDetail,
+  traceDetail,
+  traces,
+  withContrast,
+  withOperations,
+} from './data';
 import type { Page } from '@playwright/test';
 import { expect, test } from './panel';
 
@@ -286,6 +296,17 @@ test('a populated Analyze view with a Requests table fits', async ({ openPanel }
   await expect(page.locator('#analysisContent .op-row').first(), 'the table is drawn').toBeVisible();
   await expect(page.locator('#analysisContent .op-trace').first()).toBeVisible();
   await panel.fits('a Requests table with a long operation');
+});
+
+test('what sets errors apart fits, with a long value', async ({ openPanel }) => {
+  const panel = await openPanel();
+  const { page } = panel;
+  await page.getByRole('tab', { name: 'Analyze' }).click();
+  await panel.post(withContrast);
+  const section = page.locator('#analysisContent [data-section="contrast"]');
+  await expect(section.locator('.bar-row').first(), 'the values are drawn').toBeVisible();
+  await section.scrollIntoViewIfNeeded();
+  await panel.fits('what sets errors apart');
 });
 
 test('Analyze zoomed into a window, with gaps listed, fits', async ({ openPanel }) => {

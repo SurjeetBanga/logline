@@ -66,6 +66,8 @@ export type ViewRequest =
       requestId?: number;
       /** More rows of the long sections than a first page, as the reader asked for them. */
       more?: AnalysisLimits;
+      /** A window to contrast with the rest of the logs, rather than the errors. */
+      focus?: { from: number; to: number };
     } & Filter)
   | ({ type: 'export' | 'exportForAI' } & Filter)
   | ({ type: 'copyFiltered' } & Filter)
@@ -436,6 +438,15 @@ function analysisMore(value: unknown): AnalysisLimits | undefined {
   return Object.keys(more).length ? more : undefined;
 }
 
+/** A window of time, its ends finite and in order. */
+function analysisFocus(value: unknown): { from: number; to: number } | undefined {
+  if (!value || typeof value !== 'object') return undefined;
+  const { from, to } = value as Record<string, unknown>;
+  return Number.isFinite(from) && Number.isFinite(to) && (from as number) < (to as number)
+    ? { from: from as number, to: to as number }
+    : undefined;
+}
+
 function heldRows(value: unknown): HeldRows | undefined {
   if (!value || typeof value !== 'object') return undefined;
   const { last, count, version } = value as Record<string, unknown>;
@@ -486,6 +497,7 @@ export function parseViewRequest(value: unknown): ViewRequest | undefined {
         to: number('to'),
         requestId: index('requestId'),
         more: analysisMore(msg.more),
+        focus: analysisFocus(msg.focus),
       };
     case 'export':
     case 'exportForAI':

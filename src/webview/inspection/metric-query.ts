@@ -100,7 +100,7 @@ export function createMetricQuery(
   function updateWatch(): void {
     const query = elements.metricInput.value.trim();
     const watched = !!query && !!selected()?.watching?.includes(query);
-    elements.metricWatch.setAttribute('aria-pressed', String(watched));
+    elements.metricWatch.ariaPressed = String(watched);
     elements.metricWatch.textContent = watched ? 'Stop watching' : 'Watch';
     elements.metricWatch.disabled = !query;
   }

@@ -103,7 +103,7 @@ export function eventAction(
   button.title = unavailable ?? title;
   if (unavailable) {
     button.dataset.unavailable = unavailable;
-    button.setAttribute('aria-disabled', 'true');
+    button.ariaDisabled = 'true';
   }
   return button;
 }
@@ -151,7 +151,7 @@ export function agentCallActions(id: number, event: Pick<LogEvent, 'fields'> | u
 
 function attachment(label: string, message: string, id: number, action: string, title: string): HTMLElement {
   const note = create('div', 'event-attachment');
-  note.setAttribute('role', 'note');
+  note.role = 'note';
   const text = create('p');
   const strong = create('strong', '', label);
   text.append(strong, document.createTextNode(message));
@@ -194,11 +194,11 @@ export function buildEventDetails(
   const container = create('div', 'event-details');
   const actions = create('div', 'event-actions');
   const investigate = create('div', 'event-action-group');
-  investigate.setAttribute('role', 'group');
-  investigate.setAttribute('aria-label', 'Investigate this event');
+  investigate.role = 'group';
+  investigate.ariaLabel = 'Investigate this event';
   const output = create('div', 'event-action-group event-action-output');
-  output.setAttribute('role', 'group');
-  output.setAttribute('aria-label', 'Copy or share this event');
+  output.role = 'group';
+  output.ariaLabel = 'Copy or share this event';
   actions.append(investigate, output);
   container.append(actions);
   // Links arrive with the event's text; until then nothing is known to be missing.
@@ -255,7 +255,7 @@ export function buildEventDetails(
   for (const finding of links.findings ?? []) {
     // What log doctor found on the statement behind this event, with the same actions as the toolbar list.
     const banner = create('div', `event-finding severity-${finding.severity}`);
-    banner.setAttribute('role', 'note');
+    banner.role = 'note';
     const message = create('p');
     const label = create('strong', '', 'Log doctor: ');
     message.append(label, document.createTextNode(finding.message));
@@ -334,11 +334,11 @@ export function renderEventFields(
 ): HTMLElement | undefined {
   if (!entries) return undefined;
   const list = create('div', 'event-fields');
-  list.setAttribute('role', 'list');
-  list.setAttribute('aria-label', other?.label ?? 'Fields');
+  list.role = 'list';
+  list.ariaLabel = other?.label ?? 'Fields';
   for (const [name, value] of entries) {
     const row = create('div', 'event-field');
-    row.setAttribute('role', 'listitem');
+    row.role = 'listitem';
     const key = create('span', 'event-field-name', name);
     const shown = create('span', 'event-field-value');
     const scalar = value === null || typeof value !== 'object';
@@ -352,7 +352,7 @@ export function renderEventFields(
         const button = create('button', 'field-filter', exclude ? '−' : '+');
         const label = exclude ? `Exclude ${name}: ${displayText(value)}` : `Show only ${name}: ${displayText(value)}`;
         button.title = label;
-        button.setAttribute('aria-label', label);
+        button.ariaLabel = label;
         button.dataset.field = name;
         button.dataset.value = displayText(value);
         if (exclude) button.dataset.exclude = 'true';

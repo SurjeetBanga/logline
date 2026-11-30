@@ -323,3 +323,35 @@ export const withOperations = {
     ],
   },
 };
+/** The populated Analyze view with a Requests table, and the field values that set its errors apart. */
+export const withContrast = {
+  ...withOperations,
+  analysis: {
+    ...withOperations.analysis,
+    contrast: {
+      focus: 'errors' as 'errors' | 'window',
+      focusCount: 42,
+      items: [
+        {
+          field: 'region',
+          label: 'region',
+          value: 'eu-west-1',
+          focusShare: 0.92,
+          restShare: 0.18,
+          lift: 5.1,
+          query: 'region:"eu-west-1"',
+        },
+        {
+          field: 'operation',
+          label: 'operation',
+          value: 'POST /api/v2/organizations/checkout/payments/authorize',
+          focusShare: 0.6,
+          restShare: 0,
+          lift: 60,
+          query: 'path:/api/v2/organizations/checkout/payments/authorize',
+        },
+        { field: 'version', label: 'version', value: '2.4.0-rc.1', focusShare: 0.45, restShare: 0.1, lift: 4.5 },
+      ],
+    },
+  },
+};

@@ -295,7 +295,7 @@ export function createAiCalls(
     row.dataset.spanId = call.spanId;
     row.tabIndex = 0;
     const label = callLabel(call);
-    row.setAttribute('aria-label', `${label}, ${formatDuration(call.durationMs)}${call.error ? ', failed' : ''}`);
+    row.ariaLabel = `${label}, ${formatDuration(call.durationMs)}${call.error ? ', failed' : ''}`;
     const operation = cell(`${KIND_GLYPHS[call.kind]} ${label}`, 'trace-name ai-operation');
     operation.title = [call.name, call.provider, call.service, call.errorMessage && `Error: ${call.errorMessage}`]
       .filter(Boolean)

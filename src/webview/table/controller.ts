@@ -361,7 +361,7 @@ export function createTable(
         const indicator = create('span', 'sort-indicator');
         indicator.textContent =
           state.selectedSort === sortKey ? (state.selectedSortDirection === 'asc' ? '↑' : '↓') : '↕';
-        indicator.setAttribute('aria-hidden', 'true');
+        indicator.ariaHidden = 'true';
         sortButton.append(indicator);
         th.append(sortButton);
         th.setAttribute(
@@ -373,7 +373,7 @@ export function createTable(
             : 'none',
         );
         sortButton.title = `Sort by ${label}${state.selectedSort === sortKey ? (state.selectedSortDirection === 'asc' ? ' descending' : ' ascending') : ''}`;
-        sortButton.setAttribute('aria-label', sortButton.title);
+        sortButton.ariaLabel = sortButton.title;
         th.dataset.column = key;
         scope.listen(sortButton, 'click', () => {
           state.sort(sortKey);
@@ -425,7 +425,7 @@ export function createTable(
         const handle = create('span', 'resize-handle');
         handle.dataset.column = key;
         // Only a pointer can drag the edge, so assistive technology is not offered it.
-        handle.setAttribute('aria-hidden', 'true');
+        handle.ariaHidden = 'true';
         handle.title = `Drag to resize ${label}`;
         handle.draggable = false;
         scope.listen(handle, 'pointerdown', (event) => {
@@ -437,7 +437,7 @@ export function createTable(
         if (key.startsWith('field:')) {
           const remove = create('button', 'remove-column', '×');
           remove.title = `Remove ${label} column`;
-          remove.setAttribute('aria-label', `Remove ${label} column`);
+          remove.ariaLabel = `Remove ${label} column`;
           scope.listen(remove, 'click', (event) => {
             event.stopPropagation?.();
             state.hiddenColumns.add(key);

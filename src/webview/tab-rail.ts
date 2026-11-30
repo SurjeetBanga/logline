@@ -55,7 +55,7 @@ export function createTabRail(
   /** A row's or heading's button, which finds its handler by key so a render with new handlers keeps it. */
   function actionButton(key: string, action: TabRailAction): HTMLButtonElement {
     const button = create('button', `rail-action rail-${action.icon}`);
-    button.setAttribute('aria-label', action.label);
+    button.ariaLabel = action.label;
     button.title = action.label;
     button.append(icon(action.icon, 13));
     handlers.set(key, action.onSelect);
@@ -85,9 +85,9 @@ export function createTabRail(
   function applyCollapsed(): void {
     const value = collapsed();
     elements.tabRail.classList[value ? 'add' : 'remove']('collapsed');
-    elements.tabRailToggle.setAttribute('aria-expanded', String(!value));
+    elements.tabRailToggle.ariaExpanded = String(!value);
     const label = value ? 'Expand filters' : 'Collapse filters';
-    elements.tabRailToggle.setAttribute('aria-label', label);
+    elements.tabRailToggle.ariaLabel = label;
     elements.tabRailToggle.title = label;
   }
 
@@ -96,12 +96,12 @@ export function createTabRail(
     const button = create('button', 'rail-select rail-focusable');
     button.dataset.railKey = item.key;
     button.title = item.title ?? `${item.label}${item.meta ? ` · ${item.meta}` : ''}`;
-    if (item.checked !== undefined) button.setAttribute('aria-pressed', String(item.checked));
-    else button.setAttribute('aria-current', String(Boolean(item.selected)));
+    if (item.checked !== undefined) button.ariaPressed = String(item.checked);
+    else button.ariaCurrent = String(Boolean(item.selected));
     const glyph = create('span', 'rail-glyph');
     if (item.checked !== undefined) {
       const check = create('span', `rail-check${item.checked ? ' on' : ''}`);
-      check.setAttribute('aria-hidden', 'true');
+      check.ariaHidden = 'true';
       glyph.append(check);
     } else if (item.icon && !item.color) {
       const symbol = icon(item.icon, 13);

@@ -2726,6 +2726,10 @@ select {
   border-radius: 3px;
   background: var(--vscode-charts-blue, #75beff);
 }
+/* What sets errors apart: the focus share over the rest's, in one track. */
+.pair > * {
+  height: 50%;
+}
 .bar-fill.tone-error {
   background: var(--vscode-charts-red, #f14c4c);
 }
@@ -2975,14 +2979,11 @@ button:disabled {
   gap: 6px 12px;
   padding: 6px 0;
 }
-.view-header-title,
 .view-header-actions {
   display: inline-flex;
   align-items: center;
   gap: 8px;
   min-width: 0;
-}
-.view-header-actions {
   margin-left: auto;
 }
 .view-status {
@@ -3719,18 +3720,6 @@ td[data-column]:focus-visible {
 }
 
 /* Traces: list of recent requests, row shortcut, and receiver status. */
-.count-badge {
-  display: inline-block;
-  min-width: 14px;
-  margin-left: 6px;
-  padding: 0 5px;
-  border-radius: 8px;
-  background: var(--vscode-badge-background, #4d4d4d);
-  color: var(--vscode-badge-foreground, #fff);
-  font-size: 10px;
-  line-height: 15px;
-  text-align: center;
-}
 .row-trace-button {
   flex: none;
   display: inline-flex;
@@ -3770,10 +3759,6 @@ td[data-column]:focus-visible {
 /* AI calls: totals, the list of calls, and one call's conversation. */
 #aiCallsFilter {
   width: 240px;
-}
-#aiCallsKind {
-  height: 26px;
-  padding: 0 6px;
 }
 .ai-scroll,
 .ai-transcript {
@@ -3821,13 +3806,9 @@ td[data-column]:focus-visible {
 .ai-finish {
   color: var(--vscode-descriptionForeground, #aaa);
 }
-.ai-number,
 .ai-tokens {
   text-align: right;
   font-variant-numeric: tabular-nums;
-}
-.ai-errors {
-  color: var(--error-text);
 }
 .ai-finish.ai-cut-short {
   color: var(--warning-text);
@@ -3941,27 +3922,6 @@ td[data-column]:focus-visible {
 .trace-genai:focus-visible {
   border-color: var(--vscode-focusBorder, #007fd4);
   color: var(--vscode-foreground, #d4d4d4);
-}
-.metrics-table th:nth-child(1) {
-  width: auto;
-}
-.metrics-table th:nth-child(2) {
-  width: 140px;
-}
-.metrics-table th:nth-child(3) {
-  width: 26%;
-}
-.metrics-table th:nth-child(4) {
-  width: 150px;
-}
-.metrics-table th:nth-child(5) {
-  width: 140px;
-}
-.metrics-table td {
-  border-bottom: 1px solid var(--vscode-panel-border, rgba(128, 128, 128, 0.2));
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 .metric-name {
   overflow-wrap: anywhere;
@@ -4204,7 +4164,6 @@ td[data-column]:focus-visible {
   .ai-agent,
   .ai-calls-table th:nth-child(6),
   .ai-finish,
-  .metrics-table th:nth-child(3),
   .metric-attributes {
     width: 0;
     padding: 0;
@@ -4310,10 +4269,6 @@ td[data-column]:focus-visible {
 /* Log doctor: toolbar chip, its list, and the banner on expanded events. */
 .doctor-chip.has-warnings svg {
   color: var(--warning-text);
-}
-.doctor-chip.has-warnings .count-badge {
-  background: var(--vscode-editorWarning-foreground, #cca700);
-  color: var(--vscode-editor-background, #1e1e1e);
 }
 .doctor-list {
   flex: 1 1 auto;

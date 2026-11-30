@@ -56,7 +56,8 @@ function mayBeRequest(event: LogEvent): boolean {
   return false;
 }
 
-function operationQuery(operation: string): string | undefined {
+/** A search for an operation's events, `path:/orders/*`, when its route is a path. */
+export function operationQuery(operation: string): string | undefined {
   const route = operation.slice(operation.indexOf(' ') + 1);
   return route.startsWith('/') && /^[^\s"'()\\]+$/.test(route) ? `path:${route}` : undefined;
 }
@@ -80,9 +81,10 @@ export function createRequestTracker() {
   const groups = new Map<string, Group>();
   let allMs = 0;
   return {
-    add(event: LogEvent, error: boolean, status: number | undefined, duration: number | undefined) {
+    /** Counts an event under its operation, and returns the operation, if it has one. */
+    add(event: LogEvent, error: boolean, status: number | undefined, duration: number | undefined): string | undefined {
       const key = eventOperation(event);
-      if (!key) return;
+      if (!key) return undefined;
       let group = groups.get(key);
       if (!group) {
         group = {
@@ -102,7 +104,7 @@ export function createRequestTracker() {
         else if (status >= 400) group.status.client++;
         else if (status >= 200) group.status.ok++;
       }
-      if (duration === undefined) return;
+      if (duration === undefined) return key;
       group.durations.push(duration);
       group.totalMs += duration;
       allMs += duration;
@@ -110,7 +112,10 @@ export function createRequestTracker() {
         group.slowest = event;
         group.slowestMs = duration;
       }
+      return key;
     },
+    /** How many events an operation has. */
+    count: (operation: string) => groups.get(operation)?.count ?? 0,
     /** The `limit` operations with the most request time, and how many there are, up to the most kept. */
     result(limit: number): { total: number; operations: OperationStat[] } {
       const ranked = [...groups]

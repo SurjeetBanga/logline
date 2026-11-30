@@ -53,15 +53,15 @@ export function createSuggestionList(
   let active = -1;
   const anchor = options.anchor ?? input;
   const id = (index: number) => `${input.id}-${index}`;
-  input.setAttribute('aria-expanded', 'false');
+  input.ariaExpanded = 'false';
 
   function render(): void {
     list.replaceChildren(
       ...items.map((item, index) => {
         const row = create('li');
         row.id = id(index);
-        row.setAttribute('role', 'option');
-        row.setAttribute('aria-selected', 'false');
+        row.role = 'option';
+        row.ariaSelected = 'false';
         row.dataset.index = String(index);
         const label = create('span', 'suggestion-label', item.label ?? item.value);
         row.append(label);
@@ -73,15 +73,14 @@ export function createSuggestionList(
       }),
     );
     list.hidden = !items.length;
-    input.setAttribute('aria-expanded', String(items.length > 0));
+    input.ariaExpanded = String(items.length > 0);
     if (items.length) place();
     highlight();
   }
 
   function highlight(): void {
     list.children[active]?.scrollIntoView({ block: 'nearest' });
-    for (const [index, row] of [...list.children].entries())
-      row.setAttribute('aria-selected', String(index === active));
+    for (const [index, row] of [...list.children].entries()) row.ariaSelected = String(index === active);
     if (active < 0) input.removeAttribute('aria-activedescendant');
     else input.setAttribute('aria-activedescendant', id(active));
   }

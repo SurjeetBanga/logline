@@ -81,7 +81,7 @@ export function createStatusBar(
     elements.statusOtlp.textContent = otlpRunning ? 'Stop' : 'Start';
     elements.railAddOtlp.hidden = otlpRunning;
     elements.railAddAgents.hidden = !data.agentSessionsOffer;
-    elements.otlpStatus.setAttribute('aria-pressed', String(otlpRunning));
+    elements.otlpStatus.ariaPressed = String(otlpRunning);
     elements.otlpStatus.textContent = otlpRunning
       ? `OpenTelemetry ${data.otlp?.endpoint?.replace(/^https?:\/\//, '') ?? ''}`.trim()
       : 'OpenTelemetry off';
@@ -108,7 +108,7 @@ export function createStatusBar(
             ? 'Capture on'
             : 'Capture off',
     );
-    elements.captureToggle.setAttribute('aria-pressed', String(data.captureTerminals));
+    elements.captureToggle.ariaPressed = String(data.captureTerminals);
     elements.statusCaptureText.textContent =
       data.captureStatus?.state === 'capturing'
         ? 'Capturing…'
@@ -131,7 +131,7 @@ export function createStatusBar(
     const sharingAll = sharing && data.agentSharing.scope === 'all';
     // While sharing, the button says what pressing it does; the status bar says what is shared.
     setLabel(elements.shareAgent, sharing ? 'Stop sharing' : 'Share with agent');
-    elements.shareAgent.setAttribute('aria-pressed', String(Boolean(sharing)));
+    elements.shareAgent.ariaPressed = String(Boolean(sharing));
     elements.shareAgent.title = sharing
       ? sharingAll
         ? 'Existing and new captured logs are available to agents in this window: Copilot, and Claude Code or Codex if connected. Click to stop sharing.'

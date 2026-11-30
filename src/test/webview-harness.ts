@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { setMaxListeners } from 'node:events';
 import { afterEach } from 'node:test';
 import { type Context, createContext, runInContext } from 'node:vm';
+import { reflectAria } from './aria-reflection';
 import type { buildEventDetails } from '../webview/inspection/details';
 import type { createViewer } from '../webview/viewer';
 
@@ -132,6 +133,9 @@ export class Element {
   setAttribute(name: string, value: string) {
     this.attributes[name] = value;
     if (name === 'class') this.className = value;
+  }
+  static {
+    reflectAria(Element);
   }
   contains(element: Element): boolean {
     return element === this || this.children.some((child) => child.contains(element));

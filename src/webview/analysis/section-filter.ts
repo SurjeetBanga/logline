@@ -23,7 +23,7 @@ export function createFilters(redraw: () => void) {
     input.type = 'text';
     input.className = 'section-filter';
     input.placeholder = placeholder;
-    input.setAttribute('aria-label', placeholder);
+    input.ariaLabel = placeholder;
     input.dataset.filter = id;
     input.value = text.get(id) ?? '';
     input.addEventListener('input', () => {
@@ -31,12 +31,12 @@ export function createFilters(redraw: () => void) {
       redraw();
     });
     const group = create('div', 'section-sort');
-    group.setAttribute('role', 'group');
-    group.setAttribute('aria-label', 'Sort by');
+    group.role = 'group';
+    group.ariaLabel = 'Sort by';
     for (const [key, label] of SORTS) {
       const button = create('button', '', label);
       button.dataset.sort = `${id}|${key}`;
-      button.setAttribute('aria-pressed', String((sorts.get(id) ?? 'count') === key));
+      button.ariaPressed = String((sorts.get(id) ?? 'count') === key);
       button.addEventListener('click', () => {
         sorts.set(id, key);
         redraw();

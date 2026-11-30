@@ -22,11 +22,11 @@ test('opening a popover does not close it first', () => {
   get('levelMenu').hidden = true;
   const button = get('levelButton');
   const expanded: string[] = [];
-  const setAttribute = button.setAttribute.bind(button);
-  button.setAttribute = (name: string, value: string) => {
-    if (name === 'aria-expanded') expanded.push(value);
-    setAttribute(name, value);
-  };
+  Object.defineProperty(button, 'ariaExpanded', {
+    set: (value: string) => {
+      expanded.push(value);
+    },
+  });
   button.listeners.get('click')!({ stopPropagation() {} });
   assert.deepEqual(expanded, ['true']);
 });

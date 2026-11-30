@@ -64,8 +64,8 @@ export function createFeedbackForm(elements: FeedbackElements, api: WebviewApi, 
     mode = next;
     elements.suggest.hidden = mode !== 'suggest';
     elements.vote.hidden = mode !== 'vote';
-    elements.suggestTab.setAttribute('aria-selected', String(mode === 'suggest'));
-    elements.voteTab.setAttribute('aria-selected', String(mode === 'vote'));
+    elements.suggestTab.ariaSelected = String(mode === 'suggest');
+    elements.voteTab.ariaSelected = String(mode === 'vote');
     update();
   }
 

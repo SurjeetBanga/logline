@@ -121,7 +121,7 @@ export function createSharePanel(
       const item = create('div', 'share-connection');
       const name = create('span', 'share-agent-name', connection.label);
       const toggle = create('button', 'share-allow');
-      toggle.setAttribute('aria-pressed', String(connection.agents));
+      toggle.ariaPressed = String(connection.agents);
       toggle.textContent = connection.agents ? 'Allowed' : 'Allow';
       toggle.title = connection.agents
         ? `Agents may fetch logs from ${connection.label}. Click to stop them.`
