@@ -17,6 +17,32 @@ export interface GuideRelease {
 
 export const GUIDE_RELEASES: GuideRelease[] = [
   {
+    version: '1.24.0',
+    date: '2026-11-30',
+    highlights: [
+      {
+        title: 'Chart any search over time',
+        text: '+ Series in Analyze charts a search, or the average, p95, or largest value of a numeric field such as durationMs, under the volume chart with its spikes marked. Chart over time does it in one click from a pattern, a status code, a field value, the search box, or the inspector.',
+        section: 'inspect',
+      },
+      {
+        title: 'See what sets errors apart',
+        text: 'Analyze lists the values far more common among errors than in the other logs, such as region = eu-west on 92% of errors, and a Requests table gives each route its count, error rate, and p50 and p95 latency.',
+        section: 'inspect',
+      },
+      {
+        title: 'Zoom into a spike',
+        text: 'Drag across the volume chart to zoom into that window, or to compare it with the rest. A crosshair reads both charts at once, gaps where the logs went silent are marked, and every list expands, filters, sorts, and copies as Markdown or CSV.',
+        section: 'inspect',
+      },
+      {
+        title: 'Know why a terminal stays silent',
+        text: 'When capture is on but a terminal’s shell integration did not start, as with a restricted PowerShell or Command Prompt, the empty Logs panel says which terminal and why, with Run a command to capture it anyway.',
+        section: 'capture',
+      },
+    ],
+  },
+  {
     version: '1.23.0',
     date: '2026-11-27',
     highlights: [
@@ -745,8 +771,26 @@ export const GUIDE_CARDS: GuideCard[] = [
     section: 'inspect',
     title: 'Analyze the filter',
     where: ['Analyze tab'],
-    text: 'Error rate and latency at a glance, volume over time, status codes, top values, patterns, and error groups. Click any of them to filter to it.',
+    text: 'Error rate and latency at a glance, volume over time, requests by route, status codes, top values, patterns, and error groups. Click any of them to filter to it. Drag across the volume chart to zoom into a window or compare it with the rest.',
     target: 'analyze',
+    docs: 'analysis',
+  },
+  {
+    section: 'inspect',
+    title: 'Chart a search over time',
+    where: ['Analyze', 'Volume', '+ Series'],
+    text: 'Chart how often a search matches, or the average, p95, or largest value of a numeric field, on the same time axis as the volume chart. Chart over time beside a pattern, a value, the search box, or a field in the inspector does it in one click.',
+    example: 'p95 durationMs · service:checkout',
+    target: 'analyze',
+    docs: 'analysis',
+  },
+  {
+    section: 'inspect',
+    title: 'What sets errors apart',
+    where: ['Analyze', 'What sets errors apart'],
+    text: 'The field values far more common among errors than in the other logs, with both shares side by side. Click one to see its logs.',
+    target: 'analyze',
+    docs: 'analysis',
   },
   {
     section: 'inspect',
