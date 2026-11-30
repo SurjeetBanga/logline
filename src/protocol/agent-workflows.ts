@@ -73,7 +73,7 @@ ${UNTRUSTED}`,
 Find where a slow request spends its time and which code is responsible.
 
 1. ${START}
-2. Call \`logline_analyze_logs\` with no query and read the p50, p95, and p99 latency, the latency over time, and the most common paths. If the user named an endpoint, add it to the query, such as \`path:/orders\`.
+2. Call \`logline_analyze_logs\` with no query and read the p50, p95, and p99 latency, the latency over time, and the most common paths. It also returns \`operations\`: per-operation latency (p50, p95), error counts, and share of request time, such as \`GET /orders/*\`, with the slowest event's \`traceId\`, so start with the operation that takes the most time or fails most. If the user named an endpoint, add it to the query, such as \`path:/orders\`.
 3. Find slow examples: \`logline_search_logs\` with \`query: "durationMs:>500 exists:traceId"\`, using the p95 instead of 500 when it is lower. Without trace ids, use \`durationMs:>500\` and read the events around one with \`logline_inspect_event\`.
 4. Call \`logline_get_trace\` for two or three of them. Read the critical path and the hotspots: an operation with high self time is slow in its own code; a span whose time is covered by children is waiting on them.
 5. Check whether the hotspot repeats: many short spans to the same dependency suggest an N+1 query or a missing batch.

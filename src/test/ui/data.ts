@@ -292,3 +292,34 @@ export const aiCallDetail = {
     position: 0,
   },
 };
+
+const operation = (name: string, extra: Record<string, unknown> = {}) => ({
+  operation: name,
+  count: 10,
+  errors: 0,
+  p50: 20,
+  p95: 80,
+  totalMs: 300,
+  share: 0.2,
+  status: { ok: 10, client: 0, server: 0 },
+  query: `path:${name.split(' ')[1]}`,
+  ...extra,
+});
+/** The populated Analyze view with a Requests table. */
+export const withOperations = {
+  ...analysis,
+  analysis: {
+    ...analysis.analysis,
+    operations: [
+      operation('GET /orders/*', {
+        count: 40,
+        errors: 4,
+        p95: 900,
+        share: 0.6,
+        slowest: { id: 7, ms: 900, traceId: 'f1' },
+      }),
+      operation('POST /pay', { count: 5, p95: 300, share: 0.3 }),
+      operation('GET /health', { count: 90, p95: 5, share: 0.1 }),
+    ],
+  },
+};

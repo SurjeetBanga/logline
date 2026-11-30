@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import type { Page } from '@playwright/test';
-import { aiCallDetail, aiCalls, analysis, snapshot, spanDetail, traceDetail, traces } from './data';
+import { aiCallDetail, aiCalls, snapshot, spanDetail, traceDetail, traces, withOperations } from './data';
 import { expect, test } from './panel';
 
 // The Logs panel's main states checked with axe, once in each of VS Code's default themes (the projects in
@@ -25,7 +25,7 @@ test('every tab', async ({ openPanel }) => {
   const panel = await openPanel({ first: { ...snapshot, aiCalls: { calls: 2, revision: 1 } } });
   const { page } = panel;
   await audit(page, 'Logs');
-  const data: Record<string, unknown> = { Traces: traces, 'AI calls': aiCalls, Analyze: analysis };
+  const data: Record<string, unknown> = { Traces: traces, 'AI calls': aiCalls, Analyze: withOperations };
   for (const tab of await page.getByRole('tablist', { name: 'Views' }).getByRole('tab').all()) {
     const name = (await tab.textContent())?.trim() ?? '';
     await tab.click();

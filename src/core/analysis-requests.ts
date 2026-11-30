@@ -1,0 +1,122 @@
+import { maskVariables } from './mask-variables';
+import { requestOperation } from './otel/traces';
+import { getField } from './query/query';
+import type { LogEvent } from './types';
+
+/** How one request operation, such as `GET /orders/*`, performed over the analysed range. */
+export interface OperationStat {
+  operation: string;
+  count: number;
+  /** Events logged as errors or with a status of 500 or more. */
+  errors: number;
+  /** Request durations in ms; left out when no event of the operation has one. */
+  p50?: number;
+  p95?: number;
+  totalMs: number;
+  /** This operation's part of all request time, 0 to 1. */
+  share: number;
+  /** Events by status class. */
+  status: { ok: number; client: number; server: number };
+  /** A search that finds this operation's events, when its route is a path. */
+  query?: string;
+  /** The slowest event, with its trace when it has one. */
+  slowest?: { id: number; ms: number; traceId?: string };
+}
+
+/** How many operations an analysis keeps, whatever a reader asks to see. */
+export const OPERATION_LIMIT = 50;
+
+interface Group {
+  count: number;
+  errors: number;
+  durations: number[];
+  totalMs: number;
+  status: OperationStat['status'];
+  slowest?: OperationStat['slowest'];
+}
+
+/** `GET /orders/123` as `GET /orders/*`: path segments that are numbers or hex ids are starred. */
+export function operationKey(operation: string): string {
+  return operation
+    .split('/')
+    .map((part) => (maskVariables(part, '*', '*', '*') === '*' ? '*' : part))
+    .join('/');
+}
+
+/** Whether the event could name a request: a `/` in its message, or a field that is a path or a URL. Most events do not. */
+function mayBeRequest(event: LogEvent): boolean {
+  if (event.message?.includes('/')) return true;
+  const fields = event.fields;
+  for (const key in fields) {
+    const value = fields[key];
+    if (typeof value === 'string' && (value.charCodeAt(0) === 47 || value.includes('://'))) return true;
+  }
+  return false;
+}
+
+function operationQuery(operation: string): string | undefined {
+  const route = operation.slice(operation.indexOf(' ') + 1);
+  return route.startsWith('/') && /^[^\s"'()\\]+$/.test(route) ? `path:${route}` : undefined;
+}
+
+/** Collects the request operations of the events it is given, one at a time, as the analysis loop visits them. */
+export function createRequestTracker() {
+  const groups = new Map<string, Group>();
+  let allMs = 0;
+  return {
+    add(event: LogEvent, error: boolean, status: number | undefined, duration: number | undefined) {
+      const operation = mayBeRequest(event) ? requestOperation(event) : undefined;
+      if (!operation) return;
+      const key = operationKey(operation);
+      let group = groups.get(key);
+      if (!group) {
+        group = {
+          count: 0,
+          errors: 0,
+          durations: [],
+          totalMs: 0,
+          status: { ok: 0, client: 0, server: 0 },
+        };
+        groups.set(key, group);
+      }
+      group.count++;
+      if (error || (status !== undefined && status >= 500)) group.errors++;
+      if (status !== undefined) {
+        if (status >= 500) group.status.server++;
+        else if (status >= 400) group.status.client++;
+        else if (status >= 200) group.status.ok++;
+      }
+      if (duration === undefined) return;
+      group.durations.push(duration);
+      group.totalMs += duration;
+      allMs += duration;
+      if (!group.slowest || duration > group.slowest.ms) {
+        const traceId = getField(event, 'traceId');
+        group.slowest = { id: event.id, ms: duration, ...(traceId ? { traceId: String(traceId) } : {}) };
+      }
+    },
+    /** The `limit` operations with the most request time, and how many there are, up to the most kept. */
+    result(limit: number): { total: number; operations: OperationStat[] } {
+      const operations = [...groups]
+        .sort((a, b) => b[1].totalMs - a[1].totalMs || b[1].count - a[1].count || a[0].localeCompare(b[0]))
+        .slice(0, OPERATION_LIMIT)
+        .map(([operation, group]): OperationStat => {
+          const sorted = Float64Array.from(group.durations).sort();
+          const at = (share: number) => sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * share))];
+          const query = operationQuery(operation);
+          return {
+            operation,
+            count: group.count,
+            errors: group.errors,
+            ...(sorted.length ? { p50: at(0.5), p95: at(0.95) } : {}),
+            totalMs: group.totalMs,
+            share: allMs ? group.totalMs / allMs : 0,
+            status: group.status,
+            ...(query ? { query } : {}),
+            ...(group.slowest ? { slowest: group.slowest } : {}),
+          };
+        });
+      return { total: operations.length, operations: operations.slice(0, limit) };
+    },
+  };
+}

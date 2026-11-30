@@ -144,7 +144,7 @@ test('limits choose how many patterns, error groups, and values are listed, and 
   const limited = analyzeEvents(events, { limits: { patterns: 40, errorGroups: 10, values: 8 } });
   assert.equal(limited.patterns.length, 40);
   assert.equal(limited.errorGroups.length, 10);
-  assert.deepEqual(limited.totals, { patterns, errorGroups: errors, newErrorGroups: 0 });
+  assert.deepEqual(limited.totals, { patterns, errorGroups: errors, newErrorGroups: 0, operations: 0 });
   const service = limited.topValues!.find((facet) => facet.field === 'service')!;
   assert.equal(service.values.length, 8);
   assert.equal(service.distinct, 12);

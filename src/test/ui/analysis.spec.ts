@@ -1,4 +1,4 @@
-import { analysis } from './data';
+import { analysis, withOperations } from './data';
 import { expect, test, type Panel } from './panel';
 
 const { from } = analysis.analysis.range;
@@ -196,5 +196,25 @@ test.describe('the Analyze sections', () => {
     await expect(page.getByRole('navigation', { name: 'Zoom' })).toBeVisible();
     await page.getByRole('navigation', { name: 'Zoom' }).getByRole('button', { name: 'Reset' }).click();
     await expect(page.getByRole('navigation', { name: 'Zoom' })).toBeHidden();
+  });
+
+  test('the Requests table sorts by keyboard, and a row shows its logs', async ({ openPanel }) => {
+    const panel = await openPanel();
+    const { page } = panel;
+    await page.getByRole('tab', { name: 'Analyze' }).click();
+    await panel.post(withOperations);
+    const names = () => page.locator('#analysisContent .op-name').allTextContents();
+    expect(await names()).toEqual(['GET /orders/*', 'POST /pay', 'GET /health']);
+    const heading = page.getByRole('table', { name: 'Requests by operation' }).getByRole('button', { name: 'Count' });
+    await heading.focus();
+    await page.keyboard.press('Enter');
+    expect(await names()).toEqual(['GET /health', 'GET /orders/*', 'POST /pay']);
+    await expect(heading, 'focus stays on the heading through the redraw').toBeFocused();
+    await expect(page.getByRole('columnheader', { name: 'Count' })).toHaveAttribute('aria-sort', 'descending');
+    await page.keyboard.press('Space');
+    expect(await names()).toEqual(['POST /pay', 'GET /orders/*', 'GET /health']);
+    await page.locator('#analysisContent .op-row').filter({ hasText: 'GET /orders/*' }).click();
+    await expect(page.getByRole('tab', { name: 'Logs' })).toHaveAttribute('aria-selected', 'true');
+    await expect(page.locator('#searchChips')).toContainText('path:/orders/*');
   });
 });

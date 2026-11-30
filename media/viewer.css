@@ -2765,7 +2765,8 @@ select {
   flex: 1 1 auto;
   min-width: 0;
 }
-.group-investigate {
+.group-investigate,
+.op-trace {
   flex: none;
   padding: 1px 8px;
   border: 1px solid var(--vscode-button-border, transparent);
@@ -2776,12 +2777,92 @@ select {
   font-size: 11px;
   cursor: pointer;
 }
-.group-investigate:hover {
+.group-investigate:hover,
+.op-trace:hover {
   background: var(--vscode-button-secondaryHoverBackground, rgba(255, 255, 255, 0.14));
 }
-.group-investigate:focus-visible {
+.group-investigate:focus-visible,
+.op-trace:focus-visible {
   outline: 1px solid var(--vscode-focusBorder, #007fd4);
   outline-offset: 1px;
+}
+.op-grid {
+  display: grid;
+  grid-template-columns: minmax(40px, 1fr) 40px 52px 52px 52px 52px;
+  align-items: center;
+  gap: 6px;
+}
+.op-head {
+  padding: 0 52px 0 4px;
+  font-size: 11px;
+  color: var(--vscode-descriptionForeground, #aaa);
+}
+.op-cell {
+  min-width: 0;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.op-cell:first-child,
+.op-name {
+  overflow: hidden;
+  text-align: left;
+  text-overflow: ellipsis;
+}
+.op-table [role='cell'] {
+  display: block;
+}
+.op-table .group-item {
+  position: relative;
+  padding-right: 48px;
+}
+.op-trace {
+  position: absolute;
+  right: 0;
+}
+.op-sort {
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.op-sort:hover,
+[aria-sort] .op-sort {
+  color: var(--vscode-foreground, #d4d4d4);
+}
+[aria-sort='descending'] .op-sort::after {
+  content: ' ▾';
+}
+[aria-sort='ascending'] .op-sort::after {
+  content: ' ▴';
+}
+.op-row {
+  width: 100%;
+  padding: 2px 4px;
+  border: 0;
+  border-radius: 3px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.op-row:not(.static):hover {
+  background: var(--vscode-list-hoverBackground, rgba(255, 255, 255, 0.06));
+  cursor: pointer;
+}
+.op-row:focus-visible {
+  outline: 1px solid var(--vscode-focusBorder, #007fd4);
+  outline-offset: -1px;
+}
+.op-errors {
+  color: var(--error-text);
+}
+.op-share {
+  position: relative;
+  color: var(--vscode-descriptionForeground, #aaa);
 }
 .group-row .level {
   flex: none;

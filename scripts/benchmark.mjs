@@ -87,6 +87,7 @@ const WEIGHTS = {
   analysis: 5,
   'analysis-expanded': 5,
   'analysis-zoomed': 4,
+  'analysis-operations': 4,
   'elastic-logs': 4,
   'gcp-logs': 4,
   sort: 4,
@@ -813,6 +814,20 @@ timed(
     return () => store.analysis({ from: range.from + quarter, to: range.to - quarter });
   },
 );
+timed('analysis-operations', 'Analyze 50,000 request logs across 50 operations', async () => {
+  const { LogStore } = await load('core/log-store.js');
+  const { parseLogLine } = await load('core/log-event.js');
+  const store = new LogStore(RETAINED, 100 * 1024 * 1024);
+  for (let id = 1; id <= RETAINED; id++) {
+    const request = `GET /api/route${id % 50}/${id}`;
+    const status = id % 17 === 0 ? 503 : 200;
+    const text = JSON.stringify({ message: request, status, durationMs: (id * 7) % 900, path: request.slice(4) });
+    const event = parseLogLine(text, 'stdout', id, receivedAt);
+    event.serverId = 'api';
+    store.add(event);
+  }
+  return () => store.analysis({ more: { operations: 50 } });
+});
 timed('sort', 'Sort 50,000 events by durationMs', async () => {
   const { store } = await retained();
   return () => store.all({ sort: 'durationMs' });

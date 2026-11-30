@@ -592,6 +592,7 @@ export class LogStore {
       patterns: more?.patterns ?? ANALYSIS_PAGES.patterns,
       errorGroups: more?.errorGroups ?? ANALYSIS_PAGES.errorGroups,
       values: more?.values ?? ANALYSIS_PAGES.values,
+      operations: more?.operations ?? ANALYSIS_PAGES.operations,
     };
     return analyzeEvents(this.filtered(options), { from, to, limits });
   }

@@ -1169,7 +1169,7 @@ test("the Analyze tab's analysis lists a page of each long section unless asked 
   assert.equal(first.errorGroups.length, 20);
   assert.equal(first.patterns.length, 20);
   assert.equal(first.topValues![0].values.length, 5);
-  assert.deepEqual(first.totals, { patterns: 60, errorGroups: 60, newErrorGroups: 0 });
+  assert.deepEqual(first.totals, { patterns: 60, errorGroups: 60, newErrorGroups: 0, operations: 0 });
   const more = store.analysis({ more: { errorGroups: 40, patterns: 60, values: 9 } });
   assert.equal(more.errorGroups.length, 40);
   assert.equal(more.patterns.length, 60);

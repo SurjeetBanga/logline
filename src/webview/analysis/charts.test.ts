@@ -445,7 +445,7 @@ test('the error group count and new groups come from the totals, beyond the grou
     analysis: {
       ...emptyAnalysis,
       errorGroups: errorGroupsOf(20),
-      totals: { patterns: 0, errorGroups: 130, newErrorGroups: 4 },
+      totals: { patterns: 0, errorGroups: 130, newErrorGroups: 4, operations: 0 },
       statusCodes: Array.from({ length: 10 }, (_, index) => ({ code: String(200 + index), count: 10 - index })),
       topValues: [{ field: 'service', label: 'service', total: 9, distinct: 12, values: [{ value: 'api', count: 9 }] }],
     },

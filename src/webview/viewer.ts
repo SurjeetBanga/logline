@@ -283,6 +283,10 @@ export function createViewer(api: WebviewApi) {
     selectSource,
     sourceLabel,
     saveState,
+    (traceId) => {
+      views.show('traces');
+      traceView.show(traceId);
+    },
   );
   cellActions = createCellActions(
     elements,
