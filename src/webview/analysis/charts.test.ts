@@ -341,7 +341,7 @@ test('a status code that is not three digits is a plain row, not a button that d
   assert.doesNotMatch(other.title, /Click/);
 });
 
-test('Analyze lists 20 error groups with Show all N, and keeps showing all as it refreshes', () => {
+test('Analyze lists 20 error groups at a time, and keeps how many it shows as it refreshes', () => {
   const { get, receive, messages } = viewer();
   get('analyze').listeners.get('click')!();
   const answer = (groups: number) =>
@@ -351,23 +351,229 @@ test('Analyze lists 20 error groups with Show all N, and keeps showing all as it
       analysis: { ...emptyAnalysis, errorGroups: errorGroupsOf(groups) },
     });
   const groupRows = () => get('analysisContent').querySelectorAll('.group-row');
-  const showAll = () => get('analysisContent').querySelectorAll('.show-more')[0];
+  const footer = () => get('analysisContent').querySelectorAll('.show-more');
   answer(25);
   assert.equal(groupRows().length, 20);
-  assert.equal(showAll().textContent, 'Show all 25');
-  assert.equal(showAll().dataset.term, undefined, 'it is not a way into the logs');
-  assert.equal(showAll().dataset.source, undefined);
-  showAll().listeners.get('click')!();
+  assert.deepEqual(
+    footer().map((button) => button.textContent),
+    ['Show 5 more · 5 left'],
+  );
+  assert.equal(footer()[0].dataset.term, undefined, 'it is not a way into the logs');
+  assert.equal(footer()[0].dataset.source, undefined);
+  const requests = analysisRequests(messages).length;
+  footer()[0].listeners.get('click')!();
   assert.equal(groupRows().length, 25);
-  assert.equal(showAll(), undefined, 'the button removes itself');
-  // A later answer keeps showing all of them.
+  assert.equal(analysisRequests(messages).length, requests, 'the rows were all loaded, so nothing is asked');
+  assert.deepEqual(
+    footer().map((button) => button.textContent),
+    ['Show less'],
+  );
+  // A later answer keeps showing as many.
   answer(26);
-  assert.equal(groupRows().length, 26);
-  assert.equal(showAll(), undefined);
+  assert.equal(groupRows().length, 25);
+  assert.deepEqual(
+    footer().map((button) => button.textContent),
+    ['Show 1 more · 1 left', 'Show less'],
+  );
   // Once 20 or fewer remain, the choice is forgotten.
   answer(5);
   assert.equal(groupRows().length, 5);
+  assert.equal(footer().length, 0);
   answer(30);
   assert.equal(groupRows().length, 20);
-  assert.equal(showAll().textContent, 'Show all 30');
+  assert.equal(footer()[0].textContent, 'Show 10 more · 10 left');
+});
+
+const patternsOf = (count: number) =>
+  Array.from({ length: count }, (_, index) => ({
+    key: `p${index}`,
+    message: `step ${index} done`,
+    level: 'info',
+    count: 1000 - index,
+    sampleIds: [],
+    trend: [],
+    query: `message:"step ${index}"`,
+  }));
+
+test('Show more asks for the rows it needs, and every later request, refreshes too, asks for as many', () => {
+  const { get, receive, messages, runtime, timers } = viewer();
+  const time = clock(runtime, timers);
+  get('analyze').listeners.get('click')!();
+  const answer = (patterns: number, extra: Record<string, unknown> = {}) =>
+    receive({
+      type: 'analysis',
+      requestId: analysisRequests(messages).at(-1)!.requestId,
+      analysis: {
+        ...emptyAnalysis,
+        patterns: patternsOf(patterns),
+        totals: { patterns: 64, errorGroups: 0 },
+        ...extra,
+      },
+    });
+  assert.equal(analysisRequests(messages).at(-1)!.more, undefined, 'a first page asks for nothing more');
+  answer(20);
+  const content = get('analysisContent');
+  const footer = () => content.querySelectorAll('.paged-footer')[0];
+  assert.equal(footer().children[0].textContent, 'Show 20 more · 44 left');
+  footer().children[0].listeners.get('click')!();
+  assert.deepEqual(analysisRequests(messages).at(-1)!.more, { patterns: 40 });
+  assert.equal(footer().children[0].textContent, 'Loading…', 'until the rows arrive');
+  assert.equal(footer().children[1].textContent, 'Show less');
+  answer(40);
+  assert.equal(content.querySelectorAll('.group-row').length, 40);
+  assert.equal(footer().children[0].textContent, 'Show 20 more · 24 left');
+  assert.equal(content.querySelectorAll('.paged-rows.expanded').length, 1, 'the long list scrolls inside itself');
+  // The refresh as logs arrive asks for as many.
+  time.advance(6000);
+  time.fireNew(() => receive({ ...railSnapshot, newest: 101 }));
+  assert.deepEqual(analysisRequests(messages).at(-1)!.more, { patterns: 40 });
+  answer(40);
+  assert.equal(content.querySelectorAll('.group-row').length, 40);
+  footer().children[1].listeners.get('click')!();
+  assert.equal(content.querySelectorAll('.group-row').length, 20, 'Show less goes back to the first page');
+  time.advance(6000);
+  time.fireNew(() => receive({ ...railSnapshot, newest: 102 }));
+  assert.equal(analysisRequests(messages).at(-1)!.more, undefined);
+});
+
+test('the error group count and new groups come from the totals, beyond the groups listed', () => {
+  const { get, receive, messages } = viewer();
+  get('analyze').listeners.get('click')!();
+  receive({
+    type: 'analysis',
+    requestId: analysisRequests(messages).at(-1)!.requestId,
+    analysis: {
+      ...emptyAnalysis,
+      errorGroups: errorGroupsOf(20),
+      totals: { patterns: 0, errorGroups: 130, newErrorGroups: 4 },
+      statusCodes: Array.from({ length: 10 }, (_, index) => ({ code: String(200 + index), count: 10 - index })),
+      topValues: [{ field: 'service', label: 'service', total: 9, distinct: 12, values: [{ value: 'api', count: 9 }] }],
+    },
+  });
+  const content = get('analysisContent');
+  assert.equal(content.querySelectorAll('.tile-value')[2].textContent, '130');
+  assert.ok(content.querySelectorAll('.tile-detail').some((detail) => detail.textContent === '4 new in this range'));
+  assert.ok(
+    content
+      .querySelectorAll('.chart-section')
+      .some((part) => part.children[0].children[1]?.textContent === 'Error groups · 130'),
+  );
+  const footers = content.querySelectorAll('.show-more').map((button) => button.textContent);
+  assert.deepEqual(footers, ['Show 20 more · 110 left', 'Show 2 more · 2 left', 'Show 5 more · 11 left']);
+  // Status codes are all sent: their next page needs no request.
+  const requests = analysisRequests(messages).length;
+  content.querySelectorAll('.show-more')[1].listeners.get('click')!();
+  assert.equal(content.querySelectorAll('.bar-row').length, 11);
+  assert.equal(analysisRequests(messages).length, requests);
+  content.querySelectorAll('.show-more')[2].listeners.get('click')!();
+  assert.deepEqual(analysisRequests(messages).at(-1)!.more, { values: 10 });
+});
+
+test('the crosshair marks the same bucket in every time chart, by pointer and by arrow keys', () => {
+  const { get, receive, messages } = viewer();
+  const from = Date.parse('2026-10-04T12:00:00Z');
+  get('analyze').listeners.get('click')!();
+  receive({
+    type: 'analysis',
+    requestId: analysisRequests(messages).at(-1)!.requestId,
+    analysis: {
+      ...emptyAnalysis,
+      rate: Array.from({ length: 4 }, (_, bucket) => ({ bucket, count: 10, anomalous: false })),
+      errors: Array.from({ length: 4 }, (_, bucket) => ({ bucket, count: bucket, anomalous: false })),
+      warnings: Array.from({ length: 4 }, (_, bucket) => ({ bucket, count: 2 })),
+      latency: Array.from({ length: 4 }, (_, bucket) => ({
+        bucket,
+        average: 10 * (bucket + 1),
+        p95: 40 * (bucket + 1),
+        count: 1,
+        anomalous: false,
+      })),
+      range: { from, to: from + 4 * 60000 },
+    },
+  });
+  const content = get('analysisContent');
+  const [volume] = content.querySelectorAll('.volume-chart');
+  const [latency] = content.querySelectorAll('.latency-chart');
+  assert.equal(volume.attributes.tabindex, '0', 'each chart takes focus');
+  assert.equal(latency.attributes.tabindex, '0');
+  const lines = () => content.querySelectorAll('.crosshair-line');
+  const tooltip = () => content.querySelectorAll('.chart-tooltip')[0];
+  const text = (element: Element): string => element.textContent + element.children.map(text).join(' ');
+  // The test DOM's chart is 140 wide: four buckets of 35.
+  volume.listeners.get('pointermove')!({ clientX: 40 });
+  assert.deepEqual(
+    lines().map((line) => line.attributes.visibility),
+    ['visible', 'visible'],
+  );
+  assert.equal(lines()[1].attributes.x1, '240', 'the latency chart marks the same bucket');
+  assert.equal(tooltip().hidden, false);
+  assert.match(text(tooltip()), /Errors 1 .*Warnings 2 .*Other 7 .*Average 20 ms .*p95 80 ms/);
+  latency.listeners.get('keydown')!({ key: 'ArrowRight', preventDefault() {} });
+  assert.match(text(tooltip()), /Errors 2 .*Average 30 ms .*p95 120 ms/);
+  assert.equal(lines()[0].attributes.x1, String(2 * (720 / 4) + (720 / 4 - 2) / 2));
+  latency.listeners.get('keydown')!({ key: 'End', preventDefault() {} });
+  assert.match(text(tooltip()), /Errors 3 /);
+  latency.listeners.get('keydown')!({ key: 'Escape', stopPropagation() {} });
+  assert.equal(tooltip().hidden, true);
+  assert.deepEqual(
+    lines().map((line) => line.attributes.visibility),
+    ['hidden', 'hidden'],
+  );
+  // Dragging out a window hides it.
+  volume.listeners.get('pointermove')!({ clientX: 40 });
+  volume.listeners.get('pointerdown')!({ button: 0, clientX: 40 });
+  assert.equal(tooltip().hidden, true);
+  volume.listeners.get('pointermove')!({ clientX: 110 });
+  assert.equal(tooltip().hidden, true, 'not while dragging');
+  volume.listeners.get('pointerup')!({ clientX: 110 });
+  volume.listeners.get('pointermove')!({ clientX: 110 });
+  assert.equal(tooltip().hidden, false);
+  volume.listeners.get('pointerleave')!({});
+  assert.equal(tooltip().hidden, true);
+});
+
+test('a focused chart shows the crosshair at its focused bar, and keeps it through a redraw', () => {
+  const { get, receive, messages, dom } = viewer();
+  const from = Date.parse('2026-10-04T12:00:00Z');
+  get('analyze').listeners.get('click')!();
+  const answer = () =>
+    receive({
+      type: 'analysis',
+      requestId: analysisRequests(messages).at(-1)!.requestId,
+      analysis: {
+        ...emptyAnalysis,
+        rate: Array.from({ length: 4 }, (_, bucket) => ({ bucket, count: 10, anomalous: bucket === 3 })),
+        errors: Array.from({ length: 4 }, (_, bucket) => ({ bucket, count: bucket, anomalous: false })),
+        latency: Array.from({ length: 4 }, (_, bucket) => ({
+          bucket,
+          average: 5,
+          p95: 9,
+          count: bucket ? 1 : 0,
+          anomalous: false,
+        })),
+        range: { from, to: from + 4 * 60000 },
+      },
+    });
+  answer();
+  const content = get('analysisContent');
+  const chart = (name: string) => content.querySelectorAll(name)[0];
+  const tooltip = () => content.querySelectorAll('.chart-tooltip').find((element) => element.parent?.parent)!;
+  const text = (element: Element): string => element.textContent + element.children.map(text).join(' ');
+  const bar = chart('.volume-chart').querySelectorAll('.volume-bar')[3];
+  assert.equal(bar.attributes['data-bucket'], '3');
+  chart('.volume-chart').listeners.get('focusin')!({ target: bar });
+  assert.match(text(tooltip()), /Errors 3 .*Unusually high for this range/);
+  chart('.volume-chart').listeners.get('focusout')!({ relatedTarget: null });
+  assert.equal(tooltip().hidden, true);
+  chart('.latency-chart').focus();
+  chart('.latency-chart').listeners.get('focusin')!({ target: chart('.latency-chart') });
+  chart('.latency-chart').listeners.get('keydown')!({ key: 'Home', preventDefault() {} });
+  assert.match(text(tooltip()), /Latency none timed/, 'a bucket with no durations says so');
+  chart('.latency-chart').listeners.get('keydown')!({ key: 'ArrowRight', preventDefault() {} });
+  chart('.latency-chart').listeners.get('keydown')!({ key: 'x', preventDefault() {} });
+  // A refresh draws new charts; the focused one has focus and the crosshair again.
+  answer();
+  assert.equal(dom.activeElement, chart('.latency-chart'));
+  assert.equal(tooltip().hidden, false);
+  assert.match(text(tooltip()), /Errors 1 .*Average 5 ms/);
 });

@@ -1,10 +1,18 @@
+import { ANALYSIS_DEFAULTS, type AnalysisLimits } from './analysis-limits';
 import { extractExceptions } from './errors/exceptions';
 import { canonicalField, getField } from './query/query';
 import type { LogEvent } from './types';
 
+export type { AnalysisLimits } from './analysis-limits';
+
 interface AnalysisOptions {
   from?: number;
   to?: number;
+  /**
+   * How many patterns, error groups, and values of each field to list; `ANALYSIS_DEFAULTS` for any not given.
+   * With limits, the result also counts what they leave out, for a reader who can ask for more.
+   */
+  limits?: AnalysisLimits;
 }
 
 export interface ErrorGroup {
@@ -43,6 +51,8 @@ export interface FieldValues {
   label: string;
   total: number;
   values: { value: string; label?: string; count: number }[];
+  /** How many different values the field has, of which `values` lists the most common. */
+  distinct?: number;
 }
 export interface AnalysisSummary {
   events: number;
@@ -64,6 +74,8 @@ export interface AnalysisResult {
   range: { from?: number; to?: number };
   summary?: AnalysisSummary;
   topValues?: FieldValues[];
+  /** How many patterns and error groups there are, beyond those listed. */
+  totals?: { patterns: number; errorGroups: number; newErrorGroups: number };
 }
 
 const TREND_BUCKETS = 10;
@@ -234,7 +246,12 @@ function track(group: { first?: number; last?: number; sampleIds: number[]; coun
   }
 }
 
-export function groupErrors(events: LogEvent[], options: AnalysisOptions = {}): ErrorGroup[] {
+export function groupErrors(events: LogEvent[], options: AnalysisOptions = {}, limit = 100): ErrorGroup[] {
+  return errorGroupList(events, options, limit).groups;
+}
+
+/** The `limit` largest error groups, and how many there are in all. */
+function errorGroupList(events: LogEvent[], options: AnalysisOptions, limit: number) {
   const { from, to } = timeRange(events, options);
   const groups = new Map<string, ErrorGroup>();
   // The same error is often logged both with and without its stack. Plain
@@ -275,15 +292,21 @@ export function groupErrors(events: LogEvent[], options: AnalysisOptions = {}): 
     owner.trend = owner.trend!.map((value, index) => value + group.trend![index]);
     groups.delete(key);
   }
-  return [...groups.values()]
-    .map((group) => ({
-      ...group,
-      pattern: patternText(group.message),
-      isNew: firstSeenLate(group.first, from, to),
-      query: templateQuery(normalizeMessage(group.message)),
-    }))
-    .sort((a, b) => b.count - a.count || a.key.localeCompare(b.key))
-    .slice(0, 100);
+  let fresh = 0;
+  for (const group of groups.values()) if (firstSeenLate(group.first, from, to)) fresh++;
+  return {
+    total: groups.size,
+    fresh,
+    groups: [...groups.values()]
+      .sort((a, b) => b.count - a.count || a.key.localeCompare(b.key))
+      .slice(0, limit)
+      .map((group) => ({
+        ...group,
+        pattern: patternText(group.message),
+        isNew: firstSeenLate(group.first, from, to),
+        query: templateQuery(normalizeMessage(group.message)),
+      })),
+  };
 }
 
 // Groups every retained event (any level) by its normalized message template, with a
@@ -295,6 +318,11 @@ export function findPatterns(
   trendBuckets = TREND_BUCKETS,
   limit = 20,
 ): LogPattern[] {
+  return patternList(events, options, trendBuckets, limit).patterns;
+}
+
+/** The `limit` most common patterns, and how many there are in all. */
+function patternList(events: LogEvent[], options: AnalysisOptions, trendBuckets: number, limit: number) {
   const { from, to } = timeRange(events, options);
   const groups = new Map<string, LogPattern>();
   for (const event of events) {
@@ -314,15 +342,18 @@ export function findPatterns(
     if (bucket >= 0) pattern.trend[bucket]++;
     groups.set(key, pattern);
   }
-  return [...groups.values()]
-    .sort((a, b) => b.count - a.count || a.key.localeCompare(b.key))
-    .slice(0, limit)
-    .map((pattern) => ({
-      ...pattern,
-      pattern: patternText(pattern.message),
-      isNew: firstSeenLate(pattern.first, from, to),
-      query: templateQuery(pattern.key),
-    }));
+  return {
+    total: groups.size,
+    patterns: [...groups.values()]
+      .sort((a, b) => b.count - a.count || a.key.localeCompare(b.key))
+      .slice(0, limit)
+      .map((pattern) => ({
+        ...pattern,
+        pattern: patternText(pattern.message),
+        isNew: firstSeenLate(pattern.first, from, to),
+        query: templateQuery(pattern.key),
+      })),
+  };
 }
 
 const FACET_PREFERRED = [
@@ -396,7 +427,7 @@ function facetFields(events: LogEvent[]): string[] {
   return chosen;
 }
 
-function topValues(events: LogEvent[]): FieldValues[] {
+function topValues(events: LogEvent[], limit: number, counted: boolean): FieldValues[] {
   const facets: FieldValues[] = [];
   const sources = new Map<string, { label: string; count: number }>();
   for (const event of events) {
@@ -412,8 +443,9 @@ function topValues(events: LogEvent[]): FieldValues[] {
       total: [...sources.values()].reduce((sum, item) => sum + item.count, 0),
       values: [...sources]
         .sort((a, b) => b[1].count - a[1].count)
-        .slice(0, 5)
+        .slice(0, limit)
         .map(([value, { label, count }]) => ({ value, label, count })),
+      ...(counted ? { distinct: sources.size } : {}),
     });
   }
   for (const field of facetFields(events)) {
@@ -432,8 +464,9 @@ function topValues(events: LogEvent[]): FieldValues[] {
       total,
       values: [...counts]
         .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
-        .slice(0, 5)
+        .slice(0, limit)
         .map(([value, count]) => ({ value, count })),
+      ...(counted ? { distinct: counts.size } : {}),
     });
   }
   return facets;
@@ -484,14 +517,21 @@ export function analyzeEvents(events: LogEvent[], options: AnalysisOptions = {})
   const rateAnomalies = flagAnomalies(rate.map((item) => item.count));
   const errorAnomalies = flagAnomalies(errors.map((item) => item.count));
   const latencyAnomalies = flagAnomalies(latency.map((item) => item.average));
+  const limits = {
+    patterns: options.limits?.patterns ?? ANALYSIS_DEFAULTS.patterns,
+    errorGroups: options.limits?.errorGroups ?? ANALYSIS_DEFAULTS.errorGroups,
+    values: options.limits?.values ?? ANALYSIS_DEFAULTS.values,
+  };
+  const errorGroups = errorGroupList(events, { from, to }, limits.errorGroups);
+  const patterns = patternList(events, { from, to }, TREND_BUCKETS, limits.patterns);
   return {
     rate: rate.map((item, index) => ({ ...item, anomalous: rateAnomalies[index] })),
     errors: errors.map((item, index) => ({ ...item, anomalous: errorAnomalies[index] })),
     warnings,
     latency: latency.map((item, index) => ({ ...item, anomalous: latencyAnomalies[index] })),
     statusCodes: [...status.entries()].sort((a, b) => b[1] - a[1]).map(([code, count]) => ({ code, count })),
-    errorGroups: groupErrors(events, { from, to }),
-    patterns: findPatterns(events, { from, to }),
+    errorGroups: errorGroups.groups,
+    patterns: patterns.patterns,
     range: { from, to },
     summary: {
       events: events.length,
@@ -509,6 +549,9 @@ export function analyzeEvents(events: LogEvent[], options: AnalysisOptions = {})
           }
         : {}),
     },
-    topValues: topValues(events),
+    topValues: topValues(events, limits.values, !!options.limits),
+    ...(options.limits
+      ? { totals: { patterns: patterns.total, errorGroups: errorGroups.total, newErrorGroups: errorGroups.fresh } }
+      : {}),
   };
 }

@@ -22,6 +22,7 @@ export function createAnalysisView(
   selectSource: (id: string) => void,
   /** A source's name, by its id. */
   sourceLabel: (id: string) => string,
+  save: () => void,
 ) {
   /** What the line above Analyze says: a note, such as why a filter was not added, stays until the next request. */
   let status: 'loading' | 'ready' | 'note' | 'error' = 'loading';
@@ -54,6 +55,8 @@ export function createAnalysisView(
         views.show('logs');
         selectSource(id);
       },
+      more: () => request(true),
+      save,
     },
     scope,
   );
@@ -83,6 +86,8 @@ export function createAnalysisView(
       levels: state.currentLevels(),
       serverId: state.selectedServer || undefined,
       sessionId: state.selectedSession || undefined,
+      // The rows of the sections the reader expanded, which a refresh keeps.
+      more: analysis.more(),
     });
   }
   /** Logs arrived or were cleared while Analyze is shown: analyze again, at most once per interval. */

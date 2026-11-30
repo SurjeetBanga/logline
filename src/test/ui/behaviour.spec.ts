@@ -1,4 +1,4 @@
-import { snapshot, spanDetail, traceDetail, traces } from './data';
+import { analysis, snapshot, spanDetail, traceDetail, traces } from './data';
 import { expect, test, type Panel } from './panel';
 
 // What the Logs panel does with real pointer, keyboard, and focus, which the unit tests' fake DOM only
@@ -464,5 +464,46 @@ test.describe('the metric name suggestions', () => {
     await expect(options).toHaveCount(2);
     await box.press('Enter');
     await expect(list).toBeHidden();
+  });
+});
+
+test.describe('the Analyze charts', () => {
+  test('arrow keys move one crosshair through both time charts, and a drag across the bars hides it', async ({
+    openPanel,
+  }) => {
+    const panel = await openPanel();
+    const { page } = panel;
+    await page.getByRole('tab', { name: 'Analyze' }).click();
+    await panel.post(analysis);
+    const tooltip = page.locator('#analysisContent .chart-tooltip');
+    const lines = page.locator('#analysisContent .crosshair-line[visibility="visible"]');
+    const latency = page.locator('#analysisContent .latency-chart');
+    await latency.focus();
+    await expect(tooltip, 'focus shows the newest bucket').toBeVisible();
+    await expect(tooltip).toContainText(/\d\d:\d\d – \d\d:\d\d/);
+    await expect(tooltip).toContainText('Average149 ms');
+    await expect(lines, 'a line in each chart').toHaveCount(2);
+    await page.keyboard.press('ArrowLeft');
+    await expect(tooltip).toContainText('Average146 ms');
+    await expect(tooltip).toContainText('p95398 ms');
+    await page.keyboard.press('Home');
+    await expect(tooltip).toContainText('Errors6');
+    await expect(tooltip).toContainText('Other14');
+    await page.keyboard.press('Escape');
+    await expect(tooltip).toBeHidden();
+    await expect(lines).toHaveCount(0);
+
+    // The pointer moves it too, and dragging out a window hides it until the drag ends.
+    const volume = page.locator('#analysisContent .volume-chart');
+    const box = (await volume.boundingBox())!;
+    await page.mouse.move(box.x + box.width * 0.1, box.y + box.height / 2);
+    await expect(tooltip).toBeVisible();
+    await expect(tooltip).toContainText('Click to show these logs');
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width * 0.4, box.y + box.height / 2, { steps: 4 });
+    await expect(tooltip).toBeHidden();
+    await page.mouse.up();
+    await expect(page.locator('#analysisContent .volume-selection-bar'), 'the window is offered').toBeVisible();
+    await panel.fits('a window chosen on the volume chart');
   });
 });

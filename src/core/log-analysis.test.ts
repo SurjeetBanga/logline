@@ -123,3 +123,34 @@ test('patterns and error groups carry a search for their events and say when the
   assert.equal(groupErrors(events)[0].isNew, true);
   assert.equal(templateQuery('<n> <id>'), undefined, 'nothing literal to search for');
 });
+
+test('limits choose how many patterns, error groups, and values are listed, and the totals count them all', () => {
+  nextId = 0;
+  const events = Array.from({ length: 300 }, (_, i) =>
+    event(`step${'x'.repeat(i % 70)} finished`, {
+      level: i % 2 ? 'info' : 'error',
+      fields: { service: `svc-${i % 12}`, region: i % 2 ? 'eu' : 'us' },
+    }),
+  );
+  const patterns = new Set(events.map((item) => normalizeMessage(String(item.message)))).size;
+  const errors = new Set(events.filter((item) => item.level === 'error').map((item) => item.message)).size;
+  // Without limits, as agents read it: the lists as before, and no counts beyond them.
+  const plain = analyzeEvents(events);
+  assert.equal(plain.patterns.length, 20);
+  assert.equal(plain.errorGroups.length, errors);
+  assert.equal(plain.topValues![0].values.length, 5);
+  assert.equal(plain.totals, undefined);
+  assert.equal(plain.topValues![0].distinct, undefined);
+  const limited = analyzeEvents(events, { limits: { patterns: 40, errorGroups: 10, values: 8 } });
+  assert.equal(limited.patterns.length, 40);
+  assert.equal(limited.errorGroups.length, 10);
+  assert.deepEqual(limited.totals, { patterns, errorGroups: errors, newErrorGroups: 0 });
+  const service = limited.topValues!.find((facet) => facet.field === 'service')!;
+  assert.equal(service.values.length, 8);
+  assert.equal(service.distinct, 12);
+  assert.deepEqual(
+    limited.patterns.slice(0, 20).map((item) => item.key),
+    plain.patterns.map((item) => item.key),
+    'a longer list starts with the shorter one',
+  );
+});

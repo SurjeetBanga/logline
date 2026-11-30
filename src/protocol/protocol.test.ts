@@ -357,6 +357,19 @@ test('an analysis request carries its request id only when it is a count', () =>
   assert.equal(requestId('3'), undefined);
 });
 
+test('an analysis request asks for more rows only as counts, each held to its cap', () => {
+  const more = (value: unknown) => (parseViewRequest({ type: 'analysis', more: value }) as { more?: unknown }).more;
+  assert.deepEqual(more({ patterns: 40, errorGroups: 40, values: 10 }), { patterns: 40, errorGroups: 40, values: 10 });
+  assert.deepEqual(more({ patterns: 5000, errorGroups: 5000, values: 5000 }), {
+    patterns: 200,
+    errorGroups: 100,
+    values: 50,
+  });
+  assert.deepEqual(more({ patterns: -1, errorGroups: 1.5, values: '10', other: 3 }), undefined);
+  assert.equal(more('patterns'), undefined);
+  assert.equal(more(undefined), undefined);
+});
+
 test('investigate messages keep a short search and need an event id', () => {
   assert.deepEqual(parseViewRequest({ type: 'investigate', id: 3 }), { type: 'investigate', id: 3 });
   // Where it was started is kept only as one of its two names.

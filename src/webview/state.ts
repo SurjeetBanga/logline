@@ -35,6 +35,8 @@ export interface PersistedState {
   railWidth?: number;
   /** The inspector's width in pixels when resized by hand. */
   inspectorWidth?: number;
+  /** Analyze sections the reader collapsed, by id. */
+  collapsedSections?: string[];
 }
 /** Persistent preferences and interaction state, independent of DOM rendering. */
 export class ViewerState {
@@ -79,12 +81,16 @@ export class ViewerState {
   railWidth?: number;
   /** The inspector's width when resized by hand; undefined keeps the default. */
   inspectorWidth?: number;
+  /** Analyze sections the reader collapsed, by id. */
+  collapsedSections = new Set<string>();
   constructor(saved: PersistedState = {}) {
     if (saved.rail === 'collapsed' || saved.rail === 'open') this.railCollapsed = saved.rail === 'collapsed';
     if (typeof saved.railWidth === 'number' && Number.isFinite(saved.railWidth) && saved.railWidth > 0)
       this.railWidth = saved.railWidth;
     if (typeof saved.inspectorWidth === 'number' && Number.isFinite(saved.inspectorWidth) && saved.inspectorWidth > 0)
       this.inspectorWidth = saved.inspectorWidth;
+    if (Array.isArray(saved.collapsedSections))
+      this.collapsedSections = new Set(saved.collapsedSections.filter((id) => typeof id === 'string'));
     this.view = typeof saved.view === 'string' ? saved.view : 'logs';
     this.connectionRange = typeof saved.range === 'string' && RANGE_CHOICES.includes(saved.range) ? saved.range : '1h';
     const native: Partial<Record<string, { query?: unknown; on?: unknown }>> = {
@@ -177,6 +183,7 @@ export class ViewerState {
       ...(this.railCollapsed !== undefined ? { rail: this.railCollapsed ? 'collapsed' : 'open' } : {}),
       ...(this.railWidth !== undefined ? { railWidth: this.railWidth } : {}),
       ...(this.inspectorWidth !== undefined ? { inspectorWidth: this.inspectorWidth } : {}),
+      ...(this.collapsedSections.size ? { collapsedSections: [...this.collapsedSections] } : {}),
     };
   }
 

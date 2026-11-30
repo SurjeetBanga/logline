@@ -221,6 +221,7 @@ export const rowButton = (get: (id: string) => Element, id: number) =>
 const panelGlobals = [
   'document',
   'window',
+  'navigator',
   'acquireVsCodeApi',
   'ResizeObserver',
   'requestAnimationFrame',
@@ -316,6 +317,7 @@ export function viewer(
     return elements.get(id)!;
   };
   const messages: Record<string, any>[] = [];
+  const clipboard: string[] = [];
   const savedStates: Record<string, any>[] = [];
   const timers = new Map<number, () => void>();
   let nextTimer = 0;
@@ -343,6 +345,7 @@ export function viewer(
     window,
     Intl,
     console,
+    navigator: { clipboard: { writeText: (text: string) => Promise.resolve(void clipboard.push(text)) } },
     AbortController,
     cancelAnimationFrame() {},
     clearInterval() {},
@@ -399,7 +402,19 @@ export function viewer(
     while (frames.length && count++ < 10) frames.shift()!();
     assert.ok(count < 10, 'rendering settles without a scroll loop');
   };
-  return { get, messages, savedStates, timers, app, runtime, dom: document, renderDetails, receive, flushFrames };
+  return {
+    get,
+    messages,
+    clipboard,
+    savedStates,
+    timers,
+    app,
+    runtime,
+    dom: document,
+    renderDetails,
+    receive,
+    flushFrames,
+  };
 }
 
 /** The rail's rows, and the parts of one, as the Sources rail renders them. */

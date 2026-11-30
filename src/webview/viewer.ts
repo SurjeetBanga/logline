@@ -282,6 +282,7 @@ export function createViewer(api: WebviewApi) {
     search,
     selectSource,
     sourceLabel,
+    saveState,
   );
   cellActions = createCellActions(
     elements,

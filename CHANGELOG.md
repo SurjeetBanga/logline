@@ -4,6 +4,14 @@ All notable changes to Logline are documented in this file.
 
 ## Unreleased
 
+### Changes
+
+- **Analyze lists expand on demand**: error groups, log patterns, status codes, and the top values of each field show a first page, with a **Show N more · M left** footer and **Show less** to fold them back. Rows beyond the first page are fetched only when asked, and how far each list is expanded is kept when Analyze refreshes. Expanded lists scroll within their section. Lists longer than the cap (200 patterns, 100 error groups, 50 values per field) end with a note to narrow the search.
+- **Crosshair on the Analyze charts**: hovering or focusing the volume or latency chart shows a crosshair in both charts at once, with a tooltip giving the time range, errors, warnings, other logs, and average and p95 latency. Left and Right arrows move it, Home and End jump to its ends, and Escape hides it.
+- **Jump to a section in Analyze**: a bar at the top lists the sections with data (Volume, Latency, Errors, Status, Fields, Patterns) with their counts, and each one scrolls to its section. Each section header collapses its section, and collapsed sections are remembered across reloads.
+- **Filter and sort error groups and patterns**: Error groups and Log patterns have a filter box and a sort by Count, Newest, or Last seen. They apply to the rows already loaded.
+- **Copy Analyze sections**: the ⋯ menu on Error groups, Log patterns, Status codes, and each top-field section copies it as a Markdown table or CSV. **Copy summary** copies the summary tiles and the top 5 error groups.
+
 ### Fixes
 
 - **Readable in every theme**: error, warning, and success text in the Logs panel (log levels, failed spans, the Clear logs item, form messages, issue counts, the Live button) now uses VS Code's list colours for them, which read in Light Modern, where the old ones were too faint. The quieter text of a selected Sources or Traces row, the selected row, step, or menu item in Light High Contrast, and the author card in the About dialog in high contrast themes are readable too.
