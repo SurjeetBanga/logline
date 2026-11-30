@@ -93,6 +93,16 @@ test('numbers leave as buckets, codes and versions only in their own shape', () 
   );
 });
 
+test('a failure in the panel is sent with its type and a place in viewer.js, as whole numbers in range', () => {
+  const failure = { area: 'panel', code: 'script_failed', kind: 'TypeError', rejected: true, line: 2, column: 4518 };
+  assert.deepEqual(sanitizeUsage('error', failure, vocabulary), failure);
+  for (const position of [-1, 1.5, 1e7, '2', Number.NaN])
+    assert.deepEqual(
+      sanitizeUsage('error', { area: 'panel', kind: 'card declined', line: position, column: position }, vocabulary),
+      { area: 'panel' },
+    );
+});
+
 test('a setting is sent by name, and its value only when it is a boolean, a bucketed number, or one of its choices', () => {
   const setting = (key: string, value: unknown) => sanitizeUsage('setting_changed', { key, value }, vocabulary);
   assert.deepEqual(setting('captureTerminals', true), { key: 'captureTerminals', value: true });

@@ -230,7 +230,7 @@ test('the packaged browser entry starts and renders without a module loader', ()
   assert.equal(get('logs').querySelector('.message-button')?.textContent, 'Packaged viewer ready');
 });
 
-test('the panel entry starts the viewer and reports failures of its own script once, by kind only', () => {
+test('the panel entry starts the viewer and reports the first failure of its own script, by its type only', () => {
   const { app, runtime, messages } = viewer();
   app.dispose();
   messages.length = 0;
@@ -238,10 +238,12 @@ test('the panel entry starts the viewer and reports failures of its own script o
   require('./main');
   assert.equal(messages[0]?.type, 'snapshot');
   const { window } = runtime as { window: Element };
-  window.listeners.get('error')!({ message: 'boom at token=abc', error: new Error('boom') });
-  window.listeners.get('unhandledrejection')!({ reason: new Error('later') });
+  // A ResizeObserver loop notice is not a failure, and leaves the report for the first real one.
+  window.listeners.get('error')!({ type: 'error', message: 'ResizeObserver loop limit exceeded', error: null });
+  window.listeners.get('error')!({ type: 'error', message: 'boom at token=abc', error: new TypeError('boom') });
+  window.listeners.get('unhandledrejection')!({ type: 'unhandledrejection', reason: new Error('later') });
   const reports = messages.filter((message) => message.type === 'panelError');
-  assert.deepEqual(JSON.parse(JSON.stringify(reports)), [{ type: 'panelError' }]);
+  assert.deepEqual(JSON.parse(JSON.stringify(reports)), [{ type: 'panelError', kind: 'TypeError', rejected: false }]);
 });
 
 test('Help opens What’s new for unread highlights and the guide after acknowledgement', () => {

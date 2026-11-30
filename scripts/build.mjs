@@ -1,6 +1,7 @@
 import { build, context } from 'esbuild';
 import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { SourceMap } from 'node:module';
 import { dirname, join } from 'node:path';
 
 const options = {
@@ -94,7 +95,26 @@ async function buildVendor() {
   }
 }
 const tsc = 'node_modules/typescript/bin/tsc';
-if (process.argv.includes('--watch')) {
+if (process.argv.includes('--locate')) {
+  // `node scripts/build.mjs --locate <line>:<column>` names the source of a place in media/viewer.js, such as where a
+  // failure in the panel was thrown, as usage data reports it. Run it in a checkout of the version that reported it:
+  // the panel is built again, unchanged, with a source map, and nothing is written.
+  const [line, column] = (process.argv[process.argv.indexOf('--locate') + 1] ?? '').split(':').map(Number);
+  if (!(line >= 1 && column >= 1)) {
+    console.error('Usage: node scripts/build.mjs --locate <line>:<column>');
+    process.exit(1);
+  }
+  const { outputFiles } = await build({ ...options, sourcemap: 'external', write: false });
+  const map = outputFiles.find((file) => file.path.endsWith('.map'));
+  const entry = new SourceMap(JSON.parse(map.text)).findEntry(line - 1, column - 1);
+  if (!entry || !('originalSource' in entry)) {
+    console.error(`No source maps to ${line}:${column} of media/viewer.js.`);
+    process.exit(1);
+  }
+  console.log(
+    `${entry.originalSource.replace(/^(\.\.\/)+/, '')}:${entry.originalLine + 1}:${entry.originalColumn + 1}`,
+  );
+} else if (process.argv.includes('--watch')) {
   const browser = await context(options);
   await browser.watch();
   const mcp = await context(mcpOptions);

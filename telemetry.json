@@ -578,7 +578,7 @@
     },
     "surjeetbanga.logline/error": {
       "owner": "SurjeetBanga",
-      "comment": "Something failed; an area and a code Logline names, never a message.",
+      "comment": "Something failed; an area and a code Logline names, never a message. A failure in the Logs panel's own script adds its type and where in the panel's bundled script it was thrown.",
       "area": {
         "classification": "SystemMetaData",
         "purpose": "FeatureInsight",
@@ -593,6 +593,26 @@
         "classification": "SystemMetaData",
         "purpose": "PerformanceAndHealth",
         "comment": "For a command that failed: its id, one of the commands in package.json."
+      },
+      "kind": {
+        "classification": "SystemMetaData",
+        "purpose": "PerformanceAndHealth",
+        "comment": "One of: TypeError, RangeError, ReferenceError, SyntaxError, DOMException, Error, or other."
+      },
+      "rejected": {
+        "classification": "SystemMetaData",
+        "purpose": "PerformanceAndHealth",
+        "comment": "Whether the panel's failure was a rejected promise rather than a thrown error."
+      },
+      "line": {
+        "classification": "SystemMetaData",
+        "purpose": "PerformanceAndHealth",
+        "comment": "The line in Logline's own media/viewer.js where the panel's failure was thrown; none when another script failed."
+      },
+      "column": {
+        "classification": "SystemMetaData",
+        "purpose": "PerformanceAndHealth",
+        "comment": "The column in Logline's own media/viewer.js where the panel's failure was thrown; none when another script failed."
       }
     },
     "surjeetbanga.logline/session_summary": {
