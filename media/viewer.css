@@ -2487,6 +2487,21 @@ select {
   position: relative;
   height: 16px;
   margin-top: 4px;
+  container-type: inline-size;
+}
+/* A narrower chart shows every other time, and the narrowest every third, so the times never touch. */
+@container (max-width: 420px) {
+  .chart-axis-label:nth-child(even) {
+    display: none;
+  }
+}
+@container (max-width: 200px) {
+  .chart-axis-label:nth-child(even) {
+    display: inline;
+  }
+  .chart-axis-label:not(:nth-child(3n + 1)) {
+    display: none;
+  }
 }
 .chart-axis-label {
   position: absolute;

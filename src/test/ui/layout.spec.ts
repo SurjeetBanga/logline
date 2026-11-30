@@ -29,6 +29,22 @@ async function fitsAcross(page: Page, step: string): Promise<void> {
   expect(scrollWidth, `${step}: Analyze is ${scrollWidth}px wide in ${clientWidth}px`).toBeLessThanOrEqual(clientWidth);
 }
 
+/** The times under each Analyze chart that show stand apart, however narrow the chart. */
+async function axisReadable(page: Page, step: string): Promise<void> {
+  const overlaps = await page.locator('#analysisContent .chart-axis').evaluateAll((axes) =>
+    axes.flatMap((axis) => {
+      const labels = [...axis.children]
+        .filter((label) => getComputedStyle(label).display !== 'none')
+        .map((label) => ({ text: label.textContent, box: label.getBoundingClientRect() }));
+      return labels
+        .slice(1)
+        .filter((label, index) => label.box.left < labels[index].box.right + 4)
+        .map((label, index) => `${labels[index].text} and ${label.text}`);
+    }),
+  );
+  expect(overlaps, `${step}: axis times that touch`).toEqual([]);
+}
+
 test('every tab fits the panel without scrolling the page', async ({ openPanel }) => {
   const panel = await openPanel();
   await panel.fits('Logs');
@@ -288,6 +304,7 @@ test('a populated Analyze view fits', async ({ openPanel }) => {
   await expect(page.locator('#analysisContent .group-row').first(), 'the groups are drawn').toBeVisible();
   await panel.fits('a populated Analyze view');
   await fitsAcross(page, 'a populated Analyze view');
+  await axisReadable(page, 'a populated Analyze view');
   // The page never grows; the view scrolls inside itself, down to the last group.
   await page.locator('#analysisContent .group-row').last().scrollIntoViewIfNeeded();
   await panel.fits('Analyze scrolled to its end');
@@ -338,6 +355,7 @@ test('Analyze with series and the series form open fits, with a long search', as
   await section.scrollIntoViewIfNeeded();
   await panel.fits('series, with the form open');
   await fitsAcross(page, 'series, with the form open');
+  await axisReadable(page, 'series, with the form open');
 });
 
 test('what sets errors apart fits, with a long value', async ({ openPanel }) => {
@@ -376,6 +394,7 @@ test('Analyze zoomed into a window, with gaps listed, fits', async ({ openPanel 
   await expect(page.locator('#analysisContent .gap-list')).toBeVisible();
   await panel.fits('Analyze zoomed, with gaps listed');
   await fitsAcross(page, 'Analyze zoomed, with gaps listed');
+  await axisReadable(page, 'Analyze zoomed, with gaps listed');
 });
 
 test('a section expanded with Show more fits, scrolls inside itself, and stays expanded as it refreshes', async ({
