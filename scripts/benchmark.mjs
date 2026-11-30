@@ -804,7 +804,7 @@ timed(
     const start = receivedAt.getTime();
     for (let id = 1; id <= RETAINED; id++) {
       const timestamp = new Date(start + id * 100 + Math.floor(id / 5000) * 60000).toISOString();
-      const event = parseLogLine(line(id).replace('{', `{"timestamp":"${timestamp}",`), 'stdout', id, receivedAt);
+      const event = parseLogLine(`{"timestamp":"${timestamp}",${line(id).slice(1)}`, 'stdout', id, receivedAt);
       event.serverId = 'api';
       store.add(event);
     }
