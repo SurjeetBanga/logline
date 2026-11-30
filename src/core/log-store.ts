@@ -1,4 +1,5 @@
 import { sortEvents } from './event-order';
+import { ANALYSIS_PAGES, type AnalysisLimits } from './analysis-limits';
 import {
   analyzeEvents,
   findPatterns,
@@ -584,8 +585,15 @@ export class LogStore {
     return findPatterns(events ?? this.filtered(options), options, trendBuckets);
   }
 
-  analysis(options: PageOptions = {}): AnalysisResult {
-    return analyzeEvents(this.filtered(options), options);
+  /** The Analyze tab's analysis: a page of each long section, or as many as `more` asks for. */
+  analysis(options: PageOptions & { more?: AnalysisLimits } = {}): AnalysisResult {
+    const { from, to, more } = options;
+    const limits = {
+      patterns: more?.patterns ?? ANALYSIS_PAGES.patterns,
+      errorGroups: more?.errorGroups ?? ANALYSIS_PAGES.errorGroups,
+      values: more?.values ?? ANALYSIS_PAGES.values,
+    };
+    return analyzeEvents(this.filtered(options), { from, to, limits });
   }
 
   serverIds(): string[] {

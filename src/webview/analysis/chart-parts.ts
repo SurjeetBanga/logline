@@ -1,0 +1,34 @@
+import type { AnalysisResult } from '../../core/log-analysis';
+
+// Small pieces the Analyze tab's charts and sections share.
+
+const numberFormat = new Intl.NumberFormat();
+export const count = (value: number) => numberFormat.format(value);
+
+export function percent(part: number, whole: number) {
+  if (!whole || !part) return '0%';
+  const share = (part / whole) * 100;
+  return share < 0.1 ? '<0.1%' : share < 10 ? `${share.toFixed(1)}%` : `${Math.round(share)}%`;
+}
+
+export function duration(ms: number) {
+  return ms >= 10000 ? `${(ms / 1000).toFixed(ms >= 100000 ? 0 : 1)} s` : `${count(Math.round(ms))} ms`;
+}
+
+/** `n thing` or `n things`. */
+export const plural = (value: number, noun: string) => `${count(value)} ${noun}${value === 1 ? '' : 's'}`;
+
+const SVG_NS = 'http://www.w3.org/2000/svg';
+export function svgEl(tag: string, attrs: Record<string, string | number> = {}) {
+  const el = document.createElementNS(SVG_NS, tag);
+  for (const [key, value] of Object.entries(attrs)) el.setAttribute(key, String(value));
+  return el;
+}
+
+// Real clock time for a bucket, so the x-axis reads like a timeline instead of an
+// abstract 1..30 index - that's what made the previous version illegible.
+export function bucketTime(range: AnalysisResult['range'], bucketCount: number, index: number) {
+  if (range?.from === undefined || range?.to === undefined || !bucketCount) return undefined;
+  const bucketSize = Math.max(1, (range.to - range.from) / bucketCount);
+  return range.from + index * bucketSize;
+}

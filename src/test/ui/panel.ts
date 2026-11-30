@@ -118,8 +118,9 @@ export const test = base.extend<{ theme: ThemeName; openPanel: (options?: OpenOp
         Object.assign(window, {
           posted,
           acquireVsCodeApi: () => ({
-            getState: () => state,
-            setState() {},
+            // Kept for the page's life, so a reload finds what the panel saved, as VS Code gives it back.
+            getState: () => JSON.parse(sessionStorage.getItem('saved') ?? 'null') ?? state,
+            setState: (saved: unknown) => sessionStorage.setItem('saved', JSON.stringify(saved)),
             postMessage: (message: unknown) => posted.push(message),
           }),
         });

@@ -36,7 +36,7 @@ export default defineConfig({
       use: { viewport: { width, height } },
     })),
     // Behaviour tests choose their own sizes, starting from a wide editor panel.
-    { name: 'behaviour', testMatch: /behaviour\.spec\.ts/, use: { viewport: { width: 1400, height: 600 } } },
+    { name: 'behaviour', testMatch: /(behaviour|analysis)\.spec\.ts/, use: { viewport: { width: 1400, height: 600 } } },
     // Accessibility checks run in each of VS Code's default themes, in a wide editor panel.
     ...THEMES.map((theme) => ({
       name: `a11y ${theme}`,

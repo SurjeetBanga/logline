@@ -1153,3 +1153,25 @@ test('value suggestions are the 20 most frequent matches, ties in the order firs
   assert.equal(values.at(-1)!.value, '/r18', 'equal counts keep the order they were first seen');
   assert.ok(!values.some((value) => value.value === '/other'));
 });
+
+test("the Analyze tab's analysis lists a page of each long section unless asked for more", () => {
+  const store = new LogStore(1000, 10 * 1024 * 1024);
+  for (let id = 1; id <= 200; id++)
+    store.add({
+      id,
+      level: 'error',
+      message: `failure${'x'.repeat(id % 60)}`,
+      raw: '',
+      timestamp: '',
+      fields: { service: `svc-${id % 9}` },
+    } as LogEvent);
+  const first = store.analysis();
+  assert.equal(first.errorGroups.length, 20);
+  assert.equal(first.patterns.length, 20);
+  assert.equal(first.topValues![0].values.length, 5);
+  assert.deepEqual(first.totals, { patterns: 60, errorGroups: 60, newErrorGroups: 0 });
+  const more = store.analysis({ more: { errorGroups: 40, patterns: 60, values: 9 } });
+  assert.equal(more.errorGroups.length, 40);
+  assert.equal(more.patterns.length, 60);
+  assert.equal(more.topValues![0].values.length, 9);
+});

@@ -274,6 +274,57 @@ test('a populated Analyze view fits', async ({ openPanel }) => {
   await panel.fits('Analyze scrolled to its end');
 });
 
+test('a section expanded with Show more fits, scrolls inside itself, and stays expanded as it refreshes', async ({
+  openPanel,
+}) => {
+  const panel = await openPanel();
+  const { page } = panel;
+  const answer = async (patterns: number) => {
+    const requests = (await panel.posted()).filter((message) => message.type === 'analysis');
+    await panel.post({
+      ...analysis,
+      requestId: requests.at(-1)!.requestId,
+      analysis: {
+        ...analysis.analysis,
+        patterns: Array.from({ length: patterns }, (_, index) => ({
+          ...analysis.analysis.patterns[index % 6],
+          key: `pattern ${index}`,
+          count: 1000 - index,
+        })),
+        totals: { patterns: 64, errorGroups: 2, newErrorGroups: 1 },
+      },
+    });
+  };
+  await page.getByRole('tab', { name: 'Analyze' }).click();
+  await answer(20);
+  const patterns = page.locator('#analysisContent section').filter({ hasText: 'Log patterns' });
+  await patterns.getByRole('button', { name: 'Show 20 more · 44 left' }).click();
+  await expect(patterns.getByText('Loading…'), 'until the rows arrive').toBeVisible();
+  const asked = (await panel.posted()).filter((message) => message.type === 'analysis').at(-1)!;
+  expect(asked.more, 'the request asks for the next page').toEqual({ patterns: 40 });
+  await answer(40);
+  await expect(patterns.locator('.group-row')).toHaveCount(40);
+  await expect(patterns.getByRole('button', { name: 'Show less' })).toBeVisible();
+  await panel.fits('a section expanded with Show more');
+  // The rows scroll inside the section, which is no taller than most of the panel.
+  const rows = patterns.locator('.paged-rows');
+  const { scrollHeight, clientHeight } = await rows.evaluate((box) => ({
+    scrollHeight: box.scrollHeight,
+    clientHeight: box.clientHeight,
+  }));
+  expect(clientHeight).toBeLessThanOrEqual(Math.ceil(page.viewportSize()!.height * 0.6) + 1);
+  expect(scrollHeight, 'its rows scroll').toBeGreaterThan(clientHeight);
+  await rows.evaluate((box) => (box.scrollTop = 200));
+  // A refresh as logs arrive draws it again, as expanded and as scrolled.
+  await answer(40);
+  await expect(patterns.locator('.group-row')).toHaveCount(40);
+  expect(await rows.evaluate((box) => box.scrollTop)).toBe(200);
+  await patterns.getByRole('button', { name: 'Show less' }).click();
+  await expect(patterns.locator('.group-row')).toHaveCount(20);
+  await expect(patterns.getByRole('button', { name: 'Show 20 more · 44 left' })).toBeFocused();
+  await panel.fits('the section back to its first page');
+});
+
 test('a trace with a span’s details open fits', async ({ openPanel }) => {
   const panel = await openPanel();
   const { page } = panel;

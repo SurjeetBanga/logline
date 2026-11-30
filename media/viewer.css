@@ -2267,11 +2267,241 @@ select {
   font-size: 12px;
   color: var(--vscode-descriptionForeground, #aaa);
 }
+/* The bar of chips that jumps to a section stays at the top as the tab scrolls, and wraps when narrow. */
+.analysis-nav {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+  padding: 4px 0;
+  background: var(--vscode-editor-background, #1e1e1e);
+}
+.jump-chip,
+.section-sort button,
+.menu-button,
+.section-toggle {
+  border: 1px solid var(--vscode-panel-border, #444);
+  background: transparent;
+  color: var(--vscode-foreground, #d4d4d4);
+}
+.jump-chip {
+  padding: 1px 10px;
+  border-radius: 10px;
+  font-size: 12px;
+}
+.jump-chip.summary-button {
+  margin-left: auto;
+}
+.jump-chip:hover,
+.section-sort button:hover,
+.menu-button:hover,
+.section-toggle:hover,
+.menu-item:hover,
+.menu-item:focus-visible {
+  background: var(--vscode-toolbar-hoverBackground, var(--vscode-list-hoverBackground, #2a2d2e));
+}
+.analysis-copied {
+  min-width: 0;
+  color: var(--vscode-descriptionForeground, #aaa);
+  font-size: 12px;
+}
+.chart-section[data-section] {
+  scroll-margin-top: 40px;
+}
+.section-head {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.analysis-content .section-head h3 {
+  flex: 1;
+  min-width: 0;
+  margin: 0 0 4px;
+}
+.section-toggle,
+.menu-button {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border-color: transparent;
+  border-radius: 4px;
+  line-height: 1;
+}
+.section-toggle::before {
+  content: '';
+  display: block;
+  width: 5px;
+  height: 5px;
+  margin: 0 auto;
+  border-right: 1.5px solid currentcolor;
+  border-bottom: 1.5px solid currentcolor;
+  transform: rotate(45deg) translate(-1px, -1px);
+}
+.section-toggle[aria-expanded='false']::before {
+  transform: rotate(-45deg);
+}
+.section-body[hidden] {
+  display: none;
+}
+.section-menu {
+  position: relative;
+  flex: none;
+}
+.menu-list {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  min-width: 150px;
+  padding: 4px;
+  border: 1px solid var(--vscode-menu-border, var(--vscode-widget-border, #454545));
+  border-radius: 6px;
+  background: var(--vscode-menu-background, var(--vscode-editorWidget-background, #252526));
+  box-shadow: 0 2px 8px var(--vscode-widget-shadow, rgba(0, 0, 0, 0.36));
+}
+.menu-item {
+  padding: 3px 10px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--vscode-menu-foreground, var(--vscode-foreground, #d4d4d4));
+  text-align: left;
+  white-space: nowrap;
+}
+.section-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+.section-filter {
+  flex: 1 1 140px;
+  min-width: 0;
+  padding: 2px 6px;
+  border: 1px solid var(--vscode-input-border, var(--vscode-panel-border, #444));
+  border-radius: 4px;
+  background: var(--vscode-input-background, #313131);
+  color: var(--vscode-input-foreground, #ccc);
+}
+.section-sort {
+  display: flex;
+}
+.section-sort button {
+  padding: 1px 8px;
+  font-size: 12px;
+  border-radius: 0;
+  margin-left: -1px;
+}
+.section-sort button:first-child {
+  border-radius: 4px 0 0 4px;
+  margin-left: 0;
+}
+.section-sort button:last-child {
+  border-radius: 0 4px 4px 0;
+}
+.section-sort button[aria-pressed='true'] {
+  background: var(--vscode-button-secondaryBackground, var(--vscode-toolbar-activeBackground, #3a3d41));
+  color: var(--vscode-button-secondaryForeground, var(--vscode-foreground, #fff));
+}
+.jump-chip:focus-visible,
+.section-sort button:focus-visible,
+.menu-button:focus-visible,
+.section-toggle:focus-visible,
+.menu-item:focus-visible,
+.section-filter:focus-visible {
+  outline: 1px solid var(--vscode-focusBorder, #007fd4);
+  outline-offset: 1px;
+}
 .volume-chart,
 .latency-chart {
   width: 100%;
   height: auto;
   display: block;
+}
+.volume-chart:focus,
+.latency-chart:focus {
+  outline: none;
+}
+.volume-chart:focus-visible,
+.latency-chart:focus-visible {
+  outline: 1px solid var(--vscode-focusBorder, #007fd4);
+}
+/* The crosshair: one line through the same time in every chart, and one tooltip over the chart it is on. */
+.chart-plot {
+  position: relative;
+}
+.crosshair-line {
+  stroke: var(--vscode-foreground, #d4d4d4);
+  stroke-width: 1;
+  stroke-dasharray: 3 2;
+  vector-effect: non-scaling-stroke;
+  pointer-events: none;
+}
+.chart-tooltip {
+  position: absolute;
+  top: 0;
+  z-index: 2;
+  min-width: min(150px, 100%);
+  max-width: min(280px, 100%);
+  padding: 4px 8px;
+  border: 1px solid var(--vscode-editorHoverWidget-border, #454545);
+  border-radius: 3px;
+  background: var(--vscode-editorHoverWidget-background, #252526);
+  color: var(--vscode-editorHoverWidget-foreground, #ccc);
+  box-shadow: 0 2px 8px var(--vscode-widget-shadow, rgba(0, 0, 0, 0.36));
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+.chart-tooltip[hidden] {
+  display: none;
+}
+.chart-tooltip-time {
+  margin-bottom: 2px;
+  font-weight: 600;
+}
+.chart-tooltip-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.chart-tooltip-row strong {
+  margin-left: auto;
+  font-weight: 600;
+}
+.chart-tooltip-hint {
+  margin-top: 2px;
+  color: var(--vscode-descriptionForeground, #aaa);
+}
+/* A long section, a page at a time: expanded past its first page, its rows scroll under its heading. */
+.paged-rows.expanded {
+  max-height: 60vh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.paged-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 16px;
+  margin-top: 6px;
+  font-size: 12px;
+}
+.paged-footer .show-more {
+  margin-top: 0;
+  font-size: 12px;
+}
+.paged-loading,
+.paged-note {
+  color: var(--vscode-descriptionForeground, #aaa);
 }
 /* Times under a chart, in HTML at a steady size whatever the chart's width. */
 .chart-axis {

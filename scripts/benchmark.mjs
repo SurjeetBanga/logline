@@ -85,6 +85,7 @@ const WEIGHTS = {
   'regex-literal': 9,
   'regex-native': 6,
   analysis: 5,
+  'analysis-expanded': 5,
   'elastic-logs': 4,
   'gcp-logs': 4,
   sort: 4,
@@ -786,6 +787,10 @@ timed('copy', 'Copy the newest 1,000 matching events, redacted', async () => {
 timed('analysis', 'Analyze 50,000 retained events', async () => {
   const { store } = await retained();
   return () => store.analysis();
+});
+timed('analysis-expanded', 'Analyze 50,000 retained events with every section expanded to its cap', async () => {
+  const { store } = await retained();
+  return () => store.analysis({ more: { patterns: 200, errorGroups: 100, values: 50 } });
 });
 timed('sort', 'Sort 50,000 events by durationMs', async () => {
   const { store } = await retained();

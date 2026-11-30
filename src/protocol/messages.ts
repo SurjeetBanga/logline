@@ -4,6 +4,7 @@ import type { ServerSummary, SessionRegistry } from '../capture/session-registry
 import type { FormUpdate } from '../core/connections/connection-form';
 import type { ExceptionBlock } from '../core/errors/exceptions';
 import type { GenAiCallDetail, GenAiSummary } from '../core/otel/gen-ai';
+import { ANALYSIS_CAPS, type AnalysisLimits } from '../core/analysis-limits';
 import type { AnalysisResult } from '../core/log-analysis';
 import type { PageOptions, Stats, SuggestedValue } from '../core/log-store';
 import type { LogEvent } from '../core/types';
@@ -57,7 +58,15 @@ export type ViewRequest =
       doctorRevision?: number;
       have?: HeldRows;
     } & PageOptions)
-  | ({ type: 'analysis'; sessionId?: string; from?: number; to?: number; requestId?: number } & Filter)
+  | ({
+      type: 'analysis';
+      sessionId?: string;
+      from?: number;
+      to?: number;
+      requestId?: number;
+      /** More rows of the long sections than a first page, as the reader asked for them. */
+      more?: AnalysisLimits;
+    } & Filter)
   | ({ type: 'export' | 'exportForAI' } & Filter)
   | ({ type: 'copyFiltered' } & Filter)
   | ({ type: 'saveSearch'; name?: string } & Filter)
@@ -415,6 +424,18 @@ export type HostMessage =
 // Sharing status is also included in snapshots so the webview can render a
 // durable indicator after a notification-driven refresh.
 
+/** How many more rows of each long section to list, each a count no larger than its cap. */
+function analysisMore(value: unknown): AnalysisLimits | undefined {
+  if (!value || typeof value !== 'object') return undefined;
+  const more: AnalysisLimits = {};
+  for (const key of Object.keys(ANALYSIS_CAPS) as (keyof AnalysisLimits)[]) {
+    const wanted = (value as Record<string, unknown>)[key];
+    if (Number.isSafeInteger(wanted) && (wanted as number) > 0)
+      more[key] = Math.min(wanted as number, ANALYSIS_CAPS[key]);
+  }
+  return Object.keys(more).length ? more : undefined;
+}
+
 function heldRows(value: unknown): HeldRows | undefined {
   if (!value || typeof value !== 'object') return undefined;
   const { last, count, version } = value as Record<string, unknown>;
@@ -458,7 +479,14 @@ export function parseViewRequest(value: unknown): ViewRequest | undefined {
         have: heldRows(msg.have),
       };
     case 'analysis':
-      return { type: msg.type, ...filter, from: number('from'), to: number('to'), requestId: index('requestId') };
+      return {
+        type: msg.type,
+        ...filter,
+        from: number('from'),
+        to: number('to'),
+        requestId: index('requestId'),
+        more: analysisMore(msg.more),
+      };
     case 'export':
     case 'exportForAI':
     case 'copyFiltered':
