@@ -188,6 +188,7 @@ export function createSearch(
     if (values.some((value) => value !== 'OR')) editorClasses.push('has-chips');
     elements.searchEditor.className = editorClasses.join(' ');
     elements.searchClear.hidden = values.every((value) => value === 'OR');
+    elements.searchChart.hidden = elements.searchClear.hidden;
     if (editingInput) {
       editingInput.focus();
       editingInput.select?.();

@@ -75,7 +75,10 @@ export function createAnalysis(elements: Elements, state: ViewerState, actions?:
       return;
     }
     const chart = (event.target as Element).closest?.<HTMLElement>('[data-chart]');
-    if (chart?.dataset.chart) return series.add(chart.dataset.chart);
+    if (chart?.dataset.chart) {
+      series.add(chart.dataset.chart);
+      return;
+    }
     const target = (event.target as Element).closest?.<HTMLElement | SVGElement>('[data-term], [data-source]');
     if (!target || !actions) return;
     if (target.dataset.source !== undefined) actions.selectSource(target.dataset.source);
@@ -327,5 +330,5 @@ export function createAnalysis(elements: Elements, state: ViewerState, actions?:
     return Object.keys(limits).length ? limits : undefined;
   }
 
-  return { renderAnalysis, busy: charts.busy, more, formatClock };
+  return { renderAnalysis, busy: charts.busy, more, formatClock, chart: series.add };
 }

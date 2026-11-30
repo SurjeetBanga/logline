@@ -358,6 +358,12 @@ export function renderEventFields(
         if (exclude) button.dataset.exclude = 'true';
         filters.append(button);
       }
+      const chart = create('button', 'field-filter', '∿');
+      chart.title = chart.ariaLabel = `Chart ${name}: ${displayText(value)} over time`;
+      chart.dataset.field = name;
+      chart.dataset.value = displayText(value);
+      chart.dataset.chart = 'true';
+      filters.append(chart);
       row.append(filters);
     }
     list.append(row);

@@ -18,7 +18,7 @@ export function createAnalysisView(
   state: ViewerState,
   api: WebviewApi,
   scope: EventScope,
-  views: { active(): string; show(view: 'logs'): void },
+  views: { active(): string; show(view: 'logs' | 'analysis'): void },
   search: { query(): string; setQuery(query: string, notify?: boolean): void },
   selectSource: (id: string) => void,
   /** A source's name, by its id. */
@@ -161,6 +161,12 @@ export function createAnalysisView(
     if (status === 'ready') context();
   }
 
+  /** Charts a search over time from outside Analyze, such as the Logs search box: Analyze opens with it as a series. */
+  function chart(query: string): void {
+    views.show('analysis');
+    if (!analysis.chart(query)) request();
+  }
+
   // A tuple, not an object: the minified panel script keeps property names, and the viewer names these.
-  return [request, receive, fail, retainedChanged, sourcesChanged] as const;
+  return [request, receive, fail, retainedChanged, sourcesChanged, chart] as const;
 }

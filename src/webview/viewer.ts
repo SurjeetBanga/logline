@@ -273,21 +273,11 @@ export function createViewer(api: WebviewApi) {
       updateCopyResultsControl,
       requestInteraction,
     );
-  const [requestAnalysis, receiveAnalysis, analysisFailed, retainedChanged, sourcesChanged] = createAnalysisView(
-    elements,
-    state,
-    api,
-    scope,
-    views,
-    search,
-    selectSource,
-    sourceLabel,
-    saveState,
-    (traceId) => {
+  const [requestAnalysis, receiveAnalysis, analysisFailed, retainedChanged, sourcesChanged, chartOverTime] =
+    createAnalysisView(elements, state, api, scope, views, search, selectSource, sourceLabel, saveState, (traceId) => {
       views.show('traces');
       traceView.show(traceId);
-    },
-  );
+    });
   cellActions = createCellActions(
     elements,
     () => table.events,
@@ -606,7 +596,9 @@ export function createViewer(api: WebviewApi) {
     doctor,
     saveState,
     sourceLabel,
+    chartOverTime,
   );
+  scope.click(elements.searchChart, () => chartOverTime(search.query()));
 
   const [requestAutocomplete, cancelAutocomplete] = createAutocomplete(
     elements,

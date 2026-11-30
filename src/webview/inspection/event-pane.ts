@@ -29,6 +29,8 @@ export function createEventPane(
   saveState: () => void,
   /** A source's name, by its id. */
   sourceLabel: (id: string) => string,
+  /** Charts a search over time in Analyze. */
+  chart: (query: string) => void,
 ) {
   scope.click(elements.logs, (event) => {
     const target = event.target as HTMLElement;
@@ -92,11 +94,14 @@ export function createEventPane(
     }
     const filter = target.closest<HTMLElement>('.field-filter');
     if (filter?.dataset.field) {
-      const choice = cellFilterQuery(
-        search.query(),
-        { field: filter.dataset.field, value: filter.dataset.value },
-        filter.dataset.exclude === 'true',
-      );
+      const field = { field: filter.dataset.field, value: filter.dataset.value };
+      // Charting a value charts its term alone, within whatever the search already shows.
+      const charting = filter.dataset.chart === 'true';
+      const choice = cellFilterQuery(charting ? '' : search.query(), field, filter.dataset.exclude === 'true');
+      if (charting && choice.query) {
+        chart(choice.query);
+        return;
+      }
       if (choice.query === undefined) filter.title = choice.reason;
       else search.setQuery(choice.query, true);
       return;
