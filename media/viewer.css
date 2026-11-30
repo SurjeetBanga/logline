@@ -2368,6 +2368,7 @@ select {
 .section-filter {
   flex: 1 1 140px;
   min-width: 0;
+  height: 24px;
   padding: 2px 6px;
   border: 1px solid var(--vscode-input-border, var(--line));
   border-radius: 4px;
@@ -2378,7 +2379,8 @@ select {
   display: flex;
 }
 .section-sort button {
-  padding: 1px 8px;
+  height: 24px;
+  padding: 0 8px;
   font-size: 12px;
   border-radius: 0;
   margin-left: -1px;
@@ -2390,9 +2392,11 @@ select {
 .section-sort button:last-child {
   border-radius: 0 4px 4px 0;
 }
+/* The chosen order is filled, in every theme; it keeps the group's border rather than a pressed button's blue. */
 .section-sort button[aria-pressed='true'] {
-  background: var(--vscode-button-secondaryBackground, var(--vscode-toolbar-activeBackground, #3a3d41));
-  color: var(--vscode-button-secondaryForeground, var(--vscode-foreground, #fff));
+  border-color: var(--vscode-contrastActiveBorder, var(--line));
+  background: var(--vscode-toolbar-activeBackground, rgba(99, 102, 103, 0.31));
+  color: var(--fg);
 }
 .jump-chip:focus-visible,
 .section-sort button:focus-visible,
@@ -2807,15 +2811,17 @@ select {
   flex: 1 1 auto;
   min-width: 0;
 }
+/* A row's own actions: quiet outlined buttons, like the section's sort and jump chips, in every theme. */
 .group-investigate,
 .op-trace,
 .chart-term {
   flex: none;
-  padding: 1px 8px;
-  border: 1px solid var(--vscode-button-border, transparent);
-  border-radius: 2px;
-  background: var(--vscode-button-secondaryBackground, rgba(255, 255, 255, 0.08));
-  color: var(--vscode-button-secondaryForeground, inherit);
+  height: 20px;
+  padding: 0 8px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: transparent;
+  color: var(--fg);
   font: inherit;
   font-size: 11px;
   cursor: pointer;
@@ -2823,7 +2829,7 @@ select {
 .group-investigate:hover,
 .op-trace:hover,
 .chart-term:hover {
-  background: var(--vscode-button-secondaryHoverBackground, rgba(255, 255, 255, 0.14));
+  background: var(--vscode-toolbar-hoverBackground, var(--row-hover));
 }
 .group-investigate:focus-visible,
 .op-trace:focus-visible,
