@@ -35,6 +35,7 @@ const BUTTONS = [
   'emptyAgent',
   'logsTab',
   'searchClear',
+  'searchChart',
   'metricRun',
   'metricWatch',
   'metricShowLogs',

@@ -39,7 +39,7 @@ import { Element, clickOn, rowButton, viewer } from '../../test/webview-harness'
 
 const fields = (text: string | undefined) => buildEventFields(text) as unknown as Node | undefined;
 
-test('a JSON object becomes a list of fields, each scalar with a Show only and an Exclude button', () => {
+test('a JSON object becomes a list of fields, each scalar with Show only, Exclude, and Chart over time', () => {
   const list = fields('{"user":"ana","count":3,"ok":false}')!;
   assert.equal(list.className, 'event-fields');
   assert.equal(list.attributes.role, 'list');
@@ -60,6 +60,10 @@ test('a JSON object becomes a list of fields, each scalar with a Show only and a
   assert.equal(include.attributes['aria-label'], 'Show only user: ana');
   assert.equal(exclude.dataset.exclude, 'true');
   assert.equal(exclude.attributes['aria-label'], 'Exclude user: ana');
+  const chart = rows[0].all('field-filter')[2];
+  assert.equal(chart.dataset.chart, 'true');
+  assert.equal(chart.dataset.field, 'user');
+  assert.equal(chart.attributes['aria-label'], 'Chart user: ana over time');
   assert.equal(rows[1].all('field-filter')[0].dataset.value, '3');
   assert.equal(rows[2].all('field-filter')[0].dataset.value, 'false');
 });
@@ -131,8 +135,8 @@ test('a JSON event lists its fields, and each field adds or excludes its value i
     ['user', 'count', 'nested', 'empty'],
   );
   const buttons = get('inspectorBody').querySelectorAll('.field-filter');
-  assert.equal(buttons.length, 4, 'a nested or empty value has no filter buttons');
-  const [include, exclude] = buttons;
+  assert.equal(buttons.length, 6, 'a nested or empty value has no filter buttons');
+  const [include, exclude, chart] = buttons;
   const click = (button: Element) => get('inspectorBody').listeners.get('click')!(clickOn('.field-filter', button));
   click(include);
   assert.equal(get('search').value, 'timeout user:"ana"');
@@ -147,6 +151,18 @@ test('a JSON event lists its fields, and each field adds or excludes its value i
   click(odd);
   assert.equal(get('search').value, 'timeout user:"ana" -user:"ana"');
   assert.match(odd.title, /cannot be used/);
+  // Chart over time opens Analyze with the value's term as a series, and leaves the search as it was.
+  click(chart);
+  assert.equal(get('analysisView').hidden, false);
+  const asked = messages.filter((message) => message.type === 'analysis').at(-1);
+  assert.deepEqual(
+    (asked?.series as { query: string; measure: string }[] | undefined)?.map(({ query, measure }) => ({
+      query,
+      measure,
+    })),
+    [{ query: 'user:"ana"', measure: 'count' }],
+  );
+  assert.equal(get('search').value, 'timeout user:"ana" -user:"ana"');
 });
 
 test('an open event explains log doctor findings on its statement', () => {

@@ -1203,7 +1203,7 @@ select {
 }
 .search-editor {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto auto;
+  grid-template-columns: minmax(0, 1fr) auto auto auto auto;
   align-items: start;
   gap: 4px;
   width: 100%;
@@ -1803,7 +1803,7 @@ select {
   color: var(--error-text);
 }
 .search-saved-button {
-  grid-column: 3;
+  grid-column: 4;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -1819,8 +1819,11 @@ select {
   color: var(--fg);
   background: var(--tool-hover);
 }
+.search-chart-button {
+  grid-column: 3;
+}
 .search-help-button {
-  grid-column: 4;
+  grid-column: 5;
   height: 24px;
   padding: 1px 6px;
   border: 0;

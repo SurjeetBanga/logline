@@ -320,4 +320,24 @@ test.describe('the Analyze sections', () => {
     expect(charted.series).toEqual([{ id: expect.any(String), query: 'message:"responded in"', measure: 'count' }]);
     await expect(section).toBeInViewport();
   });
+
+  test('Chart over time in the search box opens Analyze with the search as a series', async ({ openPanel }) => {
+    const panel = await openPanel();
+    const { page } = panel;
+    const chart = page.locator('#searchChart');
+    await expect(chart, 'nothing to chart without a search').toBeHidden();
+    const search = page.getByRole('combobox', { name: 'Add a filter' });
+    await search.fill('level:error');
+    await search.press('Enter');
+    await chart.click();
+    await expect(page.getByRole('tab', { name: 'Analyze' })).toHaveAttribute('aria-selected', 'true');
+    const asked = (await panel.posted()).filter((posted) => posted.type === 'analysis');
+    expect(asked, 'one request, not one for the tab and one for the series').toHaveLength(1);
+    expect(asked[0].series).toEqual([{ id: expect.any(String), query: 'level:error', measure: 'count' }]);
+    // Charted already, it is not added twice; Analyze opens again with it.
+    await page.getByRole('tab', { name: 'Logs' }).click();
+    await chart.click();
+    const again = (await panel.posted()).filter((posted) => posted.type === 'analysis').at(-1)!;
+    expect(again.series).toHaveLength(1);
+  });
 });

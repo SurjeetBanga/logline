@@ -82,15 +82,24 @@ export function createSeries(
     redraw();
   }
 
-  /** Charts a row's search: a new series counting its logs, or the form with it when there are as many as can be. */
-  function add(query: string) {
+  /**
+   * Charts a search: a new series counting its logs, or the form with it when there are as many as can be.
+   * True when the new series was saved and analyzed again.
+   */
+  function add(query: string): boolean {
+    let analyzed = false;
     if (!state.series.some((spec) => spec.query === query && !spec.field)) {
-      if (state.series.length >= MAX_SERIES) return open({ query });
+      if (state.series.length >= MAX_SERIES) {
+        open({ query });
+        return false;
+      }
       state.series.push({ id: newId(), query, measure: 'count' });
       changed();
+      analyzed = true;
     }
     reveal = true;
     redraw();
+    return analyzed;
   }
 
   function button(label: string, key: string, action: () => void) {
