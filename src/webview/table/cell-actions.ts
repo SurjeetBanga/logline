@@ -104,7 +104,7 @@ export function createCellActions(
     apply(choice.query);
   }
 
-  buttons.forEach((button, index) => scope.listen(button, 'click', () => activate(index)));
+  buttons.forEach((button, index) => scope.click(button, () => activate(index)));
   scope.listen(elements.logs, 'contextmenu', (event) => {
     const cell = (event.target as HTMLElement).closest<HTMLTableCellElement>('td[data-column]');
     if (!cell?.closest('tr.event-row')) return;
@@ -171,7 +171,7 @@ export function createCellActions(
       close(true);
     }
   });
-  scope.listen(document, 'click', (event) => {
+  scope.click(document, (event) => {
     if (!menu.hidden && !menu.contains(event.target as Node)) close();
   });
   scope.listen(

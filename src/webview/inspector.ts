@@ -90,7 +90,7 @@ export function createInspector(elements: InspectorElements, scope: EventScope) 
     if (target && target.isConnected !== false) target.focus({ preventScroll: true });
   }
 
-  scope.listen(elements.inspectorClose, 'click', () => close());
+  scope.click(elements.inspectorClose, () => close());
   scope.listen(elements.inspector, 'keydown', (event) => {
     if (event.key !== 'Escape') return;
     event.stopPropagation();

@@ -11,7 +11,7 @@ export function createServices(ctx: FormContext) {
     return [
       h(
         'div',
-        { className: 'grid' },
+        'grid',
         profileField(
           'AWS profile',
           'Its keys, credential_process, or SSO session from aws sso login. Nothing is stored.',
@@ -38,7 +38,7 @@ export function createServices(ctx: FormContext) {
     return [
       h(
         'div',
-        { className: 'grid' },
+        'grid',
         field('project', 'Project', {
           placeholder: 'shop-prod-1234',
           hint: 'The Google Cloud project id, as gcloud config get-value project prints it.',
@@ -51,7 +51,7 @@ export function createServices(ctx: FormContext) {
       ),
       h(
         'div',
-        { className: 'hint' },
+        'hint',
         'Signs in with Application Default Credentials: run gcloud auth application-default login, or set GOOGLE_APPLICATION_CREDENTIALS to a service account key. Reading logs needs the Logs Viewer role. Nothing is stored.',
       ),
     ];
@@ -61,7 +61,7 @@ export function createServices(ctx: FormContext) {
     return [
       h(
         'div',
-        { className: 'grid' },
+        'grid',
         field('repository', 'Repository', {
           placeholder: 'octo-org/shop',
           hint: 'The repository as owner/name, or its github.com address.',
@@ -73,7 +73,7 @@ export function createServices(ctx: FormContext) {
       ),
       h(
         'div',
-        { className: 'hint' },
+        'hint',
         'Signs in with the GitHub account VS Code is signed in to; VS Code asks the first time. A search reads the jobs that failed in the newest failed runs of the branch in its range. Nothing is stored.',
       ),
     ];
@@ -83,7 +83,7 @@ export function createServices(ctx: FormContext) {
     return [
       h(
         'div',
-        { className: 'grid' },
+        'grid',
         field('repository', 'Project', {
           placeholder: 'my-group/shop',
           hint: 'The project as group/name, with any subgroups, or its address.',
@@ -104,7 +104,7 @@ export function createServices(ctx: FormContext) {
       ),
       h(
         'div',
-        { className: 'hint' },
+        'hint',
         'A search reads the jobs that failed in the newest failed pipelines of the branch in its range, leaving out jobs allowed to fail.',
       ),
     ];
@@ -113,13 +113,13 @@ export function createServices(ctx: FormContext) {
   function elasticDetails(): Child[] {
     const iamHint = h(
       'div',
-      { className: 'hint callout', hidden: !(suggestsIam(s.draft) && s.draft.auth === 'password') },
+      { class: 'hint callout', hidden: !(suggestsIam(s.draft) && s.draft.auth === 'password') },
       'This is an Amazon OpenSearch endpoint: it can sign requests with AWS credentials instead.',
     );
     return [
       h(
         'div',
-        { className: 'grid' },
+        'grid',
         field('url', 'URL', {
           wide: true,
           placeholder: 'http://localhost:9200',
@@ -152,7 +152,7 @@ export function createServices(ctx: FormContext) {
           )
         : h(
             'div',
-            { className: 'grid' },
+            'grid',
             field('user', 'User', { hint: 'For basic auth. Leave empty to sign in with an API key.' }),
             secretField(
               'password',
@@ -167,7 +167,7 @@ export function createServices(ctx: FormContext) {
     return [
       h(
         'div',
-        { className: 'grid' },
+        'grid',
         field('url', 'URL', {
           wide: true,
           placeholder: 'http://localhost:3100',
@@ -214,13 +214,13 @@ export function createServices(ctx: FormContext) {
     return [
       h(
         'div',
-        { className: 'grid' },
+        'grid',
         h(
           'div',
-          { className: 'field' },
+          'field',
           h('label', { for: 'field-site-choice' }, 'Site'),
           siteSelect,
-          h('div', { className: 'hint' }, 'The domain of your Datadog web app.'),
+          h('div', 'hint', 'The domain of your Datadog web app.'),
         ),
         other ? field('site', 'API URL', { placeholder: 'https://datadog-proxy.example.com' }) : undefined,
       ),
@@ -239,16 +239,16 @@ export function createServices(ctx: FormContext) {
         },
       ),
       s.draft.keyKind === 'token'
-        ? h('div', { className: 'grid' }, secretField('token', 'Access token'))
+        ? h('div', 'grid', secretField('token', 'Access token'))
         : h(
             'div',
-            { className: 'grid' },
+            'grid',
             secretField('apiKey', 'API key', 'Organization Settings › API Keys.'),
             secretField('appKey', 'Application key', 'Organization Settings › Application Keys.'),
           ),
       h(
         'div',
-        { className: 'hint' },
+        'hint',
         'They need the logs_read_data permission, and are kept in VS Code secret storage, never in settings.',
       ),
     ];

@@ -4,7 +4,7 @@ import type { ServerSummary, SessionRegistry } from '../capture/session-registry
 import type { FormUpdate } from '../core/connections/connection-form';
 import type { ExceptionBlock } from '../core/errors/exceptions';
 import type { GenAiCallDetail, GenAiSummary } from '../core/otel/gen-ai';
-import { ANALYSIS_CAPS, type AnalysisLimits } from '../core/analysis-limits';
+import { ANALYSIS_CAPS, parseSeries, type AnalysisLimits, type SeriesSpec } from '../core/analysis-limits';
 import type { AnalysisResult } from '../core/log-analysis';
 import type { PageOptions, Stats, SuggestedValue } from '../core/log-store';
 import type { LogEvent } from '../core/types';
@@ -68,6 +68,8 @@ export type ViewRequest =
       more?: AnalysisLimits;
       /** A window to contrast with the rest of the logs, rather than the errors. */
       focus?: { from: number; to: number };
+      /** Searches and numeric fields to chart over time beside volume. */
+      series?: SeriesSpec[];
     } & Filter)
   | ({ type: 'export' | 'exportForAI' } & Filter)
   | ({ type: 'copyFiltered' } & Filter)
@@ -498,6 +500,7 @@ export function parseViewRequest(value: unknown): ViewRequest | undefined {
         requestId: index('requestId'),
         more: analysisMore(msg.more),
         focus: analysisFocus(msg.focus),
+        series: parseSeries(msg.series),
       };
     case 'export':
     case 'exportForAI':

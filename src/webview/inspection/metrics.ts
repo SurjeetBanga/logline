@@ -245,7 +245,7 @@ export function createMetricList(
     const close = create('button', 'icon-button', '×');
     close.ariaLabel = 'Close the chart';
     close.title = 'Close the chart';
-    scope.listen(close, 'click', () => {
+    scope.click(close, () => {
       selected = undefined;
       render();
     });
@@ -277,7 +277,7 @@ export function createMetricList(
     button.append(name, source);
     if (attributes.textContent) button.append(attributes);
     button.append(bottom);
-    scope.listen(button, 'click', () => {
+    scope.click(button, () => {
       selected = selected === series.key ? undefined : series.key;
       render();
     });

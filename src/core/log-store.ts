@@ -1,5 +1,5 @@
 import { sortEvents } from './event-order';
-import { ANALYSIS_PAGES, type AnalysisLimits } from './analysis-limits';
+import { ANALYSIS_PAGES, type AnalysisLimits, type SeriesSpec } from './analysis-limits';
 import {
   analyzeEvents,
   findPatterns,
@@ -587,16 +587,24 @@ export class LogStore {
 
   /** The Analyze tab's analysis: a page of each long section, or as many as `more` asks for. */
   analysis(
-    options: PageOptions & { more?: AnalysisLimits; focus?: { from: number; to: number } } = {},
+    options: PageOptions & { more?: AnalysisLimits; focus?: { from: number; to: number }; series?: SeriesSpec[] } = {},
   ): AnalysisResult {
-    const { from, to, more, focus } = options;
+    const { from, to, more, focus, series } = options;
     const limits = {
       patterns: more?.patterns ?? ANALYSIS_PAGES.patterns,
       errorGroups: more?.errorGroups ?? ANALYSIS_PAGES.errorGroups,
       values: more?.values ?? ANALYSIS_PAGES.values,
       operations: more?.operations ?? ANALYSIS_PAGES.operations,
     };
-    return analyzeEvents(this.filtered(options), { from, to, limits, ...(focus ? { focus } : {}) });
+    const scope = this.changeScope;
+    return analyzeEvents(this.filtered(options), {
+      from,
+      to,
+      limits,
+      ...(focus ? { focus } : {}),
+      // Each series matches as the Logs search does, `changed:` included.
+      ...(series ? { series, changed: scope && ((event: LogEvent) => scope.matches(event)) } : {}),
+    });
   }
 
   serverIds(): string[] {

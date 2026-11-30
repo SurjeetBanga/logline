@@ -24,49 +24,42 @@ export function createStatusBar(
   let otlpRunning = false;
   let otlpEndpoint: string | undefined;
 
-  scope.listen(elements.captureToggle, 'click', () => {
-    const enabled = elements.captureToggle.getAttribute('aria-pressed') !== 'true';
-    api.postMessage({ type: 'toggleTerminalCapture', enabled });
-  });
-  scope.listen(elements.shareScope, 'click', (event) => {
-    event.stopPropagation();
-    sharePanel.open();
-  });
+  // The toolbar's switches and the status panel's do the same.
+  for (const button of [elements.captureToggle, elements.statusCapture])
+    scope.click(button, () =>
+      api.postMessage({
+        type: 'toggleTerminalCapture',
+        enabled: elements.captureToggle.getAttribute('aria-pressed') !== 'true',
+      }),
+    );
+  for (const button of [elements.statusOtlp, elements.otlpStatus])
+    scope.click(button, () => api.postMessage({ type: 'toggleOtlp', enabled: !otlpRunning }));
+  for (const button of [elements.shareScope, elements.statusAgents])
+    scope.click(button, (event) => {
+      event.stopPropagation();
+      sharePanel.open();
+    });
   // The status panel: what is running, each with its switch, and how much memory the logs use.
   const statusPanel = createPopover(
     elements.statusIcon.closest<HTMLElement>('.popover-container')!,
     elements.statusIcon,
     elements.statusPanel,
   );
-  scope.listen(elements.counts, 'click', (event) => {
+  scope.click(elements.counts, (event) => {
     event.stopPropagation();
     statusPanel.open();
   });
-  scope.listen(elements.statusCapture, 'click', () =>
-    api.postMessage({
-      type: 'toggleTerminalCapture',
-      enabled: elements.captureToggle.getAttribute('aria-pressed') !== 'true',
-    }),
-  );
-  scope.listen(elements.statusOtlp, 'click', () => api.postMessage({ type: 'toggleOtlp', enabled: !otlpRunning }));
-  scope.listen(elements.statusAgents, 'click', (event) => {
-    event.stopPropagation();
-    sharePanel.open();
-  });
-  scope.listen(elements.statusIssues, 'click', () => {
+  scope.click(elements.statusIssues, () => {
     statusPanel.close();
     openIssues();
   });
-  scope.listen(elements.issuesChip, 'click', () => openIssues());
-  scope.listen(elements.statusTroubleshoot, 'click', () => {
+  scope.click(elements.issuesChip, () => openIssues());
+  scope.click(elements.statusTroubleshoot, () => {
     statusPanel.close();
     api.postMessage({ type: 'showStatus' });
   });
-  scope.listen(elements.updateButton, 'click', () => api.postMessage({ type: 'installUpdate' }));
-  scope.listen(elements.memorySettings, 'click', () =>
-    api.postMessage({ type: 'config', setting: 'logline.maxMemoryMb' }),
-  );
-  scope.listen(elements.otlpStatus, 'click', () => api.postMessage({ type: 'toggleOtlp', enabled: !otlpRunning }));
+  scope.click(elements.updateButton, () => api.postMessage({ type: 'installUpdate' }));
+  scope.click(elements.memorySettings, () => api.postMessage({ type: 'config', setting: 'logline.maxMemoryMb' }));
 
   /** The receiver's chip and switch; true when it started or stopped with this snapshot. */
   function receiveOtlp(data: Snapshot): boolean {

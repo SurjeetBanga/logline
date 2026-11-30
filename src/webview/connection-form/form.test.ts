@@ -51,7 +51,9 @@ class Node {
     };
   }
   setAttribute(name: string, value: string) {
-    this.attributes[name] = value;
+    // As in a page, the class attribute is the element's class.
+    if (name === 'class') this.className = value;
+    else this.attributes[name] = value;
   }
   getAttribute(name: string) {
     return this.attributes[name] ?? null;

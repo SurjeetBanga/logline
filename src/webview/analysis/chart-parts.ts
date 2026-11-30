@@ -1,4 +1,5 @@
 import type { AnalysisResult } from '../../core/log-analysis';
+import { create } from '../dom';
 
 // Small pieces the Analyze tab's charts and sections share.
 
@@ -31,6 +32,17 @@ export function elapsed(ms: number) {
 
 /** `n thing` or `n things`. */
 export const plural = (value: number, noun: string) => `${count(value)} ${noun}${value === 1 ? '' : 's'}`;
+
+/** A chart's key: a swatch, such as `swatch-error` for `error`, and a name for each colour. */
+export function chartLegend(items: readonly (readonly [swatch: string, label: string])[]) {
+  const legend = create('div', 'chart-legend');
+  for (const [swatch, label] of items) {
+    const entry = create('span', 'chart-legend-item');
+    entry.append(create('span', `chart-legend-swatch swatch-${swatch}`), document.createTextNode(label));
+    legend.append(entry);
+  }
+  return legend;
+}
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 export function svgEl(tag: string, attrs: Record<string, string | number> = {}) {

@@ -375,7 +375,7 @@ export function createTable(
         sortButton.title = `Sort by ${label}${state.selectedSort === sortKey ? (state.selectedSortDirection === 'asc' ? ' descending' : ' ascending') : ''}`;
         sortButton.ariaLabel = sortButton.title;
         th.dataset.column = key;
-        scope.listen(sortButton, 'click', () => {
+        scope.click(sortButton, () => {
           state.sort(sortKey);
           updateModeLabel();
           saveState();
@@ -432,13 +432,13 @@ export function createTable(
           event.stopPropagation?.();
           resizeFromPointer(event, key, th);
         });
-        scope.listen(handle, 'click', (event) => event.stopPropagation?.());
+        scope.click(handle, (event) => event.stopPropagation?.());
         th.append(handle);
         if (key.startsWith('field:')) {
           const remove = create('button', 'remove-column', '×');
           remove.title = `Remove ${label} column`;
           remove.ariaLabel = `Remove ${label} column`;
-          scope.listen(remove, 'click', (event) => {
+          scope.click(remove, (event) => {
             event.stopPropagation?.();
             state.hiddenColumns.add(key);
             state.columnOrder = state.columnOrder.filter((item) => item !== key);
@@ -532,8 +532,8 @@ export function createTable(
     request(true);
   }
 
-  scope.listen(elements.fieldsAll, 'click', () => setAllFields(true));
-  scope.listen(elements.fieldsNone, 'click', () => setAllFields(false));
+  scope.click(elements.fieldsAll, () => setAllFields(true));
+  scope.click(elements.fieldsNone, () => setAllFields(false));
 
   function renderFieldList() {
     if (!elements.fieldList) return;

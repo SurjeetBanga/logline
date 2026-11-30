@@ -27,6 +27,10 @@ export class EventScope {
       );
     } else target.addEventListener(type, handler as EventListener, { ...options, signal: this.abort.signal });
   }
+  /** `listen(target, 'click', handler)`, shorter at the panel's hundred-odd buttons once minified. */
+  click(target: EventTarget, handler: (event: MouseEvent) => unknown): void {
+    this.listen(target, 'click', handler);
+  }
   track(dispose: () => void): void {
     this.cleanups.push(dispose);
   }

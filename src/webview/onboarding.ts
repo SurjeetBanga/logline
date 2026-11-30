@@ -20,70 +20,66 @@ export function createOnboarding(
   popovers: Popover[],
   saveState: () => void,
 ) {
+  // Shorter than `api.postMessage` at each of this module's many requests, once minified.
+  const post: WebviewApi['postMessage'] = (request) => api.postMessage(request);
   // The tour: one stop per area of the panel, from the menu, the guide, or the first-run welcome.
   const tour = createTour(scope, {
     prepare: () => {
       if (views.active() !== 'logs') views.show('logs');
       for (const popover of popovers) popover.close();
     },
-    ended: (finished) => api.postMessage({ type: 'tourEnded', finished }),
+    ended: (finished) => post({ type: 'tourEnded', finished }),
   });
   function startTour(): void {
     elements.tourHint.hidden = true;
     if (elements.welcomeDialog.open) elements.welcomeDialog.close();
     tour.start();
   }
-  scope.listen(elements.takeTour, 'click', () => startTour());
-  scope.listen(elements.tourHintStart, 'click', () => startTour());
-  scope.listen(elements.tourHintDismiss, 'click', () => (elements.tourHint.hidden = true));
+  scope.click(elements.takeTour, () => startTour());
+  scope.click(elements.tourHintStart, () => startTour());
+  scope.click(elements.tourHintDismiss, () => (elements.tourHint.hidden = true));
   for (const [button, action] of [
     [elements.emptyCapture, 'capture'],
     [elements.emptyOpenFile, 'openFile'],
     [elements.emptyBrowser, 'browser'],
     [elements.emptyAgent, 'agent'],
   ] as const)
-    scope.listen(button, 'click', () => api.postMessage({ type: 'emptyAction', action }));
+    scope.click(button, () => post({ type: 'emptyAction', action }));
   /** Leave the welcome, remembering it was seen, and do what was chosen. */
   const welcomeChoice = (choice: WelcomeChoice, then: () => void) => () => {
     elements.welcomeDialog.close();
     welcomeAnswered();
-    api.postMessage({ type: 'onboardingSeen', choice });
+    post({ type: 'onboardingSeen', choice });
     then();
   };
-  scope.listen(
+  scope.click(
     elements.welcomeTour,
-    'click',
     welcomeChoice('tour', () => tour.start()),
   );
-  scope.listen(
+  scope.click(
     elements.welcomeExplore,
-    'click',
     welcomeChoice('explore', () => (elements.tourHint.hidden = false)),
   );
-  scope.listen(
+  scope.click(
     elements.welcomeCapture,
-    'click',
-    welcomeChoice('capture', () => api.postMessage({ type: 'toggleTerminalCapture', enabled: true })),
+    welcomeChoice('capture', () => post({ type: 'toggleTerminalCapture', enabled: true })),
   );
-  scope.listen(
+  scope.click(
     elements.welcomeImport,
-    'click',
-    welcomeChoice('import', () => api.postMessage({ type: 'import' })),
+    welcomeChoice('import', () => post({ type: 'import' })),
   );
-  scope.listen(
+  scope.click(
     elements.welcomeConnection,
-    'click',
-    welcomeChoice('connection', () => api.postMessage({ type: 'addConnection' })),
+    welcomeChoice('connection', () => post({ type: 'addConnection' })),
   );
-  scope.listen(
+  scope.click(
     elements.welcomeOtel,
-    'click',
-    welcomeChoice('otel', () => api.postMessage({ type: 'toggleOtlp', enabled: true })),
+    welcomeChoice('otel', () => post({ type: 'toggleOtlp', enabled: true })),
   );
   // Escape on the welcome counts as exploring: it never shows again.
   scope.listen(elements.welcomeDialog, 'cancel', () => {
     welcomeAnswered();
-    api.postMessage({ type: 'onboardingSeen', choice: 'dismissed' });
+    post({ type: 'onboardingSeen', choice: 'dismissed' });
     elements.tourHint.hidden = false;
   });
   function welcomeAnswered(): void {
@@ -98,12 +94,12 @@ export function createOnboarding(
     elements.welcomeDialog.showModal();
     state.welcomeOpen = true;
     saveState();
-    api.postMessage({ type: 'onboardingSeen' });
+    post({ type: 'onboardingSeen' });
   } else if (state.welcomeOpen) {
     // Left without an answer: counted as dismissed, like Escape.
     elements.tourHint.hidden = false;
     welcomeAnswered();
-    api.postMessage({ type: 'onboardingSeen', choice: 'dismissed' });
+    post({ type: 'onboardingSeen', choice: 'dismissed' });
   }
 
   return startTour;

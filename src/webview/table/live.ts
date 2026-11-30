@@ -117,7 +117,7 @@ export function createLive(
     request(true);
     table.scheduleRenderWindow(true);
   }
-  scope.listen(elements.follow, 'click', () => {
+  scope.click(elements.follow, () => {
     if (!state.following) resumeLive();
     else {
       setFollowing(false);
@@ -137,13 +137,13 @@ export function createLive(
     if (state.following && top > 1) setFollowing(false);
     else if (!state.following && top <= 1 && !wasAtTop && state.page === 0) resumeLive();
   });
-  scope.listen(elements.older, 'click', () => {
+  scope.click(elements.older, () => {
     if (state.following) setFollowing(false);
     state.page = Math.min(state.pages - 1, state.page + 1);
     requestInteraction();
   });
 
-  scope.listen(elements.newer, 'click', () => {
+  scope.click(elements.newer, () => {
     state.page = Math.max(0, state.page - 1);
     requestInteraction();
   });

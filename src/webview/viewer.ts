@@ -700,7 +700,7 @@ export function createViewer(api: WebviewApi) {
     saveState();
   }
 
-  scope.listen(elements.clear, 'click', () => {
+  scope.click(elements.clear, () => {
     // The host clears asynchronously. Reset the data-derived column picker
     // immediately, rather than leaving the previous session's fields visible
     // until its next snapshot arrives.

@@ -83,11 +83,11 @@ export function createFields(ctx: FormContext) {
     });
     return h(
       'div',
-      { className: `field${options.wide ? ' wide' : ''}` },
+      `field${options.wide ? ' wide' : ''}`,
       h('label', { for: `field-${name}` }, label),
       input,
-      options.hint ? h('div', { className: 'hint' }, options.hint) : undefined,
-      h('div', { className: 'error', id: `error-${name}`, 'data-error-for': name, hidden: true }),
+      options.hint ? h('div', 'hint', options.hint) : undefined,
+      h('div', { class: 'error', id: `error-${name}`, 'data-error-for': name, hidden: true }),
     );
   }
 
@@ -99,7 +99,7 @@ export function createFields(ctx: FormContext) {
   ): HTMLElement {
     return h(
       'div',
-      { className: 'field' },
+      'field',
       h('label', { for: 'field-profile' }, label),
       h(
         'select',
@@ -120,7 +120,7 @@ export function createFields(ctx: FormContext) {
           ),
         ),
       ),
-      h('div', { className: 'hint' }, hint),
+      h('div', 'hint', hint),
     );
   }
 
@@ -135,7 +135,7 @@ export function createFields(ctx: FormContext) {
       element.append(
         h(
           'label',
-          { className: 'check' },
+          'check',
           h('input', {
             type: 'checkbox',
             id: 'field-forgetSecret',
@@ -160,15 +160,15 @@ export function createFields(ctx: FormContext) {
   ): HTMLElement {
     return h(
       'fieldset',
-      { className: 'choice' },
+      'choice',
       h('legend', {}, label),
       h(
         'div',
-        { className: 'segmented' },
+        'segmented',
         ...options.map((option) =>
           h(
             'label',
-            { className: `segment${option.value === value ? ' selected' : ''}`, title: option.hint },
+            { class: `segment${option.value === value ? ' selected' : ''}`, title: option.hint },
             h('input', {
               type: 'radio',
               name,

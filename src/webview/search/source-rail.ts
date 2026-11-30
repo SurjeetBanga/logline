@@ -133,6 +133,8 @@ export function createSourceRail(
     collapsedChanged?(): void;
   },
 ) {
+  // Shorter than `api.postMessage` at each of this module's many requests, once minified.
+  const post: WebviewApi['postMessage'] = (request) => api.postMessage(request);
   const numbers = new Intl.NumberFormat();
   const format = (value: number) => numbers.format(value);
   let servers: Server[] = [];
@@ -167,7 +169,7 @@ export function createSourceRail(
     button.ariaLabel = label;
     button.title = label;
     button.append(icon(kind, 13));
-    scope.listen(button, 'click', (event) => {
+    scope.click(button, (event) => {
       event.stopPropagation();
       onClick();
     });
@@ -216,7 +218,7 @@ export function createSourceRail(
       dot.ariaLabel = options.dot;
       select.append(dot);
     }
-    scope.listen(select, 'click', () => {
+    scope.click(select, () => {
       if (!hasRuns) {
         actions.selectSource(options.id);
         return;
@@ -241,22 +243,20 @@ export function createSourceRail(
     const rowActions: HTMLElement[] = [];
     if (server.configured && !running)
       rowActions.push(
-        actionButton('run', `Run ${sourceName(server)}`, () => api.postMessage({ type: 'run', serverId: server.id })),
+        actionButton('run', `Run ${sourceName(server)}`, () => post({ type: 'run', serverId: server.id })),
       );
     if (running && server.canStop)
       rowActions.push(
-        actionButton('stop', `Stop ${sourceName(server)}`, () =>
-          api.postMessage({ type: 'stop', serverId: server.id }),
-        ),
+        actionButton('stop', `Stop ${sourceName(server)}`, () => post({ type: 'stop', serverId: server.id })),
       );
     // An agent's sessions can be read again from their start, such as after a clear.
     if (server.kind === 'agent')
       rowActions.push(
         actionButton('reload', `Read ${sourceName(server)}'s sessions again from their start`, () =>
-          api.postMessage({ type: 'reloadAgentSessions', serverId: server.id }),
+          post({ type: 'reloadAgentSessions', serverId: server.id }),
         ),
       );
-    const remove = () => api.postMessage({ type: 'removeSource', serverId: server.id });
+    const remove = () => post({ type: 'removeSource', serverId: server.id });
     removers.set(server.id, remove);
     rowActions.push(
       actionButton(
@@ -292,7 +292,7 @@ export function createSourceRail(
     if (connection.tailing)
       rowActions.push(
         actionButton('stop', `Stop tailing ${connection.label}`, () =>
-          api.postMessage({
+          post({
             type: 'connectionTail',
             connectionId: connection.id,
             query: actions.query(),
@@ -302,10 +302,10 @@ export function createSourceRail(
       );
     rowActions.push(
       actionButton('edit', `Edit connection ${connection.label}…`, () =>
-        api.postMessage({ type: 'editConnection', connectionId: connection.id }),
+        post({ type: 'editConnection', connectionId: connection.id }),
       ),
     );
-    const remove = () => api.postMessage({ type: 'removeConnection', connectionId: connection.id });
+    const remove = () => post({ type: 'removeConnection', connectionId: connection.id });
     removers.set(connection.sourceId, remove);
     rowActions.push(actionButton('remove', `Remove connection ${connection.label}…`, remove));
     const status = connectionStatus(connection, format);
@@ -327,7 +327,7 @@ export function createSourceRail(
    * because it was removed or saved elsewhere: its fetched runs stay until removed.
    */
   function detachedRow(server: Server): HTMLElement {
-    const remove = () => api.postMessage({ type: 'removeSource', serverId: server.id });
+    const remove = () => post({ type: 'removeSource', serverId: server.id });
     removers.set(server.id, remove);
     const status = 'Not connected · fetched logs kept';
     return row({
@@ -353,7 +353,7 @@ export function createSourceRail(
       const serverId = state.selectedServer;
       const remove = actionButton('remove', `Remove the ${finished.length} finished runs and their logs`, () => {
         if (finished.some((session) => session.id === state.selectedSession)) actions.selectRun('');
-        api.postMessage({ type: 'removeFinishedRuns', serverId });
+        post({ type: 'removeFinishedRuns', serverId });
       });
       remove.classList.add('run-remove');
       wrapper.append(all, remove);
@@ -407,7 +407,7 @@ export function createSourceRail(
       if (session.sourceKind === 'agent') {
         // An agent session's transcript can be read again from its start, such as after a clear.
         const reload = actionButton('reload', 'Read this session again from its start', () =>
-          api.postMessage({ type: 'reloadAgentSessions', sessionId: session.id }),
+          post({ type: 'reloadAgentSessions', sessionId: session.id }),
         );
         reload.classList.add('run-reload');
         reload.dataset.runId = session.id;
@@ -423,7 +423,7 @@ export function createSourceRail(
               : session.sourceKind === 'debug'
                 ? 'Stop this debug session'
                 : 'Stop this run',
-          () => api.postMessage({ type: 'stop', serverId: session.serverId, sessionId: session.id }),
+          () => post({ type: 'stop', serverId: session.serverId, sessionId: session.id }),
         );
         stop.classList.add('run-stop');
         stop.dataset.runId = session.id;
@@ -433,7 +433,7 @@ export function createSourceRail(
         // A finished run, such as a fetch no longer needed, can go with its logs; the source stays.
         const remove = actionButton('remove', 'Remove this run and its logs', () => {
           if (state.selectedSession === session.id) actions.selectRun('');
-          api.postMessage({ type: 'removeRun', sessionId: session.id });
+          post({ type: 'removeRun', sessionId: session.id });
         });
         remove.classList.add('run-remove');
         remove.dataset.runId = session.id;
@@ -459,7 +459,7 @@ export function createSourceRail(
       button.append(span('rail-name', label));
       if (meta) button.append(span('rail-meta', meta));
     }
-    scope.listen(button, 'click', () => actions.selectRun(id));
+    scope.click(button, () => actions.selectRun(id));
     return button;
   }
 
@@ -484,15 +484,15 @@ export function createSourceRail(
       span('rail-status muted', `${hint.sessions} session${hint.sessions === 1 ? '' : 's'} in this folder`),
     );
     select.append(glyph, text, span('rail-hint-show', 'Show'));
-    scope.listen(select, 'click', () => api.postMessage({ type: 'agentHint', action: 'show', agent: hint.agent }));
-    const dismiss = () => api.postMessage({ type: 'agentHint', action: 'dismiss', agent: hint.agent });
+    scope.click(select, () => post({ type: 'agentHint', action: 'show', agent: hint.agent }));
+    const dismiss = () => post({ type: 'agentHint', action: 'dismiss', agent: hint.agent });
     removers.set(id, dismiss);
     const close = create('button', 'rail-action rail-hint-dismiss');
     const label = `Stop offering ${hint.label} sessions in this folder`;
     close.ariaLabel = label;
     close.title = label;
     close.append(icon('dismiss', 12));
-    scope.listen(close, 'click', (event) => {
+    scope.click(close, (event) => {
       event.stopPropagation();
       dismiss();
     });
@@ -516,7 +516,7 @@ export function createSourceRail(
     button.ariaLabel = 'Add connection';
     button.title = 'Add a connection to a log service or a database';
     button.append(icon('add', 13));
-    scope.listen(button, 'click', () => api.postMessage({ type: 'addConnection' }));
+    scope.click(button, () => post({ type: 'addConnection' }));
     return button;
   }
 
@@ -560,7 +560,7 @@ export function createSourceRail(
       button.textContent = 'Add connection';
       button.title =
         'Search Datadog, CloudWatch, Loki, Elasticsearch, Cloud Logging, GitHub Actions, GitLab CI, or a database next to your local runs.';
-      scope.listen(button, 'click', () => api.postMessage({ type: 'addConnection' }));
+      scope.click(button, () => post({ type: 'addConnection' }));
       empty.append(button);
       children.push(empty);
     }
@@ -645,17 +645,17 @@ export function createSourceRail(
     render();
   }
 
-  scope.listen(elements.railToggle, 'click', () => {
+  scope.click(elements.railToggle, () => {
     state.railCollapsed = !collapsed();
     applyCollapsed();
     actions.saveState();
     actions.collapsedChanged?.();
   });
-  scope.listen(elements.railStopAll, 'click', () => {
-    api.postMessage({ type: 'stop' });
+  scope.click(elements.railStopAll, () => {
+    post({ type: 'stop' });
     for (const connection of connections)
       if (connection.tailing)
-        api.postMessage({
+        post({
           type: 'connectionTail',
           connectionId: connection.id,
           query: actions.query(),

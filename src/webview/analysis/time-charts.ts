@@ -1,8 +1,8 @@
 import type { AnalysisResult } from '../../core/log-analysis';
 import { create } from '../dom';
 import type { EventScope } from '../event-scope';
-import { bucketTime, count, elapsed, plural, svgEl } from './chart-parts';
-import type { createCrosshair } from './crosshair';
+import { bucketTime, chartLegend, count, elapsed, plural, svgEl } from './chart-parts';
+import type { createCrosshair, TooltipRow } from './crosshair';
 import type { TimeWindow } from './zoom';
 
 type Range = AnalysisResult['range'];
@@ -22,17 +22,6 @@ export function createTimeCharts(
   /** A time window is being dragged out or is waiting to be shown in Logs; drawing again would discard it. */
   let dragging = false;
   let windowSelected = false;
-
-  function chartLegend(items: { className: string; label: string }[]) {
-    const legend = create('div', 'chart-legend');
-    for (const item of items) {
-      const entry = create('span', 'chart-legend-item');
-      const swatch = create('span', `chart-legend-swatch ${item.className}`);
-      entry.append(swatch, document.createTextNode(item.label));
-      legend.append(entry);
-    }
-    return legend;
-  }
 
   function emptySection(title: string) {
     const section = create('section', 'chart-section chart-wide');
@@ -190,10 +179,10 @@ export function createTimeCharts(
       host,
       axis,
       chartLegend([
-        { className: 'swatch-ok', label: 'info and others' },
-        { className: 'swatch-warn', label: 'warnings' },
-        { className: 'swatch-error', label: 'errors' },
-        ...(gaps.length ? [{ className: 'swatch-gap', label: 'no logs' }] : []),
+        ['ok', 'info and others'],
+        ['warn', 'warnings'],
+        ['error', 'errors'],
+        ...(gaps.length ? [['gap', 'no logs'] as const] : []),
       ]),
       selection,
     );
@@ -209,7 +198,7 @@ export function createTimeCharts(
         item.dataset.gap = String(gap.from);
         item.title = 'Zoom in to this gap';
         const pad = Math.max(1000, gap.durationMs / 10);
-        scope?.listen(item, 'click', () => zoom({ from: gap.from - pad, to: gap.to + pad }));
+        scope?.click(item, () => zoom({ from: gap.from - pad, to: gap.to + pad }));
         list.append(item);
       }
       section.append(list);
@@ -302,7 +291,7 @@ export function createTimeCharts(
       if (zoom) {
         const zoomIn = create('button', '', 'Zoom');
         zoomIn.title = 'Analyze only this window';
-        scope.listen(zoomIn, 'click', () => {
+        scope.click(zoomIn, () => {
           hide();
           zoom(window);
         });
@@ -311,14 +300,14 @@ export function createTimeCharts(
       if (compare) {
         const contrast = create('button', '', 'Compare window');
         contrast.title = 'Show what sets this window apart from the rest of the logs';
-        scope.listen(contrast, 'click', () => {
+        scope.click(contrast, () => {
           hide();
           compare(window);
         });
         bar.append(contrast);
       }
       const clear = create('button', '', 'Clear');
-      scope.listen(clear, 'click', () => {
+      scope.click(clear, () => {
         hide();
         compare?.();
       });
@@ -338,68 +327,82 @@ export function createTimeCharts(
     );
   }
 
-  // Average + p95 latency over the same time axis as the volume chart, rather than two
-  // separate bar lists: a mean line beside a percentile line shows tail latency
-  // next to the average.
-  function latencyChart(latency: AnalysisResult['latency'], range: Range) {
-    const bucketCount = latency.length;
-    if (!bucketCount || !latency.some((item) => item.count > 0)) return emptySection('Latency');
-    const section = create('section', 'chart-section chart-wide');
-    const max = Math.max(1, ...latency.map((item) => Math.max(item.average, item.p95)));
-    section.append(chartHeading('Latency', `up to ${count(Math.round(max))} ms`));
-    // As wide as the volume chart above it, so the two share their time axis.
-    const width = 720,
-      height = 96,
-      padTop = 6,
-      padBottom = 4;
-    const plotHeight = height - padTop - padBottom;
+  /**
+   * Lines over the shared time axis, as wide as the volume chart so they line up with it, in a box that has the
+   * crosshair. A line breaks where its value is undefined; the last line has a point at each value, larger where
+   * that bucket is `anomalous`. Returns the box, the largest value, and the times to put under it.
+   */
+  function lineChart(
+    range: Range,
+    lines: { values: (number | undefined)[]; className: string }[],
+    anomalous: boolean[],
+    height: number,
+    className: string,
+    label: string,
+    rows: (index: number) => TooltipRow[],
+  ) {
+    const bucketCount = anomalous.length;
+    const max = Math.max(1, ...lines.flatMap((line) => line.values.map((value) => value ?? 0)));
+    const width = 720;
+    // 6 above the lines and 4 below.
+    const plotHeight = height - 10;
     const step = bucketCount > 1 ? width / (bucketCount - 1) : 0;
-    const svg = svgEl('svg', {
-      viewBox: `0 0 ${width} ${height}`,
-      class: 'latency-chart',
-      role: 'img',
-      'aria-label': 'Average and p95 latency over time. Arrow keys move through the times.',
-    });
-    const pathFor = (key: 'average' | 'p95') => {
+    const x = (index: number) => index * step;
+    const y = (value: number) => 6 + plotHeight - (value / max) * plotHeight;
+    const svg = svgEl('svg', { viewBox: `0 0 ${width} ${height}`, class: className, role: 'img', 'aria-label': label });
+    for (const line of lines) {
       let d = '';
       let drawing = false;
-      latency.forEach((item, index) => {
-        const x = index * step;
-        if (item.count === 0) {
-          drawing = false;
-          return;
-        }
-        const y = padTop + plotHeight - (item[key] / max) * plotHeight;
-        d += drawing ? ` L ${x} ${y}` : ` M ${x} ${y}`;
-        drawing = true;
+      line.values.forEach((value, index) => {
+        if (value !== undefined) d += `${drawing ? ' L' : ' M'} ${x(index)} ${y(value)}`;
+        drawing = value !== undefined;
       });
-      return d.trim();
-    };
-    svg.append(svgEl('path', { d: pathFor('p95'), class: 'latency-line latency-p95' }));
-    svg.append(svgEl('path', { d: pathFor('average'), class: 'latency-line latency-average' }));
-    latency.forEach((item, index) => {
-      if (item.count === 0) return;
-      const y = padTop + plotHeight - (item.average / max) * plotHeight;
-      svg.append(
-        svgEl('circle', {
-          cx: index * step,
-          cy: y,
-          r: item.anomalous ? 2.5 : 1.5,
-          class: item.anomalous ? 'latency-point anomalous' : 'latency-point',
-        }),
-      );
+      svg.append(svgEl('path', { d: d.trim(), class: `latency-line ${line.className}` }));
+    }
+    lines.at(-1)!.values.forEach((value, index) => {
+      if (value !== undefined)
+        svg.append(
+          svgEl('circle', {
+            cx: x(index),
+            cy: y(value),
+            r: anomalous[index] ? 2.5 : 1.5,
+            class: anomalous[index] ? 'latency-point anomalous' : 'latency-point',
+          }),
+        );
     });
     const host = plot(svg);
-    const ms = (value: number) => `${count(Math.round(value))} ms`;
     crosshair.register({
       svg,
       host,
       width,
       height,
       buckets: bucketCount,
-      x: (index) => index * step,
+      x,
       indexAt: (share) => Math.round(share * (bucketCount - 1)),
-      rows: (index) => {
+      rows,
+    });
+    return { host, max, axis: () => xAxisTicks(bucketCount, range, x, width) };
+  }
+
+  // Average + p95 latency over the same time axis as the volume chart, rather than two
+  // separate bar lists: a mean line beside a percentile line shows tail latency
+  // next to the average.
+  function latencyChart(latency: AnalysisResult['latency'], range: Range) {
+    if (!latency.some((item) => item.count > 0)) return emptySection('Latency');
+    const section = create('section', 'chart-section chart-wide');
+    const ms = (value: number) => `${count(Math.round(value))} ms`;
+    const values = (key: 'average' | 'p95') => latency.map((item) => (item.count ? item[key] : undefined));
+    const chart = lineChart(
+      range,
+      [
+        { values: values('p95'), className: 'latency-p95' },
+        { values: values('average'), className: 'latency-average' },
+      ],
+      latency.map((item) => item.anomalous),
+      96,
+      'latency-chart',
+      'Average and p95 latency over time. Arrow keys move through the times.',
+      (index) => {
         const item = latency[index];
         if (!item?.count) return [{ label: 'Latency', value: 'none timed' }];
         return [
@@ -407,13 +410,14 @@ export function createTimeCharts(
           { label: 'p95', value: ms(item.p95), swatch: 'swatch-p95' },
         ];
       },
-    });
+    );
     section.append(
-      host,
-      xAxisTicks(bucketCount, range, (index) => index * step, width),
+      chartHeading('Latency', `up to ${ms(chart.max)}`),
+      chart.host,
+      chart.axis(),
       chartLegend([
-        { className: 'swatch-average', label: 'average' },
-        { className: 'swatch-p95', label: 'p95' },
+        ['average', 'average'],
+        ['p95', 'p95'],
       ]),
     );
     return section;
@@ -426,5 +430,5 @@ export function createTimeCharts(
   }
   /** Whether drawing again now would discard a time window the reader is choosing. */
   const busy = () => dragging || windowSelected;
-  return { volumeChart, latencyChart, redrawn, busy, dragging: () => dragging };
+  return { volumeChart, latencyChart, lineChart, redrawn, busy, dragging: () => dragging };
 }

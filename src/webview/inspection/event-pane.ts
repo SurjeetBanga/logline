@@ -30,7 +30,7 @@ export function createEventPane(
   /** A source's name, by its id. */
   sourceLabel: (id: string) => string,
 ) {
-  scope.listen(elements.logs, 'click', (event) => {
+  scope.click(elements.logs, (event) => {
     const target = event.target as HTMLElement;
     const rowButton = target.closest<HTMLElement>('.row-icon, .row-action');
     const rowId = Number(rowButton?.dataset.id);
@@ -81,7 +81,7 @@ export function createEventPane(
       ?.focus({ preventScroll: false });
   });
   // The buttons of the event in the inspector: its actions, its findings, and its fields' filters.
-  scope.listen(elements.inspectorBody, 'click', (event) => {
+  scope.click(elements.inspectorBody, (event) => {
     const target = event.target as HTMLElement;
     const dismiss = target.closest<HTMLElement>('.dismiss-hint');
     if (dismiss) {
@@ -105,10 +105,10 @@ export function createEventPane(
   });
 
   // Findings shown on an event inside Surrounding logs act the same way.
-  scope.listen(elements.contextDetails, 'click', (event) => {
+  scope.click(elements.contextDetails, (event) => {
     doctor.handleAction(event);
   });
-  scope.listen(elements.rowHintDismiss, 'click', dismissRowHint);
+  scope.click(elements.rowHintDismiss, dismissRowHint);
   function dismissRowHint() {
     if (!state.rowHintDismissed) {
       state.rowHintDismissed = true;

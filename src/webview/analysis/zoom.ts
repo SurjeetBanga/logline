@@ -69,13 +69,13 @@ export function createZoom(
     return true;
   }
 
-  scope.listen(back, 'click', pop);
-  scope.listen(reset, 'click', () => {
+  scope.click(back, pop);
+  scope.click(reset, () => {
     stack.length = 0;
     compared = undefined;
     draw();
   });
-  scope.listen(stop, 'click', () => compare());
+  scope.click(stop, () => compare());
 
   /** Escape stops comparing, or goes back one window, unless a menu, the crosshair or a field took it first. */
   function key(event: KeyboardEvent) {

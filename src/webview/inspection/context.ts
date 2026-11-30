@@ -39,9 +39,9 @@ export function createInspection(
     api.postMessage({ type: 'details', id, target: 'context' });
   }
 
-  scope.listen(elements.contextClose, 'click', () => elements.contextDialog.close());
+  scope.click(elements.contextClose, () => elements.contextDialog.close());
 
-  scope.listen(elements.contextExport, 'click', () =>
+  scope.click(elements.contextExport, () =>
     api.postMessage({ type: 'exportContext', ids: contextEvents.map((event) => event.id) }),
   );
 
@@ -54,12 +54,12 @@ export function createInspection(
     scrollViewport.scrollTop = contextScrollTop;
   });
 
-  scope.listen(elements.contextLogs, 'click', (event) => {
+  scope.click(elements.contextLogs, (event) => {
     const button = (event.target as HTMLElement).closest<HTMLElement>('.context-event');
     if (button) selectContextEvent(Number(button.dataset.id));
   });
 
-  scope.listen(elements.contextDetails, 'click', handleDetailAction);
+  scope.click(elements.contextDetails, handleDetailAction);
 
   function handleDetailAction(event: Event) {
     // Unavailable actions stay focusable so their reason can be read; clicking does nothing.
@@ -74,36 +74,25 @@ export function createInspection(
       });
       return true;
     }
-    const copy = (event.target as HTMLElement).closest<HTMLElement>('.copy-button');
-    if (copy) {
-      api.postMessage({ type: 'copy', id: Number(copy.dataset.id) });
-      return true;
-    }
     const trace = (event.target as HTMLElement).closest<HTMLElement>('.trace-button');
     if (trace?.dataset.traceId) {
       if (elements.contextDialog.open) elements.contextDialog.close();
       showTrace?.(trace.dataset.traceId);
       return true;
     }
-    const site = (event.target as HTMLElement).closest<HTMLElement>('.log-site-button');
-    if (site) {
-      api.postMessage({ type: 'openLogSite', id: Number(site.dataset.id) });
-      return true;
-    }
-    const breakpoint = (event.target as HTMLElement).closest<HTMLElement>('.break-on-log-button');
-    if (breakpoint) {
-      api.postMessage({ type: 'breakOnEvent', id: Number(breakpoint.dataset.id) });
-      return true;
-    }
-    const investigate = (event.target as HTMLElement).closest<HTMLElement>('.investigate-button');
-    if (investigate) {
-      api.postMessage({ type: 'investigate', id: Number(investigate.dataset.id), from: 'inspector' });
-      return true;
-    }
-    const share = (event.target as HTMLElement).closest<HTMLElement>('.share-source-button');
-    if (share) {
-      api.postMessage({ type: 'shareEvent', id: Number(share.dataset.id) });
-      return true;
+    // The buttons that hand their event to the host, by class, with what each asks for.
+    for (const [selector, request] of [
+      ['.copy-button', { type: 'copy' }],
+      ['.log-site-button', { type: 'openLogSite' }],
+      ['.break-on-log-button', { type: 'breakOnEvent' }],
+      ['.investigate-button', { type: 'investigate', from: 'inspector' }],
+      ['.share-source-button', { type: 'shareEvent' }],
+    ] as const) {
+      const button = (event.target as HTMLElement).closest<HTMLElement>(selector);
+      if (button) {
+        api.postMessage({ ...request, id: Number(button.dataset.id) });
+        return true;
+      }
     }
     const agentCall = (event.target as HTMLElement).closest<HTMLElement>('.agent-call-button');
     const call = agentCall?.dataset.call;
