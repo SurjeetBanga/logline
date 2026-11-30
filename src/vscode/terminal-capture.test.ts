@@ -285,6 +285,8 @@ test('a terminal without shell integration is said, until it runs a command thro
   const h = harness(true, 100000, [plain, integrated]);
   const told: (string | undefined)[] = [];
   h.capture.noIntegration = (shell) => told.push(shell);
+  const checks: [boolean, boolean | undefined][] = [];
+  h.capture.checked = (integrated, _shell, late) => checks.push([integrated, late]);
   assert.equal(h.capture.status().state, 'waiting');
   t.mock.timers.tick(10_000);
   assert.deepEqual(told, ['C:/x/powershell.exe'], 'only the terminal without it');
@@ -294,6 +296,16 @@ test('a terminal without shell integration is said, until it runs a command thro
   // Integration that comes up late shows itself with the terminal's first command.
   h.start({ terminal: plain, execution: { commandLine: { value: 'npm test' }, read: () => undefined } });
   assert.notEqual(h.capture.status().detail, status.detail);
+  assert.deepEqual(
+    checks,
+    [
+      [false, undefined],
+      [true, undefined],
+      [true, true],
+    ],
+    'told late, once',
+  );
+  assert.equal(h.capture.counts.late, 1);
   events.onDidCloseTerminal.fire(plain as vscode.Terminal);
   assert.equal(h.capture.status().state, 'attention', 'the run it could not read still needs attention');
 
@@ -332,7 +344,7 @@ test('usage counts learn how many commands were captured, run with capture off, 
   t.mock.timers.tick(10_000);
   h.capture.setEnabled(false);
   run(async function* () {});
-  assert.deepEqual(h.capture.counts, { captured: 1, uncaptured: 1, unreadable: 1, unintegrated: 2 });
+  assert.deepEqual(h.capture.counts, { captured: 1, uncaptured: 1, unreadable: 1, unintegrated: 2, late: 1 });
   h.capture.dispose();
 });
 
