@@ -1,3 +1,4 @@
+import { unreadableTerminalText } from '../../core/shell-integration';
 import type { RowEvent, Snapshot } from '../../protocol/messages';
 import { setLabel, type Elements } from '../dom';
 import type { EventScope } from '../event-scope';
@@ -65,7 +66,7 @@ export function createLive(
       state.lastRows = events.map((event) => event.id).join(',');
       table.renderRows(events);
       elements.empty.hidden = events.length > 0;
-      if (events.length) elements.emptyActions.hidden = true;
+      if (events.length) elements.emptyActions.hidden = elements.emptyUnreadable.hidden = true;
       table.scheduleRenderWindow(true);
     }
     updateModeLabel();
@@ -192,8 +193,21 @@ export function createLive(
           ? 'Capture is on. Run your app in a terminal, or press F5, and its logs appear here.'
           : 'Nothing captured yet. Run your app with F5 and its logs appear here, or start with one of these:');
     // Nothing captured at all: offer the ways in, not only a sentence about them.
-    elements.emptyActions.hidden = rows.length > 0 || data.total > 0 || connectionEmpty !== undefined;
+    const nothing = !rows.length && !data.total && connectionEmpty === undefined;
+    elements.emptyActions.hidden = !nothing;
     elements.emptyCapture.hidden = data.captureTerminals;
+    // Capture is on, but a terminal's shell integration never started: say why nothing arrives, and what to do.
+    const unreadable = data.captureStatus?.unreadable;
+    const blind = nothing && data.captureTerminals && Boolean(unreadable);
+    elements.emptyUnreadable.hidden = !blind;
+    elements.empty.hidden ||= blind;
+    elements.emptyRunCommand.hidden = elements.emptyShellDocs.hidden = !blind;
+    elements.emptyBrowser.hidden = blind;
+    if (blind) {
+      const text = unreadableTerminalText(unreadable!, data.captureStatus?.shell ?? 'posix');
+      elements.emptyUnreadableTitle.textContent = text.title;
+      elements.emptyUnreadableDetail.textContent = text.detail;
+    }
     if (state.following && !state.selectedSort) table.scheduleRenderWindow(true);
   }
 

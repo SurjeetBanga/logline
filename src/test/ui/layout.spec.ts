@@ -244,6 +244,31 @@ test('the status panel fits', async ({ openPanel }) => {
   await expect(status).toBeHidden();
 });
 
+test('an empty panel that cannot read a terminal fits, with its reason and its buttons in reach', async ({
+  openPanel,
+}) => {
+  const panel = await openPanel({
+    first: {
+      ...snapshot,
+      newest: 0,
+      total: 0,
+      retained: 0,
+      matched: 0,
+      pages: 1,
+      events: [],
+      servers: [],
+      sessions: [],
+      captureTerminals: true,
+      captureStatus: { state: 'attention', detail: '', active: 0, failed: 0, unreadable: 1, shell: 'powershell' },
+    },
+  });
+  const { page } = panel;
+  await expect(page.getByText("Capture is on, but Logline can't read your PowerShell terminal.")).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Run a command…' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'How to fix it' })).toBeVisible();
+  await panel.fits('an unreadable terminal');
+});
+
 test('the Add logs menu fits', async ({ openPanel }) => {
   const panel = await openPanel();
   const { page } = panel;

@@ -26,7 +26,7 @@ import { manageServers } from './servers';
 import { openSource } from './editor/source-navigation';
 import type { AgentLogAccess } from './agent/agent-access';
 import type { ConnectionManager } from './connections/connections';
-import type { AboutInfo, CompareRequest, CompareView } from '../protocol/messages';
+import type { AboutInfo, CompareRequest, CompareView, EmptyAction } from '../protocol/messages';
 import type { Usage } from './usage';
 import type { PanelAction } from '../core/usage-events';
 import type { FeedbackRequest, FeedbackResult } from '../core/feedback';
@@ -132,7 +132,7 @@ interface MessageServices {
   /** The details About Logline last showed, which its Copy button copies. */
   about?(): AboutInfo | undefined;
   /** A way in chosen from the empty Logs panel. */
-  emptyAction?(action: 'capture' | 'openFile' | 'browser' | 'agent'): Promise<void>;
+  emptyAction?(action: EmptyAction): Promise<void>;
   /** The rail's offer of an agent's sessions: show them, or stop offering them in this workspace. */
   agentHint?(action: 'show' | 'dismiss', agent: AgentName): Promise<void>;
   /** Add logs › Agent sessions: turn them on after asking, and restore removed agents. */
