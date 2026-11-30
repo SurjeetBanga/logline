@@ -44,8 +44,8 @@ function setup(options: { visible?: boolean; enabled?: boolean } = {}) {
   });
   item = fake.statusBar.items.at(-1)!;
   let id = 0;
-  const log = (level: string, sessionId = 'run-1', server = 'api') =>
-    store.add({ id: ++id, level, serverId: server, server, sessionId, message: level });
+  const log = (level: string, sessionId = 'run-1', server = 'api', message = level) =>
+    store.add({ id: ++id, level, serverId: server, server, sessionId, message });
   const settle = () => new Promise((resolve) => setImmediate(resolve));
   return { status, store, state, stored, queries, steps, log, settle, entered: () => entered };
 }
@@ -122,12 +122,62 @@ test('errors caught while the panel is hidden are announced once per run, and no
   assert.equal(ui.asked.length, 1);
   // Two runs failing together are announced together, without a name.
   fake.messages.answer = undefined;
-  h.log('fatal', 'run-3', 'web');
-  h.log('error', 'run-4', 'worker');
+  h.log('fatal', 'run-3', 'web', 'disk full');
+  h.log('error', 'run-4', 'worker', 'queue stuck');
   h.status.refresh();
   await h.settle();
   assert.equal(ui.asked[1], 'Logline caught 2 errors.');
   assert.equal(h.steps.at(-1), 'dismissed');
+  h.status.dispose();
+});
+
+test('a run that only repeats errors seen before in the window does not notify, a new error does', async () => {
+  const h = setup();
+  h.log('error', 'run-1', 'api', 'connect ECONNREFUSED 10.0.0.1:5432');
+  h.status.refresh();
+  await h.settle();
+  assert.equal(ui.asked.length, 1);
+  // The same command run again, with other ids in the message: counted, not announced.
+  h.state.now += ERROR_NUDGE_GAP_MS;
+  h.log('error', 'run-2', 'api', 'connect ECONNREFUSED 10.0.0.2:5432');
+  h.status.refresh();
+  await h.settle();
+  assert.equal(ui.asked.length, 1);
+  assert.equal(item.text, '$(pulse) 2 logs · 2 errors');
+  // A new error group notifies once the gap has passed.
+  h.log('error', 'run-3', 'api', 'out of memory');
+  h.status.refresh();
+  await h.settle();
+  assert.deepEqual(ui.asked, ['Logline caught 1 error from api.', 'Logline caught 1 error from api.']);
+  h.status.dispose();
+});
+
+test('closing the notification twice without an answer stops it for the window', async () => {
+  const h = setup();
+  fake.messages.answer = undefined;
+  for (let i = 1; i <= 3; i++) {
+    h.state.now += ERROR_NUDGE_GAP_MS;
+    h.log('error', `run-${i}`, 'api', `failure kind ${'abc'[i - 1]}x`);
+    h.status.refresh();
+    await h.settle();
+  }
+  assert.equal(ui.asked.length, 2);
+  assert.deepEqual(h.steps, ['shown', 'dismissed', 'shown', 'dismissed']);
+  h.status.dispose();
+});
+
+test("Don't Show Again persists, and no later run notifies", async () => {
+  const h = setup();
+  fake.messages.answer = "Don't Show Again";
+  h.log('error', 'run-1', 'api', 'first failure');
+  h.status.refresh();
+  await h.settle();
+  assert.equal(h.stored.get(ERROR_NUDGE_OFF_KEY), true);
+  h.state.now += ERROR_NUDGE_GAP_MS;
+  h.log('error', 'run-2', 'api', 'second failure');
+  h.status.refresh();
+  await h.settle();
+  assert.equal(ui.asked.length, 1);
   h.status.dispose();
 });
 
@@ -167,6 +217,7 @@ test('the error count follows retention, and the query it opens matches what it 
 
 test('a run already announced is not announced again when part of the history is removed', async () => {
   const h = setup();
+  fake.messages.answer = 'Show Errors';
   h.log('error');
   h.status.refresh();
   await h.settle();
@@ -179,7 +230,7 @@ test('a run already announced is not announced again when part of the history is
   assert.equal(ui.asked.length, 1);
   assert.equal(item.text, '$(pulse) 1 log · 1 error');
   // A run that fails afterwards is.
-  h.log('error', 'run-2');
+  h.log('error', 'run-2', 'api', 'second failure');
   h.status.refresh();
   await h.settle();
   assert.equal(ui.asked.length, 2);
@@ -188,7 +239,7 @@ test('a run already announced is not announced again when part of the history is
   h.state.generation++;
   h.state.now += ERROR_NUDGE_GAP_MS;
   h.status.refresh();
-  h.log('error', 'run-2');
+  h.log('error', 'run-2', 'api', 'third failure');
   h.status.refresh();
   await h.settle();
   assert.equal(ui.asked.length, 3);
@@ -277,7 +328,7 @@ test('a run that goes on logging after a clear is news again when it fails, and 
   h.log('info');
   h.state.now += ERROR_NUDGE_GAP_MS;
   h.status.refresh();
-  h.log('error');
+  h.log('error', 'run-1', 'api', 'a different failure');
   h.status.refresh();
   await h.settle();
   assert.equal(ui.asked.length, 2);

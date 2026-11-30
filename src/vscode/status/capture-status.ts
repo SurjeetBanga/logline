@@ -1,4 +1,5 @@
 import * as vscode from 'vscode';
+import { normalizeMessage } from '../../core/log-analysis';
 import type { LogStore } from '../../core/log-store';
 import type { LogEvent } from '../../core/types';
 import type { NudgeStep } from '../../core/usage-events';
@@ -9,6 +10,11 @@ export const ERROR_NUDGE_OFF_KEY = 'logline.errorNudge.off';
 export const STATUS_POLL_MS = 2000;
 /** The least time between two errors notifications, however many runs fail. */
 export const ERROR_NUDGE_GAP_MS = 10 * 60 * 1000;
+
+/** The most error groups remembered as seen in a window. */
+const SEEN_GROUPS_MAX = 2000;
+/** Closing the notification unanswered this many times silences it for the window. */
+const DISMISSALS_MAX = 2;
 
 const SHOW_COMMAND = 'logline.showCaptured';
 /** The query that shows what `isError` counts. */
@@ -45,7 +51,7 @@ export function statusText(logs: number, errors: number): string {
 /**
  * Says, outside the Logs panel, that Logline has captured something: a status
  * bar item with how many logs and errors, and a notification the first time a
- * run logs errors while the panel is hidden.
+ * run logs an error not seen before in the window, while the panel is hidden.
  */
 export class CaptureStatus implements vscode.Disposable {
   private readonly item: vscode.StatusBarItem | undefined;
@@ -63,6 +69,9 @@ export class CaptureStatus implements vscode.Disposable {
    */
   private readonly announced = new Map<string, number>();
   private lastNudge?: number;
+  /** Error groups already seen in this window: a run that only repeats them is not announced. */
+  private readonly seenGroups = new Set<string>();
+  private dismissals = 0;
 
   constructor(private readonly sources: CaptureStatusSources) {
     this.item = vscode.window.createStatusBarItem?.('logline.captured', vscode.StatusBarAlignment.Left, 49);
@@ -99,6 +108,7 @@ export class CaptureStatus implements vscode.Disposable {
       this.forget(store);
     }
     const fresh: string[] = [];
+    const novel = new Set<string>();
     for (const event of store.eventsAfter(this.watermark)) {
       this.watermark = event.id;
       const id = event.sessionId ?? event.serverId;
@@ -114,6 +124,7 @@ export class CaptureStatus implements vscode.Disposable {
         fresh.push(id);
       }
       run.errors++;
+      if (this.isNewGroup(event)) novel.add(id);
     }
     // A recount of an emptied store must not forget how far the ids went.
     this.watermark = Math.max(this.watermark, seen);
@@ -125,7 +136,24 @@ export class CaptureStatus implements vscode.Disposable {
       this.errorIds = this.errorIds.slice(gone);
     }
     this.render(store.stats().retained);
-    if (fresh.length) void this.nudge(fresh);
+    // A run whose errors were all seen before still counts above, and is passed over for good.
+    const news = fresh.filter((id) => novel.has(id));
+    if (news.length) void this.nudge(news);
+  }
+
+  /**
+   * Whether an error's group is new to this window, remembering it. Groups are keyed by the normalized first
+   * line of the message, as `groupErrors` keys plain errors; it also groups by stack location when there is a
+   * stack, which is left out here so the check stays cheap.
+   */
+  private isNewGroup(event: LogEvent): boolean {
+    const message = String(event.message ?? event.raw ?? '');
+    const newline = message.indexOf('\n');
+    const key = normalizeMessage(newline < 0 ? message : message.slice(0, newline));
+    if (this.seenGroups.has(key)) return false;
+    // Past the bound a new message is still news, but is not remembered.
+    if (this.seenGroups.size < SEEN_GROUPS_MAX) this.seenGroups.add(key);
+    return true;
   }
 
   /** Drop the announced runs that retention, or a clear, left nothing of; returns the oldest retained id. */
@@ -157,6 +185,7 @@ export class CaptureStatus implements vscode.Disposable {
     if (
       this.sources.panelVisible() ||
       memento.get<boolean>(ERROR_NUDGE_OFF_KEY) ||
+      this.dismissals >= DISMISSALS_MAX ||
       (this.lastNudge !== undefined && now - this.lastNudge < ERROR_NUDGE_GAP_MS)
     )
       return;
@@ -175,7 +204,10 @@ export class CaptureStatus implements vscode.Disposable {
     } else if (answer === "Don't Show Again") {
       nudged?.('never');
       await Promise.resolve(memento.update(ERROR_NUDGE_OFF_KEY, true)).catch(() => undefined);
-    } else nudged?.('dismissed');
+    } else {
+      this.dismissals++;
+      nudged?.('dismissed');
+    }
   }
 
   dispose(): void {

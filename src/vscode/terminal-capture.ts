@@ -43,8 +43,11 @@ export const INTEGRATION_WAIT_MS = 10_000;
 
 /** Captures externally owned terminal commands without ever stopping them. */
 export class TerminalCapture {
-  /** Told whether a terminal brought up shell integration: without it, its commands cannot be captured. */
-  checked?: (integrated: boolean, shell: string | undefined) => void;
+  /**
+   * Told whether a terminal brought up shell integration: without it, its commands cannot be captured. Told again,
+   * with `late`, when a terminal judged without it brings it up after all.
+   */
+  checked?: (integrated: boolean, shell: string | undefined, late?: boolean) => void;
   /** Told the command line of a command that started while capture was off, so capture can be offered. */
   uncaptured?: (commandLine: string) => void;
   /** Told the command line of each command whose output capture started reading. */
@@ -55,9 +58,10 @@ export class TerminalCapture {
   noIntegration?: (shell: string | undefined) => void;
   /**
    * For usage counts: commands captured, run while capture was off, and with no stream to read; and terminals
-   * that never brought up shell integration, whose commands capture cannot see at all.
+   * that never brought up shell integration, whose commands capture cannot see at all, and of those, how many brought
+   * it up late.
    */
-  readonly counts = { captured: 0, uncaptured: 0, unreadable: 0, unintegrated: 0 };
+  readonly counts = { captured: 0, uncaptured: 0, unreadable: 0, unintegrated: 0, late: 0 };
   /** Open terminals judged without shell integration, until one runs a command through it or closes. */
   private readonly unintegrated = new Set<object>();
   private readonly judged = new WeakSet<object>();
@@ -284,7 +288,12 @@ export class TerminalCapture {
     if (this.disposed || !event?.terminal || !event.execution) return;
     const terminal = event.terminal as object;
     // A command reported through shell integration shows the terminal has it after all.
-    if (this.unintegrated.delete(terminal)) this.state.notify();
+    if (this.unintegrated.delete(terminal)) {
+      this.counts.late++;
+      const late = event.terminal;
+      this.checked?.(true, late.state?.shell ?? late.creationOptions?.shellPath, true);
+      this.state.notify();
+    }
     if (!this.enabled) {
       // Nothing to offer for a terminal someone excluded, or one an extension writes itself, as a Logline task does.
       const known = this.terminalIds.get(terminal);

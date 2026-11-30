@@ -336,6 +336,7 @@ export const USAGE_EVENTS: Record<string, Record<string, Rule>> = {
   terminal_checked: {
     shell: oneOf('posix', 'powershell', 'cmd'),
     integrated: BOOL,
+    late: BOOL,
     variant: oneOf('windows_powershell', 'pwsh', 'other'),
     setting_off: BOOL,
   },
@@ -457,6 +458,7 @@ export const USAGE_EVENTS: Record<string, Record<string, Rule>> = {
     commands_uncaptured: COUNT,
     commands_unreadable: COUNT,
     terminals_unintegrated: COUNT,
+    terminals_late: COUNT,
     inline_values: COUNT,
     investigations: COUNT,
     investigations_read: COUNT,
