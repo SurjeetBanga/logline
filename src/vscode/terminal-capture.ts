@@ -8,6 +8,8 @@ import type { ContainerTag } from '../core/container-prefix';
 import { TerminalNormalizer } from '../capture/terminal-normalizer';
 import type { RuntimeState } from '../capture/runtime-state';
 import type { SessionRegistry } from '../capture/session-registry';
+import type { ShellFamily } from '../core/shell-integration';
+import { shellKind } from './agent/agent-setup';
 
 type TerminalLike = Pick<vscode.Terminal, 'name'> & {
   shellIntegration?: vscode.TerminalShellIntegration;
@@ -16,6 +18,16 @@ type TerminalLike = Pick<vscode.Terminal, 'name'> & {
   creationOptions?: { shellPath?: string; pty?: unknown };
 };
 type ExecutionLike = Pick<vscode.TerminalShellExecution, 'commandLine' | 'cwd' | 'read'>;
+/** What terminal capture is doing, for the status bar and the empty Logs panel. */
+export interface TerminalCaptureStatus {
+  state: 'off' | 'waiting' | 'capturing' | 'attention';
+  detail: string;
+  active: number;
+  failed: number;
+  /** How many open terminals have no shell integration, and the shell of the first: none when every one can be read. */
+  unreadable?: number;
+  shell?: ShellFamily;
+}
 type CaptureContext = {
   record: SessionSummary;
   terminalId: string;
@@ -135,7 +147,7 @@ export class TerminalCapture {
     terminal.sendText(typed, true);
     return true;
   }
-  status(): { state: 'off' | 'waiting' | 'capturing' | 'attention'; detail: string; active: number; failed: number } {
+  status(): TerminalCaptureStatus {
     const failed = [...this.registry.records.values()].filter(
       (record) =>
         record.sourceKind === 'terminal' &&
@@ -143,12 +155,21 @@ export class TerminalCapture {
     ).length;
     const active = [...this.active].filter((context) => context.accepting).length;
     if (!this.enabled) return { state: 'off', detail: 'Terminal capture is off', active, failed };
+    // Terminals whose shell integration never started: the empty Logs panel says so, whatever else is going on.
+    const blind = [...this.unintegrated].filter((terminal) => !this.ignored.has(terminal)) as TerminalLike[];
+    const unreadable = blind.length
+      ? {
+          unreadable: blind.length,
+          shell: shellKind(blind[0].state?.shell ?? blind[0].creationOptions?.shellPath) as ShellFamily,
+        }
+      : {};
     if (failed)
       return {
         state: 'attention',
         detail: `${failed} terminal capture${failed === 1 ? '' : 's'} failed`,
         active,
         failed,
+        ...unreadable,
       };
     if (active)
       return {
@@ -156,14 +177,15 @@ export class TerminalCapture {
         detail: `Capturing ${active} terminal command${active === 1 ? '' : 's'}`,
         active,
         failed,
+        ...unreadable,
       };
-    const blind = [...this.unintegrated].filter((terminal) => !this.ignored.has(terminal)).length;
-    if (blind)
+    if (blind.length)
       return {
         state: 'attention',
-        detail: `${blind === 1 ? '1 terminal has' : `${blind} terminals have`} no shell integration, so ${blind === 1 ? 'its' : 'their'} commands cannot be captured. Use Run Command, or a shell with shell integration.`,
+        detail: `${blind.length === 1 ? '1 terminal has' : `${blind.length} terminals have`} no shell integration, so ${blind.length === 1 ? 'its' : 'their'} commands cannot be captured. Use Run Command, or a shell with shell integration.`,
         active,
         failed,
+        ...unreadable,
       };
     return { state: 'waiting', detail: 'Ready for the next supported terminal command', active, failed };
   }

@@ -293,6 +293,9 @@ test('a terminal without shell integration is said, until it runs a command thro
   const status = h.capture.status();
   assert.equal(status.state, 'attention');
   assert.match(status.detail, /1 terminal has no shell integration.*Run Command/);
+  // The empty Logs panel is told how many terminals cannot be read, and which shell the first one runs.
+  assert.equal(status.unreadable, 1);
+  assert.equal(status.shell, process.platform === 'win32' ? 'powershell' : 'posix');
   // Integration that comes up late shows itself with the terminal's first command.
   h.start({ terminal: plain, execution: { commandLine: { value: 'npm test' }, read: () => undefined } });
   assert.notEqual(h.capture.status().detail, status.detail);

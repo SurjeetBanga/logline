@@ -3586,12 +3586,40 @@ body[data-empty='true'] #empty {
 body[data-empty='true'] .empty-actions {
   justify-content: center;
 }
-#emptyCapture {
+#emptyCapture,
+#emptyRunCommand {
   background: var(--vscode-button-background, #0e639c);
   color: var(--vscode-button-foreground, #fff);
 }
-#emptyCapture:hover {
+#emptyCapture:hover,
+#emptyRunCommand:hover {
   background: var(--vscode-button-hoverBackground, #1177bb);
+}
+/* Capture is on but a terminal cannot be read: what is wrong, then why and what to do, above the ways out. */
+.empty-unreadable {
+  max-width: 640px;
+  margin: 0 auto;
+  padding: 32px 14px 18px;
+  text-align: center;
+}
+.empty-unreadable p {
+  margin: 0;
+}
+.empty-unreadable-title {
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  gap: 6px;
+}
+.empty-unreadable-title svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+  color: var(--warning-text);
+}
+.empty-unreadable .empty-unreadable-detail {
+  margin-top: 6px;
+  color: var(--desc);
+  line-height: 1.5;
 }
 /* With nothing captured yet, the three ways to get logs in, one click each. */
 .empty-actions {

@@ -40,6 +40,8 @@ export function createOnboarding(
   scope.click(elements.tourHintDismiss, () => (elements.tourHint.hidden = true));
   for (const [button, action] of [
     [elements.emptyCapture, 'capture'],
+    [elements.emptyRunCommand, 'runCommand'],
+    [elements.emptyShellDocs, 'shellDocs'],
     [elements.emptyOpenFile, 'openFile'],
     [elements.emptyBrowser, 'browser'],
     [elements.emptyAgent, 'agent'],

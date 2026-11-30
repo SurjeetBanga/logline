@@ -956,7 +956,27 @@
                   Make your terminal output searchable. Turn on Capture in the status bar, then run commands normally in
                   a supported VS Code terminal.
                 </p>
+                <div id="emptyUnreadable" class="empty-unreadable" role="status" hidden>
+                  <p class="empty-unreadable-title">
+                    <svg
+                      aria-hidden="true"
+                      viewBox="0 0 16 16"
+                      width="14"
+                      height="14"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="1.4"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                    >
+                      <path d="M8 2.5 14.5 13.5h-13ZM8 6.5v3.2M8 11.6v.1" /></svg
+                    ><span id="emptyUnreadableTitle"></span>
+                  </p>
+                  <p id="emptyUnreadableDetail" class="empty-unreadable-detail"></p>
+                </div>
                 <div id="emptyActions" class="empty-actions" hidden>
+                  <button id="emptyRunCommand" type="button" hidden>Run a command…</button>
+                  <button id="emptyShellDocs" type="button" hidden>How to fix it</button>
                   <button id="emptyCapture" type="button">Capture my terminals</button>
                   <button id="emptyOpenFile" type="button">Open a log file…</button>
                   <button id="emptyBrowser" type="button">Open a browser…</button>

@@ -630,10 +630,58 @@ test('an empty panel offers the ways to get logs in, until something is captured
   snapshot(0, true);
   assert.equal(get('emptyCapture').hidden, true);
   assert.match(get('empty').textContent, /Capture is on/);
+  assert.equal(get('emptyUnreadable').hidden, true, 'every terminal can be read');
   // A search that finds nothing among captured logs is not an empty panel.
   snapshot(100, true);
   assert.equal(get('emptyActions').hidden, true);
   assert.equal(get('empty').textContent, 'No matching events in retained history.');
+});
+
+test('an empty panel says when capture is on but a terminal cannot be read, and what to do', () => {
+  const { get, receive, messages } = viewer();
+  const snapshot = (total: number, captureStatus: Record<string, unknown>) =>
+    receive({
+      type: 'snapshot',
+      generation: 1,
+      newest: total,
+      total,
+      retained: total,
+      discarded: 0,
+      bytes: 0,
+      maxBytes: 10000,
+      truncated: 0,
+      events: [],
+      columns: [],
+      page: 0,
+      pages: 1,
+      matched: 0,
+      captureTerminals: true,
+      captureStatus: { state: 'attention', detail: '', active: 0, failed: 0, ...captureStatus },
+    });
+  snapshot(0, { unreadable: 1, shell: 'powershell' });
+  assert.equal(get('emptyUnreadable').hidden, false);
+  assert.equal(get('empty').hidden, true, 'not the sentence that says to run the app in a terminal');
+  assert.equal(
+    get('emptyUnreadableTitle').textContent,
+    "Capture is on, but Logline can't read your PowerShell terminal.",
+  );
+  assert.match(get('emptyUnreadableDetail').textContent, /execution policy.*Run Command/);
+  assert.equal(get('emptyBrowser').hidden, true);
+  for (const [button, action] of [
+    ['emptyRunCommand', 'runCommand'],
+    ['emptyShellDocs', 'shellDocs'],
+  ]) {
+    assert.equal(get(button).hidden, false);
+    get(button).listeners.get('click')!();
+    assert.deepEqual(JSON.parse(JSON.stringify(messages.at(-1))), { type: 'emptyAction', action });
+  }
+  snapshot(0, { unreadable: 2, shell: 'cmd' });
+  assert.equal(get('emptyUnreadableTitle').textContent, "Capture is on, but Logline can't read 2 of your terminals.");
+  // Once something is captured, the panel is no longer empty, whatever the terminals.
+  snapshot(5, { unreadable: 1, shell: 'powershell' });
+  assert.equal(get('emptyUnreadable').hidden, true);
+  assert.equal(get('emptyRunCommand').hidden, true);
+  assert.equal(get('emptyBrowser').hidden, false);
 });
 
 const quietSnapshot = {

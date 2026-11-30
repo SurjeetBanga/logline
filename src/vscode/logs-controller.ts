@@ -4,6 +4,7 @@ import { DebugCapture } from '../capture/debug-capture';
 import { OtlpReceiver } from '../capture/otlp-receiver';
 import type { GenAiCall, GenAiCallDetail, GenAiContentOptions, GenAiSummary } from '../core/otel/gen-ai';
 import { localUrls } from '../core/browser-events';
+import { SHELL_INTEGRATION_DOCS } from '../core/shell-integration';
 import { MetricStore, type MetricSeriesView } from '../core/otel/metrics';
 import type { TelemetryFinding } from '../core/telemetry-findings';
 import { SpanStore, type SpanDetail, type TraceSummary, type TraceView } from '../core/otel/traces';
@@ -490,6 +491,8 @@ export class LogsController {
           if (action === 'capture') await this.toggleTerminalCapture(true);
           else if (action === 'agent') await this.setUpForAgent();
           else if (action === 'browser') await vscode.commands.executeCommand('logline.openBrowser');
+          else if (action === 'runCommand') await vscode.commands.executeCommand('logline.runCommand');
+          else if (action === 'shellDocs') await vscode.env.openExternal(vscode.Uri.parse(SHELL_INTEGRATION_DOCS));
           else await vscode.commands.executeCommand('logline.followFile');
         },
         showStatus: async () => {

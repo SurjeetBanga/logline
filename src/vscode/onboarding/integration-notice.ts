@@ -1,10 +1,10 @@
 import * as vscode from 'vscode';
+import { SHELL_INTEGRATION_DOCS } from '../../core/shell-integration';
 import type { NudgeStep } from '../../core/usage-events';
 
 /** Set once someone chose not to hear about terminals without shell integration again. */
 export const INTEGRATION_NOTICE_KEY = 'logline.integrationNotice.never';
 
-const SHELL_INTEGRATION_DOCS = 'https://code.visualstudio.com/docs/terminal/shell-integration';
 const RUN_COMMAND = 'Run Command';
 const LEARN_MORE = 'Learn More';
 const NEVER = "Don't Show Again";

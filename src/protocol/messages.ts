@@ -1,5 +1,6 @@
 import { isAgentName, type AgentName } from '../core/agents/agent-session';
 import { MAX_POSITION, PANEL_ERROR_KINDS, type PanelErrorKind } from '../core/panel-errors';
+import type { ShellFamily } from '../core/shell-integration';
 import { WELCOME_CHOICES, type WelcomeChoice } from '../core/usage-events';
 import type { ServerSummary, SessionRegistry } from '../capture/session-registry';
 import type { FormUpdate } from '../core/connections/connection-form';
@@ -51,6 +52,10 @@ export interface AboutInfo {
 export type AboutAction = 'whatsNew' | 'sponsor' | 'author' | 'github' | 'issue' | 'copy';
 const ABOUT_ACTIONS: readonly AboutAction[] = ['whatsNew', 'sponsor', 'author', 'github', 'issue', 'copy'];
 
+/** The buttons of an empty Logs panel: ways to get logs in, and for a terminal that cannot be read, what to do. */
+export const EMPTY_ACTIONS = ['capture', 'openFile', 'browser', 'agent', 'runCommand', 'shellDocs'] as const;
+export type EmptyAction = (typeof EMPTY_ACTIONS)[number];
+
 export type ViewRequest =
   | ({
       type: 'snapshot';
@@ -97,7 +102,7 @@ export type ViewRequest =
   | { type: 'showStatus' }
   | { type: 'showAbout' }
   | { type: 'aboutAction'; action: AboutAction }
-  | { type: 'emptyAction'; action: 'capture' | 'openFile' | 'browser' | 'agent' }
+  | { type: 'emptyAction'; action: EmptyAction }
   | ({ type: 'breakOnQuery' } & Filter)
   | { type: 'trace'; traceId: string }
   | { type: 'traces' }
@@ -246,6 +251,9 @@ export interface Snapshot extends Stats {
     detail: string;
     active: number;
     failed: number;
+    /** Open terminals without shell integration, whose commands cannot be captured, and the shell of the first. */
+    unreadable?: number;
+    shell?: ShellFamily;
   };
   /** A filter requested from the editor, such as a log statement's CodeLens, applied once. */
   applyQuery?: string;
@@ -610,8 +618,8 @@ export function parseViewRequest(value: unknown): ViewRequest | undefined {
         ? { type: msg.type, action: msg.action, agent: msg.agent }
         : undefined;
     case 'emptyAction':
-      return msg.action === 'capture' || msg.action === 'openFile' || msg.action === 'browser' || msg.action === 'agent'
-        ? { type: msg.type, action: msg.action }
+      return EMPTY_ACTIONS.includes(msg.action as EmptyAction)
+        ? { type: msg.type, action: msg.action as EmptyAction }
         : undefined;
     case 'onboardingSeen': {
       const choice = WELCOME_CHOICES.find((item) => item === msg.choice);
