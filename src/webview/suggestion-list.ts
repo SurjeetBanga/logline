@@ -63,14 +63,10 @@ export function createSuggestionList(
         row.setAttribute('role', 'option');
         row.setAttribute('aria-selected', 'false');
         row.dataset.index = String(index);
-        const label = create('span');
-        label.className = 'suggestion-label';
-        label.textContent = item.label ?? item.value;
+        const label = create('span', 'suggestion-label', item.label ?? item.value);
         row.append(label);
         if (item.detail !== undefined) {
-          const detail = create('span');
-          detail.className = 'suggestion-detail';
-          detail.textContent = item.detail;
+          const detail = create('span', 'suggestion-detail', item.detail);
           row.append(detail);
         }
         return row;

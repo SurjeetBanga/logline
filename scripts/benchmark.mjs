@@ -86,6 +86,7 @@ const WEIGHTS = {
   'regex-native': 6,
   analysis: 5,
   'analysis-expanded': 5,
+  'analysis-zoomed': 4,
   'elastic-logs': 4,
   'gcp-logs': 4,
   sort: 4,
@@ -792,6 +793,26 @@ timed('analysis-expanded', 'Analyze 50,000 retained events with every section ex
   const { store } = await retained();
   return () => store.analysis({ more: { patterns: 200, errorGroups: 100, values: 50 } });
 });
+timed(
+  'analysis-zoomed',
+  'Analyze 50,000 events with silences, zoomed into the middle half of their range',
+  async () => {
+    const { LogStore } = await load('core/log-store.js');
+    const { parseLogLine } = await load('core/log-event.js');
+    // Ten logs a second, with a silence of a minute after every 5,000, so the window has gaps to find.
+    const store = new LogStore(RETAINED, 100 * 1024 * 1024);
+    const start = receivedAt.getTime();
+    for (let id = 1; id <= RETAINED; id++) {
+      const timestamp = new Date(start + id * 100 + Math.floor(id / 5000) * 60000).toISOString();
+      const event = parseLogLine(line(id).replace('{', `{"timestamp":"${timestamp}",`), 'stdout', id, receivedAt);
+      event.serverId = 'api';
+      store.add(event);
+    }
+    const { range } = store.analysis();
+    const quarter = (range.to - range.from) / 4;
+    return () => store.analysis({ from: range.from + quarter, to: range.to - quarter });
+  },
+);
 timed('sort', 'Sort 50,000 events by durationMs', async () => {
   const { store } = await retained();
   return () => store.all({ sort: 'durationMs' });

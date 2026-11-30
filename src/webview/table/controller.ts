@@ -341,18 +341,12 @@ export function createTable(
         const { key, label } = column;
         const th = create('th');
         th.dataset.column = key;
-        const grip = create('span');
-        grip.className = 'column-grip';
-        grip.textContent = '⠿';
+        const grip = create('span', 'column-grip', '⠿');
         grip.title = `Drag to move ${label}`;
         grip.draggable = true;
         th.append(grip);
-        const sortButton = create('button');
-        sortButton.type = 'button';
-        sortButton.className = 'column-sort';
-        const labelText = create('span');
-        labelText.className = 'column-label';
-        labelText.textContent = label;
+        const sortButton = create('button', 'column-sort');
+        const labelText = create('span', 'column-label', label);
         sortButton.append(labelText);
         const sortKey =
           key === 'base:time'
@@ -364,8 +358,7 @@ export function createTable(
                 : key === 'base:source'
                   ? 'stream'
                   : label;
-        const indicator = create('span');
-        indicator.className = 'sort-indicator';
+        const indicator = create('span', 'sort-indicator');
         indicator.textContent =
           state.selectedSort === sortKey ? (state.selectedSortDirection === 'asc' ? '↑' : '↓') : '↕';
         indicator.setAttribute('aria-hidden', 'true');
@@ -429,8 +422,7 @@ export function createTable(
           for (const item of head.querySelectorAll?.('.column-drop-target') ?? [])
             item.classList.remove?.('column-drop-target');
         });
-        const handle = create('span');
-        handle.className = 'resize-handle';
+        const handle = create('span', 'resize-handle');
         handle.dataset.column = key;
         // Only a pointer can drag the edge, so assistive technology is not offered it.
         handle.setAttribute('aria-hidden', 'true');
@@ -443,10 +435,7 @@ export function createTable(
         scope.listen(handle, 'click', (event) => event.stopPropagation?.());
         th.append(handle);
         if (key.startsWith('field:')) {
-          const remove = create('button');
-          remove.type = 'button';
-          remove.className = 'remove-column';
-          remove.textContent = '×';
+          const remove = create('button', 'remove-column', '×');
           remove.title = `Remove ${label} column`;
           remove.setAttribute('aria-label', `Remove ${label} column`);
           scope.listen(remove, 'click', (event) => {
@@ -562,8 +551,7 @@ export function createTable(
     }
     elements.fieldList.replaceChildren(
       ...choices.map((label) => {
-        const row = create('label');
-        row.className = 'field-toggle';
+        const row = create('label', 'field-toggle');
         row.dataset.field = label;
         const input = create('input');
         input.type = 'checkbox';

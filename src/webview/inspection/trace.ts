@@ -256,8 +256,7 @@ export function createTraceView(
     const section = (title: string, logs: TraceLog[]) => {
       if (!logs.length) return;
       if (trace!.spans.length) {
-        const heading = create('tr');
-        heading.className = 'trace-section';
+        const heading = create('tr', 'trace-section');
         const label = cell(title);
         label.colSpan = 5;
         heading.append(label);
@@ -306,9 +305,7 @@ function summary(trace: TraceView): string {
 
 function hotspotItem(hotspot: TraceHotspot, top: number): HTMLLIElement {
   const item = create('li');
-  const button = create('button');
-  button.type = 'button';
-  button.className = `trace-hotspot${hotspot.errors ? ' trace-hotspot-error' : ''}`;
+  const button = create('button', `trace-hotspot${hotspot.errors ? ' trace-hotspot-error' : ''}`);
   button.dataset.service = hotspot.service;
   button.dataset.name = hotspot.name;
   const percent = Math.round(hotspot.share * 100);
@@ -316,21 +313,18 @@ function hotspotItem(hotspot: TraceHotspot, top: number): HTMLLIElement {
   button.title =
     `${hotspot.name} in ${hotspot.service} spent ${formatDuration(hotspot.selfMs)} itself${calls}, ${percent}% of all self time` +
     `${hotspot.errors ? `. ${hotspot.errors} failed` : ''}. Show in waterfall.`;
-  const name = create('span');
-  name.className = 'trace-hotspot-name';
-  const service = create('span');
-  service.className = 'trace-hotspot-service';
-  service.textContent = ` · ${hotspot.service}${hotspot.count > 1 ? ` · ×${hotspot.count}` : ''}`;
+  const name = create('span', 'trace-hotspot-name');
+  const service = create(
+    'span',
+    'trace-hotspot-service',
+    ` · ${hotspot.service}${hotspot.count > 1 ? ` · ×${hotspot.count}` : ''}`,
+  );
   name.append(document.createTextNode(`${hotspot.errors ? '⚠ ' : ''}${hotspot.name}`), service);
-  const track = create('span');
-  track.className = 'trace-track';
-  const bar = create('span');
-  bar.className = 'trace-bar';
+  const track = create('span', 'trace-track');
+  const bar = create('span', 'trace-bar');
   bar.style.width = `${Math.max(1, (hotspot.selfMs / Math.max(top, 0.001)) * 100)}%`;
   track.append(bar);
-  const time = create('span');
-  time.className = 'trace-hotspot-time';
-  time.textContent = `${formatDuration(hotspot.selfMs)} · ${percent}%`;
+  const time = create('span', 'trace-hotspot-time', `${formatDuration(hotspot.selfMs)} · ${percent}%`);
   button.append(name, track, time);
   item.append(button);
   return item;
@@ -343,10 +337,8 @@ function timeline(
   className: string,
 ): HTMLTableCellElement {
   const container = cell('', 'trace-timeline');
-  const track = create('div');
-  track.className = 'trace-track';
-  const mark = create('div');
-  mark.className = className;
+  const track = create('div', 'trace-track');
+  const mark = create('div', className);
   // Positions are set through the CSSOM, which the webview's style policy allows.
   mark.style.left = `${Math.min(100, Math.max(0, (offset / total) * 100))}%`;
   if (duration !== undefined) mark.style.width = `${Math.max(0.4, Math.min(100, (duration / total) * 100))}%`;
@@ -356,14 +348,12 @@ function timeline(
 }
 
 function spanRow(span: TraceRow, total: number): HTMLTableRowElement {
-  const row = create('tr');
-  row.className = `trace-span${span.error ? ' trace-error' : ''}${span.critical ? ' trace-critical' : ''}`;
+  const row = create('tr', `trace-span${span.error ? ' trace-error' : ''}${span.critical ? ' trace-critical' : ''}`);
   row.dataset.service = span.service;
   row.dataset.name = span.name;
   row.dataset.spanId = span.spanId;
   const name = cell('', 'trace-name');
-  const label = create('span');
-  label.className = 'trace-indent';
+  const label = create('span', 'trace-indent');
   label.style.paddingInlineStart = `${Math.min(span.depth, 24) * 14}px`;
   label.textContent = `${span.error ? '⚠ ' : ''}${span.name}`;
   name.append(label);
@@ -371,11 +361,8 @@ function spanRow(span: TraceRow, total: number): HTMLTableRowElement {
   // row leaves out: the model or tool when the name does not say it, a call's tokens, and an agent run's
   // model calls; a tool run's chip is the icon alone.
   if (span.genAi) {
-    const content = create('div');
-    content.className = 'trace-name-content';
-    const chip = create('button');
-    chip.type = 'button';
-    chip.className = 'trace-genai';
+    const content = create('div', 'trace-name-content');
+    const chip = create('button', 'trace-genai');
     chip.dataset.spanId = span.spanId;
     const { label: subjectLabel, modelCalls } = span.genAi;
     const subject = subjectLabel.replace(/^tool · /, '');
@@ -384,9 +371,7 @@ function spanRow(span: TraceRow, total: number): HTMLTableRowElement {
       tokenUsage(modelCalls ?? span.genAi),
     ].filter((fact): fact is string => !!fact);
     const facts = [...(span.name.includes(subject) ? [] : [subjectLabel]), ...details];
-    const text = create('span');
-    text.className = 'trace-genai-text';
-    text.textContent = facts.join(' · ');
+    const text = create('span', 'trace-genai-text', facts.join(' · '));
     chip.append(icon('aiCall'), ...(facts.length ? [text] : []));
     if (!facts.length) chip.classList.add('icon-only');
     chip.setAttribute('aria-label', `Open ${subjectLabel} in AI calls`);
@@ -413,19 +398,15 @@ function spanDetails(
   span: TraceRow,
   detail: SpanDetail | 'loading' | 'missing' | { error: string },
 ): HTMLTableRowElement {
-  const row = create('tr');
-  row.className = 'trace-detail';
+  const row = create('tr', 'trace-detail');
   const content = cell('', 'trace-detail-cell');
   content.colSpan = 5;
   const paragraph = (text: string, className: string) => {
-    const element = create('p');
-    element.className = className;
-    element.textContent = text;
+    const element = create('p', className, text);
     return element;
   };
   const heading = (text: string) => {
-    const element = create('h4');
-    element.textContent = text;
+    const element = create('h4', '', text);
     return element;
   };
   const known = typeof detail === 'object' && 'spanId' in detail ? detail : undefined;
@@ -444,15 +425,13 @@ function spanDetails(
     ),
   );
   if (span.statusMessage) content.append(paragraph(`Error: ${span.statusMessage}`, 'trace-detail-error'));
-  const buttons = create('div');
-  buttons.className = 'trace-detail-actions';
+  const buttons = create('div', 'trace-detail-actions');
   for (const [action, label, title] of [
     ['logs', 'Show this span’s logs', 'Show every retained event with this span id'],
     ['copyId', 'Copy span ID', 'Copy this span’s id to the clipboard'],
     ['copy', 'Copy span', 'Copy this span as JSON, redacted like exports'],
   ] as const) {
     const button = create('button');
-    button.type = 'button';
     button.dataset.spanAction = action;
     button.textContent = label;
     button.title = title;
@@ -503,20 +482,16 @@ function tokenUsage({ inputTokens, outputTokens }: { inputTokens?: number; outpu
 }
 
 function logRow(log: TraceLog, total: number, depth: number): HTMLTableRowElement {
-  const row = create('tr');
-  row.className = 'trace-log';
+  const row = create('tr', 'trace-log');
   const name = cell('', 'trace-name');
-  const button = create('button');
-  button.className = 'trace-log-button';
+  const button = create('button', 'trace-log-button');
   button.dataset.id = String(log.id);
   const indent = Math.min(depth, 24) * 14;
   button.style.marginInlineStart = `${indent}px`;
   // The message is cut to what is left of the cell after its indent, so the button never runs past it.
   button.style.maxWidth = `calc(100% - ${indent}px)`;
   button.title = 'Show surrounding logs';
-  const level = create('span');
-  level.className = `level ${log.level}`;
-  level.textContent = log.level;
+  const level = create('span', `level ${log.level}`, log.level);
   button.append(level, document.createTextNode(` ${log.message}`));
   name.append(button);
   row.append(

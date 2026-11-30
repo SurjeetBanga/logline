@@ -1,11 +1,21 @@
 /**
  * `document.createElement` under a short name. The panel builds some 270 elements, and the minified script keeps
- * `document.createElement` in full at every call site; an imported function is one or two letters.
+ * `document.createElement` in full at every call site; an imported function is one or two letters. Its class and
+ * text come with it for the same reason: `className` and `textContent`, set at each call site, are kept in full too.
+ * A button is a plain button, never a form's submit button.
  */
-export function create<K extends keyof HTMLElementTagNameMap>(tag: K): HTMLElementTagNameMap[K];
-export function create(tag: string): HTMLElement;
-export function create(tag: string): HTMLElement {
-  return document.createElement(tag);
+export function create<K extends keyof HTMLElementTagNameMap>(
+  tag: K,
+  className?: string,
+  text?: string | null,
+): HTMLElementTagNameMap[K];
+export function create(tag: string, className?: string, text?: string | null): HTMLElement;
+export function create(tag: string, className?: string, text?: string | null): HTMLElement {
+  const element = document.createElement(tag);
+  if (tag === 'button') (element as HTMLButtonElement).type = 'button';
+  if (className) element.className = className;
+  if (text !== undefined) element.textContent = text;
+  return element;
 }
 
 export function element<T extends HTMLElement = HTMLElement>(id: string): T {
@@ -154,6 +164,7 @@ const PLAIN = [
   'fieldList',
   'analysisView',
   'analysisStatus',
+  'analysisZoom',
   'analysisContent',
   'levelMenu',
   'sourceRail',
@@ -301,15 +312,9 @@ export function setLabel(button: HTMLElement, text: string) {
   else button.textContent = text;
 }
 export function cell(text: string | number | boolean | undefined, className?: string) {
-  const element = create('td');
-  element.textContent = String(text ?? '');
-  if (className) element.className = className;
-  return element;
+  return create('td', className, String(text ?? ''));
 }
 
 export function emptyMessage(text: string) {
-  const message = create('p');
-  message.className = 'popover-empty';
-  message.textContent = text;
-  return message;
+  return create('p', 'popover-empty', text);
 }

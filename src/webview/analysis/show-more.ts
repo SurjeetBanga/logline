@@ -36,32 +36,25 @@ export function createPaging() {
     const loadable = options.onMore ? Math.min(total, options.cap ?? total) : items.length;
     if (total <= page) shown.delete(id);
     loading.delete(id);
-    const list = create('div');
-    list.className = 'paged-list';
+    const list = create('div', 'paged-list');
     container.append(list);
     const previous = drawn.get(id);
     const draw = (scrollTop: number) => {
       const wanted = Math.min(shown.get(id) ?? page, loadable);
       const visible = items.slice(0, wanted);
-      const rows = create('div');
-      rows.className = wanted > page ? 'paged-rows expanded' : 'paged-rows';
+      const rows = create('div', wanted > page ? 'paged-rows expanded' : 'paged-rows');
       rows.append(...visible.map((item) => options.render(item)));
-      const footer = create('div');
-      footer.className = 'paged-footer';
+      const footer = create('div', 'paged-footer');
       const left = total - visible.length;
       if (loading.has(id)) {
-        const note = create('span');
-        note.className = 'paged-loading';
-        note.textContent = 'Loading…';
+        const note = create('span', 'paged-loading', 'Loading…');
         footer.append(note);
       } else if (visible.length < loadable) {
         footer.append(
           button('more', `Show ${count(Math.min(page, loadable - visible.length))} more · ${count(left)} left`),
         );
       } else if (left > 0) {
-        const note = create('span');
-        note.className = 'paged-note';
-        note.textContent = `${count(left)} more not listed; narrow the search to see them`;
+        const note = create('span', 'paged-note', `${count(left)} more not listed; narrow the search to see them`);
         footer.append(note);
       }
       if (wanted > page) footer.append(button('less', 'Show less'));
@@ -70,9 +63,7 @@ export function createPaging() {
       drawn.set(id, { rows, scrollTop });
     };
     const button = (action: 'more' | 'less', label: string) => {
-      const control = create('button');
-      control.type = 'button';
-      control.className = 'show-more';
+      const control = create('button', 'show-more');
       control.dataset[action] = id;
       control.textContent = label;
       control.addEventListener('click', () => {

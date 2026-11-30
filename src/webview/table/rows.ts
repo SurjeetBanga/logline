@@ -12,9 +12,7 @@ export interface Column {
 
 /** A small icon-only button in a row; its label is the tooltip and accessible name. */
 function rowIcon(className: string, iconName: IconName, label: string, id: number): HTMLButtonElement {
-  const button = create('button');
-  button.type = 'button';
-  button.className = `row-icon ${className}`;
+  const button = create('button', `row-icon ${className}`);
   button.title = label;
   button.setAttribute('aria-label', label);
   button.dataset.id = String(id);
@@ -33,11 +31,8 @@ export function createRows(
     row.className = /^[a-z]+$/.test(event.level) ? `event-row level-${event.level}` : 'event-row';
     row.dataset.id = String(event.id);
     const messageCell = cell('', 'message-cell');
-    const messageContent = create('div');
-    messageContent.className = 'message-content';
-    const button = create('button');
-    button.className = 'message-button';
-    button.textContent = `${event.message}${event.truncated ? ' [truncated]' : ''}`;
+    const messageContent = create('div', 'message-content');
+    const button = create('button', 'message-button', `${event.message}${event.truncated ? ' [truncated]' : ''}`);
     // No tooltip: it would repeat a possibly long message. Clicking the row shows all of it in the inspector.
     // A toggle: pressed while the inspector shows this event, and pressing it again closes it.
     button.setAttribute('aria-pressed', String(event.id === state.selected));
@@ -49,14 +44,11 @@ export function createRows(
     // message is cut off, and it sits before the link icons so those stay
     // aligned at the right edge. The buttons themselves are only built for
     // the row under the pointer (fillQuickActions).
-    const quick = create('span');
-    quick.className = event.site ? 'row-quick has-site' : 'row-quick';
+    const quick = create('span', event.site ? 'row-quick has-site' : 'row-quick');
     messageContent.append(quick);
     if (event.traceId) {
       // One click from any request's log to its waterfall across services.
-      const trace = create('button');
-      trace.className = 'row-trace-button';
-      trace.type = 'button';
+      const trace = create('button', 'row-trace-button');
       trace.dataset.traceId = event.traceId;
       trace.title = 'Trace: show this request across services';
       trace.setAttribute('aria-label', 'Show trace');

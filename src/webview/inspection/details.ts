@@ -97,12 +97,8 @@ export function eventAction(
   title: string,
   unavailable?: string,
 ): HTMLButtonElement {
-  const button = create('button');
-  button.type = 'button';
-  button.className = `event-action ${className}`;
-  const text = create('span');
-  text.className = 'event-action-label';
-  text.textContent = label;
+  const button = create('button', `event-action ${className}`);
+  const text = create('span', 'event-action-label', label);
   button.append(icon(iconName), text);
   button.title = unavailable ?? title;
   if (unavailable) {
@@ -154,12 +150,10 @@ export function agentCallActions(id: number, event: Pick<LogEvent, 'fields'> | u
 }
 
 function attachment(label: string, message: string, id: number, action: string, title: string): HTMLElement {
-  const note = create('div');
-  note.className = 'event-attachment';
+  const note = create('div', 'event-attachment');
   note.setAttribute('role', 'note');
   const text = create('p');
-  const strong = create('strong');
-  strong.textContent = label;
+  const strong = create('strong', '', label);
   text.append(strong, document.createTextNode(message));
   const show = eventAction('context-button', 'context', action, title);
   show.dataset.id = String(id);
@@ -169,12 +163,9 @@ function attachment(label: string, message: string, id: number, action: string, 
 
 /** One exception's frames; `id` is the event the frames belong to, so a click opens the right source. */
 function exceptionSection(id: number, exception: ExceptionBlock, blockIndex: number): HTMLElement {
-  const section = create('section');
-  section.className = 'exception-block';
-  const title = create('strong');
-  title.textContent = exception.title;
-  const stack = create('div');
-  stack.className = 'exception-stack';
+  const section = create('section', 'exception-block');
+  const title = create('strong', '', exception.title);
+  const stack = create('div', 'exception-stack');
   exception.lines.forEach((line, lineIndex) => {
     const element = create(line.source ? 'button' : 'div');
     element.textContent = line.text || ' ';
@@ -200,16 +191,12 @@ export function buildEventDetails(
   /** Shown above the raw event, such as its fields as a list. */
   beforeRaw?: Node,
 ) {
-  const container = create('div');
-  container.className = 'event-details';
-  const actions = create('div');
-  actions.className = 'event-actions';
-  const investigate = create('div');
-  investigate.className = 'event-action-group';
+  const container = create('div', 'event-details');
+  const actions = create('div', 'event-actions');
+  const investigate = create('div', 'event-action-group');
   investigate.setAttribute('role', 'group');
   investigate.setAttribute('aria-label', 'Investigate this event');
-  const output = create('div');
-  output.className = 'event-action-group event-action-output';
+  const output = create('div', 'event-action-group event-action-output');
   output.setAttribute('role', 'group');
   output.setAttribute('aria-label', 'Copy or share this event');
   actions.append(investigate, output);
@@ -267,15 +254,12 @@ export function buildEventDetails(
   output.append(copy, share, investigateAction);
   for (const finding of links.findings ?? []) {
     // What log doctor found on the statement behind this event, with the same actions as the toolbar list.
-    const banner = create('div');
-    banner.className = `event-finding severity-${finding.severity}`;
+    const banner = create('div', `event-finding severity-${finding.severity}`);
     banner.setAttribute('role', 'note');
     const message = create('p');
-    const label = create('strong');
-    label.textContent = 'Log doctor: ';
+    const label = create('strong', '', 'Log doctor: ');
     message.append(label, document.createTextNode(finding.message));
-    const actions = create('div');
-    actions.className = 'doctor-actions';
+    const actions = create('div', 'doctor-actions');
     actions.append(
       doctorButton('fix', 'Fix…', DOCTOR_ACTION_TITLES.fix, finding.siteId),
       doctorButton('showEvents', 'Show events', DOCTOR_ACTION_TITLES.showEvents, finding.siteId),
@@ -310,12 +294,10 @@ export function buildEventDetails(
     );
   }
   if (beforeRaw) container.append(beforeRaw);
-  const pre = create('pre');
-  pre.textContent = text ?? 'Loading…';
+  const pre = create('pre', '', text ?? 'Loading…');
   if (exceptions.length || links.crash) {
     const raw = create('details');
-    const summary = create('summary');
-    summary.textContent = 'Original event';
+    const summary = create('summary', '', 'Original event');
     raw.append(summary, pre);
     container.append(raw);
   } else container.append(pre);
@@ -351,32 +333,23 @@ export function renderEventFields(
   other?: { label: string },
 ): HTMLElement | undefined {
   if (!entries) return undefined;
-  const list = create('div');
-  list.className = 'event-fields';
+  const list = create('div', 'event-fields');
   list.setAttribute('role', 'list');
   list.setAttribute('aria-label', other?.label ?? 'Fields');
   for (const [name, value] of entries) {
-    const row = create('div');
-    row.className = 'event-field';
+    const row = create('div', 'event-field');
     row.setAttribute('role', 'listitem');
-    const key = create('span');
-    key.className = 'event-field-name';
-    key.textContent = name;
-    const shown = create('span');
-    shown.className = 'event-field-value';
+    const key = create('span', 'event-field-name', name);
+    const shown = create('span', 'event-field-value');
     const scalar = value === null || typeof value !== 'object';
     shown.textContent = displayText(value, 'null');
     shown.title = shown.textContent;
     row.append(key, shown);
     // A nested value has no single term to search for.
     if (!other && scalar && value !== null && value !== '') {
-      const filters = create('span');
-      filters.className = 'event-field-filters';
+      const filters = create('span', 'event-field-filters');
       for (const exclude of [false, true]) {
-        const button = create('button');
-        button.type = 'button';
-        button.className = 'field-filter';
-        button.textContent = exclude ? '−' : '+';
+        const button = create('button', 'field-filter', exclude ? '−' : '+');
         const label = exclude ? `Exclude ${name}: ${displayText(value)}` : `Show only ${name}: ${displayText(value)}`;
         button.title = label;
         button.setAttribute('aria-label', label);

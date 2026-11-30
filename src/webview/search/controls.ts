@@ -114,14 +114,14 @@ export function createSearch(
     elements.searchChips.replaceChildren(
       ...values.map((value, index) => {
         if (value === 'OR') {
-          const separator = create('span');
-          separator.className = 'search-or';
-          separator.textContent = 'OR';
+          const separator = create('span', 'search-or', 'OR');
           separator.setAttribute('aria-hidden', 'true');
           return separator;
         }
-        const chip = create('span');
-        chip.className = `filter-chip${value.startsWith('-') ? ' exclude' : ''}${editingIndex === index ? ' editing' : ''}`;
+        const chip = create(
+          'span',
+          `filter-chip${value.startsWith('-') ? ' exclude' : ''}${editingIndex === index ? ' editing' : ''}`,
+        );
         chip.title = value;
         if (editingIndex === index) {
           const input = create('input');
@@ -144,10 +144,7 @@ export function createSearch(
           editingInput = input;
           chip.append(input);
         } else {
-          const label = create('button');
-          label.type = 'button';
-          label.className = 'filter-chip-label';
-          label.textContent = value;
+          const label = create('button', 'filter-chip-label', value);
           label.title = `Edit filter: ${value}`;
           label.setAttribute('aria-label', `Edit filter: ${value}`);
           scope.listen(label, 'click', (event) => {
@@ -156,9 +153,7 @@ export function createSearch(
           });
           chip.append(label);
         }
-        const remove = create('button');
-        remove.type = 'button';
-        remove.className = 'filter-chip-remove';
+        const remove = create('button', 'filter-chip-remove');
         // A drawn cross centres exactly; the × glyph sits on the text baseline and looks off-centre.
         const cross = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
         for (const [key, value] of Object.entries({
@@ -293,15 +288,12 @@ export function createSearch(
   }
 
   function buildLevelMenu() {
-    const actions = create('div');
-    actions.className = 'level-actions';
+    const actions = create('div', 'level-actions');
     for (const [label, value] of [
       ['All', true],
       ['None', false],
     ] as const) {
-      const button = create('button');
-      button.type = 'button';
-      button.textContent = label;
+      const button = create('button', '', label);
       scope.listen(button, 'click', (event) => {
         // buildLevelMenu() below replaces this button's DOM node, detaching it
         // before the document-level click listener runs in the bubble phase —
@@ -340,10 +332,7 @@ export function createSearch(
     if (signature === savedSearchSignature) return;
     savedSearchSignature = signature;
     const makeButton = (item: SavedSearch, label: string, removable = false) => {
-      const button = create('button');
-      button.type = 'button';
-      button.className = 'search-item';
-      button.textContent = label;
+      const button = create('button', 'search-item', label);
       button.title = item.query || item.serverId || '';
       scope.listen(button, 'click', () => {
         // A saved query that no longer validates is reported by setQuery.
@@ -363,13 +352,9 @@ export function createSearch(
         filterChanged();
       });
       if (!removable) return button;
-      const row = create('div');
-      row.className = 'search-item-row';
+      const row = create('div', 'search-item-row');
       row.append(button);
-      const remove = create('button');
-      remove.type = 'button';
-      remove.className = 'search-remove';
-      remove.textContent = '×';
+      const remove = create('button', 'search-remove', '×');
       remove.title = 'Delete saved search';
       remove.setAttribute('aria-label', `Delete saved search: ${item.name}`);
       scope.listen(remove, 'click', (event) => {

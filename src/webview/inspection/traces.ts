@@ -224,8 +224,10 @@ export function createTraceList(
     const focusedId = focused && elements.tracesRows.contains(focused) ? focused.dataset.traceId : undefined;
     elements.tracesRows.replaceChildren(
       ...shown.map((trace) => {
-        const row = create('tr');
-        row.className = `traces-row${trace.errors ? ' trace-error' : ''}${trace.traceId === opened ? ' selected' : ''}`;
+        const row = create(
+          'tr',
+          `traces-row${trace.errors ? ' trace-error' : ''}${trace.traceId === opened ? ' selected' : ''}`,
+        );
         row.dataset.traceId = trace.traceId;
         row.tabIndex = 0;
         row.setAttribute(
@@ -234,44 +236,33 @@ export function createTraceList(
         );
         const name = cell('', 'trace-name');
         // The operation is often long, such as a full request path: it wraps to two lines, and the tooltip has all of it.
-        const nameText = create('span');
-        nameText.className = 'trace-name-text';
-        nameText.textContent = `${trace.errors ? '⚠ ' : ''}${trace.name || trace.traceId}`;
+        const nameText = create('span', 'trace-name-text', `${trace.errors ? '⚠ ' : ''}${trace.name || trace.traceId}`);
         name.append(nameText);
         name.title = `${trace.name || trace.traceId}\nTrace ${trace.traceId}`;
         // The service that starts the trace, and how many others it reaches; the title names them all.
         const services = cell('', 'traces-services');
         const [first, ...others] = trace.services;
         if (first) {
-          const chip = create('span');
-          chip.className = 'service-chip';
-          const dot = create('span');
-          dot.className = 'service-dot';
+          const chip = create('span', 'service-chip');
+          const dot = create('span', 'service-dot');
           dot.style.background = serviceColor(first);
           chip.append(dot, document.createTextNode(first));
           services.append(chip);
           if (others.length) {
-            const more = create('span');
-            more.className = 'traces-more-services';
-            more.textContent = `+${others.length}`;
+            const more = create('span', 'traces-more-services', `+${others.length}`);
             services.append(more);
           }
           services.title = trace.services.join(', ');
         }
         const duration = cell('', 'traces-duration');
         // Flex layout goes inside the cell; a flex table cell stops lining up with its row.
-        const durationContent = create('div');
-        durationContent.className = 'traces-duration-content';
-        const track = create('div');
-        track.className = 'trace-track';
-        const bar = create('div');
-        bar.className = 'trace-bar';
+        const durationContent = create('div', 'traces-duration-content');
+        const track = create('div', 'trace-track');
+        const bar = create('div', 'trace-bar');
         bar.style.left = '0';
         bar.style.width = `${Math.max(1, (trace.durationMs / longest) * 100)}%`;
         track.append(bar);
-        const label = create('span');
-        label.className = 'traces-duration-label';
-        label.textContent = formatDuration(trace.durationMs);
+        const label = create('span', 'traces-duration-label', formatDuration(trace.durationMs));
         durationContent.append(track, label);
         duration.append(durationContent);
         const counts = [trace.spans ? `${trace.spans} spans` : '', trace.logs ? `${trace.logs} logs` : '']

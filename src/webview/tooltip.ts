@@ -22,8 +22,7 @@ const MAX_TEXT = 280;
 export function createTooltips(scope: EventScope) {
   const body = document.body;
   if (!body) return;
-  const tip = create('div');
-  tip.className = 'tooltip';
+  const tip = create('div', 'tooltip');
   tip.setAttribute('role', 'tooltip');
   tip.hidden = true;
   body.append(tip);
@@ -77,18 +76,12 @@ export function createTooltips(scope: EventScope) {
     for (const line of lines) {
       const tab = line.indexOf('\t');
       if (tab < 0) {
-        const part = create('div');
-        part.className = 'tooltip-note';
-        part.textContent = cut(line);
+        const part = create('div', 'tooltip-note', cut(line));
         tip.append(part);
         continue;
       }
-      const label = create('span');
-      label.className = 'tooltip-label';
-      label.textContent = line.slice(0, tab);
-      const value = create('span');
-      value.className = 'tooltip-value';
-      value.textContent = cut(line.slice(tab + 1));
+      const label = create('span', 'tooltip-label', line.slice(0, tab));
+      const value = create('span', 'tooltip-value', cut(line.slice(tab + 1)));
       tip.append(label, value);
     }
   }

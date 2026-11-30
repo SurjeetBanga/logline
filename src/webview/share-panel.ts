@@ -92,30 +92,19 @@ export function createSharePanel(
 
   function agentList(rows: AgentRow[]): HTMLElement[] {
     return rows.map((row) => {
-      const item = create('div');
-      item.className = 'share-agent';
-      const text = create('span');
-      text.className = 'share-agent-text';
-      const name = create('span');
-      name.className = 'share-agent-name';
-      name.textContent = row.name;
-      const detail = create('span');
-      detail.className = 'share-hint';
-      detail.textContent = row.detail;
+      const item = create('div', 'share-agent');
+      const text = create('span', 'share-agent-text');
+      const name = create('span', 'share-agent-name', row.name);
+      const detail = create('span', 'share-hint', row.detail);
       text.append(name, detail);
       item.append(text);
       if (row.state) {
-        const state = create('span');
-        state.className = `share-agent-state ${row.state.tone}`;
-        state.textContent = row.state.text;
+        const state = create('span', `share-agent-state ${row.state.tone}`, row.state.text);
         item.append(state);
       }
       if (row.connect) {
         const agent = row.connect;
-        const connect = create('button');
-        connect.type = 'button';
-        connect.className = 'share-connect';
-        connect.textContent = 'Connect…';
+        const connect = create('button', 'share-connect', 'Connect…');
         connect.title = `Register Logline's MCP server and skills with ${row.name}`;
         scope.listen(connect, 'click', () => {
           popover.close();
@@ -129,14 +118,9 @@ export function createSharePanel(
 
   function connectionList(connections: ConnectionView[]): HTMLElement[] {
     return connections.map((connection) => {
-      const item = create('div');
-      item.className = 'share-connection';
-      const name = create('span');
-      name.className = 'share-agent-name';
-      name.textContent = connection.label;
-      const toggle = create('button');
-      toggle.type = 'button';
-      toggle.className = 'share-allow';
+      const item = create('div', 'share-connection');
+      const name = create('span', 'share-agent-name', connection.label);
+      const toggle = create('button', 'share-allow');
       toggle.setAttribute('aria-pressed', String(connection.agents));
       toggle.textContent = connection.agents ? 'Allowed' : 'Allow';
       toggle.title = connection.agents

@@ -5,12 +5,13 @@ import { addFilterTerm } from '../search/cell-filter';
 import type { ViewerState } from '../state';
 import type { WebviewApi } from '../types';
 import { createAnalysis } from './charts';
+import { createZoom } from './zoom';
 
 const ANALYSIS_REFRESH_MS = 5000;
 
 /**
- * The Analyze tab: its charts, the requests that fill them for the current filter, source, and run,
- * and the line above them that says what they cover.
+ * The Analyze tab: its charts, the requests that fill them for the current filter, source, run, and the window
+ * zoomed into, and the lines above them that say what they cover.
  */
 export function createAnalysisView(
   elements: Elements,
@@ -57,9 +58,18 @@ export function createAnalysisView(
       },
       more: () => request(true),
       save,
+      zoom: (window) => zoom.push(window),
     },
     scope,
   );
+  const zoom = createZoom(
+    scope,
+    elements.analysisZoom,
+    (window) => `${analysis.formatClock(window.from, window)}–${analysis.formatClock(window.to, window)}`,
+    () => request(),
+    () => elements.analysisContent.querySelector('.jump-chip'),
+  );
+  scope.listen(elements.analysisView, 'keydown', zoom.key);
 
   /** The line above Analyze: what it covers, with the source by name once the snapshot has named it. */
   function context(): void {
@@ -79,6 +89,8 @@ export function createAnalysisView(
     }
     pending = true;
     loadedAt = Date.now();
+    // A refresh as logs arrive keeps the window zoomed into.
+    const window = zoom.top();
     api.postMessage({
       type: 'analysis',
       requestId: ++requestId,
@@ -86,6 +98,8 @@ export function createAnalysisView(
       levels: state.currentLevels(),
       serverId: state.selectedServer || undefined,
       sessionId: state.selectedSession || undefined,
+      from: window?.from,
+      to: window?.to,
       // The rows of the sections the reader expanded, which a refresh keeps.
       more: analysis.more(),
     });

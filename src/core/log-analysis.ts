@@ -1,8 +1,10 @@
+import { findGaps, type LogGap } from './analysis-gaps';
 import { ANALYSIS_DEFAULTS, type AnalysisLimits } from './analysis-limits';
 import { extractExceptions } from './errors/exceptions';
 import { canonicalField, getField } from './query/query';
 import type { LogEvent } from './types';
 
+export type { LogGap } from './analysis-gaps';
 export type { AnalysisLimits } from './analysis-limits';
 
 interface AnalysisOptions {
@@ -76,6 +78,8 @@ export interface AnalysisResult {
   topValues?: FieldValues[];
   /** How many patterns and error groups there are, beyond those listed. */
   totals?: { patterns: number; errorGroups: number; newErrorGroups: number };
+  /** The longest silences between logs in the range, longest first; left out when there are none. */
+  gaps?: LogGap[];
 }
 
 const TREND_BUCKETS = 10;
@@ -84,16 +88,10 @@ const TREND_BUCKETS = 10;
 // arrival among replayed logs, an epoch-zero field) would otherwise stretch
 // the time axis until every real event lands in one bar. Trim them when they
 // alone account for most of the span.
-function timeRange(events: LogEvent[], options: AnalysisOptions): { from?: number; to?: number } {
+function timeRange(events: LogEvent[], options: AnalysisOptions, times?: Float64Array): { from?: number; to?: number } {
   if (options.from !== undefined && options.to !== undefined) return { from: options.from, to: options.to };
-  const finite: number[] = [];
-  for (const event of events) {
-    const time = event.timestampMs;
-    if (time !== undefined && Number.isFinite(time)) finite.push(time);
-  }
-  if (!finite.length) return { from: options.from, to: options.to };
-  // A typed array sorts numbers natively, without calling a comparator per comparison.
-  const times = Float64Array.from(finite).sort();
+  times ??= sortedTimes(events);
+  if (!times.length) return { from: options.from, to: options.to };
   let low = times[0];
   let high = times[times.length - 1];
   const trim = Math.floor(times.length * 0.005);
@@ -110,6 +108,17 @@ function timeRange(events: LogEvent[], options: AnalysisOptions): { from?: numbe
     }
   }
   return { from: options.from ?? low, to: options.to ?? high };
+}
+
+/** The events' timestamps, in ascending order. */
+function sortedTimes(events: LogEvent[]): Float64Array {
+  const finite: number[] = [];
+  for (const event of events) {
+    const time = event.timestampMs;
+    if (time !== undefined && Number.isFinite(time)) finite.push(time);
+  }
+  // A typed array sorts numbers natively, without calling a comparator per comparison.
+  return Float64Array.from(finite).sort();
 }
 
 // Strips volatile substrings (ids, numbers, paths) so structurally identical log lines
@@ -477,7 +486,9 @@ function percentile(sorted: ArrayLike<number>, share: number): number {
 }
 
 export function analyzeEvents(events: LogEvent[], options: AnalysisOptions = {}): AnalysisResult {
-  const { from, to } = timeRange(events, options);
+  // Sorted once, for the range and for the silences in it.
+  const times = sortedTimes(events);
+  const { from, to } = timeRange(events, options, times);
   const rate = Array.from({ length: 30 }, (_, bucket) => ({ bucket, count: 0 }));
   const errors = Array.from({ length: 30 }, (_, bucket) => ({ bucket, count: 0 }));
   const warnings = Array.from({ length: 30 }, (_, bucket) => ({ bucket, count: 0 }));
@@ -523,6 +534,7 @@ export function analyzeEvents(events: LogEvent[], options: AnalysisOptions = {})
     values: options.limits?.values ?? ANALYSIS_DEFAULTS.values,
   };
   const errorGroups = errorGroupList(events, { from, to }, limits.errorGroups);
+  const gaps = findGaps(times, from, to);
   const patterns = patternList(events, { from, to }, TREND_BUCKETS, limits.patterns);
   return {
     rate: rate.map((item, index) => ({ ...item, anomalous: rateAnomalies[index] })),
@@ -553,5 +565,6 @@ export function analyzeEvents(events: LogEvent[], options: AnalysisOptions = {})
     ...(options.limits
       ? { totals: { patterns: patterns.total, errorGroups: errorGroups.total, newErrorGroups: errorGroups.fresh } }
       : {}),
+    ...(gaps.length ? { gaps } : {}),
   };
 }

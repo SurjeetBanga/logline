@@ -11,6 +11,8 @@ All notable changes to Logline are documented in this file.
 - **Jump to a section in Analyze**: a bar at the top lists the sections with data (Volume, Latency, Errors, Status, Fields, Patterns) with their counts, and each one scrolls to its section. Each section header collapses its section, and collapsed sections are remembered across reloads.
 - **Filter and sort error groups and patterns**: Error groups and Log patterns have a filter box and a sort by Count, Newest, or Last seen. They apply to the rows already loaded.
 - **Copy Analyze sections**: the ⋯ menu on Error groups, Log patterns, Status codes, and each top-field section copies it as a Markdown table or CSV. **Copy summary** copies the summary tiles and the top 5 error groups.
+- **Zoom into a window in Analyze**: drag across the volume chart and choose **Zoom** to analyze only that window, without leaving the tab. While you drag, the selection says how long it lasts (`5m 12s`). A breadcrumb above the charts, `All › 10:42–10:47 › …`, names each window zoomed into, with **Back** (or Escape) to go out one level and **Reset** to show all the logs again. Refreshes as logs arrive keep the window. A reloaded panel starts from all the logs.
+- **Gaps in the logs**: Analyze finds the longest silences between logs, each longer than ten times the usual spacing between them and than five seconds. The five longest are hatched on the volume chart, named in its tooltip, and listed under it, as "No logs for 42s at 10:44:03"; choosing one zooms in to it, with a little time on either side. Agent analysis (`logline_analyze_logs`) returns them as `gaps`.
 
 ### Fixes
 

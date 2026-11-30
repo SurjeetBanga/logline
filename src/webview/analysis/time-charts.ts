@@ -1,29 +1,31 @@
 import type { AnalysisResult } from '../../core/log-analysis';
 import { create } from '../dom';
 import type { EventScope } from '../event-scope';
-import { bucketTime, count, plural, svgEl } from './chart-parts';
+import { bucketTime, count, elapsed, plural, svgEl } from './chart-parts';
 import type { createCrosshair } from './crosshair';
+import type { TimeWindow } from './zoom';
 
 type Range = AnalysisResult['range'];
+/** A range short enough that a time in it shows its seconds. */
+const SECONDS: Range = { from: 0, to: 0 };
 
 /** The Analyze tab's charts over time: volume by level, and latency, on one time axis with one crosshair. */
 export function createTimeCharts(
   scope: EventScope | undefined,
   formatClock: (ms: number, range: Range) => string,
   crosshair: ReturnType<typeof createCrosshair>,
+  /** Zoom Analyze into a window, such as one dragged out or a gap. */
+  zoom?: (window: TimeWindow) => void,
 ) {
   /** A time window is being dragged out or is waiting to be shown in Logs; drawing again would discard it. */
   let dragging = false;
   let windowSelected = false;
 
   function chartLegend(items: { className: string; label: string }[]) {
-    const legend = create('div');
-    legend.className = 'chart-legend';
+    const legend = create('div', 'chart-legend');
     for (const item of items) {
-      const entry = create('span');
-      entry.className = 'chart-legend-item';
-      const swatch = create('span');
-      swatch.className = `chart-legend-swatch ${item.className}`;
+      const entry = create('span', 'chart-legend-item');
+      const swatch = create('span', `chart-legend-swatch ${item.className}`);
       entry.append(swatch, document.createTextNode(item.label));
       legend.append(entry);
     }
@@ -31,13 +33,10 @@ export function createTimeCharts(
   }
 
   function emptySection(title: string) {
-    const section = create('section');
-    section.className = 'chart-section chart-wide';
-    const heading = create('h3');
-    heading.textContent = title;
+    const section = create('section', 'chart-section chart-wide');
+    const heading = create('h3', '', title);
     section.append(heading);
-    const empty = create('p');
-    empty.textContent = 'No data in this range.';
+    const empty = create('p', '', 'No data in this range.');
     section.append(empty);
     return section;
   }
@@ -47,15 +46,13 @@ export function createTimeCharts(
    * which would grow and shrink with the chart and be unreadable in a narrow panel.
    */
   function xAxisTicks(bucketCount: number, range: Range, xFor: (index: number) => number, width: number): HTMLElement {
-    const axis = create('div');
-    axis.className = 'chart-axis';
+    const axis = create('div', 'chart-axis');
     axis.setAttribute('aria-hidden', 'true');
     const tickEvery = Math.max(1, Math.round(bucketCount / 6));
     for (let index = 0; index < bucketCount; index += tickEvery) {
       const time = bucketTime(range, bucketCount, index);
       if (time === undefined) continue;
-      const label = create('span');
-      label.className = 'chart-axis-label';
+      const label = create('span', 'chart-axis-label');
       label.style.left = `${((xFor(index) / width) * 100).toFixed(2)}%`;
       label.textContent = formatClock(time, range);
       axis.append(label);
@@ -65,37 +62,33 @@ export function createTimeCharts(
 
   /** A chart's title, with its scale beside it in quieter text. */
   function chartHeading(title: string, scale: string): HTMLElement {
-    const heading = create('h3');
-    heading.className = 'chart-heading';
-    heading.textContent = title;
-    const note = create('span');
-    note.className = 'chart-scale';
-    note.textContent = scale;
+    const heading = create('h3', 'chart-heading', title);
+    const note = create('span', 'chart-scale', scale);
     heading.append(note);
     return heading;
   }
 
   /** The box a chart is drawn in, which holds the crosshair's tooltip over it. */
   function plot(svg: SVGElement) {
-    const box = create('div');
-    box.className = 'chart-plot';
+    const box = create('div', 'chart-plot');
     box.append(svg);
     return box;
   }
 
   // Log volume over time, stacked by level: errors, then warnings, then the rest, so a
   // spike or an error-heavy period is visible at a glance. Dragging across the bars
-  // selects a window to show in Logs; clicking one bar shows its own.
+  // selects a window to show in Logs or zoom into; clicking one bar shows its own.
+  // Silences in the logs are hatched, and listed under the chart.
   function volumeChart(
     rate: AnalysisResult['rate'],
     errors: AnalysisResult['errors'],
     range: Range,
     warnings: NonNullable<AnalysisResult['warnings']> = [],
+    gaps: NonNullable<AnalysisResult['gaps']> = [],
   ) {
     const bucketCount = rate.length;
     if (!bucketCount || !rate.some((item) => item.count > 0)) return emptySection('Volume by level');
-    const section = create('section');
-    section.className = 'chart-section chart-wide';
+    const section = create('section', 'chart-section chart-wide');
     const max = Math.max(1, ...rate.map((item) => item.count));
     section.append(chartHeading('Volume by level', `up to ${count(max)} a bar`));
     const width = 720,
@@ -152,11 +145,26 @@ export function createTimeCharts(
     // An image's parts are hidden from assistive technology, so a chart whose bars can be clicked is a group of them.
     if (svg.querySelector('[role="button"]')) svg.setAttribute('role', 'group');
     const axis = xAxisTicks(bucketCount, range, (index) => index * (barWidth + barGap) + barWidth / 2, width);
-    const selection = create('div');
-    selection.className = 'volume-selection-bar';
+    const selection = create('div', 'volume-selection-bar');
     selection.hidden = true;
     brush(svg, selection, { rate, errors, range, barWidth, barGap, plotBottom: padTop + plotHeight });
     const host = plot(svg);
+    const span = range.from !== undefined && range.to !== undefined ? range.to - range.from : 0;
+    if (!span) gaps = [];
+    for (const gap of gaps) {
+      const band = create('div', 'gap-band swatch-gap');
+      band.style.left = `${((gap.from - range.from!) / span) * 100}%`;
+      band.style.width = `${(gap.durationMs / span) * 100}%`;
+      host.append(band);
+    }
+    /** The gaps a bucket is in part of, for the tooltip. */
+    const gapsAt = (index: number) => {
+      const from = bucketTime(range, bucketCount, index)!;
+      const to = bucketTime(range, bucketCount, index + 1)!;
+      return gaps
+        .filter((gap) => gap.from < to && gap.to > from)
+        .map((gap) => ({ label: 'No logs for', value: elapsed(gap.durationMs), swatch: 'swatch-gap' }));
+    };
     crosshair.register({
       svg,
       host,
@@ -172,6 +180,7 @@ export function createTimeCharts(
         ...(rate[index].anomalous || errors[index]?.anomalous
           ? [{ label: 'Unusually high for this range', value: '' }]
           : []),
+        ...gapsAt(index),
       ],
       hint: 'Click to show these logs, or drag across bars to choose a window',
     });
@@ -182,9 +191,27 @@ export function createTimeCharts(
         { className: 'swatch-ok', label: 'info and others' },
         { className: 'swatch-warn', label: 'warnings' },
         { className: 'swatch-error', label: 'errors' },
+        ...(gaps.length ? [{ className: 'swatch-gap', label: 'no logs' }] : []),
       ]),
       selection,
     );
+    if (gaps.length && zoom) {
+      // Longest first; each zooms in to its gap, with a little on either side of it.
+      const list = create('div', 'gap-list');
+      for (const gap of gaps) {
+        const item = create(
+          'button',
+          'link-button',
+          `No logs for ${elapsed(gap.durationMs)} at ${formatClock(gap.from, SECONDS)}`,
+        );
+        item.dataset.gap = String(gap.from);
+        item.title = 'Zoom in to this gap';
+        const pad = Math.max(1000, gap.durationMs / 10);
+        scope?.listen(item, 'click', () => zoom({ from: gap.from - pad, to: gap.to + pad }));
+        list.append(item);
+      }
+      section.append(list);
+    }
     return section;
   }
 
@@ -214,13 +241,31 @@ export function createTimeCharts(
       const share = box.width ? (event.clientX - box.left) / box.width : 0;
       return Math.max(0, Math.min(bucketCount - 1, Math.floor(share * bucketCount)));
     };
+    /** Outlines the buckets from `first` to `last`, and says under the chart when they are, how long, and their logs. */
     const show = (first: number, last: number) => {
       const low = Math.min(first, last);
       const high = Math.max(first, last);
       outline.setAttribute('x', String(low * step));
       outline.setAttribute('width', String((high - low + 1) * step));
       outline.setAttribute('visibility', 'visible');
-      return [low, high] as const;
+      const from = bucketTime(range, bucketCount, low)!;
+      const to = bucketTime(range, bucketCount, high + 1)!;
+      const logs = rate.slice(low, high + 1).reduce((sum, item) => sum + item.count, 0);
+      const errorCount = chart.errors.slice(low, high + 1).reduce((sum, item) => sum + item.count, 0);
+      bar.replaceChildren(
+        create(
+          'span',
+          '',
+          `${formatClock(from, range)} – ${formatClock(to, range)} selected · ${elapsed(to - from)} · ${plural(logs, 'log')}${errorCount ? `, ${plural(errorCount, 'error')}` : ''}`,
+        ),
+      );
+      bar.hidden = false;
+      return { from, to };
+    };
+    const hide = () => {
+      windowSelected = false;
+      bar.hidden = true;
+      outline.setAttribute('visibility', 'hidden');
     };
     scope.listen(svg, 'pointerdown', (event) => {
       if (event.button !== 0) return;
@@ -234,7 +279,7 @@ export function createTimeCharts(
       dragging = false;
       if (start === undefined) return;
       start = undefined;
-      if (dragged && bar.hidden) outline.setAttribute('visibility', 'hidden');
+      if (dragged) hide();
     });
     scope.listen(svg, 'pointermove', (event) => {
       if (start === undefined) return;
@@ -248,27 +293,22 @@ export function createTimeCharts(
       const first = start;
       start = undefined;
       if (!dragged) return;
-      const [low, high] = show(first, bucketAt(event));
-      const from = bucketTime(range, bucketCount, low)!;
-      const to = bucketTime(range, bucketCount, high + 1)!;
-      const logs = rate.slice(low, high + 1).reduce((sum, item) => sum + item.count, 0);
-      const errorCount = chart.errors.slice(low, high + 1).reduce((sum, item) => sum + item.count, 0);
-      const text = create('span');
-      text.textContent = `${formatClock(from, range)} – ${formatClock(to, range)} selected · ${plural(logs, 'log')}${errorCount ? `, ${plural(errorCount, 'error')}` : ''}`;
-      const showLogs = create('button');
-      showLogs.type = 'button';
-      showLogs.textContent = 'Show in Logs';
-      showLogs.dataset.term = `timestamp:[${new Date(from).toISOString()} TO ${new Date(to).toISOString()}]`;
-      const clear = create('button');
-      clear.type = 'button';
-      clear.textContent = 'Clear';
-      scope.listen(clear, 'click', () => {
-        windowSelected = false;
-        bar.hidden = true;
-        outline.setAttribute('visibility', 'hidden');
-      });
-      bar.replaceChildren(text, showLogs, clear);
-      bar.hidden = false;
+      const window = show(first, bucketAt(event));
+      const showLogs = create('button', '', 'Show in Logs');
+      showLogs.dataset.term = `timestamp:[${new Date(window.from).toISOString()} TO ${new Date(window.to).toISOString()}]`;
+      bar.append(showLogs);
+      if (zoom) {
+        const zoomIn = create('button', '', 'Zoom');
+        zoomIn.title = 'Analyze only this window';
+        scope.listen(zoomIn, 'click', () => {
+          hide();
+          zoom(window);
+        });
+        bar.append(zoomIn);
+      }
+      const clear = create('button', '', 'Clear');
+      scope.listen(clear, 'click', hide);
+      bar.append(clear);
       windowSelected = true;
     });
     // A drag ends with a click on the bar it ended on, which must not filter to that one bar.
@@ -290,8 +330,7 @@ export function createTimeCharts(
   function latencyChart(latency: AnalysisResult['latency'], range: Range) {
     const bucketCount = latency.length;
     if (!bucketCount || !latency.some((item) => item.count > 0)) return emptySection('Latency');
-    const section = create('section');
-    section.className = 'chart-section chart-wide';
+    const section = create('section', 'chart-section chart-wide');
     const max = Math.max(1, ...latency.map((item) => Math.max(item.average, item.p95)));
     section.append(chartHeading('Latency', `up to ${count(Math.round(max))} ms`));
     // As wide as the volume chart above it, so the two share their time axis.

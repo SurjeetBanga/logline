@@ -83,7 +83,7 @@ test('volume is stacked by level, and a window dragged across it is offered to L
   svg.listeners.get('pointerup')!({ clientX: 110 });
   const bar = content.querySelectorAll('.volume-selection-bar')[0];
   assert.equal(bar.hidden, false);
-  assert.match(bar.children[0].textContent, /selected · 30 logs, 4 errors$/);
+  assert.match(bar.children[0].textContent, /selected · 3m · 30 logs, 4 errors$/);
   const showLogs = bar.children[1];
   assert.equal(
     showLogs.dataset.term,

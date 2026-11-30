@@ -6,13 +6,14 @@ import type { ViewerState } from '../state';
 import { timeZoneOption } from '../time';
 import { create } from '../dom';
 import { summaryMarkdown } from './analysis-copy';
-import { bucketTime, count, duration, percent } from './chart-parts';
+import { bucketTime, count, duration, elapsed, percent } from './chart-parts';
 import { createCrosshair } from './crosshair';
 import { createChrome } from './section-chrome';
 import { createFilters } from './section-filter';
 import { createSections } from './sections';
 import { createPaging } from './show-more';
 import { createTimeCharts } from './time-charts';
+import type { TimeWindow } from './zoom';
 
 export interface AnalysisActions {
   /** Narrow the current search by a term, such as a time range or a field value. */
@@ -25,6 +26,8 @@ export interface AnalysisActions {
   more?(): void;
   /** Save the panel's state, as collapsing a section changes it. */
   save?(): void;
+  /** Analyze only a window of time, inside the one shown. */
+  zoom?(window: TimeWindow): void;
 }
 
 /** The controls a redraw puts focus back on, by the data attribute that names them. */
@@ -40,6 +43,7 @@ const FOCUS_KEYS = [
   'summary',
   'filter',
   'sort',
+  'gap',
 ] as const;
 
 /**
@@ -98,7 +102,7 @@ export function createAnalysis(elements: Elements, state: ViewerState, actions?:
 
   const paging = createPaging();
   const crosshair = createCrosshair(scope, () => charts.dragging());
-  const charts = createTimeCharts(scope, formatClock, crosshair);
+  const charts = createTimeCharts(scope, formatClock, crosshair, actions?.zoom);
   /** The analysis drawn last, which a filter, a collapsed section or a sort draws again. */
   let last: AnalysisResult | undefined;
   let tiles: HTMLElement | undefined;
@@ -127,19 +131,12 @@ export function createAnalysis(elements: Elements, state: ViewerState, actions?:
   );
 
   function tile(label: string, value: string, detail?: string, tone?: 'error') {
-    const element = create('div');
-    element.className = tone ? `analysis-tile tone-${tone}` : 'analysis-tile';
-    const name = create('span');
-    name.className = 'tile-label';
-    name.textContent = label;
-    const number = create('strong');
-    number.className = 'tile-value';
-    number.textContent = value;
+    const element = create('div', tone ? `analysis-tile tone-${tone}` : 'analysis-tile');
+    const name = create('span', 'tile-label', label);
+    const number = create('strong', 'tile-value', value);
     element.append(name, number);
     if (detail) {
-      const note = create('span');
-      note.className = 'tile-detail';
-      note.textContent = detail;
+      const note = create('span', 'tile-detail', detail);
       element.append(note);
     }
     return element;
@@ -147,21 +144,12 @@ export function createAnalysis(elements: Elements, state: ViewerState, actions?:
 
   function span(range: AnalysisResult['range']) {
     if (range.from === undefined || range.to === undefined) return undefined;
-    const ms = range.to - range.from;
-    const minutes = ms / 60000;
-    const length =
-      minutes < 1
-        ? `${Math.max(1, Math.round(ms / 1000))} s`
-        : minutes < 120
-          ? `${Math.round(minutes)} min`
-          : `${(minutes / 60).toFixed(minutes < 600 ? 1 : 0)} h`;
-    return `${formatClock(range.from, range)} – ${formatClock(range.to, range)} · ${length}`;
+    return `${formatClock(range.from, range)} – ${formatClock(range.to, range)} · ${elapsed(range.to - range.from)}`;
   }
 
   function summaryTiles(analysis: AnalysisResult) {
     const summary = analysis.summary;
-    const tiles = create('div');
-    tiles.className = 'analysis-tiles chart-wide';
+    const tiles = create('div', 'analysis-tiles chart-wide');
     if (!summary) return tiles;
     tiles.append(tile('Logs', count(summary.events), span(analysis.range)));
     tiles.append(
@@ -243,15 +231,20 @@ export function createAnalysis(elements: Elements, state: ViewerState, actions?:
     // Volume and latency share one time axis, one under the other, so a spike lines up in both.
     content.append(
       chrome.decorate(
-        charts.volumeChart(analysis.rate ?? [], analysis.errors ?? [], analysis.range, analysis.warnings),
+        charts.volumeChart(
+          analysis.rate ?? [],
+          analysis.errors ?? [],
+          analysis.range,
+          analysis.warnings,
+          analysis.gaps,
+        ),
         'volume',
         'Volume by level',
       ),
       chrome.decorate(charts.latencyChart(analysis.latency ?? [], analysis.range), 'latency', 'Latency'),
     );
     content.append(sections.errorSection(analysis));
-    const breakdowns = create('div');
-    breakdowns.className = 'analysis-breakdowns chart-wide';
+    const breakdowns = create('div', 'analysis-breakdowns chart-wide');
     breakdowns.append(
       sections.statusSection(analysis.statusCodes ?? []),
       ...(analysis.topValues ?? []).map(sections.facetSection),
@@ -291,5 +284,5 @@ export function createAnalysis(elements: Elements, state: ViewerState, actions?:
     return Object.keys(limits).length ? limits : undefined;
   }
 
-  return { renderAnalysis, busy: charts.busy, more };
+  return { renderAnalysis, busy: charts.busy, more, formatClock };
 }

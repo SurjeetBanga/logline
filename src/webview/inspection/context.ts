@@ -130,8 +130,7 @@ export function createInspection(
         row.dataset.id = String(event.id);
         row.className = event.id === contextAnchor ? 'context-anchor' : '';
         const message = cell('');
-        const button = create('button');
-        button.className = 'context-event';
+        const button = create('button', 'context-event');
         button.dataset.id = String(event.id);
         button.textContent = `${event.id === contextAnchor ? 'Selected: ' : ''}${event.message ?? ''}${event.truncated ? ' [truncated]' : ''}`;
         message.append(button);

@@ -29,10 +29,7 @@ type PanelAction = DoctorAction | 'example' | 'trace';
 
 /** A button that acts on a finding. */
 export function doctorButton(action: PanelAction, label: string, title: string, siteId?: string): HTMLButtonElement {
-  const button = create('button');
-  button.type = 'button';
-  button.className = 'doctor-action';
-  button.textContent = label;
+  const button = create('button', 'doctor-action', label);
   button.title = title;
   button.dataset.doctorAction = action;
   if (siteId !== undefined) button.dataset.siteId = siteId;
@@ -41,16 +38,13 @@ export function doctorButton(action: PanelAction, label: string, title: string, 
 
 /** Thumbs up and down: whether this kind of finding helps, counted when usage counts are on. */
 export function feedbackButtons(code: string): HTMLElement {
-  const group = create('span');
-  group.className = 'doctor-feedback';
+  const group = create('span', 'doctor-feedback');
   group.dataset.code = code;
   for (const [helpful, name, title] of [
     [true, 'thumbsUp', 'This kind of finding is useful'],
     [false, 'thumbsDown', 'This kind of finding is not useful'],
   ] as const) {
-    const button = create('button');
-    button.type = 'button';
-    button.className = 'doctor-action doctor-vote';
+    const button = create('button', 'doctor-action doctor-vote');
     button.append(icon(name));
     button.title = title;
     button.setAttribute('aria-label', title);
@@ -123,8 +117,7 @@ export function createDoctor(
 
   function render(total: number) {
     if (!total) {
-      const empty = create('p');
-      empty.className = 'popover-empty';
+      const empty = create('p', 'popover-empty');
       empty.textContent =
         'No problems found so far. Secrets and personal data are checked in every source. Checks on log statements need log lenses (logline.logLenses) to match events to the statements in your workspace.';
       list.replaceChildren(empty);
@@ -134,39 +127,32 @@ export function createDoctor(
     for (const group of GROUPS) {
       const items = findings.filter((finding) => group.codes.includes(finding.code));
       if (!items.length) continue;
-      const section = create('section');
-      section.className = 'doctor-group';
-      const heading = create('h4');
-      heading.textContent = `${group.title} · ${items.length.toLocaleString()}`;
+      const section = create('section', 'doctor-group');
+      const heading = create('h4', '', `${group.title} · ${items.length.toLocaleString()}`);
       section.append(heading, ...items.map(item));
       sections.push(section);
     }
     if (total > findings.length) {
-      const more = create('p');
-      more.className = 'popover-description';
-      more.textContent = `Showing the first ${findings.length.toLocaleString()} of ${total.toLocaleString()} findings. The health report lists them all.`;
+      const more = create(
+        'p',
+        'popover-description',
+        `Showing the first ${findings.length.toLocaleString()} of ${total.toLocaleString()} findings. The health report lists them all.`,
+      );
       sections.push(more);
     }
     list.replaceChildren(...sections);
   }
 
   function item(finding: DoctorFindingView): HTMLElement {
-    const row = create('div');
-    row.className = `doctor-item severity-${finding.severity}`;
+    const row = create('div', `doctor-item severity-${finding.severity}`);
     if (finding.file === undefined || finding.line === undefined || finding.siteId === undefined)
       return sourceItem(finding, row);
-    const location = create('button');
-    location.type = 'button';
-    location.className = 'doctor-location';
-    location.textContent = siteLabel(finding.file, finding.line);
+    const location = create('button', 'doctor-location', siteLabel(finding.file, finding.line));
     location.title = `Open ${finding.file}:${finding.line}`;
     location.dataset.doctorAction = 'open';
     location.dataset.siteId = finding.siteId;
-    const message = create('p');
-    message.className = 'doctor-message';
-    message.textContent = finding.message;
-    const actions = create('div');
-    actions.className = 'doctor-actions';
+    const message = create('p', 'doctor-message', finding.message);
+    const actions = create('div', 'doctor-actions');
     actions.append(
       doctorButton('fix', 'Fix…', DOCTOR_ACTION_TITLES.fix, finding.siteId),
       doctorButton('showEvents', 'Show events', DOCTOR_ACTION_TITLES.showEvents, finding.siteId),
@@ -178,14 +164,9 @@ export function createDoctor(
 
   // No statement to open or fix: name the source and offer the latest event that carried the value.
   function sourceItem(finding: DoctorFindingView, row: HTMLElement): HTMLElement {
-    const location = create('span');
-    location.className = 'doctor-location doctor-source';
-    location.textContent = finding.source ?? 'Unknown source';
-    const message = create('p');
-    message.className = 'doctor-message';
-    message.textContent = finding.message;
-    const actions = create('div');
-    actions.className = 'doctor-actions';
+    const location = create('span', 'doctor-location doctor-source', finding.source ?? 'Unknown source');
+    const message = create('p', 'doctor-message', finding.message);
+    const actions = create('div', 'doctor-actions');
     if (finding.eventId !== undefined) {
       const example = doctorButton(
         'example',
@@ -217,9 +198,7 @@ export function createDoctor(
     return true;
   }
   function thanks(): HTMLElement {
-    const text = create('span');
-    text.className = 'doctor-thanks';
-    text.textContent = 'Thanks';
+    const text = create('span', 'doctor-thanks', 'Thanks');
     return text;
   }
 

@@ -1,5 +1,24 @@
 import { analysis } from './data';
-import { expect, test } from './panel';
+import { expect, test, type Panel } from './panel';
+
+const { from } = analysis.analysis.range;
+/** The populated Analyze view, with a silence of 3m 20s at 12:06:40 and a shorter one. */
+const withGaps = {
+  ...analysis,
+  analysis: {
+    ...analysis.analysis,
+    gaps: [
+      { from: from + 400_000, to: from + 600_000, durationMs: 200_000 },
+      { from: from + 1_000_000, to: from + 1_030_000, durationMs: 30_000 },
+    ],
+  },
+};
+/** Answers the panel's latest analysis request. */
+async function answer(panel: Panel, message: typeof withGaps = withGaps) {
+  const requests = (await panel.posted()).filter((posted) => posted.type === 'analysis');
+  await panel.post({ ...message, requestId: requests.at(-1)!.requestId });
+  return requests.at(-1)!;
+}
 
 // The Analyze tab's section chrome: collapsing, the jump bar, the filter, and the copy menu.
 
@@ -100,5 +119,82 @@ test.describe('the Analyze sections', () => {
     await page.keyboard.press('Enter');
     await expect(csv).toHaveCount(0);
     await expect(button, 'choosing returns focus to the button').toBeFocused();
+  });
+
+  test('a window dragged out zooms in, with a breadcrumb that Back and Escape leave', async ({ openPanel }) => {
+    const panel = await openPanel();
+    const { page } = panel;
+    await page.getByRole('tab', { name: 'Analyze' }).click();
+    await answer(panel, analysis as typeof withGaps);
+    const zoomBar = page.getByRole('navigation', { name: 'Zoom' });
+    await expect(zoomBar).toBeHidden();
+    const volume = page.locator('#analysisContent .volume-chart');
+    /** Drags across the chart from a tenth of its width to two fifths, and holds the button down. */
+    const drag = async () => {
+      await volume.scrollIntoViewIfNeeded();
+      const box = (await volume.boundingBox())!;
+      const y = box.y + box.height / 2;
+      await page.mouse.move(box.x + box.width * 0.1, y);
+      await page.mouse.down();
+      await page.mouse.move(box.x + box.width * 0.4, y, { steps: 4 });
+    };
+    await drag();
+    const selection = page.locator('#analysisContent .volume-selection-bar');
+    await expect(selection, 'its length shows while dragging').toContainText(/selected · \d+m ·/);
+    await page.mouse.up();
+    await selection.getByRole('button', { name: 'Zoom' }).click();
+    const zoomed = await answer(panel, analysis as typeof withGaps);
+    expect(zoomed.from).toBeGreaterThan(from);
+    expect(zoomed.to).toBeLessThan(analysis.analysis.range.to);
+    await expect(zoomBar).toBeVisible();
+    await expect(zoomBar).toContainText(/^All › \d\d:\d\d–\d\d:\d\d/);
+    const back = zoomBar.getByRole('button', { name: 'Back' });
+    await expect(back, 'Back takes focus').toBeFocused();
+    await panel.fits('zoomed into a window');
+    // A menu open takes Escape for itself; then Escape goes back a level, out to all the logs.
+    await page.locator('[data-section="errors"] .menu-button').click();
+    await expect(page.getByRole('menuitem', { name: 'Copy as Markdown' })).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('menuitem', { name: 'Copy as Markdown' })).toHaveCount(0);
+    await expect(zoomBar).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(zoomBar).toBeHidden();
+    const all = await answer(panel, analysis as typeof withGaps);
+    expect(all.from).toBeUndefined();
+    expect(all.requestId).toBe(Number(zoomed.requestId) + 1);
+    // Back, by keyboard, leaves focus in Analyze.
+    await drag();
+    await page.mouse.up();
+    await selection.getByRole('button', { name: 'Zoom' }).click();
+    await answer(panel, analysis as typeof withGaps);
+    await expect(back).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(zoomBar).toBeHidden();
+    await answer(panel, analysis as typeof withGaps);
+    await expect(page.locator('#analysisContent .jump-chip').first()).toBeFocused();
+  });
+
+  test('gaps are hatched and listed under the volume chart, and one zooms in to it', async ({ openPanel }) => {
+    const panel = await openPanel();
+    const { page } = panel;
+    await page.getByRole('tab', { name: 'Analyze' }).click();
+    await answer(panel);
+    await expect(page.locator('#analysisContent .gap-band')).toHaveCount(2);
+    const gap = page.getByRole('button', { name: /^No logs for 3m 20s at \d\d:\d\d:\d\d$/ });
+    await expect(gap).toBeVisible();
+    await expect(page.getByRole('button', { name: /^No logs for 30s at / })).toBeVisible();
+    // The tooltip names the gap under the pointer.
+    const volume = page.locator('#analysisContent .volume-chart');
+    const box = (await volume.boundingBox())!;
+    await page.mouse.move(box.x + box.width * (500 / 1_440), box.y + box.height / 2);
+    await expect(page.locator('#analysisContent .chart-tooltip')).toContainText('No logs for3m 20s');
+    await panel.fits('gaps under the volume chart');
+    await gap.click();
+    const zoomed = await answer(panel);
+    expect(zoomed.from).toBe(from + 400_000 - 20_000);
+    expect(zoomed.to).toBe(from + 600_000 + 20_000);
+    await expect(page.getByRole('navigation', { name: 'Zoom' })).toBeVisible();
+    await page.getByRole('navigation', { name: 'Zoom' }).getByRole('button', { name: 'Reset' }).click();
+    await expect(page.getByRole('navigation', { name: 'Zoom' })).toBeHidden();
   });
 });
