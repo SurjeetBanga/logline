@@ -8,6 +8,7 @@ import { create } from '../dom';
 import { summaryMarkdown } from './analysis-copy';
 import { bucketTime, count, duration, elapsed, percent } from './chart-parts';
 import { createCrosshair } from './crosshair';
+import { createOperations, MIN_OPERATIONS } from './operations';
 import { createChrome } from './section-chrome';
 import { createFilters } from './section-filter';
 import { createSections } from './sections';
@@ -28,6 +29,8 @@ export interface AnalysisActions {
   save?(): void;
   /** Analyze only a window of time, inside the one shown. */
   zoom?(window: TimeWindow): void;
+  /** Show a trace in the Traces tab. */
+  openTrace?(traceId: string): void;
 }
 
 /** The controls a redraw puts focus back on, by the data attribute that names them. */
@@ -56,6 +59,11 @@ export function createAnalysis(elements: Elements, state: ViewerState, actions?:
     const investigate = (event.target as Element).closest?.<HTMLElement>('.group-investigate');
     if (investigate?.classList.contains('group-investigate')) {
       actions?.investigate?.(Number(investigate.dataset.id), investigate.dataset.query || undefined);
+      return;
+    }
+    const trace = (event.target as Element).closest?.<HTMLElement>('.op-trace');
+    if (trace?.classList.contains('op-trace')) {
+      actions?.openTrace?.(trace.dataset.trace!);
       return;
     }
     const target = (event.target as Element).closest?.<HTMLElement | SVGElement>('[data-term], [data-source]');
@@ -129,6 +137,7 @@ export function createAnalysis(elements: Elements, state: ViewerState, actions?:
     chrome,
     filters,
   );
+  const operations = createOperations(paging, chrome, () => actions?.more?.(), redraw);
 
   function tile(label: string, value: string, detail?: string, tone?: 'error') {
     const element = create('div', tone ? `analysis-tile tone-${tone}` : 'analysis-tile');
@@ -206,6 +215,11 @@ export function createAnalysis(elements: Elements, state: ViewerState, actions?:
     return [
       { id: 'volume', label: 'Volume', on: analysis.rate?.some((item) => item.count > 0) },
       { id: 'latency', label: 'Latency', on: analysis.latency?.some((item) => item.count > 0) },
+      {
+        id: 'operations',
+        label: `Requests ${count(analysis.totals?.operations ?? analysis.operations?.length ?? 0)}`,
+        on: (analysis.operations?.length ?? 0) >= MIN_OPERATIONS,
+      },
       { id: 'errors', label: `Errors ${count(groups)}`, on: groups },
       { id: 'status', label: 'Status', on: analysis.statusCodes?.length },
       { id: `values:${analysis.topValues?.[0]?.field}`, label: 'Fields', on: analysis.topValues?.length },
@@ -243,6 +257,8 @@ export function createAnalysis(elements: Elements, state: ViewerState, actions?:
       ),
       chrome.decorate(charts.latencyChart(analysis.latency ?? [], analysis.range), 'latency', 'Latency'),
     );
+    const requests = operations.section(analysis);
+    if (requests) content.append(requests);
     content.append(sections.errorSection(analysis));
     const breakdowns = create('div', 'analysis-breakdowns chart-wide');
     breakdowns.append(
@@ -281,6 +297,8 @@ export function createAnalysis(elements: Elements, state: ViewerState, actions?:
     if (patterns) limits.patterns = patterns;
     if (errorGroups) limits.errorGroups = errorGroups;
     if (values) limits.values = values;
+    const requests = paging.wanted('operations');
+    if (requests) limits.operations = requests;
     return Object.keys(limits).length ? limits : undefined;
   }
 

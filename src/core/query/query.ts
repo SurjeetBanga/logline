@@ -382,6 +382,59 @@ function readField(event: LogEvent, field: string): FieldValue {
   return event.fields && Object.hasOwn(event.fields, field) ? event.fields[field] : undefined;
 }
 
+const EVENT_PROPERTIES = new Set([
+  'id',
+  'timestampMs',
+  'level',
+  'message',
+  'stream',
+  'timestamp',
+  'serverId',
+  'server',
+  'sessionId',
+  'taskName',
+  'taskType',
+  'taskState',
+  'dependencies',
+  'dependencyState',
+  'exitReason',
+  'time',
+]);
+
+/**
+ * Reads the first number an event has for any of these fields or their aliases, as `getField` would find
+ * them, with the aliases worked out once rather than for every event. For a loop over many events.
+ */
+export function numberReader(fields: readonly string[]): (event: LogEvent) => number | undefined {
+  const names = [...new Set(fields.flatMap((field) => [field, ...(groupFor(field) ?? [])]))];
+  const special = names.filter((name) => EVENT_PROPERTIES.has(name));
+  const plain = names.filter((name) => !EVENT_PROPERTIES.has(name));
+  const number = (value: FieldValue) => {
+    if (value === undefined || value === null || value === '') return undefined;
+    const result = typeof value === 'number' ? value : Number(value);
+    return Number.isFinite(result) ? result : undefined;
+  };
+  return (event) => {
+    const values = event.fields;
+    if (values)
+      for (const name of plain) {
+        if (!Object.hasOwn(values, name)) continue;
+        const result = number(values[name]);
+        if (result !== undefined) return result;
+      }
+    for (const name of special) {
+      const result = number(readField(event, name));
+      if (result !== undefined) return result;
+    }
+    if (values?.tags === undefined) return undefined;
+    for (const field of fields) {
+      const result = number(tagValue(event, field));
+      if (result !== undefined) return result;
+    }
+    return undefined;
+  };
+}
+
 export function getField(event: LogEvent, field: string): FieldValue {
   const direct = readField(event, field);
   if (direct !== undefined) return direct;

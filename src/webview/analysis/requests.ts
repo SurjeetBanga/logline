@@ -24,6 +24,8 @@ export function createAnalysisView(
   /** A source's name, by its id. */
   sourceLabel: (id: string) => string,
   save: () => void,
+  /** Shows a trace in the Traces tab. */
+  openTrace: (traceId: string) => void,
 ) {
   /** What the line above Analyze says: a note, such as why a filter was not added, stays until the next request. */
   let status: 'loading' | 'ready' | 'note' | 'error' = 'loading';
@@ -59,6 +61,7 @@ export function createAnalysisView(
       more: () => request(true),
       save,
       zoom: (window) => zoom.push(window),
+      openTrace,
     },
     scope,
   );

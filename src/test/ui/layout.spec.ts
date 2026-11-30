@@ -1,4 +1,4 @@
-import { aiCallDetail, aiCalls, analysis, snapshot, spanDetail, traceDetail, traces } from './data';
+import { aiCallDetail, aiCalls, analysis, snapshot, spanDetail, traceDetail, traces, withOperations } from './data';
 import type { Page } from '@playwright/test';
 import { expect, test } from './panel';
 
@@ -272,6 +272,20 @@ test('a populated Analyze view fits', async ({ openPanel }) => {
   // The page never grows; the view scrolls inside itself, down to the last group.
   await page.locator('#analysisContent .group-row').last().scrollIntoViewIfNeeded();
   await panel.fits('Analyze scrolled to its end');
+});
+
+test('a populated Analyze view with a Requests table fits', async ({ openPanel }) => {
+  const panel = await openPanel();
+  const { page } = panel;
+  const long = `GET /api/v2/organizations/${'very-long-segment/'.repeat(6)}details`;
+  const operations = withOperations.analysis.operations.map((item, index) =>
+    index ? item : { ...item, operation: long },
+  );
+  await page.getByRole('tab', { name: 'Analyze' }).click();
+  await panel.post({ ...withOperations, analysis: { ...withOperations.analysis, operations } });
+  await expect(page.locator('#analysisContent .op-row').first(), 'the table is drawn').toBeVisible();
+  await expect(page.locator('#analysisContent .op-trace').first()).toBeVisible();
+  await panel.fits('a Requests table with a long operation');
 });
 
 test('Analyze zoomed into a window, with gaps listed, fits', async ({ openPanel }) => {

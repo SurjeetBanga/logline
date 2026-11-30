@@ -1,11 +1,14 @@
+import { createRequestTracker, type OperationStat } from './analysis-requests';
 import { findGaps, type LogGap } from './analysis-gaps';
 import { ANALYSIS_DEFAULTS, type AnalysisLimits } from './analysis-limits';
+import { maskVariables } from './mask-variables';
 import { extractExceptions } from './errors/exceptions';
-import { canonicalField, getField } from './query/query';
+import { canonicalField, numberReader } from './query/query';
 import type { LogEvent } from './types';
 
 export type { LogGap } from './analysis-gaps';
 export type { AnalysisLimits } from './analysis-limits';
+export type { OperationStat } from './analysis-requests';
 
 interface AnalysisOptions {
   from?: number;
@@ -76,8 +79,10 @@ export interface AnalysisResult {
   range: { from?: number; to?: number };
   summary?: AnalysisSummary;
   topValues?: FieldValues[];
-  /** How many patterns and error groups there are, beyond those listed. */
-  totals?: { patterns: number; errorGroups: number; newErrorGroups: number };
+  /** How many patterns, error groups, and request operations there are, beyond those listed. */
+  totals?: { patterns: number; errorGroups: number; newErrorGroups: number; operations: number };
+  /** Request operations such as `GET /orders/*`, with the most request time first; left out when there are none. */
+  operations?: OperationStat[];
   /** The longest silences between logs in the range, longest first; left out when there are none. */
   gaps?: LogGap[];
 }
@@ -151,19 +156,6 @@ export function patternText(message: string): string {
   return maskVariables(message, '*', '*', '*').replace(/\*(?:\s*\*)+/g, '*');
 }
 
-function maskVariables(message: string, id: string, number: string, path: string): string {
-  let text = message.trim();
-  // Each replace rescans the whole string, so skip the ones whose pattern
-  // cannot possibly fire. Most log lines carry no path and no hex id at all.
-  if (HAS_HEX.test(text)) text = text.replace(/[0-9a-f]{8,}(?:-[0-9a-f]{4,})*/gi, id);
-  // Numbers with units (`48ms`, `1.5s`, `200KB`) vary as much as bare ones.
-  if (HAS_DIGIT.test(text)) text = text.replace(/\d+(?:[.,:]\d+)*(?:[a-zµ]{1,3}\b|%)?/gi, number);
-  if (text.includes('/') || text.includes('\\')) text = text.replace(/([A-Za-z]:)?[\\/]?[^\s:]+[\\/][^\s:]+/g, path);
-  return text.replace(/\s+/g, ' ');
-}
-const HAS_HEX = /[0-9a-f]{8}/i;
-const HAS_DIGIT = /\d/;
-
 /** A search for a normalized template: each literal run between its placeholders, in the message. */
 export function templateQuery(template: string): string | undefined {
   const literals = template
@@ -206,23 +198,14 @@ function flagAnomalies(values: number[]): boolean[] {
   return values.map((value) => value >= 3 && value > threshold);
 }
 
-const STATUS_FIELDS = ['statusCode', 'status'];
-const DURATION_FIELDS = ['durationMs', 'duration'];
-
-function numericField(event: LogEvent, names: readonly string[]): number | undefined {
-  for (const name of names) {
-    const value = getField(event, name);
-    if (value === undefined || value === null || value === '') continue;
-    const number = typeof value === 'number' ? value : Number(value);
-    if (Number.isFinite(number)) return number;
-  }
-  return undefined;
-}
+// The status and duration fields, with their aliases resolved once: they are read for every event analysed.
+const statusOf = numberReader(['statusCode', 'status']);
+const durationOf = numberReader(['durationMs', 'duration']);
 
 /** An event Analyze counts as an error: logged at error or fatal, or with an HTTP status of 500 or more. */
 export function isErrorEvent(event: LogEvent, status?: number): boolean {
   if (['error', 'fatal'].includes(String(event.level).toLowerCase())) return true;
-  status ??= numericField(event, STATUS_FIELDS);
+  status ??= statusOf(event);
   return status !== undefined && status >= 500;
 }
 
@@ -436,6 +419,29 @@ function facetFields(events: LogEvent[]): string[] {
   return chosen;
 }
 
+/** Whether `a` ranks above `b`: more often, then alphabetically. */
+const ranksAbove = (a: [string, number], b: [string, number]) =>
+  a[1] > b[1] || (a[1] === b[1] && a[0].localeCompare(b[0]) < 0);
+
+/**
+ * The `limit` most frequent values, most frequent first and ties alphabetical: the same as sorting them all and
+ * taking the first `limit`, without sorting a field's every value when most of them are near-unique.
+ */
+export function topCounts(counts: Map<string, number>, limit: number): [string, number][] {
+  const top: [string, number][] = [];
+  if (limit <= 0) return top;
+  for (const entry of counts) {
+    if (top.length === limit) {
+      if (!ranksAbove(entry, top[limit - 1])) continue;
+      top.pop();
+    }
+    let at = top.length;
+    while (at > 0 && ranksAbove(entry, top[at - 1])) at--;
+    top.splice(at, 0, entry);
+  }
+  return top;
+}
+
 function topValues(events: LogEvent[], limit: number, counted: boolean): FieldValues[] {
   const facets: FieldValues[] = [];
   const sources = new Map<string, { label: string; count: number }>();
@@ -471,10 +477,7 @@ function topValues(events: LogEvent[], limit: number, counted: boolean): FieldVa
       field,
       label: field,
       total,
-      values: [...counts]
-        .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
-        .slice(0, limit)
-        .map(([value, count]) => ({ value, count })),
+      values: topCounts(counts, limit).map(([value, count]) => ({ value, count })),
       ...(counted ? { distinct: counts.size } : {}),
     });
   }
@@ -496,12 +499,13 @@ export function analyzeEvents(events: LogEvent[], options: AnalysisOptions = {})
   const latencies: number[] = [];
   const status = new Map<string, number>();
   const sources = new Set<string>();
+  const requests = createRequestTracker();
   let errorCount = 0;
   let outside = 0;
   for (const event of events) {
-    const code = numericField(event, STATUS_FIELDS);
+    const code = statusOf(event);
     const error = isErrorEvent(event, code);
-    const latency = numericField(event, DURATION_FIELDS);
+    const latency = durationOf(event);
     if (error) errorCount++;
     if (latency !== undefined) latencies.push(latency);
     if (code !== undefined) {
@@ -510,6 +514,7 @@ export function analyzeEvents(events: LogEvent[], options: AnalysisOptions = {})
     }
     if (event.serverId !== undefined) sources.add(event.serverId);
     const index = bucketOf(event.timestampMs, from, to, 30);
+    requests.add(event, error, code, latency);
     if (index < 0) {
       outside++;
       continue;
@@ -532,7 +537,9 @@ export function analyzeEvents(events: LogEvent[], options: AnalysisOptions = {})
     patterns: options.limits?.patterns ?? ANALYSIS_DEFAULTS.patterns,
     errorGroups: options.limits?.errorGroups ?? ANALYSIS_DEFAULTS.errorGroups,
     values: options.limits?.values ?? ANALYSIS_DEFAULTS.values,
+    operations: options.limits?.operations ?? ANALYSIS_DEFAULTS.operations,
   };
+  const operations = requests.result(limits.operations);
   const errorGroups = errorGroupList(events, { from, to }, limits.errorGroups);
   const gaps = findGaps(times, from, to);
   const patterns = patternList(events, { from, to }, TREND_BUCKETS, limits.patterns);
@@ -563,8 +570,16 @@ export function analyzeEvents(events: LogEvent[], options: AnalysisOptions = {})
     },
     topValues: topValues(events, limits.values, !!options.limits),
     ...(options.limits
-      ? { totals: { patterns: patterns.total, errorGroups: errorGroups.total, newErrorGroups: errorGroups.fresh } }
+      ? {
+          totals: {
+            patterns: patterns.total,
+            errorGroups: errorGroups.total,
+            newErrorGroups: errorGroups.fresh,
+            operations: operations.total,
+          },
+        }
       : {}),
     ...(gaps.length ? { gaps } : {}),
+    ...(operations.operations.length ? { operations: operations.operations } : {}),
   };
 }
