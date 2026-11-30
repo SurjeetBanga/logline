@@ -361,6 +361,7 @@ test('message router counts views, exports for AI, finding votes, and how a tour
     { type: 'doctorFeedback', code: 'noisy' },
     { type: 'tourEnded', finished: false },
     { type: 'panelError' },
+    { type: 'panelError', kind: 'TypeError', rejected: false, line: 2, column: 4518 },
   ])
     await handleMessage(service, send, message);
   assert.deepEqual(counted, [
@@ -371,8 +372,9 @@ test('message router counts views, exports for AI, finding votes, and how a tour
     ['exported_for_ai', undefined],
     ['vote', 'noisy', true],
     ['tour', { step: 'skipped' }],
-    // A failure in the panel's own script is counted by kind alone.
+    // A failure in the panel's own script is counted by its type and where in viewer.js, never its message.
     ['error', { area: 'panel', code: 'script_failed' }],
+    ['error', { area: 'panel', code: 'script_failed', kind: 'TypeError', rejected: false, line: 2, column: 4518 }],
   ]);
 });
 

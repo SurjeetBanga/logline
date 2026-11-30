@@ -356,9 +356,11 @@ async function route(services: MessageServices, send: (message: HostMessage) => 
     case 'import':
       await transfer.importLogs();
       return;
-    case 'panelError':
-      services.usage?.record('error', { area: 'panel', code: 'script_failed' });
+    case 'panelError': {
+      const { type: _, ...failure } = msg;
+      services.usage?.record('error', { area: 'panel', code: 'script_failed', ...failure });
       return;
+    }
     case 'details':
     case 'copy': {
       const event = store.find(msg.id);

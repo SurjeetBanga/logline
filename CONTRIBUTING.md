@@ -23,6 +23,8 @@ Press **F5** and choose **Run Logline** to start an Extension Development Host w
 
 The webview's source is `src/webview/`. `npm run compile` bundles it into `media/viewer.js`, which is committed: rebuild and commit it with your change. CI fails if it is out of date.
 
+A failure in the panel's own script is reported in usage data with the line and column in `media/viewer.js` where it was thrown. To find its source, check out the version that reported it and run `node scripts/build.mjs --locate <line>:<column>`, which prints the file, line, and column in `src/` without writing anything.
+
 ## Checks
 
 | Command | What it does |

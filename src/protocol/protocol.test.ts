@@ -303,6 +303,30 @@ test('the welcome choice and panel width are read only when they are valid', () 
     assert.equal(parseViewRequest({ type: 'panelSize', width }), undefined);
 });
 
+test('a panel failure keeps only a known error type, a flag, and positions in range', () => {
+  assert.deepEqual(
+    parseViewRequest({ type: 'panelError', kind: 'TypeError', rejected: false, line: 2, column: 4518 }),
+    {
+      type: 'panelError',
+      kind: 'TypeError',
+      rejected: false,
+      line: 2,
+      column: 4518,
+    },
+  );
+  assert.deepEqual(
+    parseViewRequest({
+      type: 'panelError',
+      kind: 'card declined for jane',
+      rejected: 'yes',
+      line: 1.5,
+      column: 123456789012,
+      message: 'boom',
+    }),
+    { type: 'panelError' },
+  );
+});
+
 test('About dialog actions are a known button, and carry nothing else', () => {
   assert.deepEqual(parseViewRequest({ type: 'aboutAction', action: 'sponsor' }), {
     type: 'aboutAction',

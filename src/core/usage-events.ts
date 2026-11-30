@@ -2,6 +2,7 @@
 // property is checked against a rule here, so a caller cannot send a string the
 // schema does not name: log text, queries, paths, names, and hosts have no rule.
 import type { ConnectionType } from './connections/connections';
+import { MAX_POSITION, PANEL_ERROR_KINDS } from './panel-errors';
 import { BUILT_IN_FIELDS, type ParsedQuery } from './query/query';
 
 /** Where usage counts are sent: PostHog's EU region. */
@@ -30,7 +31,8 @@ type Rule =
   | { kind: 'bytes' }
   | { kind: 'percent' }
   | { kind: 'version' }
-  | { kind: 'setting' };
+  | { kind: 'setting' }
+  | { kind: 'position' };
 
 const oneOf = (...values: string[]): Rule => ({ kind: 'enum', values });
 const listOf = (...values: string[]): Rule => ({ kind: 'list', values });
@@ -39,6 +41,8 @@ const COUNT: Rule = { kind: 'count' };
 const MS: Rule = { kind: 'ms' };
 const DURATION: Rule = { kind: 'duration' };
 const PERCENT: Rule = { kind: 'percent' };
+/** A line or column in the panel's own bundled script, which names a place in Logline's code and nothing else. */
+const POSITION: Rule = { kind: 'position' };
 
 export const CONNECTION_TYPES: readonly ConnectionType[] = [
   'sqlite',
@@ -408,6 +412,12 @@ export const USAGE_EVENTS: Record<string, Record<string, Rule>> = {
     area: oneOf(...ERROR_AREAS),
     code: oneOf(...ERROR_CODES),
     command: { kind: 'enum', values: (vocabulary) => vocabulary.commands },
+    // For a failure in the panel's own script: its type, whether it was a rejected promise, and where in the
+    // released viewer.js it was thrown, which maps back to the source with that version's build.
+    kind: oneOf(...PANEL_ERROR_KINDS),
+    rejected: BOOL,
+    line: POSITION,
+    column: POSITION,
   },
   session_summary: {
     active_minutes: DURATION,
@@ -637,6 +647,10 @@ function check(
       return typeof value === 'number' ? percentBucket(value) : undefined;
     case 'version':
       return typeof value === 'string' && VERSION.test(value) ? value : undefined;
+    case 'position':
+      return Number.isInteger(value) && (value as number) >= 0 && (value as number) <= MAX_POSITION
+        ? (value as number)
+        : undefined;
     case 'setting': {
       const key = properties.key;
       const setting = typeof key === 'string' ? vocabulary.settings.get(key) : undefined;
