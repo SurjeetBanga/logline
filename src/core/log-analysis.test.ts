@@ -132,6 +132,20 @@ test('patterns and error groups carry a search for their events and say when the
   assert.equal(templateQuery('<n> <id>'), undefined, 'nothing literal to search for');
 });
 
+test('a search for a group or pattern finds its logs when the message has runs of spaces', () => {
+  nextId = 0;
+  // An agent's tool call is its tool, command and outcome, two spaces apart.
+  const events = Array.from({ length: 3 }, (_, i) =>
+    event(`Bash  cat > /tmp/notes-${i}.md <<'EOF'  exit 1`, { level: 'error', at: i }),
+  );
+  const [group] = groupErrors(events);
+  const [pattern] = findPatterns(events);
+  assert.equal(group.query, 'message:"bash" message:"cat" message:"eof" message:"exit"');
+  for (const query of [group.query!, pattern.query!])
+    assert.equal(events.filter((item) => matchesQuery(item, query)).length, 3, query);
+  assert.equal(templateQuery('failed to fetch user <n>', 'Failed to fetch user 7'), 'message:"failed to fetch user"');
+});
+
 test('limits choose how many patterns, error groups, and values are listed, and the totals count them all', () => {
   nextId = 0;
   const events = Array.from({ length: 300 }, (_, i) =>

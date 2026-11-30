@@ -190,7 +190,7 @@ export class LogSiteLinks {
           query ??
           (failure
             ? `kind:test-failure test:${JSON.stringify(failure.test)}`
-            : templateQuery(normalizeMessage(message))),
+            : templateQuery(normalizeMessage(message), message)),
         location: place ?? (site ? `${site.file}:${site.line}` : undefined),
         serverId: event.serverId,
         ...(failure?.ci ? { ci: failure.ci } : {}),

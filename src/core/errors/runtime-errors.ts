@@ -160,7 +160,7 @@ export class RuntimeErrorTracker {
           lastId: event.id,
           query: failure
             ? `kind:test-failure test:${JSON.stringify(failure.test)}`
-            : templateQuery(normalizeMessage(found.message)),
+            : templateQuery(normalizeMessage(found.message), found.message),
           ...(failure ? { test: failure.test } : {}),
           ...(failure?.ci ? { ci: failure.ci } : {}),
         };

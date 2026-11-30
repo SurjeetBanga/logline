@@ -275,8 +275,20 @@ test.describe('the Analyze sections', () => {
     await page.getByRole('tab', { name: 'Analyze' }).click();
     await answer(panel, analysis as typeof withGaps);
     const content = page.locator('#analysisContent');
+    // The form opens right under the volume chart, even with its section collapsed, in view and ready to type in.
     await content.getByRole('button', { name: '+ Series' }).click();
-    await content.getByRole('textbox', { name: 'Search to chart, such as cache miss' }).fill('cache miss');
+    const query = content.getByRole('textbox', { name: 'Search to chart, such as cache miss' });
+    await expect(query).toBeFocused();
+    await expect(query).toBeInViewport();
+    await expect(
+      content.locator('[data-section="volume"] + [data-section="series"]'),
+      'right under Volume',
+    ).toBeVisible();
+    await content.getByRole('button', { name: 'Series', exact: true }).click();
+    await expect(query).toBeHidden();
+    await content.getByRole('button', { name: '+ Series' }).click();
+    await expect(query).toBeFocused();
+    await query.fill('cache miss');
     await content.getByRole('button', { name: 'Add', exact: true }).click();
     /** Answers the latest request with a spike at bucket 10 for each series it asks for. */
     const chart = async () => {

@@ -170,10 +170,16 @@ export function patternText(message: string): string {
   return maskVariables(message, '*', '*', '*').replace(/\*(?:\s*\*)+/g, '*');
 }
 
-/** A search for a normalized template: each literal run between its placeholders, in the message. */
-export function templateQuery(template: string): string | undefined {
+/**
+ * A search for a normalized template: each literal run between its placeholders, in the message. A template has its
+ * whitespace collapsed, so a run is kept whole only where `example`, a message it came from, has it word for word;
+ * elsewhere, as across the two spaces between a tool and its command, its words are searched for apart.
+ */
+export function templateQuery(template: string, example?: string): string | undefined {
+  const text = example?.toLowerCase();
   const literals = template
     .split(/<(?:n|id|path)>/)
+    .flatMap((part) => (text === undefined ? [part] : phrases(part, text)))
     .map((part) => part.replace(/^[^a-z0-9]+|[^a-z0-9]+$/g, ''))
     .filter((part) => part.length >= 3)
     .sort((a, b) => b.length - a.length)
@@ -184,6 +190,18 @@ export function templateQuery(template: string): string | undefined {
     .sort((a, b) => template.indexOf(a) - template.indexOf(b))
     .map((part) => `message:${JSON.stringify(part)}`)
     .join(' ');
+}
+
+/** A template's literal run as the longest runs of its words that `text` holds word for word. */
+function phrases(part: string, text: string): string[] {
+  if (text.includes(part)) return [part];
+  const found: string[] = [];
+  for (const word of part.split(' ')) {
+    const longer = found.length ? `${found.at(-1)} ${word}` : undefined;
+    if (longer && text.includes(longer)) found[found.length - 1] = longer;
+    else found.push(word);
+  }
+  return found;
 }
 
 // Groups errors by exception type + originating stack frame when a stack trace is
@@ -299,7 +317,7 @@ function errorGroupList(events: LogEvent[], options: AnalysisOptions, limit: num
         ...group,
         pattern: patternText(group.message),
         isNew: firstSeenLate(group.first, from, to),
-        query: templateQuery(normalizeMessage(group.message)),
+        query: templateQuery(normalizeMessage(group.message), group.message),
       })),
   };
 }
@@ -346,7 +364,7 @@ function patternList(events: LogEvent[], options: AnalysisOptions, trendBuckets:
         ...pattern,
         pattern: patternText(pattern.message),
         isNew: firstSeenLate(pattern.first, from, to),
-        query: templateQuery(pattern.key),
+        query: templateQuery(pattern.key, pattern.message),
       })),
   };
 }
