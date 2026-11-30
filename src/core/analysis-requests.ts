@@ -59,15 +59,28 @@ function operationQuery(operation: string): string | undefined {
   return route.startsWith('/') && /^[^\s"'()\\]+$/.test(route) ? `path:${route}` : undefined;
 }
 
+// Analysis runs again on every refresh, over mostly the same retained events, so each event's operation
+// (or that it names none) is remembered with the event, and released with it.
+const eventOperations = new WeakMap<LogEvent, string | null>();
+
+function eventOperation(event: LogEvent): string | null {
+  let key = eventOperations.get(event);
+  if (key === undefined) {
+    const operation = mayBeRequest(event) ? requestOperation(event) : undefined;
+    key = operation ? operationKey(operation) : null;
+    eventOperations.set(event, key);
+  }
+  return key;
+}
+
 /** Collects the request operations of the events it is given, one at a time, as the analysis loop visits them. */
 export function createRequestTracker() {
   const groups = new Map<string, Group>();
   let allMs = 0;
   return {
     add(event: LogEvent, error: boolean, status: number | undefined, duration: number | undefined) {
-      const operation = mayBeRequest(event) ? requestOperation(event) : undefined;
-      if (!operation) return;
-      const key = operationKey(operation);
+      const key = eventOperation(event);
+      if (!key) return;
       let group = groups.get(key);
       if (!group) {
         group = {
