@@ -106,8 +106,12 @@ export function createChrome(
           save();
           redraw();
         }
-        const target = view()?.querySelector(`[data-section="${id}"]`);
-        target?.scrollIntoView({ block: 'start' });
+        const target = view()?.querySelector<HTMLElement>(`[data-section="${id}"]`);
+        if (!target) return;
+        // The section lands just under the bar, however many lines the bar wraps to.
+        const height = view()?.querySelector<HTMLElement>('.analysis-nav')?.offsetHeight;
+        if (height) target.style.scrollMarginTop = `${height + 8}px`;
+        target.scrollIntoView({ block: 'start' });
       });
       bar.append(chip);
     }
