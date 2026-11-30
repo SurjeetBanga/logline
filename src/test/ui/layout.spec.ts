@@ -21,6 +21,14 @@ import { expect, test } from './panel';
 /** The first row of a table's body, under its header row. */
 const firstRow = (page: Page, table: string) => page.getByRole('table', { name: table }).getByRole('row').nth(1);
 
+/** The Analyze view scrolls down only: at every panel width its charts and tables fit across it. */
+async function fitsAcross(page: Page, step: string): Promise<void> {
+  const { scrollWidth, clientWidth } = await page
+    .locator('#analysisContent')
+    .evaluate(({ scrollWidth, clientWidth }) => ({ scrollWidth, clientWidth }));
+  expect(scrollWidth, `${step}: Analyze is ${scrollWidth}px wide in ${clientWidth}px`).toBeLessThanOrEqual(clientWidth);
+}
+
 test('every tab fits the panel without scrolling the page', async ({ openPanel }) => {
   const panel = await openPanel();
   await panel.fits('Logs');
@@ -279,6 +287,7 @@ test('a populated Analyze view fits', async ({ openPanel }) => {
   await panel.post(analysis);
   await expect(page.locator('#analysisContent .group-row').first(), 'the groups are drawn').toBeVisible();
   await panel.fits('a populated Analyze view');
+  await fitsAcross(page, 'a populated Analyze view');
   // The page never grows; the view scrolls inside itself, down to the last group.
   await page.locator('#analysisContent .group-row').last().scrollIntoViewIfNeeded();
   await panel.fits('Analyze scrolled to its end');
@@ -296,6 +305,7 @@ test('a populated Analyze view with a Requests table fits', async ({ openPanel }
   await expect(page.locator('#analysisContent .op-row').first(), 'the table is drawn').toBeVisible();
   await expect(page.locator('#analysisContent .op-trace').first()).toBeVisible();
   await panel.fits('a Requests table with a long operation');
+  await fitsAcross(page, 'a Requests table with a long operation');
 });
 
 test('Analyze with series and the series form open fits, with a long search', async ({ openPanel }) => {
@@ -327,6 +337,7 @@ test('Analyze with series and the series form open fits, with a long search', as
   await expect(section.getByRole('combobox', { name: 'What to chart' })).toBeVisible();
   await section.scrollIntoViewIfNeeded();
   await panel.fits('series, with the form open');
+  await fitsAcross(page, 'series, with the form open');
 });
 
 test('what sets errors apart fits, with a long value', async ({ openPanel }) => {
@@ -338,6 +349,7 @@ test('what sets errors apart fits, with a long value', async ({ openPanel }) => 
   await expect(section.locator('.bar-row').first(), 'the values are drawn').toBeVisible();
   await section.scrollIntoViewIfNeeded();
   await panel.fits('what sets errors apart');
+  await fitsAcross(page, 'what sets errors apart');
 });
 
 test('Analyze zoomed into a window, with gaps listed, fits', async ({ openPanel }) => {
@@ -363,6 +375,7 @@ test('Analyze zoomed into a window, with gaps listed, fits', async ({ openPanel 
   await expect(page.getByRole('navigation', { name: 'Zoom' })).toBeVisible();
   await expect(page.locator('#analysisContent .gap-list')).toBeVisible();
   await panel.fits('Analyze zoomed, with gaps listed');
+  await fitsAcross(page, 'Analyze zoomed, with gaps listed');
 });
 
 test('a section expanded with Show more fits, scrolls inside itself, and stays expanded as it refreshes', async ({

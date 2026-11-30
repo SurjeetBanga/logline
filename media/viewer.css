@@ -2231,10 +2231,11 @@ select {
 }
 .analysis-content {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(250px, 100%), 1fr));
   gap: 12px;
   overflow: auto;
   flex: 1;
+  container: analysis / inline-size;
 }
 .chart-section {
   min-width: 0;
@@ -2575,6 +2576,10 @@ select {
   gap: 2px 16px;
   margin-top: 4px;
 }
+.gap-list button {
+  white-space: normal;
+  text-align: left;
+}
 .latency-line {
   fill: none;
   stroke-width: 1.5;
@@ -2662,7 +2667,7 @@ select {
 }
 .analysis-breakdowns {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));
   gap: 12px;
 }
 /* Each chart and breakdown sits on a quiet card, like the summary tiles. */
@@ -2842,6 +2847,13 @@ select {
   text-align: left;
   text-overflow: ellipsis;
 }
+/* Too narrow for its columns, the table scrolls sideways in its own box rather than widening the tab. */
+.op-table {
+  overflow-x: auto;
+}
+.op-table > * {
+  min-width: min-content;
+}
 .op-table [role='cell'] {
   display: block;
 }
@@ -2942,6 +2954,51 @@ select {
 }
 .sparkline-bar.empty {
   opacity: 0.25;
+}
+/* In a side bar, a group's message takes a line of its own under its count, share and trend. */
+@container analysis (max-width: 420px) {
+  .chart-heading,
+  .section-sort {
+    flex-wrap: wrap;
+  }
+  .group-row {
+    flex-wrap: wrap;
+    row-gap: 0;
+  }
+  .group-row .group-body {
+    flex-basis: 100%;
+    order: 1;
+  }
+}
+/* In the narrowest side bar, a group keeps its count and message, and Investigate goes below them. */
+@container analysis (max-width: 320px) {
+  .group-row .group-share,
+  .group-row .sparkline {
+    display: none;
+  }
+  .group-row .level {
+    width: auto;
+  }
+  .group-item:has(> .group-investigate) {
+    flex-wrap: wrap;
+  }
+  .group-investigate {
+    margin-left: auto;
+  }
+  /* A value that sets errors apart takes a line, with its bar and how much more common under it. */
+  [data-section='contrast'] .bar-row {
+    flex-wrap: wrap;
+    row-gap: 2px;
+  }
+  [data-section='contrast'] .bar-label {
+    flex-basis: 100%;
+  }
+  [data-section='contrast'] .bar-count {
+    flex-shrink: 1;
+    min-width: 0;
+    white-space: normal;
+    text-align: left;
+  }
 }
 button {
   padding: 4px 12px;
