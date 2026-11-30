@@ -150,14 +150,23 @@ export function normalizeMessage(message: string): string {
 // template is remembered with the event itself, so it is released when the event is.
 const eventTemplates = new WeakMap<LogEvent, string>();
 
+/** Events whose message has whitespace its template collapses, so a search for them matches any whitespace. */
+const spacedEvents = new WeakSet<LogEvent>();
+
 /** The normalized template of an event's message, `message` being the event's own first line. */
 function eventTemplate(event: LogEvent, message: string): string {
   let template = eventTemplates.get(event);
   if (template === undefined) {
     template = normalizeMessage(message);
     eventTemplates.set(event, template);
+    if (irregularSpace(message)) spacedEvents.add(event);
   }
   return template;
+}
+
+/** Whether a message has whitespace its template collapses: a run of it, or a tab. */
+export function irregularSpace(message: string): boolean {
+  return /\s\s|[^\S ]/.test(message);
 }
 
 /** A message's first line, without copying a message that has only one. */
@@ -172,36 +181,45 @@ export function patternText(message: string): string {
 
 /**
  * A search for a normalized template: each literal run between its placeholders, in the message. A template has its
- * whitespace collapsed, so a run is kept whole only where `example`, a message it came from, has it word for word;
- * elsewhere, as across the two spaces between a tool and its command, its words are searched for apart.
+ * whitespace collapsed, so when `spaced`, because a message it came from has a run of spaces or a tab, as between
+ * the tool and the command of an agent's tool call, a run of words matches them with any whitespace between.
  */
-export function templateQuery(template: string, example?: string): string | undefined {
-  const text = example?.toLowerCase();
-  const literals = template
-    .split(/<(?:n|id|path)>/)
-    .flatMap((part) => (text === undefined ? [part] : phrases(part, text)))
-    .map((part) => part.replace(/^[^a-z0-9]+|[^a-z0-9]+$/g, ''))
-    .filter((part) => part.length >= 3)
+export function templateQuery(template: string, spaced = false): string | undefined {
+  const literals = [
+    ...new Set(
+      template
+        .split(/<(?:n|id|path)>/)
+        .map((part) => part.replace(/^[^a-z0-9]+|[^a-z0-9]+$/g, ''))
+        .filter((part) => part.length >= 3),
+    ),
+  ]
     .sort((a, b) => b.length - a.length)
     .slice(0, 4);
   if (literals.join('').length < 4) return undefined;
   // In template order, so the search reads like the message.
   return literals
     .sort((a, b) => template.indexOf(a) - template.indexOf(b))
-    .map((part) => `message:${JSON.stringify(part)}`)
+    .map((part) => `message:${spaced && part.includes(' ') ? spacedPattern(part) : JSON.stringify(part)}`)
     .join(' ');
 }
 
-/** A template's literal run as the longest runs of its words that `text` holds word for word. */
-function phrases(part: string, text: string): string[] {
-  if (text.includes(part)) return [part];
-  const found: string[] = [];
-  for (const word of part.split(' ')) {
-    const longer = found.length ? `${found.at(-1)} ${word}` : undefined;
-    if (longer && text.includes(longer)) found[found.length - 1] = longer;
-    else found.push(word);
-  }
-  return found;
+/** A run of words as a regular expression that allows any whitespace between them. */
+function spacedPattern(part: string): string {
+  const words = part.split(/ +/).map((word) =>
+    // A quote would open a quoted term in the search box, so it is written as its code.
+    word.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&').replaceAll('"', '\\x22'),
+  );
+  return `/${words.join('\\s+')}/i`;
+}
+
+/** The most templates a group's search lists, one search each, before it searches for its first alone. */
+const MAX_GROUP_TEMPLATES = 4;
+
+/** A search for the logs of any of a group's templates, the first being its example's. */
+function groupQuery(templates: string[], spaced: boolean): string | undefined {
+  if (templates.length > MAX_GROUP_TEMPLATES) return templateQuery(templates[0], spaced);
+  const queries = templates.map((template) => templateQuery(template, spaced)).filter((query) => query !== undefined);
+  return queries.length ? queries.join(' OR ') : undefined;
 }
 
 // Groups errors by exception type + originating stack frame when a stack trace is
@@ -270,6 +288,10 @@ function errorGroupList(events: LogEvent[], options: AnalysisOptions, limit: num
   // The same error is often logged both with and without its stack. Plain
   // occurrences join the stack group with the same message when exactly one exists.
   const byMessage = new Map<string, Set<string>>();
+  // The templates of each group's messages, which differ in a group keyed by its stack, and the groups with a
+  // message whose whitespace its template collapses: both shape the group's search.
+  const templates = new Map<string, Set<string>>();
+  const spaced = new Set<string>();
   for (const event of events) {
     const message = firstLine(String(event.message ?? event.raw ?? ''));
     if (!message || !isErrorEvent(event)) continue;
@@ -287,6 +309,10 @@ function errorGroupList(events: LogEvent[], options: AnalysisOptions, limit: num
     if (bucket >= 0) group.trend![bucket]++;
     groups.set(key, group);
     const normalized = eventTemplate(event, message);
+    if (spacedEvents.has(event)) spaced.add(key);
+    const shapes = templates.get(key);
+    if (!shapes) templates.set(key, new Set([normalized]));
+    else if (shapes.size <= MAX_GROUP_TEMPLATES) shapes.add(normalized);
     if (location) {
       const keys = byMessage.get(normalized) ?? new Set();
       keys.add(key);
@@ -303,6 +329,7 @@ function errorGroupList(events: LogEvent[], options: AnalysisOptions, limit: num
     if (group.first !== undefined) owner.first = Math.min(owner.first ?? group.first, group.first);
     if (group.last !== undefined) owner.last = Math.max(owner.last ?? group.last, group.last);
     owner.trend = owner.trend!.map((value, index) => value + group.trend![index]);
+    if (spaced.has(key)) spaced.add(owner.key);
     groups.delete(key);
   }
   let fresh = 0;
@@ -317,7 +344,7 @@ function errorGroupList(events: LogEvent[], options: AnalysisOptions, limit: num
         ...group,
         pattern: patternText(group.message),
         isNew: firstSeenLate(group.first, from, to),
-        query: templateQuery(normalizeMessage(group.message), group.message),
+        query: groupQuery([...templates.get(group.key)!], spaced.has(group.key)),
       })),
   };
 }
@@ -338,10 +365,12 @@ export function findPatterns(
 function patternList(events: LogEvent[], options: AnalysisOptions, trendBuckets: number, limit: number) {
   const { from, to } = timeRange(events, options);
   const groups = new Map<string, LogPattern>();
+  const spaced = new Set<string>();
   for (const event of events) {
     const message = firstLine(String(event.message ?? event.raw ?? ''));
     if (!message) continue;
     const key = eventTemplate(event, message);
+    if (spacedEvents.has(event)) spaced.add(key);
     const pattern: LogPattern = groups.get(key) ?? {
       key,
       message,
@@ -364,7 +393,7 @@ function patternList(events: LogEvent[], options: AnalysisOptions, trendBuckets:
         ...pattern,
         pattern: patternText(pattern.message),
         isNew: firstSeenLate(pattern.first, from, to),
-        query: templateQuery(pattern.key, pattern.message),
+        query: templateQuery(pattern.key, spaced.has(pattern.key)),
       })),
   };
 }

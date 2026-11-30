@@ -48,6 +48,8 @@ export function createSeries(
   chrome: ReturnType<typeof createChrome>,
   /** Draws the tab again. */
   redraw: () => void,
+  /** Saves the panel's state. */
+  persist: () => void,
   /** Saves the series and analyzes again. */
   changed: () => void,
   /** The current search, which a new series starts from. */
@@ -60,14 +62,21 @@ export function createSeries(
   let reveal: 'section' | 'form' | undefined;
   const newId = () => `${Date.now().toString(36)}${state.series.length}`;
 
+  /** Opens the Series section, which was perhaps collapsed, and keeps it open after a reload. */
+  function expand() {
+    if (state.collapsedSections.delete('series')) persist();
+  }
+
   function open(spec?: Partial<SeriesSpec>) {
-    draft = {
-      id: spec?.id,
-      query: spec ? (spec.query ?? '') : search(),
-      measure: spec?.field ? `${spec.measure}:${spec.field}` : 'count',
-    };
+    // + Series while a new series is being written keeps what was typed.
+    if (spec || !draft || draft.id)
+      draft = {
+        id: spec?.id,
+        query: spec ? (spec.query ?? '') : search(),
+        measure: spec?.field ? `${spec.measure}:${spec.field}` : 'count',
+      };
     // The form is in the section even when it was collapsed, and below the fold of a short panel.
-    state.collapsedSections.delete('series');
+    expand();
     reveal = 'form';
     redraw();
   }
@@ -100,7 +109,7 @@ export function createSeries(
       changed();
       analyzed = true;
     }
-    state.collapsedSections.delete('series');
+    expand();
     reveal = 'section';
     redraw();
     return analyzed;
@@ -215,7 +224,10 @@ export function createSeries(
       reveal === 'form' ? '[data-filter="series"]' : '[data-toggle="series"]',
     );
     if (reveal && target) {
-      target.focus();
+      // Focus without the browser's own scroll, which could leave the target under the sticky bar of chips.
+      target.focus({ preventScroll: true });
+      const height = view()?.querySelector<HTMLElement>('.analysis-nav')?.offsetHeight;
+      if (height) target.style.scrollMarginTop = `${height + 8}px`;
       target.scrollIntoView({ block: 'nearest' });
     }
     reveal = undefined;

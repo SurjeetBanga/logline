@@ -140,10 +140,48 @@ test('a search for a group or pattern finds its logs when the message has runs o
   );
   const [group] = groupErrors(events);
   const [pattern] = findPatterns(events);
-  assert.equal(group.query, 'message:"bash" message:"cat" message:"eof" message:"exit"');
+  assert.equal(group.query, String.raw`message:/bash\s+cat/i message:/eof'\s+exit/i`);
   for (const query of [group.query!, pattern.query!])
     assert.equal(events.filter((item) => matchesQuery(item, query)).length, 3, query);
-  assert.equal(templateQuery('failed to fetch user <n>', 'Failed to fetch user 7'), 'message:"failed to fetch user"');
+  assert.equal(templateQuery('failed to fetch user <n>'), 'message:"failed to fetch user"');
+  assert.equal(templateQuery('failed to fetch user <n>', true), String.raw`message:/failed\s+to\s+fetch\s+user/i`);
+});
+
+test('a spaced search keeps short words and word order, so it finds no other pattern', () => {
+  nextId = 0;
+  const listed = [event('Bash  ls  exit 0'), event('Bash  ls  exit 0')];
+  const other = [event('Bash  echo hi  exit 0'), event('Bash  exit  ls 0')];
+  const pattern = findPatterns([...listed, ...other]).find((item) => item.key === 'bash ls exit <n>')!;
+  assert.equal(pattern.query, String.raw`message:/bash\s+ls\s+exit/i`);
+  assert.deepEqual(
+    [...listed, ...other].filter((item) => matchesQuery(item, pattern.query!)),
+    listed,
+  );
+  // Five aligned words are one run, not four of five words.
+  const [aligned] = findPatterns([event('INFO   worker   started   queue   orders')]);
+  assert.equal(aligned.query, String.raw`message:/info\s+worker\s+started\s+queue\s+orders/i`);
+  // A quote is written as its code, so the term does not open a quoted one.
+  assert.equal(templateQuery('said "hi" (x)', true), String.raw`message:/said\s+\x22hi\x22\s+\(x/i`);
+  assert.ok(matchesQuery(event('said\t"hi" (x)'), templateQuery('said "hi" (x)', true)!));
+  // A run repeated is searched for once.
+  assert.equal(templateQuery('retry <n> retry <n> upstream timeout'), 'message:"retry" message:"upstream timeout"');
+});
+
+test("a group's search finds its members whatever their spacing, and every message of a stack group", () => {
+  nextId = 0;
+  const members = [event('Bash cat x exit 1', { level: 'error' }), event('Bash  cat x  exit 1', { level: 'error' })];
+  const [group] = groupErrors(members);
+  assert.equal(group.count, 2);
+  assert.equal(members.filter((item) => matchesQuery(item, group.query!)).length, 2, group.query);
+
+  const at = (message: string) => {
+    const stack = `TypeError: ${message}\n    at load (/srv/cart.js:40:7)`;
+    return event(message, { level: 'error', raw: stack, fields: { stack } });
+  };
+  const thrown = [at('Cannot read properties of undefined'), at('cart.items is not iterable')];
+  const [stacked] = groupErrors(thrown);
+  assert.equal(stacked.count, 2);
+  assert.equal(thrown.filter((item) => matchesQuery(item, stacked.query!)).length, 2, stacked.query);
 });
 
 test('limits choose how many patterns, error groups, and values are listed, and the totals count them all', () => {

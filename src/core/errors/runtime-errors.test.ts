@@ -58,6 +58,10 @@ test('the tracker counts each error by its line and follows retention', () => {
     [1, 41, 2, 2, 2000],
   );
   assert.ok(older.query, 'the error has a search for its events');
+  // A later occurrence spaced apart from the first widens the search to any whitespace.
+  const spaced = new RuntimeErrorTracker();
+  spaced.process([failure(1, 40, 'cart is empty'), failure(2, 40, 'cart  is empty')]);
+  assert.match(spaced.list()[0].query!, /cart\\s\+is\\s\+empty/);
   // Already counted events are skipped.
   assert.equal(tracker.process([failure(2)]), false);
   const revision = tracker.revision;
