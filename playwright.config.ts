@@ -20,6 +20,8 @@ export default defineConfig({
   testDir: 'src/test/ui',
   snapshotPathTemplate: '{testDir}/__screenshots__/{platform}/{arg}{ext}',
   fullyParallel: true,
+  // A worker per core in CI: the default of half the cores runs two on GitHub's four-core Linux runner, doubling the run.
+  workers: process.env.CI ? '100%' : undefined,
   forbidOnly: Boolean(process.env.CI),
   retries: process.env.CI ? 1 : 0,
   reporter: process.env.CI ? [['github'], ['html', { open: 'never' }]] : [['list'], ['html', { open: 'never' }]],
