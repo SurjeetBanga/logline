@@ -1877,7 +1877,7 @@
     "re2-wasm": "^1.0.2"
   },
   "overrides": {
-    "minimatch": "^11.0.1",
+    "minimatch": "^11.0.8",
     "ovsx": {
       "@vscode/vsce": "$@vscode/vsce"
     },
