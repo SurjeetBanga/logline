@@ -9,6 +9,8 @@
     // The terminal, ANSI and log parsers match control characters on purpose.
     "eslint/no-control-regex": "off",
     // Callbacks taken from plain objects and interfaces that declare members with method syntax; false positives here.
-    "typescript/unbound-method": "off"
+    "typescript/unbound-method": "off",
+    // `void` here marks a read as deliberate: forcing a reflow, using a compile-time check, a terse test callback.
+    "typescript/no-meaningless-void-operator": "off"
   }
 }
