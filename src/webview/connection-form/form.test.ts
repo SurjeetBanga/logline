@@ -593,6 +593,98 @@ test('Cloud Logging takes a project and a filter, signs in with gcloud, and need
   assert.equal(form.save().disabled, false);
 });
 
+test('GitHub Actions takes a repository or its address, an optional branch, and needs no token or table', () => {
+  const form = setup();
+  form.init();
+  form.radio('type', 'github-actions').fire('change');
+  assert.ok(form.$('.type-card.selected').textContent.startsWith('GitHub Actions'));
+  assert.equal(form.$('#field-password'), null, 'VS Code signs in to GitHub, so no token is asked for');
+  assert.match(form.$('.details').textContent, /GitHub account VS Code is signed in to/);
+  form.type('#field-repository', 'https://github.com/octo-org/shop.git');
+  assert.equal(form.$('#field-label').value, 'shop');
+  form.type('#field-branch', 'not a branch');
+  assert.equal(form.$('#error-branch').hidden, true, 'an error waits until the field is left');
+  form.$('#field-branch').fire('blur');
+  assert.equal(form.$('#error-branch').hidden, false);
+  form.button(/Test connection/).fire('click');
+  assert.equal(form.sent.filter((message) => message.type === 'test').length, 0, 'a bad branch is not tested');
+  form.type('#field-branch', '');
+  form.button(/Test connection/).fire('click');
+  assert.equal(
+    (form.sent.at(-1) as Extract<FormRequest, { type: 'test' }>).draft.repository,
+    'https://github.com/octo-org/shop.git',
+  );
+  form.receive({ type: 'tested', ok: true, detail: 'GitHub Actions · octo-org/shop' });
+  assert.match(form.$('.logs').textContent, /need no table/);
+  assert.equal(form.save().disabled, false);
+});
+
+test('GitLab CI reads its GitLab from the project address, and a token is optional', () => {
+  const form = setup();
+  form.init();
+  form.radio('type', 'gitlab-ci').fire('change');
+  assert.ok(form.$('.type-card.selected').textContent.startsWith('GitLab CI'));
+  assert.ok(form.$('#field-password'), 'an access token for a private project');
+  form.type('#field-repository', 'https://gitlab.example.com/my-group/sub/shop/-/pipelines');
+  assert.equal(form.$('#field-label').value, 'shop');
+  // A GitLab URL that names another host than the project's address is refused.
+  form.type('#field-url', 'https://gitlab.com');
+  form.button(/Test connection/).fire('click');
+  assert.equal(form.sent.filter((message) => message.type === 'test').length, 0);
+  assert.match(form.$('.test-status').textContent, /This project is on gitlab\.example\.com/);
+  form.type('#field-url', '');
+  form.button(/Test connection/).fire('click');
+  assert.equal(form.sent.at(-1)?.type, 'test', 'a public project is tested without a token');
+  form.receive({ type: 'tested', ok: true, detail: 'GitLab CI · my-group/sub/shop' });
+  assert.match(form.$('.logs').textContent, /need no table/);
+  assert.equal(form.save().disabled, false);
+});
+
+test('Loki takes a URL, a user and token, a tenant, and a stream selector', () => {
+  const form = setup();
+  form.init();
+  form.radio('type', 'loki').fire('change');
+  assert.ok(form.$('.type-card.selected').textContent.startsWith('Loki'));
+  form.type('#field-url', 'http://localhost:3100');
+  assert.equal(form.$('#field-label').value, 'local', 'a Loki on this machine is named local');
+  form.type('#field-url', 'https://logs-prod-012.grafana.net');
+  assert.equal(form.$('#field-label').value, 'prod');
+  form.type('#field-user', '123456');
+  form.type('#field-password', ['glc', 'x'.repeat(20)].join('_'));
+  form.type('#field-tenant', 'team-a');
+  form.type('#field-selector', 'not a selector');
+  form.$('#field-selector').fire('blur');
+  assert.equal(form.$('#error-selector').hidden, false);
+  form.button(/Test connection/).fire('click');
+  assert.equal(form.sent.filter((message) => message.type === 'test').length, 0);
+  form.type('#field-selector', '{job="api"}');
+  form.button(/Test connection/).fire('click');
+  const sent = form.sent.at(-1) as Extract<FormRequest, { type: 'test' }>;
+  assert.equal(sent.draft.tenant, 'team-a');
+  assert.equal(sent.draft.selector, '{job="api"}');
+  form.receive({ type: 'tested', ok: true, detail: 'Loki · 12 labels' });
+  assert.match(form.$('.logs').textContent, /need no table/);
+  assert.equal(form.save().disabled, false);
+});
+
+test('Datadog can use another API URL and sign in with an access token', () => {
+  const form = setup();
+  form.init({ sites: ['datadoghq.com', 'datadoghq.eu'] });
+  form.radio('type', 'datadog').fire('change');
+  assert.equal(form.$('#field-site'), null, 'a listed site needs no URL');
+  form.choose('#field-site-choice', 'other');
+  form.type('#field-site', 'https://datadog-proxy.example.com');
+  form.radio('keyKind', 'token').fire('change');
+  assert.equal(form.$('#field-apiKey'), null, 'a token replaces the two keys');
+  form.button(/Test connection/).fire('click');
+  assert.equal(form.sent.filter((message) => message.type === 'test').length, 0, 'the token is required');
+  form.type('#field-token', ['ddapp', 'x'.repeat(24)].join('_'));
+  form.button(/Test connection/).fire('click');
+  const sent = form.sent.at(-1) as Extract<FormRequest, { type: 'test' }>;
+  assert.equal(sent.draft.site, 'https://datadog-proxy.example.com');
+  assert.equal(sent.draft.keyKind, 'token');
+});
+
 test('a field changed while a test runs makes its answer stale, and a name does not', () => {
   const form = setup();
   form.init();
