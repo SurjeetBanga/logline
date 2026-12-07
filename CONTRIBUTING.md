@@ -21,7 +21,7 @@ Press **F5** and choose **Run Logline** to start an Extension Development Host w
 
 [ARCHITECTURE.md](ARCHITECTURE.md) describes the layers, who owns what state, and how the host and the webview talk. The layer rules are enforced: `src/architecture.test.ts` fails when, for example, code in `src/core` imports `vscode`. It also fails when a source file grows past 800 lines: split it into modules instead of raising the limit.
 
-The webview's source is `src/webview/`. `npm run compile` bundles it into `media/viewer.js`, which is committed: rebuild and commit it with your change. CI fails if it is out of date.
+The webview's source is `src/webview/`. `npm run compile` bundles the Logs panel into `media/viewer.js` and the side bar's Overview (`src/webview/overview/`) into `media/overview.js`, both committed: rebuild and commit it with your change. CI fails if it is out of date.
 
 A failure in the panel's own script is reported in usage data with the line and column in `media/viewer.js` where it was thrown. To find its source, check out the version that reported it and run `node scripts/build.mjs --locate <line>:<column>`, which prints the file, line, and column in `src/` without writing anything.
 
@@ -85,7 +85,7 @@ By contributing, you agree that your contributions are licensed under the [MIT L
 
 ## Releases
 
-To release, open a pull request from a branch named `release/<version>` (the Release run is titled after its merge commit, "Merge pull request #N from SurjeetBanga/release/<version>") that sets the new version in `package.json` (`npm version <version> --no-git-tag-version`), renames `## Unreleased` in `CHANGELOG.md` to `## <version> — <date>`, and updates the guide's cards and the release highlights in `src/vscode/onboarding/guide-content.ts` (keep their section IDs aligned with the guide); a patch release only sets the version and dates the changelog, without guide highlights. When the panel looks different, run `npm run screenshots` to refresh the README's images in `media/readme/`. Merge it last, after every other pull request for the release, so the commit the tag points to is the release's own merge. After it merges, tag the merge commit and push the tag:
+To release, open a pull request from a branch named `release/<version>` (the Release run is titled after its merge commit, "Merge pull request #N from SurjeetBanga/release/<version>") that sets the new version in `package.json` (`npm version <version> --no-git-tag-version`), renames `## Unreleased` in `CHANGELOG.md` to `## <version> — <date>`, and updates the guide's cards in `src/vscode/onboarding/guide-content.ts` and the release highlights in `src/vscode/onboarding/guide-releases.ts` (keep their section IDs aligned with the guide, and mark the sections with new cards `isNew`); a patch release only sets the version and dates the changelog, without guide highlights. When the panel looks different, run `npm run screenshots` to refresh the README's images in `media/readme/`. Merge it last, after every other pull request for the release, so the commit the tag points to is the release's own merge. After it merges, tag the merge commit and push the tag:
 
 ```sh
 git tag v<version> origin/main

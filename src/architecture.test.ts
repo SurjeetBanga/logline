@@ -67,8 +67,6 @@ const MAX_LINES = 800;
 const LARGE_FILES: Record<string, number> = {
   'vscode/agent/agent-access.ts': 1100,
   'vscode/connections/connections.ts': 1100,
-  // The guide's text, one entry per topic.
-  'vscode/onboarding/guide-content.ts': 1100,
   'vscode/usage.ts': 1000,
   'core/code/log-sites.ts': 1000,
   'vscode/editor/log-doctor.ts': 900,

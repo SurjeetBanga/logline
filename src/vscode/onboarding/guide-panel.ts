@@ -1,7 +1,8 @@
 import { existsSync } from 'node:fs';
 import * as vscode from 'vscode';
 import { webviewHtml } from '../webview-html';
-import { GUIDE_CARDS, GUIDE_KEYS, GUIDE_RELEASES, GUIDE_SECTIONS, type GuideProgress } from './guide-content';
+import { GUIDE_CARDS, GUIDE_KEYS, GUIDE_SECTIONS, type GuideProgress } from './guide-content';
+import { GUIDE_RELEASES } from './guide-releases';
 
 type GuideSection = 'guide' | 'whatsNew';
 type GuideMessage =
