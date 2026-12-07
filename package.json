@@ -1445,7 +1445,7 @@
             "default": 1000,
             "minimum": 100,
             "maximum": 50000,
-            "description": "Most logs one search fetches from a CloudWatch, Loki, Elasticsearch, or Cloud Logging connection, and one tail read. The newest matching logs are kept.",
+            "description": "Most logs one search fetches from a CloudWatch, Loki, Elasticsearch, Cloud Logging, GitHub Actions, or GitLab CI connection, and one tail read. The newest matching logs are kept.",
             "order": 4
           },
           "logline.connectionPollSeconds": {

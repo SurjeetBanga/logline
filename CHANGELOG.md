@@ -8,6 +8,10 @@ All notable changes to Logline are documented in this file.
 
 - **Build provenance on each GitHub release**: every release attaches `logline-<version>.vsix.intoto.jsonl`, the signed provenance that records the workflow and commit that built the VSIX. Check a download with `gh attestation verify`, as "Verifying a release" in SECURITY.md describes.
 
+### Fixes
+
+- **The row limit of a GitHub Actions or GitLab CI search is described**: `logline.logServiceMaxRows` also limits how many job-log lines one search of a GitHub Actions or GitLab CI connection keeps (the newest 1,000 that match, by default), and its description now says so. The usage reference also gains a table of every command and the range each numeric setting accepts.
+
 ## 1.24.0 — 2026-11-30
 
 ### Changes
