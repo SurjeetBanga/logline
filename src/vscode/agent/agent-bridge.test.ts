@@ -716,6 +716,8 @@ test('the MCP server tells its window an agent arrived, or every window why it f
       params: { clientInfo: { name: 'cursor-vscode' } },
     });
     await server.handle({ jsonrpc: '2.0', method: 'notifications/initialized' });
+    // An agent may ask for the tools more than once; the window hears it once.
+    for (const id of [3, 4]) await server.handle({ jsonrpc: '2.0', id, method: 'tools/list' });
     const call = (await server.handle({
       jsonrpc: '2.0',
       id: 2,
@@ -726,7 +728,14 @@ test('the MCP server tells its window an agent arrived, or every window why it f
   };
 
   const found = await run('/work/api/src', [api, web]);
-  assert.deepEqual(found.told, [[1, { client: 'cursor-vscode', matched: true, reason: 'ok' }]], 'once, to its window');
+  assert.deepEqual(
+    found.told,
+    [
+      [1, { client: 'cursor-vscode', matched: true, reason: 'ok' }],
+      [1, { client: 'cursor-vscode', matched: true, reason: 'ok', listed: true }],
+    ],
+    'once, to its window, and once more when the agent asked for the tools',
+  );
   assert.deepEqual(found.calls, [1]);
 
   const lost = await run('/elsewhere', [api, web]);
@@ -751,7 +760,10 @@ test('the MCP server tells its window an agent arrived, or every window why it f
 
   const only = await run('/', [api], { unexpanded: true });
   assert.deepEqual(only.calls, [1], "an editor's own agent with one Logline window reads that window");
-  assert.deepEqual(only.told, [[1, { client: 'cursor-vscode', matched: true, reason: 'ok' }]]);
+  assert.deepEqual(only.told, [
+    [1, { client: 'cursor-vscode', matched: true, reason: 'ok' }],
+    [1, { client: 'cursor-vscode', matched: true, reason: 'ok', listed: true }],
+  ]);
   assert.equal((await run('/', [api])).calls.length, 0, 'but an agent started elsewhere still does not');
 
   assert.deepEqual((await run('/work/api', [])).told, [], 'with no window, there is no one to tell');
@@ -776,6 +788,8 @@ test("a window hears an MCP server's greeting with its token only, and runs no t
   const window = JSON.parse(readFileSync(join(directory, `${process.pid}.json`), 'utf8')) as BridgeWindow;
   await sendHello(window, { client: 'claude-code', matched: false, reason: 'other_folder', folder: '/elsewhere' });
   await sendHello({ ...window, token: 'wrong' }, { client: 'x', matched: true, reason: 'ok' });
+  await sendHello(window, { client: 'codex', matched: true, reason: 'ok', listed: true });
+  await sendHello(window, { matched: true, reason: 'ok', listed: 'yes' } as unknown as BridgeHello);
   const odd = await new Promise<string>((resolve) => {
     const socket = createConnection(window.port, '127.0.0.1');
     let data = '';
@@ -784,7 +798,11 @@ test("a window hears an MCP server's greeting with its token only, and runs no t
     socket.on('close', () => resolve(data));
   });
   assert.match(odd, /not understood/);
-  assert.deepEqual(heard, [{ client: 'claude-code', matched: false, reason: 'other_folder', folder: '/elsewhere' }]);
+  assert.deepEqual(heard, [
+    { client: 'claude-code', matched: false, reason: 'other_folder', folder: '/elsewhere' },
+    { client: 'codex', matched: true, reason: 'ok', listed: true },
+    { matched: true, reason: 'ok' },
+  ]);
   assert.equal(ran, 0);
   await bridge.stop();
   // A window that is gone does not hold the server up.

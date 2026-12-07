@@ -243,7 +243,10 @@ test('the panel entry starts the viewer and reports the first failure of its own
   window.listeners.get('error')!({ type: 'error', message: 'boom at token=abc', error: new TypeError('boom') });
   window.listeners.get('unhandledrejection')!({ type: 'unhandledrejection', reason: new Error('later') });
   const reports = messages.filter((message) => message.type === 'panelError');
-  assert.deepEqual(JSON.parse(JSON.stringify(reports)), [{ type: 'panelError', kind: 'TypeError', rejected: false }]);
+  // With the tab shown then, so it says where in the panel the failure was.
+  assert.deepEqual(JSON.parse(JSON.stringify(reports)), [
+    { type: 'panelError', kind: 'TypeError', rejected: false, view: 'logs' },
+  ]);
 });
 
 test('Help opens What’s new for unread highlights and the guide after acknowledgement', () => {

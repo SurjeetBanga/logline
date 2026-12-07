@@ -1,3 +1,4 @@
+import { isPanelView } from '../core/panel-usage';
 import { describeFailure } from './script-errors';
 import { createViewer } from './viewer';
 
@@ -10,7 +11,9 @@ const failed = (event: Event) => {
   const failure = describeFailure(event as ErrorEvent | PromiseRejectionEvent);
   if (!failure) return;
   reported = true;
-  api.postMessage({ type: 'panelError', ...failure });
+  // The tab shown then, which says where in the panel it failed.
+  const view = document.body?.dataset.view;
+  api.postMessage({ type: 'panelError', ...failure, ...(isPanelView(view) ? { view } : {}) });
 };
 window.addEventListener('error', failed);
 window.addEventListener('unhandledrejection', failed);

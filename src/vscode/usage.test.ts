@@ -395,6 +395,24 @@ test('firsts are sent once with how long after installing; active days once a da
   tomorrow.usage.dispose();
 });
 
+test('a view is counted once a session for each way it was opened', async () => {
+  const { usage, sent } = setup();
+  usage.start();
+  usage.view('analysis', 'tab');
+  usage.view('analysis', 'tab');
+  usage.view('analysis', 'search');
+  usage.view('trace');
+  usage.view('traces', 'somewhere');
+  await usage.flush();
+  assert.deepEqual(
+    sent
+      .filter((item) => item.event === 'view_opened')
+      .map(({ properties: { view, from } }) => (from ? { view, from } : { view })),
+    [{ view: 'analysis', from: 'tab' }, { view: 'analysis', from: 'search' }, { view: 'trace' }, { view: 'traces' }],
+  );
+  usage.dispose();
+});
+
 test('searches are timed for the first few, then sampled; the summary counts what they used', async () => {
   const { usage, sent } = setup();
   usage.start();

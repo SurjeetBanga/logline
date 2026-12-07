@@ -19,8 +19,8 @@ import { createTimeCharts } from './time-charts';
 import type { TimeWindow } from './zoom';
 
 export interface AnalysisActions {
-  /** Narrow the current search by a term, such as a time range or a field value. */
-  drill(term: string): void;
+  /** Narrow the current search by a term, such as a time range or a field value, from the section named. */
+  drill(term: string, section?: string): void;
   /** Select one source exactly, as the source picker does. */
   selectSource(id: string): void;
   /** Hand an error group to an agent, starting from one of its events. */
@@ -29,6 +29,8 @@ export interface AnalysisActions {
   more?(): void;
   /** Save the panel's state, as collapsing a section changes it. */
   save?(): void;
+  /** A series was added, changed, or removed: save it and analyze again. */
+  series?(): void;
   /** Analyze only a window of time, inside the one shown. */
   zoom?(window: TimeWindow): void;
   /** Contrast a window with the rest of the logs, rather than the errors; none goes back to the errors. */
@@ -82,7 +84,7 @@ export function createAnalysis(elements: Elements, state: ViewerState, actions?:
     const target = (event.target as Element).closest?.<HTMLElement | SVGElement>('[data-term], [data-source]');
     if (!target || !actions) return;
     if (target.dataset.source !== undefined) actions.selectSource(target.dataset.source);
-    else if (target.dataset.term) actions.drill(target.dataset.term);
+    else if (target.dataset.term) actions.drill(target.dataset.term, sectionOf(target));
   });
   scope?.listen(elements.analysisContent, 'keydown', (event) => {
     chrome.key(event);
@@ -90,7 +92,7 @@ export function createAnalysis(elements: Elements, state: ViewerState, actions?:
     const target = event.target as SVGElement;
     if ((event.key === 'Enter' || event.key === ' ') && target.dataset?.term && target.tagName?.toLowerCase() === 'g') {
       event.preventDefault();
-      actions?.drill(target.dataset.term);
+      actions?.drill(target.dataset.term, sectionOf(target));
     }
   });
   let formatterKey: string | undefined;
@@ -157,10 +159,7 @@ export function createAnalysis(elements: Elements, state: ViewerState, actions?:
     chrome,
     redraw,
     () => actions?.save?.(),
-    () => {
-      actions?.save?.();
-      actions?.more?.();
-    },
+    () => actions?.series?.(),
     () => actions?.query?.() ?? '',
     () => elements.analysisContent,
   );
@@ -331,4 +330,9 @@ export function createAnalysis(elements: Elements, state: ViewerState, actions?:
   }
 
   return { renderAnalysis, busy: charts.busy, more, formatClock, chart: series.add };
+}
+
+/** The Analyze section a control is in, by the name its chrome gives it. */
+function sectionOf(target: Element): string | undefined {
+  return target.closest?.<HTMLElement>('[data-section]')?.dataset.section;
 }

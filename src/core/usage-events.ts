@@ -3,6 +3,7 @@
 // schema does not name: log text, queries, paths, names, and hosts have no rule.
 import type { ConnectionType } from './connections/connections';
 import { MAX_POSITION, PANEL_ERROR_KINDS } from './panel-errors';
+import { ANALYZE_ACTIONS, PANEL_VIEWS, VIEW_SOURCES } from './panel-usage';
 import { BUILT_IN_FIELDS, type ParsedQuery } from './query/query';
 
 /** Where usage counts are sent: PostHog's EU region. */
@@ -57,19 +58,8 @@ export const CONNECTION_TYPES: readonly ConnectionType[] = [
   'elasticsearch',
   'gcp',
 ];
-/** The panel's views, as `ViewName` in the webview names them. */
-export const USAGE_VIEWS = [
-  'logs',
-  'analysis',
-  'compare',
-  'traces',
-  'trace',
-  'metrics',
-  'aiCalls',
-  'aiCall',
-  'doctor',
-  'connection',
-] as const;
+/** The panel's views: its tabs, and one trace or AI call opened beside its list. */
+export const USAGE_VIEWS = [...PANEL_VIEWS, 'trace', 'aiCall'] as const;
 export const CAPTURE_KINDS = [
   'terminal',
   'debug',
@@ -142,6 +132,7 @@ export const PANEL_ACTIONS = [
   'agent_logs',
   'agent_transcript',
   'agent_terminal',
+  ...ANALYZE_ACTIONS,
 ] as const;
 export type PanelAction = (typeof PANEL_ACTIONS)[number];
 /** Which first step the welcome led to; `dismissed` is Escape. */
@@ -345,7 +336,7 @@ export const USAGE_EVENTS: Record<string, Record<string, Rule>> = {
   panel_size: { width: oneOf('narrow', 'medium', 'wide') },
   panel_action: { action: oneOf(...PANEL_ACTIONS) },
   welcome: { choice: oneOf(...WELCOME_CHOICES) },
-  view_opened: { view: oneOf(...USAGE_VIEWS) },
+  view_opened: { view: oneOf(...USAGE_VIEWS), from: oneOf(...VIEW_SOURCES) },
   connection_added: { type: connection, auth: oneOf('password', 'iam', 'other') },
   connection_searched: { type: connection, ok: BOOL, ms: MS, rows: COUNT },
   connection_tailed: { type: connection },
@@ -379,7 +370,9 @@ export const USAGE_EVENTS: Record<string, Record<string, Rule>> = {
     client: oneOf(...AGENT_CLIENTS),
     matched: BOOL,
     reason: oneOf('ok', 'other_folder', 'unexpanded'),
+    shared: BOOL,
   },
+  agent_tools_listed: { client: oneOf(...AGENT_CLIENTS), shared: BOOL },
   agent_tool: {
     tool: oneOf(...AGENT_TOOLS),
     via: oneOf('copilot', 'mcp'),
@@ -419,6 +412,8 @@ export const USAGE_EVENTS: Record<string, Record<string, Rule>> = {
     rejected: BOOL,
     line: POSITION,
     column: POSITION,
+    // The tab the panel showed when its script failed.
+    view: oneOf(...PANEL_VIEWS),
   },
   session_summary: {
     active_minutes: DURATION,

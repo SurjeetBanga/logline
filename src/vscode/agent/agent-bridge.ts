@@ -278,7 +278,7 @@ function refused(text: string): boolean {
 /** A greeting from an MCP server, keeping only what it should say, or undefined when it says something else. */
 function readHello(value: unknown): BridgeHello | undefined {
   if (!value || typeof value !== 'object') return undefined;
-  const { client, matched, reason, folder } = value as Record<string, unknown>;
+  const { client, matched, reason, folder, listed } = value as Record<string, unknown>;
   if (typeof matched !== 'boolean' || (reason !== 'ok' && reason !== 'other_folder' && reason !== 'unexpanded'))
     return undefined;
   return {
@@ -286,5 +286,6 @@ function readHello(value: unknown): BridgeHello | undefined {
     reason,
     ...(typeof client === 'string' && client ? { client: client.slice(0, 200) } : {}),
     ...(typeof folder === 'string' && folder ? { folder: folder.slice(0, 1000) } : {}),
+    ...(listed === true ? { listed } : {}),
   };
 }

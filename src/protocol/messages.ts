@@ -1,6 +1,6 @@
 import { isAgentName, type AgentName } from '../core/agents/agent-session';
-import { MAX_POSITION, PANEL_ERROR_KINDS, type PanelErrorKind } from '../core/panel-errors';
 import type { ShellFamily } from '../core/shell-integration';
+import { parseUsageRequest, type UsageRequest } from './usage-messages';
 import { WELCOME_CHOICES, type WelcomeChoice } from '../core/usage-events';
 import type { ServerSummary, SessionRegistry } from '../capture/session-registry';
 import type { FormUpdate } from '../core/connections/connection-form';
@@ -94,8 +94,7 @@ export type ViewRequest =
   | { type: 'connectAgent'; agent?: 'claude' | 'codex' }
   | { type: 'agentHint'; action: 'show' | 'dismiss'; agent: AgentHintView['agent'] }
   | { type: 'showAgentSessions' }
-  /** The panel's own script failed: the error's type and where in viewer.js, never its message or stack. */
-  | { type: 'panelError'; kind?: PanelErrorKind; rejected?: boolean; line?: number; column?: number }
+  | UsageRequest
   | { type: 'onboardingSeen'; choice?: WelcomeChoice }
   | { type: 'installUpdate' }
   | { type: 'panelSize'; width: number }
@@ -744,20 +743,10 @@ export function parseViewRequest(value: unknown): ViewRequest | undefined {
         ? { type: msg.type, setting }
         : { type: msg.type };
     }
-    case 'panelError': {
-      const position = (key: string) =>
-        Number.isInteger(msg[key]) && (msg[key] as number) >= 0 && (msg[key] as number) <= MAX_POSITION
-          ? { [key]: msg[key] as number }
-          : {};
-      const kind = PANEL_ERROR_KINDS.find((item) => item === msg.kind);
-      return {
-        type: msg.type,
-        ...(kind ? { kind } : {}),
-        ...(typeof msg.rejected === 'boolean' ? { rejected: msg.rejected } : {}),
-        ...position('line'),
-        ...position('column'),
-      };
-    }
+    case 'panelError':
+    case 'viewOpened':
+    case 'panelAction':
+      return parseUsageRequest(msg);
     case 'import':
     case 'showAgentSessions':
     case 'clear':

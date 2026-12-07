@@ -59,17 +59,8 @@ const PANEL_REQUESTS: Partial<Record<ViewRequest['type'], PanelAction>> = {
   toggleOtlp: 'toggle_otlp',
 };
 
-const VIEW_REQUESTS: Partial<Record<ViewRequest['type'], string>> = {
-  trace: 'trace',
-  traces: 'traces',
-  metrics: 'metrics',
-  aiCalls: 'aiCalls',
-  aiCall: 'aiCall',
-  analysis: 'analysis',
-  compare: 'compare',
-  connectionPreview: 'connection',
-  connectionFetch: 'connection',
-};
+// The panel says which tab it shows, and how; these open a trace or an AI call beside its list.
+const VIEW_REQUESTS: Partial<Record<ViewRequest['type'], string>> = { trace: 'trace', aiCall: 'aiCall' };
 
 /** Requests whose answers read many events, timed for usage counts. */
 const TIMED: Partial<Record<ViewRequest['type'], (typeof TIMED_REQUESTS)[number]>> = {
@@ -361,6 +352,12 @@ async function route(services: MessageServices, send: (message: HostMessage) => 
       services.usage?.record('error', { area: 'panel', code: 'script_failed', ...failure });
       return;
     }
+    case 'viewOpened':
+      services.usage?.view(msg.view, msg.from);
+      return;
+    case 'panelAction':
+      services.usage?.panelAction(msg.action);
+      return;
     case 'details':
     case 'copy': {
       const event = store.find(msg.id);
