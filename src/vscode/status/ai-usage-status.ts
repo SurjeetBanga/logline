@@ -50,6 +50,7 @@ export class AiUsageStatus implements vscode.Disposable {
   private usage: CodexUsage = NO_CODEX_USAGE;
   private claudeUsage: ClaudeUsage = NO_CLAUDE_USAGE;
   private reading?: Promise<void>;
+  private readonly readers = new Set<() => void>();
   private app?: { calls: readonly GenAiCall[]; usage: AppUsage };
   /** What the item shows, so a poll that changes nothing leaves it alone instead of redrawing it. */
   private shown?: string;
@@ -89,6 +90,23 @@ export class AiUsageStatus implements vscode.Disposable {
     return this.sources.config.get('aiUsage.claude', false);
   }
 
+  /** What was last read, with whether each assistant's usage is on. Both are off while AI usage is disabled. */
+  latest(): { codex: CodexUsage; claude: ClaudeUsage; codexOn: boolean; claudeOn: boolean } {
+    const enabled = this.sources.config.get('aiUsage.enabled', true);
+    return {
+      codex: this.usage,
+      claude: this.claudeUsage,
+      codexOn: enabled && this.codex,
+      claudeOn: enabled && this.claude && !!this.sources.claudeReader,
+    };
+  }
+
+  /** Hears each time usage was read and something of it changed. */
+  onDidRead(listener: () => void): { dispose(): void } {
+    this.readers.add(listener);
+    return { dispose: () => void this.readers.delete(listener) };
+  }
+
   /** Read usage again and show it. A read still under way is waited for, not repeated. */
   refresh(): Promise<void> {
     this.reading ??= this.read().finally(() => (this.reading = undefined));
@@ -97,6 +115,7 @@ export class AiUsageStatus implements vscode.Disposable {
 
   private async read(): Promise<void> {
     const enabled = this.sources.config.get('aiUsage.enabled', true);
+    const before = JSON.stringify(this.latest());
     if (!enabled || !this.codex) this.usage = NO_CODEX_USAGE;
     else
       try {
@@ -112,6 +131,7 @@ export class AiUsageStatus implements vscode.Disposable {
         /* keep what was read last */
       }
     this.render();
+    if (JSON.stringify(this.latest()) !== before) for (const listener of this.readers) listener();
   }
 
   private render(): void {

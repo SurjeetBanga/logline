@@ -25,16 +25,7 @@ function controller() {
     setUpForAgent: record('setUpForAgent', Promise.resolve()),
     showSource: record('showSource', Promise.resolve()),
     stop: record('stop'),
-    applySearch: record('applySearch', Promise.resolve()),
-    searches: {
-      savedSearches: () => [{ id: 's1' }],
-      setWatch: (id: string, watch: boolean) => {
-        calls.push(`setWatch:${id}:${watch}`);
-        return id === 's1';
-      },
-    },
-    notifications: { notify: record('notify') },
-    usage: { panelAction: record('panelAction') },
+    agentSessions: { sessionStats: () => [{ id: 'run1', serverId: 'agent:codex' }], enabled: true },
   } as any;
   return { object, calls };
 }
@@ -42,7 +33,7 @@ function controller() {
 test('each button runs its command or controller call', async () => {
   const { object, calls } = controller();
   fake.commands.clear();
-  for (const command of OVERVIEW_COMMANDS) {
+  for (const command of OVERVIEW_COMMANDS.filter((name) => name !== 'addLogs')) {
     await runOverviewRequest(object, { type: 'command', command });
   }
   assert.deepEqual(fake.commands.executed, [
@@ -50,6 +41,9 @@ test('each button runs its command or controller call', async () => {
     'logline.addConnection',
     'logline.followFile',
     'logline.showStatus',
+    'logline.showAgentSessions',
+    'logline.enableClaudeUsage',
+    'logline.enableCodexUsage',
   ]);
   assert.deepEqual(calls, ['shareWithAgent', 'stopSharing', 'toggleTerminalCapture:true', 'setUpForAgent']);
 });
@@ -62,29 +56,72 @@ test('sources are shown and stopped through the controller, and ready does nothi
   assert.deepEqual(calls, ['showSource:a', 'stop:b']);
 });
 
-test('a saved search is applied only when it exists', async () => {
+test('an agent session is shown through its source and run, only when it is being listed', async () => {
   const { object, calls } = controller();
-  await runOverviewRequest(object, { type: 'applySearch', id: 'nope' });
+  await runOverviewRequest(object, { type: 'showSession', id: 'nope' });
   assert.deepEqual(calls, []);
-  await runOverviewRequest(object, { type: 'applySearch', id: 's1' });
-  assert.deepEqual(calls, ['applySearch:s1']);
+  await runOverviewRequest(object, { type: 'showSession', id: 'run1' });
+  assert.deepEqual(calls, ['showSource:agent:codex:run1']);
 });
 
-test('applying a saved search marks its watch as seen', async () => {
-  const { object, calls } = controller();
-  const watches = { count: () => 0, seen: (id: string) => void calls.push(`seen:${id}`) };
-  await runOverviewRequest(object, { type: 'applySearch', id: 'nope' }, watches);
-  await runOverviewRequest(object, { type: 'applySearch', id: 's1' }, watches);
-  assert.deepEqual(calls, ['seen:s1', 'applySearch:s1']);
+test('Add logs offers the ways to bring logs in and runs the one chosen', async () => {
+  const { object } = controller();
+  fake.commands.clear();
+  fake.prompts.pick = (items: { command: string }[]) => items.find((item) => item.command === 'logline.followFile');
+  await runOverviewRequest(object, { type: 'command', command: 'addLogs' });
+  assert.equal(fake.prompts.picks.at(-1)?.options?.title, 'Add logs');
+  assert.deepEqual(
+    (fake.prompts.picks.at(-1)!.items as { command: string }[]).map((item) => item.command),
+    [
+      'logline.runCommand',
+      'logline.followFile',
+      'logline.openBrowser',
+      'logline.enableTerminalCapture',
+      'logline.showAgentSessions',
+    ],
+  );
+  assert.deepEqual(fake.commands.executed, ['logline.followFile']);
+  fake.commands.clear();
+  fake.prompts.pick = () => undefined;
+  await runOverviewRequest(object, { type: 'command', command: 'addLogs' });
+  assert.deepEqual(fake.commands.executed, []);
 });
 
-test('watching a saved search is counted and announced only when it exists', async () => {
-  const { object, calls } = controller();
-  await runOverviewRequest(object, { type: 'watchSearch', id: 'nope', watch: true });
-  assert.deepEqual(calls, ['setWatch:nope:true']);
-  calls.length = 0;
-  await runOverviewRequest(object, { type: 'watchSearch', id: 's1', watch: true });
-  assert.deepEqual(calls, ['setWatch:s1:true', 'panelAction:watch_search', 'notify']);
+test('the overview builds its AI part from the sessions and usage, and changes when usage is read', async () => {
+  const { LogsController } = withVscode(
+    fake.vscode,
+    () => require('../logs-controller') as typeof import('../logs-controller'),
+  );
+  const { controllerOverview } = require('./overview-host') as typeof import('./overview-host');
+  fake.settings.clear();
+  const real = new LogsController(fakeContext());
+  try {
+    let read: (() => void) | undefined;
+    let disposed = 0;
+    const usage = { tokens: 0, limits: [{ window: '5h', usedPercent: 30, resetsAt: Date.now() + 60_000, asOf: 1 }] };
+    const host = controllerOverview(real, () => 0, {
+      latest: () => ({ codex: usage, claude: { tokens: 7, cachedShare: 0.1 }, codexOn: true, claudeOn: true }),
+      onDidRead: (listener) => {
+        read = listener;
+        return { dispose: () => void disposed++ };
+      },
+    });
+    const { ai } = host.view();
+    assert.deepEqual(ai.codex, { window: '5h', usedPercent: 30, resetsAt: usage.limits[0]!.resetsAt });
+    assert.deepEqual(ai.claude, { tokens: 7, cachedShare: 0.1 });
+    assert.deepEqual(ai.sessions, []);
+    assert.equal(ai.sessionsEnabled, real.agentSessions.enabled);
+    let heard = 0;
+    const subscription = host.onChange(() => heard++);
+    read?.();
+    assert.equal(heard, 1);
+    subscription.dispose();
+    assert.equal(disposed, 1);
+    const without = controllerOverview(real, () => 0).view().ai;
+    assert.deepEqual([without.codexOn, without.claudeOn, 'codex' in without], [false, false, false]);
+  } finally {
+    await real.dispose();
+  }
 });
 
 test('a Status fix runs only when Show Status offers it now', async () => {

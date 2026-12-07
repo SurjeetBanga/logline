@@ -775,3 +775,32 @@ test('Copilot is offered with its CLI and Chat sessions in the folder counted to
     t.cleanup();
   }
 });
+
+test('session stats list each session with its run id and spending, and count only what came after a clear', async () => {
+  const t = setup(true);
+  try {
+    assert.deepEqual(t.capture.sessionStats(), []);
+    const file = t.claudeFile();
+    writeFileSync(file, t.jsonl(...claudeSession(t.folder)));
+    await t.capture.poll();
+    const [run] = [...t.registry.records.values()];
+    const [stat] = t.capture.sessionStats();
+    assert.equal(stat.id, run.id);
+    assert.equal(stat.serverId, 'agent:claude-code');
+    assert.equal(stat.agent, 'Claude Code');
+    assert.equal(stat.title, 'Fix the checkout 500');
+    assert.equal(stat.model, 'claude-opus-5-5');
+    assert.deepEqual(stat.tokens, { input: 10, output: 20, cached: 0 });
+    assert.equal(stat.toolCalls, 1);
+    assert.equal(stat.failedCalls, 1);
+    assert.ok(stat.lastAt);
+    t.capture.cleared();
+    const [after] = t.capture.sessionStats();
+    assert.deepEqual(after.tokens, { input: 0, output: 0, cached: 0 });
+    assert.equal(after.toolCalls, 0);
+    assert.equal(after.failedCalls, 0);
+    assert.equal(after.id, run.id);
+  } finally {
+    t.cleanup();
+  }
+});

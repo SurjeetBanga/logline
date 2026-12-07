@@ -42,7 +42,11 @@ const call = (): GenAiCall => ({
   hasContent: false,
 });
 
-function setup(usage: CodexUsage = { tokens: 0, limits: [] }, codex = true) {
+function setup(
+  usage: CodexUsage = { tokens: 0, limits: [] },
+  codex = true,
+  claude?: { tokens: number; cachedShare: number },
+) {
   fake.messages.clear();
   fake.commands.clear();
   fake.statusBar.available = true;
@@ -63,6 +67,7 @@ function setup(usage: CodexUsage = { tokens: 0, limits: [] }, codex = true) {
         return state.usage;
       },
     },
+    ...(claude ? { claudeReader: { poll: async () => claude } } : {}),
     now: () => NOW,
   });
   item = fake.statusBar.items.at(-1)! as typeof item;
@@ -170,4 +175,41 @@ test('the agent sessions dialog names the agents on offer, or both', () => {
   assert.equal(agentNames(['Claude Code', 'Codex']), 'Claude Code and Codex keep');
   assert.equal(agentNames(), 'Claude Code, Codex and Copilot keep');
   assert.equal(agentNames([]), 'Claude Code, Codex and Copilot keep');
+});
+
+test('the latest usage is given with what is turned on, and listeners hear a read that changed something', async () => {
+  const claude = { tokens: 500, cachedShare: 0.5 };
+  const { status, state } = setup({ tokens: 0, limits: [limit(23)] }, true, claude);
+  let heard = 0;
+  const listener = status.onDidRead(() => heard++);
+  await status.refresh();
+  assert.deepEqual(status.latest(), {
+    codex: { tokens: 0, limits: [limit(23)] },
+    claude: { tokens: 0, cachedShare: 0 },
+    codexOn: true,
+    claudeOn: false,
+  });
+  assert.equal(heard, 1);
+  await status.refresh();
+  assert.equal(heard, 1, 'a read that changed nothing is not announced');
+  settings.set('logline.aiUsage.claude', true);
+  await status.refresh();
+  assert.equal(status.latest().claudeOn, true);
+  assert.equal(heard, 2);
+  state.usage = { tokens: 0, limits: [limit(50)] };
+  await status.refresh();
+  assert.equal(heard, 3);
+  settings.set('logline.aiUsage.enabled', false);
+  await status.refresh();
+  assert.deepEqual(status.latest(), {
+    codex: { tokens: 0, limits: [] },
+    claude: { tokens: 0, cachedShare: 0 },
+    codexOn: false,
+    claudeOn: false,
+  });
+  listener.dispose();
+  settings.set('logline.aiUsage.enabled', true);
+  await status.refresh();
+  assert.equal(heard, 4);
+  status.dispose();
 });

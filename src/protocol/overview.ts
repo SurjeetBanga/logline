@@ -24,14 +24,40 @@ export interface OverviewSource {
   canStop?: boolean;
 }
 
-export interface OverviewSearch {
+/** One agent session that worked in this workspace, with what it has spent since the logs were last cleared. */
+export interface OverviewAgentSession {
+  /** The session's run id, which the Logs panel shows. */
   id: string;
-  name: string;
-  query: string;
-  /** New logs that match it are counted, and announced while the Logs panel is hidden. */
-  watch?: boolean;
-  /** New logs that matched it since it was last shown, while watched. */
-  matched?: number;
+  /** The agent's source. */
+  serverId: string;
+  /** Claude Code, Codex, or Copilot. */
+  agent: string;
+  /** Its title, or what the person first asked. */
+  title: string;
+  model?: string;
+  tokens: { input: number; output: number; cached: number };
+  toolCalls: number;
+  failedCalls: number;
+  /** When it last did something, in ms since the epoch. */
+  lastAt?: number;
+}
+
+/** What the AI stats section shows. */
+export interface OverviewAi {
+  /** Claude Code's tokens of today, while `logline.aiUsage.claude` is on. */
+  claude?: { tokens: number; cachedShare: number };
+  /** Codex's fullest plan limit, while `logline.aiUsage.codex` is on and Codex recorded one. */
+  codex?: { window: string; usedPercent: number; resetsAt: number };
+  /** `logline.aiUsage.claude` and `logline.aiUsage.codex`: off offers to turn it on. */
+  claudeOn: boolean;
+  codexOn: boolean;
+  /** `logline.agentSessions.enabled`: off offers to show agent sessions. */
+  sessionsEnabled: boolean;
+  /** The sessions being read, newest first. */
+  sessions: OverviewAgentSession[];
+  sharing: { active: boolean; sources: number };
+  /** MCP clients, such as Claude Code, that read shared logs recently. */
+  agents: string[];
 }
 
 /** Everything the overview shows, sent whole: it is small. */
@@ -46,10 +72,7 @@ export interface OverviewView {
   local: OverviewSource[];
   /** Saved connections to log stores, databases, and CI. */
   connections: OverviewSource[];
-  searches: OverviewSearch[];
-  sharing: { active: boolean; sources: number };
-  /** MCP clients, such as Claude Code, that read shared logs recently. */
-  agents: string[];
+  ai: OverviewAi;
 }
 
 /** What a button in the overview runs, with no argument. */
@@ -62,6 +85,10 @@ export const OVERVIEW_COMMANDS = [
   'openFile',
   'setUpAgent',
   'showStatus',
+  'addLogs',
+  'showAgentSessions',
+  'enableClaudeUsage',
+  'enableCodexUsage',
 ] as const;
 export type OverviewCommand = (typeof OVERVIEW_COMMANDS)[number];
 
@@ -74,7 +101,5 @@ export type OverviewRequest =
   | { type: 'stopSource'; id: string }
   /** Run the fix of a Status line, named by its area. */
   | { type: 'runStatus'; area: string }
-  /** Apply a saved search in the Logs panel. */
-  | { type: 'applySearch'; id: string }
-  /** Watch a saved search, or stop watching it. */
-  | { type: 'watchSearch'; id: string; watch: boolean };
+  /** Show an agent session's run in the Logs panel, by its run id. */
+  | { type: 'showSession'; id: string };

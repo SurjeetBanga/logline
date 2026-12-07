@@ -865,7 +865,7 @@ test('the pager hides with one page, and an empty panel says there are no logs y
   assert.equal(get('page').textContent, 'No logs yet');
 });
 
-test('a saved search chosen in the Logline overview restores its query, source, and levels', () => {
+test('a saved search shown from its watch notification restores its query, source, and levels', () => {
   const { get, app, receive } = viewer();
   const snapshot = (extra: Record<string, unknown>) =>
     receive({
