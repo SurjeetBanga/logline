@@ -11,7 +11,7 @@ import * as data from './screenshots/fixtures.mjs';
 // by hand. The panel runs in headless Chromium inside a hand-built VS Code window (scripts/screenshots/frame.html)
 // and is answered by the fixtures in scripts/screenshots/fixtures.mjs, as the extension host would answer it.
 //
-//   node scripts/screenshots.mjs [--only logs,analyze,compare,share,demo,video,social] [--keep]
+//   node scripts/screenshots.mjs [--only logs,analyze,compare,share,overview,demo,video,social] [--keep]
 //
 // Needs Chromium (`npx playwright install chromium` once) and cwebp and img2webp from the `webp` package
 // (`brew install webp`, or `apt install webp`). --keep leaves the PNG frames in a folder it names.
@@ -34,23 +34,28 @@ const assets = path.join(root, 'scripts', 'screenshots');
 const out = path.join(media, 'readme');
 const origin = 'https://logline.test';
 
-// The panel page as src/vscode/webview-html.ts fills it, with the Dark Modern colours added before its own styles.
-const stylesheet = `<link rel="stylesheet" href="${origin}/viewer.css" />`;
-const panelHtml = (await readFile(path.join(media, 'viewer.html'), 'utf8'))
-  .replace(
-    /\{\{([A-Z_]+)\}\}/g,
-    (_, key) =>
-      ({
-        CSP_SOURCE: origin,
-        NONCE: 'shot',
-        STYLE_URI: `${origin}/viewer.css`,
-        SCRIPT_URI: `${origin}/viewer.js`,
-        GUIDE_UNREAD: 'false',
-        FIRST_RUN: 'false',
-      })[key] ?? '',
-  )
-  .replace(stylesheet, `<link rel="stylesheet" href="${origin}/theme.css" />\n    ${stylesheet}`);
-if (!panelHtml.includes('/theme.css')) throw new Error('media/viewer.html no longer links viewer.css as expected.');
+// A webview page as src/vscode/webview-html.ts fills it, with the Dark Modern colours added before its own styles.
+async function webviewPage(name) {
+  const stylesheet = `<link rel="stylesheet" href="${origin}/${name}.css" />`;
+  const html = (await readFile(path.join(media, `${name}.html`), 'utf8'))
+    .replace(
+      /\{\{([A-Z_]+)\}\}/g,
+      (_, key) =>
+        ({
+          CSP_SOURCE: origin,
+          NONCE: 'shot',
+          STYLE_URI: `${origin}/${name}.css`,
+          SCRIPT_URI: `${origin}/${name}.js`,
+          GUIDE_UNREAD: 'false',
+          FIRST_RUN: 'false',
+        })[key] ?? '',
+    )
+    .replace(stylesheet, `<link rel="stylesheet" href="${origin}/theme.css" />\n    ${stylesheet}`);
+  if (!html.includes('/theme.css')) throw new Error(`media/${name}.html no longer links ${name}.css as expected.`);
+  return html;
+}
+// The Logs panel, and the overview in the side bar.
+const pages = { 'panel.html': await webviewPage('viewer'), 'overview-page.html': await webviewPage('overview') };
 
 const scratch = await mkdtemp(path.join(tmpdir(), 'logline-shots-'));
 const run = (command, args) => {
@@ -64,13 +69,22 @@ const settle = (page, ms = 450) => page.waitForTimeout(ms);
 // The windows are drawn a little larger than the README shows them, so a full toolbar and an open inspector fit,
 // and are scaled down to these sizes.
 const WINDOW = { width: 1360, height: 850 };
-const SIZES = { logs: [1280, 800], analyze: [1280, 800], share: [1280, 800], compare: [1440, 860], demo: [1280, 800] };
+const SIZES = {
+  logs: [1280, 800],
+  analyze: [1280, 800],
+  share: [1280, 800],
+  // Taller, so the overview's agent sessions show under its sources.
+  overview: [1280, 922],
+  compare: [1440, 860],
+  demo: [1280, 800],
+};
 
 /**
  * A VS Code window holding the panel, with a stand-in for the extension host answering what the panel asks.
- * `host.snapshot(request)` builds the Logs view's snapshot; `host.share` answers a request to share.
+ * `host.snapshot(request)` builds the Logs view's snapshot; `host.share` answers a request to share. With `side`,
+ * the side bar shows the Logline overview, which `host.overview()` fills.
  */
-async function openWindow({ width = WINDOW.width, height = WINDOW.height, title, editor, scroll, host }) {
+async function openWindow({ width = WINDOW.width, height = WINDOW.height, title, editor, scroll, side, host }) {
   const context = await browser.newContext({
     viewport: { width, height },
     deviceScaleFactor: 2,
@@ -85,14 +99,20 @@ async function openWindow({ width = WINDOW.width, height = WINDOW.height, title,
   await page.clock.setFixedTime(data.NOW);
   await page.route(`${origin}/**`, (route) => {
     const name = new URL(route.request().url()).pathname.slice(1);
-    if (name === 'panel.html') return route.fulfill({ contentType: 'text/html', body: panelHtml });
+    if (pages[name]) return route.fulfill({ contentType: 'text/html', body: pages[name] });
     if (['frame.html', 'frame.css', 'theme.css'].includes(name))
       return route.fulfill({ path: path.join(assets, name) });
     return route.fulfill({ path: path.join(media, name) });
   });
-  const panel = () => page.frames().find((frame) => frame !== page.mainFrame());
-  const send = (message) => panel().evaluate((payload) => window.postMessage(payload, '*'), message);
-  await page.exposeFunction('hostRequest', (request) => {
+  const frameOf = (name) => page.frames().find((frame) => frame.url().endsWith(`/${name}`));
+  const panel = () => frameOf('panel.html');
+  const post = (frame, message) => frame.evaluate((payload) => window.postMessage(payload, '*'), message);
+  const send = (message) => post(panel(), message);
+  await page.exposeFunction('hostRequest', (from, request) => {
+    if (from === '/overview-page.html') {
+      if (request.type === 'ready') setTimeout(() => post(frameOf('overview-page.html'), host.overview()), 15);
+      return;
+    }
     const reply = answer(host, request);
     if (reply) setTimeout(() => send(reply).catch(() => {}), 15);
   });
@@ -100,14 +120,15 @@ async function openWindow({ width = WINDOW.width, height = WINDOW.height, title,
     window.acquireVsCodeApi = () => ({
       getState: () => ({ rowHintDismissed: true, cellHintDismissed: true }),
       setState() {},
-      postMessage: (message) => window.hostRequest(JSON.parse(JSON.stringify(message))),
+      postMessage: (message) => window.hostRequest(location.pathname, JSON.parse(JSON.stringify(message))),
     });
   });
   const query = new URLSearchParams(
-    Object.entries({ title, editor, scroll }).filter(([, value]) => value !== undefined),
+    Object.entries({ title, editor, scroll, side }).filter(([, value]) => value !== undefined),
   );
   await page.goto(`${origin}/frame.html?${query}`);
   await panel().waitForSelector('#viewTabs');
+  if (side) await frameOf('overview-page.html').waitForSelector('#root section');
   const window = {
     page,
     host,
@@ -286,6 +307,16 @@ const scenes = {
     const png = await window.shoot('share');
     await window.close();
     return { png: await scaleTo(png, SIZES.share), size: SIZES.share };
+  },
+  async overview() {
+    const host = logsHost();
+    host.overview = data.overview;
+    const window = await openWindow({ host, side: true, height: 980 });
+    // The overview lists the sources, so the panel's own rail is folded away.
+    await window.click('#railToggle', 300);
+    const png = await window.shoot('overview');
+    await window.close();
+    return { png: await scaleTo(png, SIZES.overview), size: SIZES.overview };
   },
   async demo() {
     const host = logsHost();

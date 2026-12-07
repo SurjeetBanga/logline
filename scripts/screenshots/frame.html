@@ -14,7 +14,7 @@
       </header>
       <div class="body">
         <nav class="activity" aria-hidden="true">
-          <svg viewBox="0 0 24 24" class="on">
+          <svg viewBox="0 0 24 24" id="explorerIcon" class="on">
             <path
               d="M14 3H7a1.5 1.5 0 0 0-1.5 1.5v15A1.5 1.5 0 0 0 7 21h10a1.5 1.5 0 0 0 1.5-1.5V7.5L14 3zM14 3v4.5h4.5"
             />
@@ -32,7 +32,26 @@
           <svg viewBox="0 0 24 24">
             <path d="M12 3l7.5 4.2v8.6L12 20l-7.5-4.2V7.2L12 3zM4.8 7.4L12 11.5l7.2-4.1M12 11.5V20" />
           </svg>
+          <!-- The Logline mark, media/logline.svg. -->
+          <svg viewBox="16 16 96 96" id="loglineIcon" class="mark">
+            <path
+              d="M44 30c-9 0-11 5-11 12v10c0 7-3 12-11 12 8 0 11 5 11 12v10c0 7 2 12 11 12M84 30c9 0 11 5 11 12v10c0 7 3 12 11 12-8 0-11 5-11 12v10c0 7-2 12-11 12"
+            />
+            <circle cx="48" cy="64" r="5.2" />
+            <circle cx="64" cy="64" r="5.2" />
+            <circle cx="80" cy="64" r="5.2" />
+          </svg>
         </nav>
+        <aside id="side" class="side" hidden>
+          <div class="side-title">
+            <span>LOGLINE: OVERVIEW</span
+            ><svg class="side-action" viewBox="0 0 16 16" aria-label="Show Logs">
+              <rect x="1.5" y="2.5" width="13" height="11" rx="1" />
+              <path d="M4 6h8M4 8.5h8M4 11h5" />
+            </svg>
+          </div>
+          <iframe id="overview" class="overview" title="Overview"></iframe>
+        </aside>
         <main class="main">
           <div class="tabs"><span class="tab">pay.ts</span></div>
           <div id="editor" class="editor">
@@ -65,11 +84,18 @@
       </footer>
     </div>
     <script>
-      // The scene sets what varies: the title, and how much of the editor shows above the panel.
+      // The scene sets what varies: the title, how much of the editor shows above the panel, and the side bar.
       const query = new URLSearchParams(location.search);
       if (query.has('title')) document.getElementById('title').textContent = query.get('title');
       if (query.has('editor')) document.documentElement.style.setProperty('--editor', query.get('editor') + 'px');
       if (query.has('scroll')) document.documentElement.style.setProperty('--scroll', query.get('scroll') + 'px');
+      // The side bar shows the Logline overview, its icon active in the activity bar.
+      if (query.has('side')) {
+        document.getElementById('side').hidden = false;
+        document.getElementById('overview').src = '/overview-page.html';
+        document.getElementById('explorerIcon').classList.remove('on');
+        document.getElementById('loglineIcon').classList.add('on');
+      }
     </script>
   </body>
 </html>

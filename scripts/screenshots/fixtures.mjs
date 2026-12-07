@@ -698,3 +698,77 @@ export const emptyAiCalls = {
   models: [],
   tools: [],
 };
+
+/** The Logline overview in the side bar, for the same checkout app: its sources, memory, and Claude Code's work. */
+export function overview() {
+  const ago = (minutes) => NOW - minutes * 60_000;
+  const local = (id, label, kind, running, events, more = {}) => ({ id, label, kind, running, events, ...more });
+  return {
+    type: 'overview',
+    logs: 4810,
+    errors: 41,
+    bytes: 38 * 1024 * 1024,
+    maxBytes: 256 * 1024 * 1024,
+    status: [
+      { area: 'Terminal capture', state: 'ok', summary: 'On' },
+      { area: 'OpenTelemetry receiver', state: 'ok', summary: 'Receiving on 127.0.0.1:4318' },
+      { area: 'Claude Code and Codex', state: 'ok', summary: 'Used recently by Claude Code' },
+      { area: 'Retention', state: 'ok', summary: '4,810 events · 38 MB of 256 MB' },
+      { area: 'Debug sessions', state: 'off', summary: 'Not captured' },
+    ],
+    local: [
+      local('dev', 'npm run dev', 'process', true, 2214, { canStop: true }),
+      local('test', 'Task: test (watch)', 'task', true, 640, { canStop: true }),
+      local('terminal:zsh', 'zsh · checkout', 'terminal', true, 212),
+      local('agent:claude-code', 'Claude Code', 'agent', true, 186),
+    ],
+    connections: [
+      { id: 'remote:dd', label: 'Datadog · prod', kind: 'remote', running: true, events: 1024, canStop: true },
+      { id: 'remote:pg', label: 'Postgres · orders', kind: 'remote', running: false, events: 0 },
+    ],
+    ai: {
+      claude: { tokens: 1_420_000, cachedShare: 0.86 },
+      codex: { window: '5h', usedPercent: 38, resetsAt: NOW + 2 * 3_600_000 + 14 * 60_000 },
+      claudeOn: true,
+      codexOn: true,
+      sessionsEnabled: true,
+      sessions: [
+        {
+          id: 'claude-1',
+          serverId: 'agent:claude-code',
+          agent: 'Claude Code',
+          title: 'Fix the payment timeout on checkout',
+          model: 'claude-opus-5-5',
+          tokens: { input: 612_000, output: 41_000, cached: 540_000 },
+          toolCalls: 24,
+          failedCalls: 2,
+          lastAt: ago(1),
+        },
+        {
+          id: 'codex-1',
+          serverId: 'agent:codex',
+          agent: 'Codex',
+          title: 'Add retries to the inventory client',
+          model: 'gpt-5-codex',
+          tokens: { input: 288_000, output: 19_000, cached: 201_000 },
+          toolCalls: 17,
+          failedCalls: 0,
+          lastAt: ago(42),
+        },
+        {
+          id: 'claude-0',
+          serverId: 'agent:claude-code',
+          agent: 'Claude Code',
+          title: 'Why does /orders return 500 after login?',
+          model: 'claude-sonnet-5-5',
+          tokens: { input: 190_000, output: 12_000, cached: 150_000 },
+          toolCalls: 11,
+          failedCalls: 1,
+          lastAt: ago(185),
+        },
+      ],
+      sharing: { active: true, sources: 4 },
+      agents: ['Claude Code'],
+    },
+  };
+}
