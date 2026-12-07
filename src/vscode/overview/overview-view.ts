@@ -9,7 +9,7 @@ import type { OverviewAgentSession, OverviewAi, OverviewSource, OverviewView } f
 /** The most sources of each kind the overview lists; the Logs panel's rail has the rest. */
 export const OVERVIEW_SOURCES_MAX = 50;
 
-/** What the AI stats section is built from. */
+/** What the AI usage section is built from. */
 export interface OverviewAiInput {
   codex: CodexUsage;
   claude: ClaudeUsage;

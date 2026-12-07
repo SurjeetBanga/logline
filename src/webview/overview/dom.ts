@@ -4,6 +4,7 @@ import type { OverviewCommand, OverviewRequest } from '../../protocol/overview';
 
 export type SourceTab = 'local' | 'connections';
 export type SourceGroup = 'kind' | 'none';
+export type SessionSort = 'recent' | 'tokens';
 
 /** What the overview keeps between visits, through the webview's own state. */
 export interface OverviewState {
@@ -19,6 +20,14 @@ export interface OverviewState {
   query: string;
   /** Names of the kind groups folded in the list. */
   collapsedGroups: string[];
+  /** Names of the agents whose sessions the AI usage filter hides. */
+  hiddenAgents: string[];
+  /** Only sessions that were active in the last few minutes. */
+  sessionsActive: boolean;
+  /** How the sessions are ordered: newest first, or by tokens. */
+  sessionsSort: SessionSort;
+  /** The text the sessions search narrows by. */
+  sessionsQuery: string;
 }
 
 export interface OverviewHost {
@@ -28,10 +37,12 @@ export interface OverviewHost {
 
 /** What is open now, which is not kept between visits. */
 export interface OverviewUi {
-  menu: boolean;
+  /** Which menu is open, if any: only one is. */
+  menu: false | 'sources' | 'sessions';
   /** The key of the button that opened the menu, which gets focus back. */
   opener: string;
   searchOpen: boolean;
+  sessionsSearchOpen: boolean;
 }
 
 const strings = (value: unknown): string[] =>
@@ -47,6 +58,10 @@ export function parseState(saved?: Partial<OverviewState>): OverviewState {
     hiddenKinds: strings(saved?.hiddenKinds),
     query: typeof saved?.query === 'string' ? saved.query : '',
     collapsedGroups: strings(saved?.collapsedGroups),
+    hiddenAgents: strings(saved?.hiddenAgents),
+    sessionsActive: saved?.sessionsActive === true,
+    sessionsSort: saved?.sessionsSort === 'tokens' ? 'tokens' : 'recent',
+    sessionsQuery: typeof saved?.sessionsQuery === 'string' ? saved.sessionsQuery : '',
   };
 }
 

@@ -23,6 +23,10 @@ test('saved state is read defensively', () => {
     hiddenKinds: [],
     query: '',
     collapsedGroups: [],
+    hiddenAgents: [],
+    sessionsActive: false,
+    sessionsSort: 'recent',
+    sessionsQuery: '',
   });
   const odd = parseState({
     collapsed: ['ai', 7],

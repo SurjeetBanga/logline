@@ -150,6 +150,21 @@ for (const width of [170, 220, 420]) {
     expect(box.y + box.height, 'the menu ends in the view').toBeLessThanOrEqual(320);
     await page.keyboard.press('Escape');
     await page.setViewportSize({ width, height: 700 });
+    // The sessions menu fits the same way, and closes with focus back on its button.
+    await page.getByRole('button', { name: 'Filter sessions' }).click();
+    await expect(page.getByRole('menu', { name: 'Filter and sort sessions' })).toBeVisible();
+    await fits('Sessions menu');
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('menu')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Filter sessions' })).toBeFocused();
+    await page.setViewportSize({ width, height: 320 });
+    await page.getByRole('button', { name: 'Filter sessions' }).click();
+    const sessionsBox = (await page.getByRole('menu', { name: 'Filter and sort sessions' }).boundingBox())!;
+    expect(sessionsBox.y, 'the sessions menu starts in the view').toBeGreaterThanOrEqual(0);
+    expect(sessionsBox.y + sessionsBox.height, 'the sessions menu ends in the view').toBeLessThanOrEqual(320);
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('button', { name: 'Filter sessions' })).toBeFocused();
+    await page.setViewportSize({ width, height: 700 });
     await page.getByRole('tab', { name: /Connections/ }).click();
     await fits('Connections');
     await page.getByRole('tab', { name: /Local/ }).click();

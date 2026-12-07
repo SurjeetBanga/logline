@@ -42,7 +42,7 @@ export interface OverviewAgentSession {
   lastAt?: number;
 }
 
-/** What the AI stats section shows. */
+/** What the AI usage section shows. */
 export interface OverviewAi {
   /** Claude Code's tokens of today, while `logline.aiUsage.claude` is on. */
   claude?: { tokens: number; cachedShare: number };

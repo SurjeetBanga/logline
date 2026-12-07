@@ -1,7 +1,8 @@
 import type { OverviewAgentSession, OverviewAi } from '../../protocol/overview';
-import { section, shortCount, type Ctx } from './dom';
+import { section, shortCount, type Ctx, type OverviewState } from './dom';
+import { filterButton, icons, menu as popupMenu, search, tool, toggleMenu, type MenuEntry } from './menu';
 
-// The AI stats section: what Claude Code and Codex used today, the agent sessions and what each spent, and sharing.
+// The AI usage section: what Claude Code and Codex used today, the agent sessions and what each spent, and sharing.
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
@@ -24,6 +25,12 @@ export function resetText(resetsAt: number, now: number): string {
   return `Resets ${at.toLocaleString(undefined, { month: 'short', day: 'numeric', ...time })}`;
 }
 
+/**
+ * A session is active when it did something in the last 10 minutes. This matches the time after which an agent
+ * session counts as idle in src/capture/agent-sessions.ts (AGENT_IDLE_MS); the webview cannot import capture.
+ */
+export const ACTIVE_MS = 10 * 60_000;
+
 export const sessionTotal = (session: OverviewAgentSession) => session.tokens.input + session.tokens.output;
 
 /** A bar's width, as a percent of the largest total; a small total still shows. */
@@ -32,9 +39,34 @@ export function barPercent(total: number, max: number): number {
   return Math.max(2, Math.round((total / max) * 1000) / 10);
 }
 
+type SessionFilter = Pick<OverviewState, 'hiddenAgents' | 'sessionsActive' | 'sessionsSort' | 'sessionsQuery'>;
+
+export const isActive = (session: OverviewAgentSession, now: number) =>
+  session.lastAt !== undefined && now - session.lastAt < ACTIVE_MS;
+
+/** The sessions the filters leave, in the chosen order: not of a hidden agent, active when asked, matching the search. */
+export function filterSessions(
+  list: OverviewAgentSession[],
+  filter: SessionFilter,
+  now: number,
+): OverviewAgentSession[] {
+  const query = filter.sessionsQuery.trim().toLowerCase();
+  const shown = list.filter(
+    (session) =>
+      !filter.hiddenAgents.includes(session.agent) &&
+      (!filter.sessionsActive || isActive(session, now)) &&
+      (query === '' ||
+        [session.title, session.agent, session.model ?? ''].some((part) => part.toLowerCase().includes(query))),
+  );
+  // Most tokens first, the more recent first among equals; the host already sends the rest newest first.
+  if (filter.sessionsSort === 'tokens')
+    shown.sort((a, b) => sessionTotal(b) - sessionTotal(a) || (b.lastAt ?? 0) - (a.lastAt ?? 0));
+  return shown;
+}
+
 export function aiStats(ctx: Ctx, ai: OverviewAi) {
-  const { dom, host } = ctx;
-  const { el, text, keyed, label, kv, linkButton, meter, dot } = dom;
+  const { dom } = ctx;
+  const { el, text, label, kv, linkButton, meter, dot } = dom;
   const now = ctx.now();
   const note = (value: string) => el('div', 'note', value);
 
@@ -73,10 +105,7 @@ export function aiStats(ctx: Ctx, ai: OverviewAi) {
       linkButton('show-sessions', 'Show agent sessions', ctx.command('showAgentSessions'), 'link-button muted-link'),
     );
   else if (!listed) sessions.push(el('div', 'note', 'No agent sessions in this workspace yet'));
-  else {
-    const max = Math.max(...ai.sessions.map(sessionTotal));
-    for (const session of ai.sessions) sessions.push(sessionRow(ctx, session, max, now));
-  }
+  else sessions.push(...sessionsPart(ctx, ai.sessions, now));
 
   const { active, sources } = ai.sharing;
   const share = linkButton(
@@ -105,48 +134,149 @@ export function aiStats(ctx: Ctx, ai: OverviewAi) {
     ctx,
     {
       id: 'ai',
-      title: 'AI stats',
+      title: 'AI usage',
       action: { key: 'agent-sessions', label: 'Agent sessions', run: ctx.command('showAgentSessions') },
     },
     ...today,
     ...sessions,
     ...sharing,
   );
-
-  function sessionRow(c: Ctx, session: OverviewAgentSession, maxTotal: number, at: number) {
-    const total = sessionTotal(session);
-    const { input, output, cached } = session.tokens;
-    const fill = el('span', 'session-fill');
-    fill.style.width = `${barPercent(total, maxTotal)}%`;
-    const meta = el('span', 'grow', session.agent);
-    const add = (part: Child) => meta.append(typeof part === 'string' ? c.dom.doc.createTextNode(part) : part);
-    if (session.model) add(` · ${session.model}`);
-    if (session.toolCalls > 0) add(` · ${session.toolCalls} tools`);
-    if (session.failedCalls > 0) {
-      add(' · ');
-      add(text('warn', `${session.failedCalls} failed`));
-    }
-    const row = keyed(
-      el(
-        'button',
-        'session',
-        el('span', 'session-line', text('grow', session.title), text('r', shortCount(total))),
-        el('span', 'session-bar', fill),
-        el(
-          'span',
-          'session-line muted small',
-          meta,
-          session.lastAt !== undefined && text('r', ageText(session.lastAt, at)),
-        ),
-      ),
-      `session:${session.id}`,
-    );
-    row.title =
-      `${session.title}\nIn ${shortCount(input)} · Out ${shortCount(output)} · Cached ${shortCount(cached)}` +
-      (session.model ? `\n${session.model}` : '');
-    row.addEventListener('click', () => host.post({ type: 'showSession', id: session.id }));
-    return row;
-  }
 }
 
-type Child = Node | string;
+/** The sessions toolbar, its menu, and the list under it. */
+function sessionsPart(ctx: Ctx, all: OverviewAgentSession[], now: number): HTMLElement[] {
+  const { state, ui } = ctx;
+  const { el, svg, linkButton } = ctx.dom;
+  const menuOpen = ui.menu === 'sessions';
+  const activeCount = all.filter((session) => isActive(session, now)).length;
+
+  const filter = filterButton(ctx, 'sessions-filter', 'Filter sessions', menuOpen);
+  filter.addEventListener('click', toggleMenu(ctx, 'sessions', 'sessions-menu', 'sessions-filter'));
+
+  const active = tool(
+    ctx,
+    { key: 'sessions-live', className: 'live', title: 'Show only active sessions', pressed: state.sessionsActive },
+    svg('icon', ...icons.live),
+    `Active · ${activeCount}`,
+  );
+  active.addEventListener('click', () => {
+    state.sessionsActive = !state.sessionsActive;
+    ctx.persist();
+    ctx.draw();
+  });
+
+  const { button: searchButton, input } = search(ctx, {
+    key: 'sessions-search',
+    label: 'Search sessions',
+    flag: 'sessionsSearchOpen',
+    value: state.sessionsQuery,
+    onInput: (value) => {
+      state.sessionsQuery = value;
+      ctx.persist();
+      const next = rows();
+      current.replaceWith(next);
+      current = next;
+    },
+    onClear: () => (state.sessionsQuery = ''),
+  });
+
+  const clearFilters = () => {
+    state.hiddenAgents = [];
+    state.sessionsActive = false;
+    state.sessionsQuery = '';
+    ui.sessionsSearchOpen = false;
+    ctx.persist();
+    ctx.draw();
+  };
+
+  const rows = (): HTMLElement => {
+    const shown = filterSessions(all, state, now);
+    if (shown.length === 0)
+      return el(
+        'div',
+        'empty',
+        el('div', '', 'No sessions match'),
+        linkButton('sessions-clear-filters', 'Clear filters', clearFilters, 'link-button'),
+      );
+    const max = Math.max(...shown.map(sessionTotal));
+    return el('div', 'session-list', ...shown.map((session) => sessionRow(ctx, session, max, now)));
+  };
+  let current = rows();
+
+  const menu = (): HTMLElement => {
+    const agents = [...new Set(all.map((session) => session.agent))].sort();
+    const entries: MenuEntry[] = [{ type: 'heading', name: 'Agent' }];
+    for (const name of agents)
+      entries.push({
+        type: 'checkbox',
+        key: `sessions-menu:agent:${name}`,
+        checked: !state.hiddenAgents.includes(name),
+        name,
+        count: all.filter((session) => session.agent === name).length,
+        run: () => {
+          state.hiddenAgents = state.hiddenAgents.includes(name)
+            ? state.hiddenAgents.filter((hidden) => hidden !== name)
+            : [...state.hiddenAgents, name];
+        },
+      });
+    entries.push(
+      { type: 'separator' },
+      { type: 'heading', name: 'Sort by' },
+      {
+        type: 'radio',
+        key: 'sessions-menu:sort:recent',
+        checked: state.sessionsSort === 'recent',
+        name: 'Recent',
+        run: () => (state.sessionsSort = 'recent'),
+      },
+      {
+        type: 'radio',
+        key: 'sessions-menu:sort:tokens',
+        checked: state.sessionsSort === 'tokens',
+        name: 'Most tokens',
+        run: () => (state.sessionsSort = 'tokens'),
+      },
+    );
+    return popupMenu(ctx, 'sessions-menu', 'Filter and sort sessions', entries);
+  };
+
+  return [el('div', 'toolbar', filter, active, searchButton), input ?? false, menuOpen && menu(), current].filter(
+    (node): node is HTMLElement => node !== false && node !== undefined,
+  );
+}
+
+function sessionRow(ctx: Ctx, session: OverviewAgentSession, maxTotal: number, at: number) {
+  const { el, text, keyed } = ctx.dom;
+  const total = sessionTotal(session);
+  const { input, output, cached } = session.tokens;
+  const fill = el('span', 'session-fill');
+  fill.style.width = `${barPercent(total, maxTotal)}%`;
+  const meta = el('span', 'grow', session.agent);
+  const add = (part: Node | string) => meta.append(typeof part === 'string' ? ctx.dom.doc.createTextNode(part) : part);
+  if (session.model) add(` · ${session.model}`);
+  if (session.toolCalls > 0) add(` · ${session.toolCalls} tools`);
+  if (session.failedCalls > 0) {
+    add(' · ');
+    add(text('warn', `${session.failedCalls} failed`));
+  }
+  const row = keyed(
+    el(
+      'button',
+      'session',
+      el('span', 'session-line', text('grow', session.title), text('r', shortCount(total))),
+      el('span', 'session-bar', fill),
+      el(
+        'span',
+        'session-line muted small',
+        meta,
+        session.lastAt !== undefined && text('r', ageText(session.lastAt, at)),
+      ),
+    ),
+    `session:${session.id}`,
+  );
+  row.title =
+    `${session.title}\nIn ${shortCount(input)} · Out ${shortCount(output)} · Cached ${shortCount(cached)}` +
+    (session.model ? `\n${session.model}` : '');
+  row.addEventListener('click', () => ctx.host.post({ type: 'showSession', id: session.id }));
+  return row;
+}

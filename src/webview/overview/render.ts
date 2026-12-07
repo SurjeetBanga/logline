@@ -12,6 +12,7 @@ import {
   type OverviewState,
   type OverviewUi,
 } from './dom';
+import { placeMenu } from './menu';
 import { sourcesSection } from './sources';
 
 // The Logline overview in the side bar: collapsible sections of what is captured, where it comes from, and
@@ -19,7 +20,7 @@ import { sourcesSection } from './sources';
 // focused control and the scroll position are put back after.
 
 export { shortBytes, shortCount, parseState };
-export type { OverviewHost, OverviewState, SourceTab, SourceGroup } from './dom';
+export type { OverviewHost, OverviewState, SourceTab, SourceGroup, SessionSort } from './dom';
 
 export function createOverview(
   root: HTMLElement,
@@ -29,7 +30,12 @@ export function createOverview(
   now: () => number = Date.now,
 ) {
   const state = parseState(saved);
-  const ui: OverviewUi = { menu: false, opener: 'filter', searchOpen: state.query !== '' };
+  const ui: OverviewUi = {
+    menu: false,
+    opener: 'filter',
+    searchOpen: state.query !== '',
+    sessionsSearchOpen: state.sessionsQuery !== '',
+  };
   let view: OverviewView | undefined;
 
   const ctx: Ctx = {
@@ -47,6 +53,10 @@ export function createOverview(
         hiddenKinds: [...state.hiddenKinds],
         query: state.query,
         collapsedGroups: [...state.collapsedGroups],
+        hiddenAgents: [...state.hiddenAgents],
+        sessionsActive: state.sessionsActive,
+        sessionsSort: state.sessionsSort,
+        sessionsQuery: state.sessionsQuery,
       }),
     draw: () => draw(),
     command: (name: OverviewCommand) => () => host.post({ type: 'command', command: name }),
@@ -54,6 +64,8 @@ export function createOverview(
   };
   const { el, text, keyed, dot, label, kv, linkButton, meter } = ctx.dom;
 
+  // The menus and the buttons that open them: a press on one of them is not outside.
+  const MENU_KEYS = ['menu', 'filter', 'groupby', 'sessions-menu', 'sessions-filter'];
   const within = (node: Node | null | undefined, key: string): boolean => {
     for (let at = node as HTMLElement | null | undefined; at; at = at.parentElement)
       if (at.dataset?.key === key) return true;
@@ -62,14 +74,14 @@ export function createOverview(
   // A click outside the open menu closes it; the listener is on the document only while the menu is open.
   const outside = (event: Event) => {
     const target = event.target as Node | null;
-    if (within(target, 'menu') || within(target, 'filter') || within(target, 'groupby')) return;
+    if (MENU_KEYS.some((key) => within(target, key))) return;
     ui.menu = false;
     draw();
   };
   let listening = false;
   const watchOutside = () => {
-    if (ui.menu === listening) return;
-    listening = ui.menu;
+    if ((ui.menu !== false) === listening) return;
+    listening = ui.menu !== false;
     if (listening) doc.addEventListener('mousedown', outside);
     else doc.removeEventListener('mousedown', outside);
   };
@@ -138,12 +150,17 @@ export function createOverview(
     const scroller = doc.scrollingElement as HTMLElement | null;
     const scrollTop = scroller?.scrollTop ?? 0;
     const empty = view.logs === 0 && view.local.length === 0 && view.connections.length === 0;
-    if (empty) ui.menu = false;
+    const sessionsListed = view.ai.sessionsEnabled && view.ai.sessions.length > 0;
+    if (empty || (ui.menu === 'sessions' && !sessionsListed)) ui.menu = false;
     root.replaceChildren(...(empty ? [firstRun()] : [capture(view), sourcesSection(ctx, view), aiStats(ctx, view.ai)]));
     watchOutside();
     if (focusKey) findKey(root, focusKey)?.focus({ preventScroll: true });
     if (scroller) scroller.scrollTop = scrollTop;
+    placeMenu(root, ui);
   }
+  const win = doc.defaultView;
+  win?.addEventListener('scroll', () => placeMenu(root, ui), { passive: true });
+  win?.addEventListener('resize', () => placeMenu(root, ui));
 
   return {
     state,

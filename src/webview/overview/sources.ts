@@ -1,6 +1,7 @@
 import type { OverviewSource, OverviewView } from '../../protocol/overview';
 import type { SourceKind } from '../../core/types';
-import { chevron, collect, findKey, section, shortCount, type Child, type Ctx, type Shape } from './dom';
+import { chevron, section, shortCount, type Child, type Ctx } from './dom';
+import { filterButton, icons, menu as popupMenu, search, tool, toggleMenu, type MenuEntry } from './menu';
 
 // The Sources section: a Local and a Connections list, a toolbar to narrow and group it, and the menu behind it.
 
@@ -54,53 +55,12 @@ export function groupSources(list: OverviewSource[]): { name: string; items: Ove
   return groups.filter((group) => group.items.length > 0);
 }
 
-const stroke = (d: string, width = '1.3'): Shape => [
-  'path',
-  { d, fill: 'none', stroke: 'currentColor', 'stroke-width': width },
-];
-const icons = {
-  monitor: [
-    [
-      'rect',
-      {
-        x: '2',
-        y: '3',
-        width: '12',
-        height: '8',
-        rx: '1',
-        fill: 'none',
-        stroke: 'currentColor',
-        'stroke-width': '1.2',
-      },
-    ],
-    stroke('M5 13h6', '1.2'),
-  ] as Shape[],
-  cloud: [stroke('M4.5 12h7a2.5 2.5 0 0 0 .3-5A3.5 3.5 0 0 0 5 6.2 2.9 2.9 0 0 0 4.5 12z', '1.2')],
-  funnel: [['path', { d: 'M2 3h12l-4.5 5.5V13l-3-1.5v-3z', fill: 'currentColor' }]] as Shape[],
-  down: [stroke('M4 6l4 4 4-4', '1.8')],
-  live: [stroke('M9 1.5 3.5 9H8l-1 5.5L12.5 7H8z', '1.2')],
-  search: [
-    ['circle', { cx: '7', cy: '7', r: '4.2', fill: 'none', stroke: 'currentColor', 'stroke-width': '1.3' }],
-    stroke('M10.2 10.2 14 14'),
-  ] as Shape[],
-  lines: [stroke('M2 4h12M2 8h12M5 12h9')],
-  plus: [stroke('M8 3v10M3 8h10', '1.4')],
-  check: [stroke('M3 8.5 6.5 12 13 4.5', '1.6')],
-};
-
 export function sourcesSection(ctx: Ctx, view: OverviewView) {
   const { dom, state, ui, host } = ctx;
   const { el, text, keyed, svg, dot, linkButton } = dom;
   const local = state.tab === 'local';
   const list = local ? view.local : view.connections;
   const byKind = local;
-
-  const close = (refocus: boolean) => {
-    if (!ui.menu) return;
-    ui.menu = false;
-    ctx.draw();
-    if (refocus) findKey(ctx.root, ui.opener)?.focus();
-  };
 
   const tabs = el('div', 'switch');
   tabs.setAttribute('role', 'tablist');
@@ -129,87 +89,50 @@ export function sourcesSection(ctx: Ctx, view: OverviewView) {
     : linkButton('add-connection', 'Add connection', ctx.command('addConnection'), 'link-button add');
   add.prepend(svg('icon', ...icons.plus));
 
-  const toggleMenu = (opener: string) => () => {
-    if (ui.menu) return close(true);
-    ui.menu = true;
-    ui.opener = opener;
-    ctx.draw();
-    // In a short side bar the menu can open past the bottom of the view: bring all of it into sight.
-    findKey(ctx.root, 'menu')?.scrollIntoView?.({ block: 'nearest' });
-    menuItems()[0]?.focus({ preventScroll: true });
-  };
-  const menuItems = (): HTMLElement[] => {
-    const menu = findKey(ctx.root, 'menu');
-    return menu ? collect(menu, (node) => node.getAttribute?.('role')?.startsWith('menuitem') === true) : [];
-  };
+  const toggle = (opener: string) => toggleMenu(ctx, 'sources', 'menu', opener);
   const running = list.filter((source) => source.running).length;
+  const menuOpen = ui.menu === 'sources';
 
-  const filterButton = keyed(
-    el('button', 'tool', svg('icon', ...icons.funnel), svg('icon small', ...icons.down)),
-    'filter',
+  const liveButton = tool(
+    ctx,
+    { key: 'live', className: 'live', title: 'Show only running sources', pressed: state.live },
+    svg('icon', ...icons.live),
+    `Live · ${running}`,
   );
-  filterButton.title = 'Filter sources';
-  filterButton.setAttribute('aria-label', 'Filter sources');
-  filterButton.setAttribute('aria-haspopup', 'menu');
-  filterButton.setAttribute('aria-expanded', String(ui.menu));
-  filterButton.addEventListener('click', toggleMenu('filter'));
-
-  const liveButton = keyed(el('button', 'tool live', svg('icon', ...icons.live), `Live · ${running}`), 'live');
-  liveButton.setAttribute('aria-pressed', String(state.live));
-  liveButton.title = 'Show only running sources';
   liveButton.addEventListener('click', () => {
     state.live = !state.live;
     ctx.persist();
     ctx.draw();
   });
 
-  const searchButton = keyed(el('button', 'tool', svg('icon', ...icons.search)), 'search');
-  searchButton.title = 'Search sources';
-  searchButton.setAttribute('aria-label', 'Search sources');
-  searchButton.setAttribute('aria-pressed', String(ui.searchOpen));
-  searchButton.addEventListener('click', () => {
-    ui.searchOpen = !ui.searchOpen;
-    ctx.draw();
-    if (ui.searchOpen) findKey(ctx.root, 'search-input')?.focus();
-  });
+  const filter = filterButton(ctx, 'filter', 'Filter sources', menuOpen);
+  filter.addEventListener('click', toggle('filter'));
 
-  const groupButton = keyed(
-    el('button', 'tool group-by', svg('icon', ...icons.lines), state.group === 'kind' ? 'Kind' : 'None'),
-    'groupby',
+  const groupName = state.group === 'kind' ? 'Kind' : 'None';
+  const groupButton = tool(
+    ctx,
+    { key: 'groupby', className: 'group-by', title: 'Group by', label: `Group by: ${groupName}`, expanded: menuOpen },
+    svg('icon', ...icons.lines),
+    groupName,
   );
-  groupButton.title = 'Group by';
-  groupButton.setAttribute('aria-label', `Group by: ${state.group === 'kind' ? 'Kind' : 'None'}`);
-  groupButton.setAttribute('aria-haspopup', 'menu');
-  groupButton.setAttribute('aria-expanded', String(ui.menu));
-  groupButton.addEventListener('click', toggleMenu('groupby'));
+  groupButton.addEventListener('click', toggle('groupby'));
 
-  const toolbar = el('div', 'toolbar', filterButton, liveButton, searchButton, groupButton);
-
-  let input: HTMLInputElement | undefined;
-  if (ui.searchOpen) {
-    input = el('input', 'search-input') as HTMLInputElement;
-    input.type = 'search';
-    input.value = state.query;
-    input.placeholder = 'Search sources';
-    input.setAttribute('aria-label', 'Search sources');
-    keyed(input, 'search-input');
-    input.addEventListener('input', () => {
-      state.query = input!.value;
+  const { button: searchButton, input } = search(ctx, {
+    key: 'search',
+    label: 'Search sources',
+    flag: 'searchOpen',
+    value: state.query,
+    onInput: (value) => {
+      state.query = value;
       ctx.persist();
       const next = rows();
       current.replaceWith(next);
       current = next;
-    });
-    input.addEventListener('keydown', (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return;
-      event.preventDefault?.();
-      state.query = '';
-      ui.searchOpen = false;
-      ctx.persist();
-      ctx.draw();
-      findKey(ctx.root, 'search')?.focus();
-    });
-  }
+    },
+    onClear: () => (state.query = ''),
+  });
+
+  const toolbar = el('div', 'toolbar', filter, liveButton, searchButton, groupButton);
 
   const clearFilters = () => {
     state.live = false;
@@ -281,92 +204,42 @@ export function sourcesSection(ctx: Ctx, view: OverviewView) {
   let current = rows();
 
   const menu = (): HTMLElement => {
-    const popup = keyed(el('div', 'menu'), 'menu');
-    popup.setAttribute('role', 'menu');
-    popup.setAttribute('aria-label', 'Filter and group sources');
-    const item = (
-      role: string,
-      key: string,
-      checked: boolean,
-      name: string,
-      count: number | undefined,
-      run: () => void,
-    ) => {
-      const button = keyed(
-        el(
-          'button',
-          'menu-item',
-          svg(checked ? 'icon' : 'icon blank', ...icons.check),
-          text('grow', name),
-          count !== undefined && text('muted', String(count)),
-        ),
-        key,
-      );
-      button.setAttribute('role', role);
-      button.setAttribute('aria-checked', String(checked));
-      button.addEventListener('click', run);
-      return button;
-    };
-    const radio = (key: string, checked: boolean, name: string, set: () => void) =>
-      item('menuitemradio', key, checked, name, undefined, () => {
-        set();
-        ctx.persist();
-        ui.menu = false;
-        ctx.draw();
-        findKey(ctx.root, ui.opener)?.focus();
-      });
-    const heading = (name: string) => el('div', 'menu-heading', name);
-    popup.append(
-      heading('Show'),
+    const radio = (key: string, checked: boolean, name: string, set: () => void): MenuEntry => ({
+      type: 'radio',
+      key,
+      checked,
+      name,
+      run: set,
+    });
+    const entries: MenuEntry[] = [
+      { type: 'heading', name: 'Show' },
       radio('menu:show:all', !state.live, 'All sources', () => (state.live = false)),
       radio('menu:show:running', state.live, 'Running only', () => (state.live = true)),
-    );
-    if (local) {
-      const counts = groupSources(view.local);
-      if (counts.length > 0) {
-        popup.append(el('div', 'menu-separator'), heading('Kind'));
-        for (const group of counts)
-          popup.append(
-            item(
-              'menuitemcheckbox',
-              `menu:kind:${group.name}`,
-              !state.hiddenKinds.includes(group.name),
-              group.name,
-              group.items.length,
-              () => {
-                state.hiddenKinds = state.hiddenKinds.includes(group.name)
-                  ? state.hiddenKinds.filter((name) => name !== group.name)
-                  : [...state.hiddenKinds, group.name];
-                ctx.persist();
-                ctx.draw();
-              },
-            ),
-          );
-      }
+    ];
+    const counts = local ? groupSources(view.local) : [];
+    if (counts.length > 0) {
+      entries.push({ type: 'separator' }, { type: 'heading', name: 'Kind' });
+      for (const group of counts)
+        entries.push({
+          type: 'checkbox',
+          key: `menu:kind:${group.name}`,
+          checked: !state.hiddenKinds.includes(group.name),
+          name: group.name,
+          count: group.items.length,
+          run: () => {
+            state.hiddenKinds = state.hiddenKinds.includes(group.name)
+              ? state.hiddenKinds.filter((name) => name !== group.name)
+              : [...state.hiddenKinds, group.name];
+          },
+        });
     }
-    popup.append(
-      el('div', 'menu-separator'),
-      heading('Group by'),
+    entries.push(
+      { type: 'separator' },
+      { type: 'heading', name: 'Group by' },
       radio('menu:group:kind', state.group === 'kind', 'Kind', () => (state.group = 'kind')),
       radio('menu:group:none', state.group === 'none', 'None', () => (state.group = 'none')),
     );
-    popup.addEventListener('keydown', (event: KeyboardEvent) => {
-      const items = menuItems();
-      const at = items.indexOf(event.target as HTMLElement);
-      const move = (index: number) => {
-        event.preventDefault?.();
-        items[(index + items.length) % items.length]?.focus();
-      };
-      if (event.key === 'ArrowDown') move(at + 1);
-      else if (event.key === 'ArrowUp') move(at < 0 ? items.length - 1 : at - 1);
-      else if (event.key === 'Home') move(0);
-      else if (event.key === 'End') move(items.length - 1);
-      else if (event.key === 'Escape') {
-        event.preventDefault?.();
-        close(true);
-      } else if (event.key === 'Tab') close(false);
-    });
-    return popup;
+    return popupMenu(ctx, 'menu', 'Filter and group sources', entries);
   };
 
   return section(
@@ -376,7 +249,7 @@ export function sourcesSection(ctx: Ctx, view: OverviewView) {
     tabs,
     toolbar,
     input,
-    ui.menu && menu(),
+    menuOpen && menu(),
     current,
   );
 }
