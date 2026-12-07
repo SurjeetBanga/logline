@@ -142,6 +142,14 @@ for (const width of [170, 220, 420]) {
     await page.keyboard.press('Escape');
     await expect(page.getByRole('menu')).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Filter sources' })).toBeFocused();
+    // In a side bar shorter than the menu, all of the menu is still in sight.
+    await page.setViewportSize({ width, height: 320 });
+    await page.getByRole('button', { name: 'Filter sources' }).click();
+    const box = (await page.getByRole('menu').boundingBox())!;
+    expect(box.y, 'the menu starts in the view').toBeGreaterThanOrEqual(0);
+    expect(box.y + box.height, 'the menu ends in the view').toBeLessThanOrEqual(320);
+    await page.keyboard.press('Escape');
+    await page.setViewportSize({ width, height: 700 });
     await page.getByRole('tab', { name: /Connections/ }).click();
     await fits('Connections');
     await page.getByRole('tab', { name: /Local/ }).click();

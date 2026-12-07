@@ -64,7 +64,7 @@ test('the capture section shows counts, memory, and only what is not fine', () =
     'Status',
     'Receiver',
     'Not running',
-    '2 more are fine'.replace('2', '2'),
+    '2 fine',
   ])
     assert.ok(shown.includes(expected), `shows ${expected}`);
   assert.ok(!shown.includes('Terminals on'), 'a fine item is not listed');
@@ -85,21 +85,26 @@ test('errors are red only when there are some', () => {
   assert.equal(all().filter((node) => node.className === 'r errors')[0].textContent, '12k');
 });
 
-test('with every item fine, one line says so; with none, there is no Status part', () => {
+test('a part that is off is counted, not listed; with none, there is no Status part', () => {
   const { overview, texts, key } = setup();
   overview.render(
     view({
       status: [
         { area: 'A', state: 'ok', summary: 'a' },
         { area: 'B', state: 'ok', summary: 'b' },
+        { area: 'C', state: 'off', summary: 'Not running', action: 'Start it' },
       ],
     }),
   );
-  assert.ok(texts().includes('All 2 are fine'));
+  assert.ok(texts().includes('2 fine · 1 off'));
+  assert.equal(key('status:C'), undefined, 'an off part is left to Show status');
+  assert.ok(!texts().includes('Not running'));
   overview.render(view({ status: [{ area: 'A', state: 'off', summary: 'a' }] }));
-  assert.ok(!texts().some((value) => /are fine/.test(value)), 'nothing fine to count');
-  assert.equal(key('status:A'), undefined, 'a status without an action is not a button');
-  assert.ok(texts().includes('a'));
+  assert.ok(texts().includes('1 off'));
+  overview.render(view({ status: [{ area: 'P', state: 'problem', summary: 'p' }] }));
+  assert.equal(key('status:P'), undefined, 'a status without an action is not a button');
+  assert.ok(texts().includes('p'));
+  assert.ok(!texts().some((value) => / fine| off/.test(value)), 'nothing else to count');
   overview.render(view({ status: [] }));
   assert.ok(!texts().includes('Status'));
 });

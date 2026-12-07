@@ -487,6 +487,9 @@ button.row:active,
   left: 8px;
   right: 8px;
   max-width: 260px;
+  /* A view shorter than the menu scrolls the menu, not the page past it. */
+  max-height: calc(100vh - 16px);
+  overflow-y: auto;
   padding: 4px;
   color: var(--vscode-menu-foreground, var(--vscode-foreground));
   background: var(--vscode-menu-background, var(--vscode-editorWidget-background));

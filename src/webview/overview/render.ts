@@ -87,10 +87,11 @@ export function createOverview(
     ];
     if (v.status.length > 0) {
       body.push(label('Status'));
+      // Only what needs attention is listed: a part that is off was turned off, and Show status lists it.
       const fine = v.status.filter((item) => item.state === 'ok').length;
-      for (const item of v.status.filter((entry) => entry.state !== 'ok')) {
-        const marker = dot(item.state === 'off' ? 'off' : 'problem');
-        const parts = [marker, text('area', item.area), text('muted grow', item.summary)];
+      const off = v.status.filter((item) => item.state === 'off').length;
+      for (const item of v.status.filter((entry) => entry.state === 'problem')) {
+        const parts = [dot('problem'), text('area', item.area), text('muted grow', item.summary)];
         if (!item.action) {
           const row = el('div', 'row static', ...parts);
           row.title = item.summary;
@@ -102,8 +103,8 @@ export function createOverview(
         row.addEventListener('click', () => host.post({ type: 'runStatus', area: item.area }));
         body.push(row);
       }
-      if (fine > 0)
-        body.push(el('div', 'note', fine === v.status.length ? `All ${fine} are fine` : `${fine} more are fine`));
+      const rest = [fine > 0 && `${fine} fine`, off > 0 && `${off} off`].filter(Boolean).join(' · ');
+      if (rest) body.push(el('div', 'note', rest));
     }
     return section(
       ctx,

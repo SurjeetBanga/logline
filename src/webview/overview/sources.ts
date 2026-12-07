@@ -134,7 +134,9 @@ export function sourcesSection(ctx: Ctx, view: OverviewView) {
     ui.menu = true;
     ui.opener = opener;
     ctx.draw();
-    menuItems()[0]?.focus();
+    // In a short side bar the menu can open past the bottom of the view: bring all of it into sight.
+    findKey(ctx.root, 'menu')?.scrollIntoView?.({ block: 'nearest' });
+    menuItems()[0]?.focus({ preventScroll: true });
   };
   const menuItems = (): HTMLElement[] => {
     const menu = findKey(ctx.root, 'menu');
