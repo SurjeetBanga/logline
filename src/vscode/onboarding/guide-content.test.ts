@@ -1,13 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import {
-  GUIDE_RELEASES,
-  GUIDE_SECTIONS,
-  guideStatus,
-  latestGuideRelease,
-  markSectionSeen,
-  unseenNewSections,
-} from './guide-content';
+import { GUIDE_SECTIONS, guideStatus, latestGuideRelease, markSectionSeen, unseenNewSections } from './guide-content';
+import { GUIDE_RELEASES } from './guide-releases';
 
 test('guide release status treats the latest curated release as unread until rendered', () => {
   assert.ok(latestGuideRelease.version);

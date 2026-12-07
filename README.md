@@ -56,6 +56,12 @@ Run your app the way you already do: in a terminal, with F5, as a task, in Docke
 
 **Investigate** hands one error to Copilot, Claude Code, or Codex, from an error group in Analyze, an open error, or the error's mark in the editor. The agent gets the event to start from and the search for its other occurrences, and is asked to find the cause, fix it, and confirm with fresh logs. Logline then watches the error's source and says **Fixed locally** or **Still failing**.
 
+
+## The whole window at a glance
+
+![The Logline overview in the side bar: logs, errors, and memory; sources grouped by kind; and AI usage with Claude Code's tokens, Codex's plan limit, and each agent session's tokens and tool calls](media/readme/overview.webp)
+
+The **Logline** icon in the Activity Bar opens the **Overview** beside your code: the retained logs and errors, memory, and anything that needs attention, with its fix; every source grouped by kind, with whether it runs and a stop button; **Add logs…**; and Claude Code's and Codex's usage with each agent session that worked in this workspace, its tokens, tool calls, and failures. Choose a source or a session to see its logs.
 ## Get started
 
 1. Install Logline in **VS Code 1.99+** from the [Marketplace](https://marketplace.visualstudio.com/items?itemName=surjeetbanga.logline). In Cursor, Windsurf, or Kiro, install it from [Open VSX](https://open-vsx.org/extension/surjeetbanga/logline).
@@ -69,11 +75,10 @@ New to it? Logline offers a one-minute tour the first time, which **More actions
 | | |
 | --- | --- |
 | **Save and run servers** | Save commands with **Manage servers**, start them with the workspace, and convert VS Code tasks to captured ones. |
-| **Search tools** | Field and value autocomplete, include or exclude a value from any cell, saved searches, and surrounding logs from the same run. |
+| **Search tools** | Field and value autocomplete, include or exclude a value from any cell, saved searches that can be watched for new matches, highlight rules that color matching rows, pinned events, and surrounding logs from the same run. |
 | **Export** | JSONL, JSON, CSV, or Markdown for AI tools, redacted by default. |
 | **Retention** | Keeps the newest logs within a memory budget you set, optionally written to disk. |
 | **Where it lives** | The Logs sit in the panel, the secondary side bar (VS Code 1.104 or later), or an editor tab: **Logline: Open Logs in Side Bar**, **in Panel**, or **in New Tab**. |
-| **Overview** | The Logline icon in the Activity Bar opens a side bar summary of what is captured, its sources, saved searches, and agent sharing. |
 | **Outside the panel** | A status bar item counts captured logs and errors, the Logline icon on the right opens the Logs panel and can show how much of Codex's plan limit is used and Claude Code's tokens of today, a notification says when a run logs errors while the panel is hidden, and **Open in Logline** shows a `.log` or `.jsonl` file. |
 | **Troubleshooting** | The check mark in the Logs panel's status bar opens a Status panel for capture, the OpenTelemetry receiver, agents, log issues, and memory, and **Logline: Show Status** shows what is on, off, or broken, with the fix. |
 | **Feedback** | **More actions → Send feedback…** suggests a feature or votes on what to build next. |
