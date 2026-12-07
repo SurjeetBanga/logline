@@ -2,6 +2,12 @@
 
 All notable changes to Logline are documented in this file.
 
+## Unreleased
+
+### Changes
+
+- **Build provenance on each GitHub release**: every release attaches `logline-<version>.vsix.intoto.jsonl`, the signed provenance that records the workflow and commit that built the VSIX. Check a download with `gh attestation verify`, as "Verifying a release" in SECURITY.md describes.
+
 ## 1.24.0 — 2026-11-30
 
 ### Changes

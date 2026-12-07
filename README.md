@@ -6,6 +6,7 @@
 [![Open VSX downloads](https://img.shields.io/open-vsx/dt/surjeetbanga/logline?label=Open%20VSX%20downloads&color=4f46e5)](https://open-vsx.org/extension/surjeetbanga/logline)
 [![CI](https://github.com/SurjeetBanga/logline/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/SurjeetBanga/logline/actions/workflows/ci.yml?query=branch%3Amain)
 [![License: MIT](https://img.shields.io/badge/license-MIT-4f46e5)](LICENSE)
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/SurjeetBanga/logline/badge)](https://scorecard.dev/viewer/?uri=github.com/SurjeetBanga/logline)
 
 **Your app's logs, traces, and LLM calls, live inside VS Code, and ready for your AI agent.**
 
