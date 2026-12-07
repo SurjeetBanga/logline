@@ -14,6 +14,8 @@ All notable changes to Logline are documented in this file.
 
 - **Build provenance on each GitHub release**: every release attaches `logline-<version>.vsix.intoto.jsonl`, the signed provenance that records the workflow and commit that built the VSIX. Check a download with `gh attestation verify`, as "Verifying a release" in SECURITY.md describes.
 
+- **One Logline icon**: the Logline icon in the Activity Bar and the log count in the status bar both show the Logline mark, `{…}`, so the two read as the same thing. The Logs tab keeps its own icon.
+
 - **Watch a saved search**: the eye icon beside a saved search, in the Logs panel's **Saved searches** and in the overview, counts the new logs that match it. The count shows in the status bar (` · 👁 N`) and in the overview; while the Logs panel is hidden, a notification offers **Show** or **Stop Watching**, at most every 10 minutes for each watched search. Showing the search starts its count again.
 
 - **Highlight rows**: **Highlights**, beside **Columns** in the Logs panel, colors the rows that match a search with a bar at their left edge and a faint tint, in one of six colors. Add a rule from the applied search, from a query typed in the panel, or by right-clicking a cell and choosing **Highlight value**; a row takes the color of the first rule that matches it, as the search box matches. Up to 8 rules are kept, and highlighting never hides a row.

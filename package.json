@@ -82,7 +82,7 @@
         {
           "id": "logline-overview",
           "title": "Logline",
-          "icon": "media/logs.svg"
+          "icon": "media/logline.svg"
         }
       ],
       "panel": [
@@ -106,7 +106,7 @@
           "type": "webview",
           "id": "logline.overview",
           "name": "Overview",
-          "icon": "media/logs.svg"
+          "icon": "media/logline.svg"
         }
       ],
       "logline": [
