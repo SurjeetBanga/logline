@@ -147,7 +147,7 @@ test('the level of detail is set from the hover or from a list, and a click open
   await run('logline.setAiUsageDetail', 'huge');
   assert.equal(settings.get('logline.aiUsage.detail'), 'max');
   await run('logline.showAiUsage');
-  assert.deepEqual(ui.executed, ['logline.logs.focus']);
+  assert.deepEqual(ui.executed, ['logline.showLogs']);
   status.dispose();
 });
 
