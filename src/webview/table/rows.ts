@@ -30,6 +30,9 @@ export function createRows(
     // The level, for the mark at the row's edge.
     row.className = /^[a-z]+$/.test(event.level) ? `event-row level-${event.level}` : 'event-row';
     row.dataset.id = String(event.id);
+    // The color of the first highlight rule the row matches.
+    const rule = event.highlight === undefined ? undefined : state.highlights[event.highlight];
+    if (rule) row.dataset.hl = rule.color;
     const messageCell = cell('', 'message-cell');
     const messageContent = create('div', 'message-content');
     const button = create('button', 'message-button', `${event.message}${event.truncated ? ' [truncated]' : ''}`);
@@ -38,6 +41,13 @@ export function createRows(
     button.ariaPressed = String(event.id === state.selected);
     button.setAttribute('aria-controls', 'inspector');
     if (event.id === state.selected) row.classList.add('selected');
+    if (state.pins.some((pin) => pin.id === event.id)) {
+      const pin = create('span', 'row-pin');
+      pin.role = 'img';
+      pin.title = pin.ariaLabel = 'Pinned';
+      pin.append(icon('pin'));
+      messageContent.prepend(pin);
+    }
     messageContent.append(button);
     // Room for the quick actions a hovered row shows. The space is kept on
     // every row, so hovering neither covers other icons nor shifts where the

@@ -9,7 +9,7 @@ const fake = fakeVscode();
 const ui = {
   asked: fake.messages.info,
   get focused() {
-    return fake.commands.executed.filter((id) => id === 'logline.logs.focus').length;
+    return fake.commands.executed.filter((id) => id === 'logline.showLogs').length;
   },
 };
 const registered = fake.commands.registered;
@@ -27,7 +27,13 @@ function setup(options: { visible?: boolean; enabled?: boolean } = {}) {
   const store = new LogStore();
   const memento = new FakeMemento();
   const stored = memento.stored;
-  const state = { generation: 0, now: 1_000_000, visible: options.visible ?? false, enabled: options.enabled ?? true };
+  const state = {
+    generation: 0,
+    now: 1_000_000,
+    visible: options.visible ?? false,
+    enabled: options.enabled ?? true,
+    watched: 0,
+  };
   const queries: string[] = [];
   const steps: string[] = [];
   let entered = 0;
@@ -40,6 +46,7 @@ function setup(options: { visible?: boolean; enabled?: boolean } = {}) {
     memento,
     entered: () => entered++,
     nudged: (step) => steps.push(step),
+    watched: () => state.watched,
     now: () => state.now,
   });
   item = fake.statusBar.items.at(-1)!;
@@ -349,4 +356,24 @@ test('a run that goes on logging after a clear is news again when it fails, and 
   next.status.refresh();
   assert.deepEqual([...(next.status as unknown as { announced: Map<string, number> }).announced.keys()], []);
   next.status.dispose();
+});
+
+test('new matches of watched searches are counted after the logs, and in the tooltip', () => {
+  const h = setup({ visible: true });
+  h.log('info');
+  h.status.refresh();
+  assert.equal(item.text, '$(pulse) 1 log');
+  h.state.watched = 1;
+  h.status.refresh();
+  assert.equal(item.text, '$(pulse) 1 log · $(eye) 1');
+  assert.match(item.tooltip as string, /1 new log match your watched searches\./);
+  h.state.watched = 3;
+  h.log('error');
+  h.status.refresh();
+  assert.equal(item.text, '$(pulse) 2 logs · 1 error · $(eye) 3');
+  assert.match(item.tooltip as string, /Click to see them in the Logs panel\.\n3 new logs match/);
+  h.state.watched = 0;
+  h.status.refresh();
+  assert.equal(item.text, '$(pulse) 2 logs · 1 error');
+  h.status.dispose();
 });

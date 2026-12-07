@@ -468,3 +468,32 @@ test('agentCall messages need an event id and one of three actions', () => {
   assert.equal(parseViewRequest({ type: 'agentCall', action: 'logs' }), undefined);
   assert.equal(parseViewRequest({ type: 'agentCall', id: -1, action: 'logs' }), undefined);
 });
+
+test('a watchSavedSearch request needs an id, and watches only when told to', () => {
+  assert.deepEqual(parseViewRequest({ type: 'watchSavedSearch', id: 'a', watch: true }), {
+    type: 'watchSavedSearch',
+    id: 'a',
+    watch: true,
+  });
+  assert.deepEqual(parseViewRequest({ type: 'watchSavedSearch', id: 'a', watch: 'yes' }), {
+    type: 'watchSavedSearch',
+    id: 'a',
+    watch: false,
+  });
+  assert.equal(parseViewRequest({ type: 'watchSavedSearch', watch: true }), undefined);
+  assert.equal(parseViewRequest({ type: 'watchSavedSearch', id: 5, watch: true }), undefined);
+});
+
+test('a snapshot request carries at most eight highlight queries of at most 256 characters', () => {
+  const request = parseViewRequest({
+    type: 'snapshot',
+    highlights: [...Array.from({ length: 10 }, (_, index) => `q${index}`).slice(0, 7), 'x'.repeat(300), 'extra'],
+  });
+  assert.ok(request?.type === 'snapshot');
+  assert.equal(request.highlights?.length, 8);
+  assert.equal(request.highlights?.[7].length, 256);
+  assert.equal(
+    (parseViewRequest({ type: 'snapshot', highlights: 'a' }) as { highlights?: unknown }).highlights,
+    undefined,
+  );
+});

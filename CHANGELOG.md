@@ -6,9 +6,19 @@ All notable changes to Logline are documented in this file.
 
 ### Changes
 
+- **Put the Logs in the side bar or an editor tab**: the Logs can now be in the secondary side bar beside your code, or in an editor tab, as well as in the panel. **Logline: Open Logs in Side Bar** and **Open Logs in Panel** move them and save `logline.preferredLocation`, which **Show Logs** follows; **Logline: Open Logs in New Tab** opens a tab without changing it. The side bar needs VS Code 1.104 or later; earlier versions can drag the Logs tab there. A request from the editor, such as **Show Errors** or a CodeLens filter, goes to the Logs you looked at last.
+
+- **A Logline overview in the side bar**: the **Logline** icon in the Activity Bar opens an **Overview** of the window: the retained logs and errors, memory, and each line of **Logline: Show Status** with its fix; the sources that are captured, switched between **Local** and **Connections**, each with whether it runs, its retained logs, and a stop button, where choosing one opens the Logs panel filtered to it; your saved searches, which choosing restores in the Logs panel, levels and source included; and whether logs are shared with an agent, with the agents that read them recently. **Show Logs** in its title bar opens the panel. It updates while it is visible, and the anonymous usage counts include opening it.
+
 - **Anonymous usage counts say more about the Logs panel and agents**: they now count how a tab was opened (its tab, reopened where the panel was left, charting a search from the search box or an open event, the guide's **Show me**, or another way), what is done in **Analyze** (opening the logs behind a bar, value, or row of the Requests table, zooming, contrasting a window, Show more, opening a trace, and adding a series), previewing or fetching a connection's logs as panel actions of their own (they were counted as opening the Connection view, which now counts only its tab being shown), whether an agent connected through Logline's MCP server asked for its tools, whether logs were shared then, and which tab the panel showed when its own script failed. None of them carries a value, search, name, path, or command; [PRIVACY.md](PRIVACY.md) lists them.
 
 - **Build provenance on each GitHub release**: every release attaches `logline-<version>.vsix.intoto.jsonl`, the signed provenance that records the workflow and commit that built the VSIX. Check a download with `gh attestation verify`, as "Verifying a release" in SECURITY.md describes.
+
+- **Watch a saved search**: the eye icon beside a saved search, in the Logs panel's **Saved searches** and in the overview, counts the new logs that match it. The count shows in the status bar (` · 👁 N`) and in the overview; while the Logs panel is hidden, a notification offers **Show** or **Stop Watching**, at most every 10 minutes for each watched search. Showing the search starts its count again.
+
+- **Highlight rows**: **Highlights**, beside **Columns** in the Logs panel, colors the rows that match a search with a bar at their left edge and a faint tint, in one of six colors. Add a rule from the applied search, from a query typed in the panel, or by right-clicking a cell and choosing **Highlight value**; a row takes the color of the first rule that matches it, as the search box matches. Up to 8 rules are kept, and highlighting never hides a row.
+
+- **Pin rows**: **Pin** in the inspector, or **p** on a row, keeps an event in a **Pinned** strip above the table, whatever the filter or page. Choosing an entry opens it in the inspector, **×** unpins it, and the heading collapses the strip. Up to 50 pins are kept, and clearing the logs clears them.
 
 ### Fixes
 

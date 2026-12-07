@@ -8,6 +8,7 @@ import type { ExceptionBlock } from '../core/errors/exceptions';
 import type { GenAiCallDetail, GenAiSummary } from '../core/otel/gen-ai';
 import { ANALYSIS_CAPS, parseSeries, type AnalysisLimits, type SeriesSpec } from '../core/analysis-limits';
 import type { AnalysisResult } from '../core/log-analysis';
+import { HIGHLIGHT_QUERY_MAX, HIGHLIGHTS_MAX } from '../core/highlight-limits';
 import type { PageOptions, Stats, SuggestedValue } from '../core/log-store';
 import type { LogEvent } from '../core/types';
 import type { SavedSearch } from '../storage/saved-searches';
@@ -63,6 +64,8 @@ export type ViewRequest =
       requestId?: number;
       doctorRevision?: number;
       have?: HeldRows;
+      /** Highlight rules' queries: each row says which one it matches first. */
+      highlights?: string[];
     } & PageOptions)
   | ({
       type: 'analysis';
@@ -81,6 +84,7 @@ export type ViewRequest =
   | ({ type: 'copyFiltered' } & Filter)
   | ({ type: 'saveSearch'; name?: string } & Filter)
   | { type: 'deleteSavedSearch'; id: string }
+  | { type: 'watchSavedSearch'; id: string; watch: boolean }
   | { type: 'autocomplete'; input?: string; serverId?: string }
   | { type: 'context'; id: number }
   | { type: 'details' | 'copy'; id: number; target?: 'main' | 'context' }
@@ -256,6 +260,8 @@ export interface Snapshot extends Stats {
   };
   /** A filter requested from the editor, such as a log statement's CodeLens, applied once. */
   applyQuery?: string;
+  /** A saved search to restore, by id, chosen in the Logline overview. */
+  applySearch?: string;
   /** A trace requested from the editor, opened once. */
   openTrace?: string;
   /** A source to select, such as a connection just added, applied once. */
@@ -326,6 +332,8 @@ export type RowEvent = LogEvent & {
   traceId?: string;
   site?: boolean;
   finding?: { severity: FindingSeverity; message: string };
+  /** The highlight rule the row matches first. */
+  highlight?: number;
 };
 export type FindingSeverity = 'warning' | 'information' | 'hint';
 /** A log doctor finding as the Logs panel shows it. */
@@ -498,6 +506,9 @@ export function parseViewRequest(value: unknown): ViewRequest | undefined {
         requestId: index('requestId'),
         doctorRevision: index('doctorRevision'),
         have: heldRows(msg.have),
+        highlights: strings('highlights')
+          ?.slice(0, HIGHLIGHTS_MAX)
+          .map((query) => query.slice(0, HIGHLIGHT_QUERY_MAX)),
       };
     case 'analysis':
       return {
@@ -519,6 +530,10 @@ export function parseViewRequest(value: unknown): ViewRequest | undefined {
     case 'deleteSavedSearch': {
       const id = string('id');
       return id === undefined ? undefined : { type: msg.type, id };
+    }
+    case 'watchSavedSearch': {
+      const id = string('id');
+      return id === undefined ? undefined : { type: msg.type, id, watch: msg.watch === true };
     }
     case 'autocomplete':
       return { type: msg.type, input: string('input')?.slice(0, 256), serverId: filter.serverId };

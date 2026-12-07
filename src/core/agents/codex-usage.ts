@@ -272,7 +272,7 @@ export function aiUsageTooltip(usage: CodexUsage, app: AppUsage, options: AiUsag
     [
       ...(usage.tokens ? ['Today'] : []),
       ...(newest ? [`limits as of ${agoText(now - newest)}`] : []),
-      '[Open Logs](command:logline.logs.focus)',
+      '[Open Logs](command:logline.showLogs)',
       ...(options.claude === undefined ? [] : ['[Agent sessions](command:logline.showAgentSessions)']),
       `[Settings](command:workbench.action.openSettings?${encodeURIComponent(JSON.stringify('logline.aiUsage'))})`,
     ].join(' · '),

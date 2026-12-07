@@ -8,6 +8,7 @@ import type { createTable } from '../table/controller';
 import type { WebviewApi } from '../types';
 import { agentCallActions, buildEventDetails, eventAction, eventFieldEntries, renderEventFields } from './details';
 import { create } from '../dom';
+import { PINS_MAX } from '../pins';
 
 /**
  * An event of the table in the inspector: the row clicked to open it, the keys that move to the
@@ -31,6 +32,8 @@ export function createEventPane(
   sourceLabel: (id: string) => string,
   /** Charts a search over time in Analyze. */
   chart: (query: string) => void,
+  /** Pins an event or unpins it, and whether it is pinned. */
+  pins: { toggle(event: LogEvent | undefined, id: number): boolean; pinned(id: number): boolean },
 ) {
   scope.click(elements.logs, (event) => {
     const target = event.target as HTMLElement;
@@ -106,6 +109,11 @@ export function createEventPane(
       else search.setQuery(choice.query, true);
       return;
     }
+    const pin = target.closest<HTMLElement>('.pin-button');
+    if (pin) {
+      if (!pin.dataset.unavailable) pins.toggle(table.selectedEvent(), state.selected!);
+      return;
+    }
     if (inspector.kind() === 'event' && !doctor.handleAction(event)) inspection.handleDetailAction(event);
   });
 
@@ -150,7 +158,18 @@ export function createEventPane(
       'Show the logs just before and after this event from the same run',
     );
     context.dataset.id = String(id);
-    const leading = [context, ...agentCallActions(id, event)];
+    const pinned = pins.pinned(id);
+    const pin = eventAction(
+      'pin-button',
+      'pin',
+      pinned ? 'Unpin' : 'Pin',
+      pinned ? 'Remove this event from the pinned events above the table' : 'Keep this event above the table',
+      !pinned && state.pins.length >= PINS_MAX
+        ? `At most ${PINS_MAX} events can be pinned. Unpin one first.`
+        : undefined,
+    );
+    pin.ariaPressed = String(pinned);
+    const leading = [context, pin, ...agentCallActions(id, event)];
     const body: Node[] = [
       buildEventDetails(
         id,
@@ -180,5 +199,5 @@ export function createEventPane(
     };
   }
 
-  return eventContent;
+  return Object.assign(eventContent, { select: selectEvent });
 }

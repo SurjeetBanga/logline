@@ -14,6 +14,8 @@ import { createAiCalls } from './inspection/ai-calls';
 import { createDoctor } from './inspection/doctor';
 import { createMenus } from './menus';
 import { createOnboarding } from './onboarding';
+import { createHighlights } from './highlights';
+import { createPins } from './pins';
 import { createPopovers } from './popovers';
 import { createReveal } from './reveal';
 import { createAutocomplete } from './search/autocomplete';
@@ -280,6 +282,40 @@ export function createViewer(api: WebviewApi) {
       views.show('traces');
       traceView.show(traceId);
     });
+  const highlights = createHighlights(
+    elements,
+    state,
+    scope,
+    createPopover,
+    () => search.query(),
+    // Rows come back with their rule; the filter stays as it is.
+    () => {
+      table.invalidateRows();
+      saveState();
+      requestInteraction();
+    },
+    () => {
+      table.invalidateRows();
+      table.renderWindow();
+      saveState();
+    },
+  );
+  const pins = createPins(
+    elements,
+    state,
+    scope,
+    (id) => state.selected !== id && eventContent.select(id),
+    (id) => table.events.find((event) => event.id === id),
+    formatTime,
+    (marks) => {
+      if (marks) {
+        table.invalidateRows();
+        table.renderWindow();
+        if (inspector.kind() === 'event') inspector.update('event', eventContent());
+      }
+      saveState();
+    },
+  );
   cellActions = createCellActions(
     elements,
     () => table.events,
@@ -291,6 +327,7 @@ export function createViewer(api: WebviewApi) {
       elements.search.focus();
     },
     scope,
+    highlights,
   );
   // The host increments its generation when logs are cleared. An older
   // snapshot can arrive afterwards, so keep it from restoring the old schema.
@@ -384,6 +421,8 @@ export function createViewer(api: WebviewApi) {
       return;
     }
     if (data.type === 'details') {
+      // A pinned event the logs no longer hold cannot be opened.
+      if (data.missing && data.target !== 'context') pins.drop(data.id);
       if (data.target === 'context') inspection.receiveDetails(data);
       else if (data.missing && data.id === recheckingSelected && data.id === state.selected) {
         // The logs changed under the open event, and it went with them.
@@ -429,6 +468,9 @@ export function createViewer(api: WebviewApi) {
     const rows = bridge.rows(data);
     // A filter requested from the editor (a log statement's CodeLens).
     if (data.applyQuery !== undefined && data.applyQuery !== search.query()) showQuery(data.applyQuery);
+    // A saved search chosen in the Logline overview.
+    const saved = data.applySearch && data.searches?.saved.find((item) => item.id === data.applySearch);
+    if (saved) search.applySaved(saved);
     if (data.openTrace) traceView.show(data.openTrace);
     if (data.startTour) scope.frame(() => startTour());
     const openFeedback = data.openFeedback;
@@ -482,6 +524,7 @@ export function createViewer(api: WebviewApi) {
       state.before = undefined;
       state.page = 0;
       state.lastRows = undefined;
+      pins.drop();
       // The logs were cleared, or a source or run removed: the open event stays only if it is still kept.
       recheckingSelected = state.selected;
       if (recheckingSelected !== undefined) api.postMessage({ type: 'details', id: recheckingSelected });
@@ -599,6 +642,7 @@ export function createViewer(api: WebviewApi) {
     saveState,
     sourceLabel,
     (query) => viewUsage.via('inspector', () => chartOverTime(query)),
+    pins,
   );
   scope.click(elements.searchChart, () => viewUsage.via('search', () => chartOverTime(search.query())));
 

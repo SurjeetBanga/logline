@@ -34,6 +34,7 @@ const ICONS: Record<string, string> = {
   edit: 'M10.5 2.5l3 3-8 8h-3v-3zM9 4l3 3',
   remove: 'M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.6 8.5h5.8l.6-8.5M7 7v4M9 7v4',
   dismiss: 'M4.5 4.5l7 7M11.5 4.5l-7 7',
+  watch: 'M1.5 8S4 3.5 8 3.5 14.5 8 14.5 8 12 12.5 8 12.5 1.5 8 1.5 8zM8 6a2 2 0 1 0 .01 0',
   reload: 'M12.8 6.5A5 5 0 1 0 13 9M13 3v3.5H9.5',
 };
 

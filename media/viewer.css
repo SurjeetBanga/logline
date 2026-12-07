@@ -2061,6 +2061,9 @@ select {
   border-color: transparent;
   color: var(--desc);
 }
+.search-watch.on {
+  color: var(--vscode-focusBorder);
+}
 #fieldList {
   display: grid;
   flex: 1 1 auto;
@@ -6136,4 +6139,133 @@ body.vscode-high-contrast .about-author {
   .about-links {
     padding-right: 0;
   }
+}
+/* Highlight rules: a rule's color marks the row's edge and tints it faintly; selection and hover still show over it. */
+[data-hl='yellow'] {
+  --hl: var(--vscode-charts-yellow, #e2c08d);
+}
+[data-hl='blue'] {
+  --hl: var(--vscode-charts-blue, #3794ff);
+}
+[data-hl='green'] {
+  --hl: var(--vscode-charts-green, #89d185);
+}
+[data-hl='purple'] {
+  --hl: var(--vscode-charts-purple, #b180d7);
+}
+[data-hl='red'] {
+  --hl: var(--vscode-charts-red, #f14c4c);
+}
+[data-hl='orange'] {
+  --hl: var(--vscode-charts-orange, #d18616);
+}
+.event-row[data-hl] > td:first-child {
+  box-shadow: inset 3px 0 0 var(--hl);
+}
+.event-row[data-hl]:not(.selected):not(:hover) {
+  background: color-mix(in srgb, var(--hl) 12%, transparent);
+}
+/* The rules scroll within the panel, so its heading and its field stay in reach. */
+#highlightsPanel > * {
+  flex: none;
+}
+#highlightsPanel .popover-heading {
+  flex-wrap: wrap;
+}
+#highlightsPanel > #highlightList {
+  flex: 0 1 auto;
+  min-height: 40px;
+  overflow-y: auto;
+}
+.highlight-row,
+.highlight-form,
+.pin-entry {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.highlight-row {
+  padding: 2px 0;
+}
+.highlight-query,
+.pin-open {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-family: var(--mono);
+}
+.hl-swatch {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border-radius: 50%;
+  background: var(--hl);
+  border: 1px solid var(--fg);
+}
+.highlight-remove,
+.pin-remove {
+  flex: none;
+  padding: 0 6px;
+  border-color: transparent;
+  background: transparent;
+}
+.highlight-form {
+  margin-top: 8px;
+}
+.highlight-form input {
+  flex: 1;
+  min-width: 0;
+}
+.highlight-message {
+  margin: 4px 0 0;
+  min-height: 1em;
+  color: var(--vscode-errorForeground, #f48771);
+  font-size: 12px;
+}
+/* The pinned strip keeps its rows above the table whatever the filter: at most five lines, then it scrolls. */
+.pin-strip {
+  flex: none;
+  padding: 2px 14px;
+  border-bottom: 1px solid var(--line);
+}
+.pin-heading {
+  padding: 0 4px;
+  border-color: transparent;
+  background: transparent;
+  font-size: 11px;
+  font-weight: 600;
+}
+.pin-heading::before {
+  content: '▾ ';
+}
+.pin-heading[aria-expanded='false']::before {
+  content: '▸ ';
+}
+.pin-list {
+  max-height: 110px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+.pin-open {
+  padding: 0 4px;
+  border-color: transparent;
+  background: transparent;
+  text-align: left;
+  line-height: 20px;
+}
+.pin-open:hover,
+.pin-remove:hover {
+  background: var(--row-hover);
+}
+.row-pin {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  margin-right: 2px;
 }

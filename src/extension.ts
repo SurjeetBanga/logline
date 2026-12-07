@@ -4,7 +4,9 @@ import * as vscode from 'vscode';
 import { agentClient, WILL_FILE } from './core/usage-events';
 import { registerCommands, startAutoServers } from './vscode/commands';
 import { LogsController } from './vscode/logs-controller';
-import { LogsProvider } from './vscode/logs-view-provider';
+import { LOGS_EDITOR, LogsEditor, LogsProvider } from './vscode/logs-view-provider';
+import { logsLocation, registerLogsLocation } from './vscode/logs-location';
+import { LogsSurfaces, PANEL_VIEW, SIDE_VIEW, supportsSecondarySideBar } from './vscode/logs-surfaces';
 import { registerTasks } from './vscode/tasks/provider';
 import { GuidePanel } from './vscode/onboarding/guide-panel';
 import { GUIDE_SECTIONS, latestGuideRelease } from './vscode/onboarding/guide-content';
@@ -22,6 +24,9 @@ import { ClaudeUsageReader } from './capture/claude-usage-reader';
 import { CodexUsageReader } from './capture/codex-usage-reader';
 import { AiUsageStatus } from './vscode/status/ai-usage-status';
 import { CaptureStatus } from './vscode/status/capture-status';
+import { WatchStatus } from './vscode/status/watch-status';
+import { controllerOverview } from './vscode/overview/overview-host';
+import { OverviewProvider } from './vscode/overview/overview-provider';
 import { registerDebugCapture } from './vscode/debug-capture';
 import { LogBreakpoints } from './vscode/editor/log-breakpoints';
 import { LogDoctor } from './vscode/editor/log-doctor';
@@ -75,9 +80,20 @@ function start(context: vscode.ExtensionContext): { provider: LogsProvider } {
     sectionSeen: (id) => void controller!.guideSectionSeen(id),
   });
   controller.setGuideOpener((section) => guide.open(section));
-  const provider = new LogsProvider(context, controller);
+  // The Logs views: in the panel, in the secondary side bar, and in an editor tab, wherever the setting puts them.
+  const surfaces = new LogsSurfaces({
+    location: logsLocation,
+    sideBar: supportsSecondarySideBar(),
+    openEditor: () => editor.open(),
+  });
+  controller.surfaces = surfaces;
+  const provider = new LogsProvider(context, controller, surfaces, 'panel');
+  const editor = new LogsEditor(context, controller, surfaces);
   context.subscriptions.push(
-    vscode.window.registerWebviewViewProvider('logline.logs', provider),
+    vscode.window.registerWebviewViewProvider(PANEL_VIEW, provider),
+    vscode.window.registerWebviewViewProvider(SIDE_VIEW, new LogsProvider(context, controller, surfaces, 'side')),
+    vscode.window.registerWebviewPanelSerializer?.(LOGS_EDITOR, editor) ?? { dispose() {} },
+    ...registerLogsLocation(surfaces, () => editor.open()),
     ...registerCommands(controller, (section) => guide.open(section), packageJSON?.version, usage),
     ...registerTasks(controller.runner, controller.registry, controller.tasks),
     ...registerAgentTools(context, controller.agentAccess, usage),
@@ -262,10 +278,24 @@ function start(context: vscode.ExtensionContext): { provider: LogsProvider } {
     record: (step, agent) => usage?.record('agent_onboarding', { step, agent }),
   });
   if (offersAgentSetup(usage.newInstall, context.extensionMode, vscode.env?.remoteName)) onboarding.start();
-  const captured = new CaptureStatus({
+  // Watched saved searches: their new matches, counted on the status bar item and in the overview.
+  const watch = new WatchStatus({
     store: agentController.store,
     generation: () => agentController.state.generation,
-    panelVisible: () => provider.visible,
+    searches: () => agentController.searches.savedSearches(),
+    panelVisible: () => surfaces.visible,
+    show: (id) => agentController.applySearch(id),
+    unwatch: (id) => {
+      if (agentController.searches.setWatch(id, false)) agentController.notifications.notify();
+    },
+    changed: () => agentController.notifications.notify(),
+    nudged: (step) => usage?.record('nudge', { kind: 'watch', step }),
+  });
+  const captured = new CaptureStatus({
+    watched: () => watch.total,
+    store: agentController.store,
+    generation: () => agentController.state.generation,
+    panelVisible: () => surfaces.visible,
     enabled: () => agentController.config.get('statusBar.enabled', true),
     showQuery: (query) => agentController.showQuery(query),
     memento: context.globalState,
@@ -356,8 +386,14 @@ function start(context: vscode.ExtensionContext): { provider: LogsProvider } {
       for (const timer of offerTimers) clearTimeout(timer);
     },
   });
+  // The overview in the side bar, counting errors as the status bar item does.
+  const overview = new OverviewProvider(
+    context,
+    controllerOverview(agentController, () => captured.errors, watch),
+  );
+  context.subscriptions.push(vscode.window.registerWebviewViewProvider('logline.overview', overview), overview, watch);
   if (opensPanelOnInstall(usage.newInstall, context.extensionMode, vscode.env?.remoteName))
-    void vscode.commands.executeCommand('logline.logs.focus');
+    void vscode.commands.executeCommand('logline.showLogs');
   usage.activated(performance.now() - started);
   return { provider };
 }

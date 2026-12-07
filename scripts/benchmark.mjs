@@ -897,6 +897,30 @@ timed('snapshot', 'Live snapshot of the newest page', async () => {
   return () => buildSnapshot({ type: 'snapshot' }, sources);
 });
 
+// WatchStatus (src/vscode/status/watch-status.ts) needs vscode, so this runs its loop: every event that arrived since
+// the last look is tested against the filter of each watched saved search.
+timed('watch', 'Match 10,000 new events against 3 watched searches', async () => {
+  const { LogStore } = await load('core/log-store.js');
+  const { parseLogLine } = await load('core/log-event.js');
+  const { parseSearch, rowFilter } = await load('core/store/search-plan.js');
+  const store = new LogStore(20000, 100 * 1024 * 1024);
+  for (let id = 1; id <= 10000; id++) {
+    const event = parseLogLine(line(id), 'stdout', id, receivedAt);
+    event.serverId = 'api';
+    store.add(event);
+  }
+  const watches = ['level:error', 'service:api status:>=500', '/request.\\d+5/'].map((query) =>
+    rowFilter({}, Infinity, parseSearch(query).parsed, store.changeScope),
+  );
+  return () => {
+    const counts = [0, 0, 0];
+    for (const event of store.eventsAfter(0)) watches.forEach((matches, i) => matches(event) && counts[i]++);
+    assert.equal(counts[0], 200);
+    assert.equal(counts[1], 200);
+    assert.ok(counts[2] > 0, String(counts));
+  };
+});
+
 // Sizes and memory: deterministic, so any growth is real.
 sized('snapshot-full', 'Full snapshot message', 'KiB', async () => {
   const { sources, buildSnapshot } = await snapshotSources();
@@ -1078,7 +1102,8 @@ timed('panel-rows', 'Build the 60 rows the Logs panel shows, with three field co
     { key: 'field:durationMs', label: 'durationMs' },
   ];
   const { buildRow } = createRows(
-    { selected: 30 },
+    // No highlight rules or pins, as a panel starts; a build from before them reads neither.
+    { selected: 30, highlights: [], pins: [] },
     () => columns,
     (event) => event.timestamp.slice(11, 19),
   );
@@ -1089,7 +1114,13 @@ timed('panel-refresh', 'Place 50 new rows after the 950 the Logs panel holds, 20
   const { SnapshotBridge } = await webview("export { SnapshotBridge } from './src/webview/bridge';");
   let requestId = 0;
   const api = { postMessage: (message) => (requestId = message.requestId) };
-  const state = { extraColumns: [], currentLevels: () => undefined, page: 0, selectedSortDirection: 'desc' };
+  const state = {
+    extraColumns: [],
+    currentLevels: () => undefined,
+    page: 0,
+    selectedSortDirection: 'desc',
+    highlights: [],
+  };
   const bridge = new SnapshotBridge(api, state, () => '');
   let next = 0;
   const page = (count) => Array.from({ length: count }, () => panelRow(++next));

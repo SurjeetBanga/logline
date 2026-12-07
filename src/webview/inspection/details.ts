@@ -17,6 +17,7 @@ const ICONS: Record<string, IconPart[]> = {
     ['rect', { x: '5.5', y: '5.5', width: '8', height: '8.5', rx: '1' }],
     ['path', { d: 'M3 10.5v-7a1 1 0 0 1 1-1h6' }],
   ],
+  pin: [['path', { d: 'M9.5 2l4.5 4.5-2 .5-2.5 2.5.3 3-1 1L5.5 9 2.5 13.5M6.5 4.5l1-1' }]],
   agent: [['path', { d: 'M8 2l1.4 4.6L14 8l-4.6 1.4L8 14l-1.4-4.6L2 8l4.6-1.4z' }]],
   // The AI calls tab's icon.
   aiCall: [

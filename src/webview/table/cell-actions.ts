@@ -9,9 +9,14 @@ export function createCellActions(
   query: () => string,
   apply: (query: string) => void,
   scope: EventScope,
+  /** Highlight rules: why a query cannot be added, and adding one. */
+  highlights: { problem(query: string): string | undefined; add(query: string): unknown } = {
+    problem: () => 'Highlights are not available.',
+    add() {},
+  },
 ) {
   const menu = elements.cellFilterMenu;
-  const buttons = [elements.cellFilterInclude, elements.cellFilterExclude];
+  const buttons = [elements.cellFilterInclude, elements.cellFilterExclude, elements.cellFilterHighlight];
   let origin: HTMLTableCellElement | undefined;
   let selected: CellValue | undefined;
   let active: { id: string; column: string } | undefined;
@@ -58,7 +63,7 @@ export function createCellActions(
   }
   function choices() {
     if (!selected) return;
-    const results = buttons.map((button, index) => {
+    const results = buttons.slice(0, 2).map((button, index) => {
       // If the user has started replacing the serialized value in the native
       // input, include that draft in the cell action. Otherwise use the
       // authoritative applied query represented by the chips.
@@ -69,9 +74,14 @@ export function createCellActions(
       button.title = choice.reason ?? '';
       return choice;
     });
-    elements.cellFilterReason.textContent = [...new Set(results.map((choice) => choice.reason).filter(Boolean))].join(
-      ' ',
-    );
+    // A highlight is the value's own term, whatever the search holds.
+    const term = cellFilterQuery('', selected, false);
+    const reason = term.reason ?? highlights.problem(term.query!);
+    elements.cellFilterHighlight.disabled = Boolean(reason);
+    elements.cellFilterHighlight.title = reason ?? '';
+    elements.cellFilterReason.textContent = [
+      ...new Set([...results.map((choice) => choice.reason), reason].filter(Boolean)),
+    ].join(' ');
     elements.cellFilterReason.hidden = !elements.cellFilterReason.textContent;
     return results;
   }
@@ -99,6 +109,13 @@ export function createCellActions(
   function activate(index: number) {
     // Recheck against the current search rather than applying a stale query.
     const choice = choices()?.[index];
+    if (index === 2) {
+      if (buttons[2].disabled) return;
+      const term = cellFilterQuery('', selected!, false).query!;
+      close();
+      highlights.add(term);
+      return;
+    }
     if (choice?.query === undefined) return;
     close();
     apply(choice.query);

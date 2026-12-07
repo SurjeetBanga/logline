@@ -116,6 +116,24 @@ test('the menus and the search suggestions', async ({ openPanel }) => {
   await audit(page, 'the search suggestions');
 });
 
+test('the Highlights panel, highlighted rows, and the pinned strip', async ({ openPanel }) => {
+  const colors = ['yellow', 'blue', 'green', 'purple', 'red', 'orange'];
+  const rules = colors.map((color, index) => ({ query: `word${index}`, color }));
+  const first = {
+    ...snapshot,
+    events: snapshot.events.map((event, index) => ({ ...event, ...(index < 6 ? { highlight: index } : {}) })),
+  };
+  const panel = await openPanel({
+    saved: { highlights: rules, pins: [{ id: 20, time: 1000, level: 'info', message: 'GET /api/items/0 200' }] },
+    first,
+  });
+  const { page } = panel;
+  await audit(page, 'highlighted rows and a pinned strip');
+  await page.getByRole('button', { name: 'Highlights' }).click();
+  await expect(page.locator('#highlightsPanel')).toBeVisible();
+  await audit(page, 'the Highlights panel');
+});
+
 test('the About dialog', async ({ openPanel }) => {
   const panel = await openPanel();
   const info = { version: '1.20.0', editor: 'Visual Studio Code 1.99.0', system: 'Darwin arm64 25.0.0' };

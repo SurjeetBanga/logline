@@ -6,6 +6,8 @@ export interface SavedSearch {
   query: string;
   levels?: string[];
   serverId?: string;
+  /** New logs that match it are counted, and announced while the Logs panel is hidden. */
+  watch?: boolean;
   createdAt: number;
   lastUsedAt: number;
 }
@@ -44,6 +46,7 @@ export class SavedSearches {
         typeof search.name === 'string' &&
         typeof search.query === 'string' &&
         (search.serverId === undefined || typeof search.serverId === 'string') &&
+        (search.watch === undefined || typeof search.watch === 'boolean') &&
         (search.levels === undefined ||
           (Array.isArray(search.levels) &&
             search.levels.every((level) =>
@@ -82,14 +85,26 @@ export class SavedSearches {
     const levelKey = (value?: string[]) =>
       value === undefined ? undefined : JSON.stringify([...new Set(value)].sort());
     const selectedLevels = levelKey(levels);
-    this.savedSearchCache = [
-      search,
-      ...this.savedSearches().filter(
-        (item) => item.query !== query || item.serverId !== serverId || levelKey(item.levels) !== selectedLevels,
-      ),
-    ].slice(0, 50);
+    const same = (item: SavedSearch) =>
+      item.query === query && item.serverId === serverId && levelKey(item.levels) === selectedLevels;
+    // Saving the same search again renames it, and keeps it watched.
+    if (this.savedSearches().some((item) => same(item) && item.watch)) search.watch = true;
+    this.savedSearchCache = [search, ...this.savedSearches().filter((item) => !same(item))].slice(0, 50);
     this.stateUpdate('logline.savedSearches', this.savedSearchCache);
     return search;
+  }
+
+  /** Watch a saved search, or stop watching it. False when there is no such search. */
+  setWatch(id: string, watch: boolean): boolean {
+    const searches = this.savedSearches();
+    if (!searches.some((item) => item.id === id)) return false;
+    this.savedSearchCache = searches.map((item) => {
+      if (item.id !== id) return item;
+      const { watch: _, ...rest } = item;
+      return watch ? { ...rest, watch: true } : rest;
+    });
+    this.stateUpdate('logline.savedSearches', this.savedSearchCache);
+    return true;
   }
 
   deleteSavedSearch(id: string): void {

@@ -64,3 +64,38 @@ test('persisted searches retain the unclassified level', () => {
   const searches = new SavedSearches({ get: <T>() => values as T, update() {} });
   assert.deepEqual(searches.savedSearches()[0].levels, ['unclassified']);
 });
+
+test('setWatch marks a search watched and clears the mark, and re-saving a watched search keeps it watched', () => {
+  const updates: unknown[] = [];
+  const searches = new SavedSearches({
+    get: (_key, fallback) => fallback,
+    update: (_key, value) => void updates.push(value),
+  });
+  const a = searches.saveSearch('Errors', 'level:error', ['error'], 'api')!;
+  const b = searches.saveSearch('Other', 'other')!;
+  assert.equal(searches.setWatch('missing', true), false);
+  assert.equal(searches.setWatch(a.id, true), true);
+  assert.equal(searches.savedSearches().find((s) => s.id === a.id)?.watch, true);
+  assert.equal(searches.savedSearches().find((s) => s.id === b.id)?.watch, undefined);
+  const renamed = searches.saveSearch('Renamed', 'level:error', ['error'], 'api')!;
+  assert.equal(renamed.watch, true, 'saving it again renames it and keeps it watched');
+  assert.equal(searches.saveSearch('Fresh', 'other')?.watch, undefined, 'an unwatched search stays unwatched');
+  assert.equal(searches.setWatch(renamed.id, false), true);
+  assert.equal('watch' in searches.savedSearches().find((s) => s.id === renamed.id)!, false);
+  assert.ok(updates.length >= 4, 'each change is persisted');
+});
+
+test('the watch flag survives loading, and a malformed one drops the entry', () => {
+  const entry = (id: string, watch: unknown) => ({ id, name: id, query: 'q', watch, createdAt: 1, lastUsedAt: 1 });
+  const searches = new SavedSearches({
+    get: () => [entry('a', true), entry('b', 'yes'), entry('c', undefined)] as never,
+    update() {},
+  });
+  assert.deepEqual(
+    searches.savedSearches().map((s) => [s.id, s.watch]),
+    [
+      ['a', true],
+      ['c', undefined],
+    ],
+  );
+});

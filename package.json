@@ -62,7 +62,8 @@
     "sql"
   ],
   "activationEvents": [
-    "onStartupFinished"
+    "onStartupFinished",
+    "onWebviewPanel:logline.logsEditor"
   ],
   "capabilities": {
     "untrustedWorkspaces": {
@@ -77,21 +78,53 @@
   "main": "./out/extension.js",
   "contributes": {
     "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "logline-overview",
+          "title": "Logline",
+          "icon": "media/logs.svg"
+        }
+      ],
       "panel": [
         {
           "id": "logline",
           "title": "Logs",
           "icon": "media/logs.svg"
         }
+      ],
+      "secondarySidebar": [
+        {
+          "id": "logline-side",
+          "title": "Logs",
+          "icon": "media/logs.svg"
+        }
       ]
     },
     "views": {
+      "logline-overview": [
+        {
+          "type": "webview",
+          "id": "logline.overview",
+          "name": "Overview",
+          "icon": "media/logs.svg"
+        }
+      ],
       "logline": [
         {
           "type": "webview",
           "id": "logline.logs",
           "name": "Logs",
-          "icon": "media/logs.svg"
+          "icon": "media/logs.svg",
+          "when": "!logline.logsInSideBar"
+        }
+      ],
+      "logline-side": [
+        {
+          "type": "webview",
+          "id": "logline.logsSide",
+          "name": "Logs",
+          "icon": "media/logs.svg",
+          "when": "logline.logsInSideBar"
         }
       ]
     },
@@ -99,6 +132,22 @@
       {
         "command": "logline.showLogs",
         "title": "Show Logs",
+        "category": "Logline",
+        "icon": "$(output)"
+      },
+      {
+        "command": "logline.openLogsInSideBar",
+        "title": "Open Logs in Side Bar",
+        "category": "Logline"
+      },
+      {
+        "command": "logline.openLogsInPanel",
+        "title": "Open Logs in Panel",
+        "category": "Logline"
+      },
+      {
+        "command": "logline.openLogsInEditor",
+        "title": "Open Logs in New Tab",
         "category": "Logline"
       },
       {
@@ -428,6 +477,13 @@
       }
     ],
     "menus": {
+      "view/title": [
+        {
+          "command": "logline.showLogs",
+          "when": "view == logline.overview",
+          "group": "navigation"
+        }
+      ],
       "scm/title": [
         {
           "command": "logline.removeInsertedLogs",
@@ -1135,11 +1191,27 @@
         "title": "Display",
         "order": 2,
         "properties": {
+          "logline.preferredLocation": {
+            "type": "string",
+            "enum": [
+              "panel",
+              "secondarySideBar",
+              "editor"
+            ],
+            "enumDescriptions": [
+              "The Logs view in the panel, beside the terminal.",
+              "The Logs view in the secondary side bar, beside your code.",
+              "The Logs in an editor tab."
+            ],
+            "default": "panel",
+            "markdownDescription": "Where **Show Logs** opens the Logs. **Open Logs in Side Bar** and **Open Logs in Panel** set it; **Open Logs in New Tab** opens a tab without changing it. The secondary side bar needs VS Code 1.104 or later; on an earlier version, drag the Logs tab there instead.",
+            "order": 1
+          },
           "logline.newestFirst": {
             "type": "boolean",
             "default": true,
             "description": "Show the newest logs at the top of the Logs panel. Turn off to keep terminal order, with the newest at the bottom.",
-            "order": 1
+            "order": 2
           },
           "logline.timezone": {
             "type": "string",
@@ -1153,7 +1225,7 @@
               "Display all timestamps in UTC."
             ],
             "description": "Timezone used to display log timestamps.",
-            "order": 2
+            "order": 3
           },
           "logline.columns": {
             "type": "array",
@@ -1161,7 +1233,7 @@
               "type": "string"
             },
             "default": [],
-            "order": 3,
+            "order": 4,
             "markdownDescription": "Fields shown as table columns in the Logs panel. Empty uses the fields Logline detects in your logs."
           },
           "logline.indentation": {
@@ -1170,7 +1242,7 @@
             "minimum": 1,
             "maximum": 8,
             "description": "Number of spaces used to indent formatted JSON.",
-            "order": 4
+            "order": 5
           },
           "logline.refreshIntervalMs": {
             "type": "integer",
@@ -1178,12 +1250,12 @@
             "minimum": 100,
             "maximum": 5000,
             "description": "Minimum time between Logs panel updates. The panel refreshes as soon as new data arrives rather than on a fixed poll, so this only caps how often that happens during a heavy burst of log lines.",
-            "order": 5
+            "order": 6
           },
           "logline.statusBar.enabled": {
             "type": "boolean",
             "default": true,
-            "order": 6,
+            "order": 7,
             "markdownDescription": "Show how many logs and errors Logline has captured in the status bar at the bottom of the window, once there are some. Click it to open the Logs panel."
           }
         }

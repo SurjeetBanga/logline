@@ -246,7 +246,7 @@ test('Claude Code tokens join the status text and the hover', () => {
   assert.doesNotMatch(tip, /Turn on/);
   assert.match(
     tip,
-    /\[Open Logs\]\(command:logline\.logs\.focus\) · \[Agent sessions\]\(command:logline\.showAgentSessions\) · \[Settings\]/,
+    /\[Open Logs\]\(command:logline\.showLogs\) · \[Agent sessions\]\(command:logline\.showAgentSessions\) · \[Settings\]/,
   );
   const offer = aiUsageTooltip({ tokens: 0, limits: [] }, NO_APP, { ...options, codex: false, claude: false });
   assert.match(

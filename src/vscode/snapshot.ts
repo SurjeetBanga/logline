@@ -2,6 +2,7 @@ import type { Ingestion } from '../capture/ingestion';
 import type { RuntimeState } from '../capture/runtime-state';
 import type { SessionRegistry } from '../capture/session-registry';
 import type { LogStore } from '../core/log-store';
+import { highlighter, highlightsUseChanges } from '../core/highlights';
 import { getField, parseQuery, usesChangedScope } from '../core/query/query';
 import type { Settings } from '../core/settings';
 import type { LogEvent } from '../core/types';
@@ -151,8 +152,24 @@ export function buildSnapshot(
   const changeVersion = usesChangedScope(parseQuery((msg.query ?? '').slice(0, 256)))
     ? (store.changeScope?.version ?? null)
     : null;
-  const rowsVersion = JSON.stringify([state.generation, projectedColumns, rowLinksVersion ?? null, changeVersion]);
+  // Highlighted rows change with the rules, and with the diff when a rule has a `changed:` term.
+  const highlights = msg.highlights?.length ? msg.highlights : undefined;
+  const highlight = highlighter(highlights, store.changeScope);
+  const highlightVersion = highlights
+    ? [highlights, highlightsUseChanges(highlights) ? (store.changeScope?.version ?? null) : null]
+    : null;
+  const rowsVersion = JSON.stringify([
+    state.generation,
+    projectedColumns,
+    rowLinksVersion ?? null,
+    changeVersion,
+    ...(highlightVersion ? [highlightVersion] : []),
+  ]);
   const keep = keptRows(msg, result.events, rowsVersion);
+  const highlightOf = (event: LogEvent) => {
+    const rule = highlight?.(event);
+    return rule === undefined ? {} : { highlight: rule };
+  };
   const events = result.events.slice(keep ?? 0).map((event) => {
     const traceId = getField(event, 'traceId');
     return {
@@ -160,6 +177,7 @@ export function buildSnapshot(
       fields: pickColumns(event, projectedColumns),
       ...(typeof traceId === 'string' && traceId ? { traceId } : {}),
       ...rowLinks?.(event),
+      ...highlightOf(event),
     };
   });
   const sessions = registry.sessionSummaries();

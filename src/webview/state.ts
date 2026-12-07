@@ -2,6 +2,8 @@ import type { ExceptionBlock } from '../core/errors/exceptions';
 import type { DetailLinks } from '../protocol/messages';
 import { RANGE_CHOICES, type ConnectionType } from '../core/connections/connections';
 import { CONNECTION_KINDS } from '../core/connections/connection-types';
+import { parseHighlights, type HighlightRule } from './highlights';
+import { parsePins, type Pin } from './pins';
 import { parseSeries, type SeriesSpec } from '../core/analysis-limits';
 export const LEVELS = ['trace', 'debug', 'info', 'warn', 'error', 'fatal', 'unclassified'];
 export interface PersistedState {
@@ -40,6 +42,12 @@ export interface PersistedState {
   collapsedSections?: string[];
   /** The searches and fields Analyze charts over time. */
   series?: SeriesSpec[];
+  /** The rules that color rows, by the search each matches. */
+  highlights?: HighlightRule[];
+  /** Rows kept at the top of the table. */
+  pins?: Pin[];
+  /** The pinned strip is collapsed. */
+  pinsCollapsed?: boolean;
 }
 /** Persistent preferences and interaction state, independent of DOM rendering. */
 export class ViewerState {
@@ -88,6 +96,9 @@ export class ViewerState {
   collapsedSections = new Set<string>();
   /** The searches and fields Analyze charts over time, sent with each analysis. */
   series: SeriesSpec[];
+  highlights: HighlightRule[];
+  pins: Pin[];
+  pinsCollapsed: boolean;
   constructor(saved: PersistedState = {}) {
     if (saved.rail === 'collapsed' || saved.rail === 'open') this.railCollapsed = saved.rail === 'collapsed';
     if (typeof saved.railWidth === 'number' && Number.isFinite(saved.railWidth) && saved.railWidth > 0)
@@ -97,6 +108,9 @@ export class ViewerState {
     if (Array.isArray(saved.collapsedSections))
       this.collapsedSections = new Set(saved.collapsedSections.filter((id) => typeof id === 'string'));
     this.series = parseSeries(saved.series) ?? [];
+    this.highlights = parseHighlights(saved.highlights);
+    this.pins = parsePins(saved.pins);
+    this.pinsCollapsed = saved.pinsCollapsed === true;
     this.view = typeof saved.view === 'string' ? saved.view : 'logs';
     this.connectionRange = typeof saved.range === 'string' && RANGE_CHOICES.includes(saved.range) ? saved.range : '1h';
     const native: Partial<Record<string, { query?: unknown; on?: unknown }>> = {
@@ -191,6 +205,9 @@ export class ViewerState {
       ...(this.inspectorWidth !== undefined ? { inspectorWidth: this.inspectorWidth } : {}),
       ...(this.collapsedSections.size ? { collapsedSections: [...this.collapsedSections] } : {}),
       ...(this.series.length ? { series: this.series } : {}),
+      ...(this.highlights.length ? { highlights: this.highlights } : {}),
+      ...(this.pins.length ? { pins: this.pins } : {}),
+      ...(this.pinsCollapsed ? { pinsCollapsed: true } : {}),
     };
   }
 

@@ -30,6 +30,8 @@ export interface CaptureStatusSources {
   enabled(): boolean;
   /** Filter the Logs panel and bring it into view. */
   showQuery(query: string): Promise<void>;
+  /** New logs that match watched saved searches. */
+  watched?(): number;
   memento: Pick<vscode.Memento, 'get' | 'update'>;
   entered?: () => void;
   nudged?: (step: NudgeStep) => void;
@@ -73,6 +75,11 @@ export class CaptureStatus implements vscode.Disposable {
   private readonly seenGroups = new Set<string>();
   private dismissals = 0;
 
+  /** Retained errors, as of the last poll. */
+  get errors(): number {
+    return this.errorIds.length;
+  }
+
   constructor(private readonly sources: CaptureStatusSources) {
     this.item = vscode.window.createStatusBarItem?.('logline.captured', vscode.StatusBarAlignment.Left, 49);
     if (this.item) {
@@ -88,7 +95,7 @@ export class CaptureStatus implements vscode.Disposable {
   async show(): Promise<void> {
     this.sources.entered?.();
     if (this.errorIds.length) await this.sources.showQuery(ERRORS_QUERY);
-    else await vscode.commands.executeCommand('logline.logs.focus');
+    else await vscode.commands.executeCommand('logline.showLogs');
   }
 
   /** Count what arrived since the last look, and say so. */
@@ -170,10 +177,13 @@ export class CaptureStatus implements vscode.Disposable {
       return;
     }
     const errors = this.errorIds.length;
-    this.item.text = statusText(retained, errors);
-    this.item.tooltip = errors
-      ? 'Logline captured errors. Click to see them in the Logs panel.'
-      : 'Logline is capturing logs. Click to search them in the Logs panel.';
+    const watched = this.sources.watched?.() ?? 0;
+    this.item.text = statusText(retained, errors) + (watched ? ` · $(eye) ${watched}` : '');
+    this.item.tooltip =
+      (errors
+        ? 'Logline captured errors. Click to see them in the Logs panel.'
+        : 'Logline is capturing logs. Click to search them in the Logs panel.') +
+      (watched ? `\n${watched} new log${watched === 1 ? '' : 's'} match your watched searches.` : '');
     this.item.show();
   }
 
