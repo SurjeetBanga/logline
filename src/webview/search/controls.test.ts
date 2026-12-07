@@ -243,3 +243,29 @@ test('autocomplete ignores changed input or server and inserts a complete query'
   receive(response);
   assert.equal(get('fieldSuggestions').children.length, 0);
 });
+
+test('a saved search can be watched or unwatched from its row', () => {
+  const { get, receive, messages } = viewer();
+  receive({
+    type: 'searches',
+    searches: {
+      saved: [
+        { id: 'a', name: 'Errors', query: 'x' },
+        { id: 'b', name: 'Slow', query: 'y', watch: true },
+      ],
+    },
+  });
+  const [first, second] = [0, 1].map((index) => get('savedSearchList').children[index].querySelector('.search-watch')!);
+  assert.equal((first as unknown as { ariaLabel: string }).ariaLabel, 'Watch saved search: Errors');
+  assert.equal((second as unknown as { ariaLabel: string }).ariaLabel, 'Stop watching saved search: Slow');
+  assert.equal(second.attributes['aria-pressed'], 'true');
+  first.listeners.get('click')!({ stopPropagation() {} });
+  second.listeners.get('click')!({ stopPropagation() {} });
+  assert.deepEqual(
+    messages.filter((message) => message.type === 'watchSavedSearch').map((message) => ({ ...message })),
+    [
+      { type: 'watchSavedSearch', id: 'a', watch: true },
+      { type: 'watchSavedSearch', id: 'b', watch: false },
+    ],
+  );
+});

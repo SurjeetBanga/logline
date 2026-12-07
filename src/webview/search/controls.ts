@@ -5,6 +5,7 @@ import { queryTokens } from '../../core/query/query-tokens';
 import type { SavedSearch } from '../../storage/saved-searches';
 import type { Elements } from '../dom';
 import { create, emptyMessage, setLabel } from '../dom';
+import { icon } from './source-rail';
 import { EventScope } from '../event-scope';
 import type { Popover } from '../popovers';
 import type { ViewerState } from '../state';
@@ -358,6 +359,16 @@ export function createSearch(
       if (!removable) return button;
       const row = create('div', 'search-item-row');
       row.append(button);
+      const watch = create('button', item.watch ? 'search-remove search-watch on' : 'search-remove search-watch');
+      watch.append(icon('watch', 13));
+      watch.title = item.watch ? 'Stop watching' : 'Watch: count new logs that match';
+      watch.ariaLabel = `${item.watch ? 'Stop watching' : 'Watch'} saved search: ${item.name}`;
+      watch.setAttribute('aria-pressed', String(item.watch === true));
+      scope.click(watch, (event) => {
+        event.stopPropagation();
+        api.postMessage({ type: 'watchSavedSearch', id: item.id, watch: !item.watch });
+      });
+      row.append(watch);
       const remove = create('button', 'search-remove', '×');
       remove.title = 'Delete saved search';
       remove.ariaLabel = `Delete saved search: ${item.name}`;

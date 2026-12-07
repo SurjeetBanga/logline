@@ -22,6 +22,7 @@ import { ClaudeUsageReader } from './capture/claude-usage-reader';
 import { CodexUsageReader } from './capture/codex-usage-reader';
 import { AiUsageStatus } from './vscode/status/ai-usage-status';
 import { CaptureStatus } from './vscode/status/capture-status';
+import { WatchStatus } from './vscode/status/watch-status';
 import { controllerOverview } from './vscode/overview/overview-host';
 import { OverviewProvider } from './vscode/overview/overview-provider';
 import { registerDebugCapture } from './vscode/debug-capture';
@@ -260,7 +261,21 @@ function start(context: vscode.ExtensionContext): { provider: LogsProvider } {
     record: (step, agent) => usage?.record('agent_onboarding', { step, agent }),
   });
   if (offersAgentSetup(usage.newInstall, context.extensionMode, vscode.env?.remoteName)) onboarding.start();
+  // Watched saved searches: their new matches, counted on the status bar item and in the overview.
+  const watch = new WatchStatus({
+    store: agentController.store,
+    generation: () => agentController.state.generation,
+    searches: () => agentController.searches.savedSearches(),
+    panelVisible: () => provider.visible,
+    show: (id) => agentController.applySearch(id),
+    unwatch: (id) => {
+      if (agentController.searches.setWatch(id, false)) agentController.notifications.notify();
+    },
+    changed: () => agentController.notifications.notify(),
+    nudged: (step) => usage?.record('nudge', { kind: 'watch', step }),
+  });
   const captured = new CaptureStatus({
+    watched: () => watch.total,
     store: agentController.store,
     generation: () => agentController.state.generation,
     panelVisible: () => provider.visible,
@@ -357,9 +372,9 @@ function start(context: vscode.ExtensionContext): { provider: LogsProvider } {
   // The overview in the side bar, counting errors as the status bar item does.
   const overview = new OverviewProvider(
     context,
-    controllerOverview(agentController, () => captured.errors),
+    controllerOverview(agentController, () => captured.errors, watch),
   );
-  context.subscriptions.push(vscode.window.registerWebviewViewProvider('logline.overview', overview), overview);
+  context.subscriptions.push(vscode.window.registerWebviewViewProvider('logline.overview', overview), overview, watch);
   if (opensPanelOnInstall(usage.newInstall, context.extensionMode, vscode.env?.remoteName))
     void vscode.commands.executeCommand('logline.logs.focus');
   usage.activated(performance.now() - started);

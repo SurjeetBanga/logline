@@ -171,3 +171,26 @@ test('drawing again puts focus back on the same control', () => {
   assert.notEqual(after, before);
   assert.equal(after.focusCalls.length, 1);
 });
+
+test('a search can be watched, and shows how many new logs match', () => {
+  const { overview, posted, click, key, texts } = setup();
+  overview.render({
+    ...view(),
+    searches: [
+      { id: 's', name: 'Errors', query: 'level:error' },
+      { id: 'w', name: 'Slow', query: 'slow', watch: true, matched: 1500 },
+    ],
+  });
+  assert.equal(key('watch:s').attributes['aria-pressed'], 'false');
+  assert.equal(key('watch:w').attributes['aria-pressed'], 'true');
+  assert.equal(key('watch:w').title, 'Stop watching');
+  assert.ok(texts().includes('1.5k'));
+  click('watch:s');
+  click('watch:w');
+  click('search:w');
+  assert.deepEqual(posted, [
+    { type: 'watchSearch', id: 's', watch: true },
+    { type: 'watchSearch', id: 'w', watch: false },
+    { type: 'applySearch', id: 'w' },
+  ]);
+});

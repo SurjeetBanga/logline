@@ -28,6 +28,10 @@ export interface OverviewSearch {
   id: string;
   name: string;
   query: string;
+  /** New logs that match it are counted, and announced while the Logs panel is hidden. */
+  watch?: boolean;
+  /** New logs that matched it since it was last shown, while watched. */
+  matched?: number;
 }
 
 /** Everything the overview shows, sent whole: it is small. */
@@ -71,4 +75,6 @@ export type OverviewRequest =
   /** Run the fix of a Status line, named by its area. */
   | { type: 'runStatus'; area: string }
   /** Apply a saved search in the Logs panel. */
-  | { type: 'applySearch'; id: string };
+  | { type: 'applySearch'; id: string }
+  /** Watch a saved search, or stop watching it. */
+  | { type: 'watchSearch'; id: string; watch: boolean };

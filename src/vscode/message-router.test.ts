@@ -71,6 +71,7 @@ function services() {
       return { id: 'saved' };
     },
     deleteSavedSearch: (id: string) => calls.push({ name: 'deleteSavedSearch', value: id }),
+    setWatch: (...args: unknown[]) => calls.push({ name: 'setWatch', value: args }),
     savedSearches: () => saved.savedSearches(),
   } as any;
   return {
@@ -131,6 +132,9 @@ test('message router dispatches every public action and preserves normalized inp
     { type: 'openSource', id: 99, block: 0, line: 0 },
     { type: 'saveSearch', name: 'Errors', query: 'level:error', levels: ['error'], serverId: 'api' },
     { type: 'deleteSavedSearch', id: 'saved' },
+    { type: 'watchSavedSearch', id: 'saved', watch: true },
+    { type: 'watchSavedSearch', id: 'saved', watch: false },
+    { type: 'watchSavedSearch', watch: true },
     { type: 'autocomplete', input: 'sta', serverId: 'api' },
     { type: 'analysis', query: 'failed' },
     { type: 'export', query: 'failed' },
@@ -190,9 +194,18 @@ test('message router dispatches every public action and preserves normalized inp
     calls.filter((call) => call.name === 'agentCall').map((call) => call.value),
     [[2, 'terminal']],
   );
+  assert.deepEqual(
+    calls.filter((call) => call.name === 'setWatch').map((call) => call.value),
+    [
+      ['saved', true],
+      ['saved', false],
+    ],
+    'a watch request without an id is dropped',
+  );
   for (const name of [
     'saveSearch',
     'deleteSavedSearch',
+    'setWatch',
     'export',
     'exportForAI',
     'copyFiltered',

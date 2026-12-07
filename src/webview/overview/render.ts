@@ -220,12 +220,56 @@ export function createOverview(root: HTMLElement, host: OverviewHost, saved?: Pa
 
   const searches = (v: OverviewView) => {
     const rows = v.searches.map((search) => {
-      const row = keyed(
-        el('button', 'row', text('label', search.name), text('muted grow', search.query)),
+      const watched = search.watch === true;
+      const open = keyed(
+        el('button', 'row-main', text('label', search.name), text('muted grow', search.query)),
         `search:${search.id}`,
       );
-      row.title = `${search.name}: ${search.query}`;
-      row.addEventListener('click', () => host.post({ type: 'applySearch', id: search.id }));
+      open.title = `${search.name}: ${search.query}`;
+      open.addEventListener('click', () => host.post({ type: 'applySearch', id: search.id }));
+      const row = el('div', 'row source', open);
+      const matched = search.matched ?? 0;
+      if (watched && matched > 0) {
+        const badge = el(
+          'span',
+          'section-badge match',
+          text('match-count', shortCount(matched)),
+          text('match-word', ' new'),
+        );
+        badge.title = `${matched} new ${matched === 1 ? 'log matches' : 'logs match'}`;
+        row.append(badge);
+      }
+      const eye = keyed(el('button', watched ? 'watch on' : 'watch'), `watch:${search.id}`);
+      eye.title = watched ? 'Stop watching' : 'Watch this search: count new logs that match';
+      eye.setAttribute('aria-label', `${watched ? 'Stop watching' : 'Watch'} ${search.name}`);
+      eye.setAttribute('aria-pressed', String(watched));
+      eye.append(
+        svg(
+          '',
+          [
+            'path',
+            {
+              d: 'M1.5 8S4 3.5 8 3.5 14.5 8 14.5 8 12 12.5 8 12.5 1.5 8 1.5 8z',
+              fill: 'none',
+              stroke: 'currentColor',
+              'stroke-width': '1.3',
+            },
+          ],
+          [
+            'circle',
+            {
+              cx: '8',
+              cy: '8',
+              r: '2',
+              fill: watched ? 'currentColor' : 'none',
+              stroke: 'currentColor',
+              'stroke-width': '1.3',
+            },
+          ],
+        ),
+      );
+      eye.addEventListener('click', () => host.post({ type: 'watchSearch', id: search.id, watch: !watched }));
+      row.append(eye);
       return row;
     });
     return section(

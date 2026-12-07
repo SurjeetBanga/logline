@@ -229,7 +229,30 @@ button.row:active,
 .source:focus-within .stop {
   display: inline-flex;
 }
-.stop:hover {
+.watch {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  margin-right: 8px;
+  border-radius: 3px;
+  color: var(--vscode-descriptionForeground);
+}
+.watch.on {
+  color: var(--vscode-focusBorder);
+}
+.match {
+  margin-right: 4px;
+}
+@media (max-width: 220px) {
+  .match-word {
+    display: none;
+  }
+}
+.stop:hover,
+.watch:hover {
   background: var(--vscode-toolbar-hoverBackground, var(--vscode-list-hoverBackground));
 }
 

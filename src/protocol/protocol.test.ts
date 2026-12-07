@@ -468,3 +468,18 @@ test('agentCall messages need an event id and one of three actions', () => {
   assert.equal(parseViewRequest({ type: 'agentCall', action: 'logs' }), undefined);
   assert.equal(parseViewRequest({ type: 'agentCall', id: -1, action: 'logs' }), undefined);
 });
+
+test('a watchSavedSearch request needs an id, and watches only when told to', () => {
+  assert.deepEqual(parseViewRequest({ type: 'watchSavedSearch', id: 'a', watch: true }), {
+    type: 'watchSavedSearch',
+    id: 'a',
+    watch: true,
+  });
+  assert.deepEqual(parseViewRequest({ type: 'watchSavedSearch', id: 'a', watch: 'yes' }), {
+    type: 'watchSavedSearch',
+    id: 'a',
+    watch: false,
+  });
+  assert.equal(parseViewRequest({ type: 'watchSavedSearch', watch: true }), undefined);
+  assert.equal(parseViewRequest({ type: 'watchSavedSearch', id: 5, watch: true }), undefined);
+});

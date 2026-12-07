@@ -29,7 +29,18 @@ function runCommand(controller: LogsController, command: OverviewCommand): Promi
   }
 }
 
-export function runOverviewRequest(controller: LogsController, request: OverviewRequest): Promise<unknown> {
+/** What the overview reads of the watched saved searches. */
+export interface OverviewWatches {
+  count(id: string): number;
+  /** The search was shown: its count starts again. */
+  seen(id: string): void;
+}
+
+export function runOverviewRequest(
+  controller: LogsController,
+  request: OverviewRequest,
+  watches?: OverviewWatches,
+): Promise<unknown> {
   switch (request.type) {
     case 'ready':
       return Promise.resolve();
@@ -41,9 +52,15 @@ export function runOverviewRequest(controller: LogsController, request: Overview
       controller.stop(request.id);
       return Promise.resolve();
     case 'applySearch':
-      return controller.searches.savedSearches().some((search) => search.id === request.id)
-        ? controller.applySearch(request.id)
-        : Promise.resolve();
+      if (!controller.searches.savedSearches().some((search) => search.id === request.id)) return Promise.resolve();
+      watches?.seen(request.id);
+      return controller.applySearch(request.id);
+    case 'watchSearch':
+      if (controller.searches.setWatch(request.id, request.watch)) {
+        controller.usage?.panelAction('watch_search');
+        controller.notifications.notify();
+      }
+      return Promise.resolve();
     case 'runStatus': {
       // The fix is looked up again here, so the page can only ask for what Show Status offers now.
       const action = statusItems(statusInput(controller)).find((item) => item.area === request.area)?.action;
@@ -55,7 +72,11 @@ export function runOverviewRequest(controller: LogsController, request: Overview
 }
 
 /** The overview of this window's Logline. `errors` is the retained errors the status bar counts. */
-export function controllerOverview(controller: LogsController, errors: () => number): OverviewHost {
+export function controllerOverview(
+  controller: LogsController,
+  errors: () => number,
+  watches?: OverviewWatches,
+): OverviewHost {
   let counted = false;
   return {
     view: () => {
@@ -79,12 +100,13 @@ export function controllerOverview(controller: LogsController, errors: () => num
         events: (serverId) => store.serverEventCount(serverId),
         connections,
         searches: controller.searches.savedSearches(),
+        matched: (id) => watches?.count(id) ?? 0,
         sharing: { active: sharing.active, sources: sharing.sources.length },
         agents: controller.agentBridge?.recentClients() ?? [],
       });
     },
     onChange: (listener) => controller.notifications.subscribe(() => listener()),
-    run: (request) => runOverviewRequest(controller, request),
+    run: (request) => runOverviewRequest(controller, request, watches),
     opened: () => {
       if (counted) return;
       counted = true;

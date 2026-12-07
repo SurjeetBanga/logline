@@ -117,6 +117,7 @@ export const PANEL_ACTIONS = [
   'import',
   'save_search',
   'delete_saved_search',
+  'watch_search',
   'clear',
   'remove_source',
   'remove_run',
@@ -153,7 +154,14 @@ export const AGENT_ONBOARDING_STEPS = [
 ] as const;
 export type AgentOnboardingStep = (typeof AGENT_ONBOARDING_STEPS)[number];
 /** A notification Logline raised on its own: errors caught while the panel was hidden, an offer to capture a dev server, or that capture is on. */
-export const NUDGE_KINDS = ['errors', 'capture_offer', 'capture_notice', 'browser_offer', 'no_integration'] as const;
+export const NUDGE_KINDS = [
+  'errors',
+  'capture_offer',
+  'capture_notice',
+  'browser_offer',
+  'no_integration',
+  'watch',
+] as const;
 export type NudgeKind = (typeof NUDGE_KINDS)[number];
 export const NUDGE_STEPS = ['shown', 'accepted', 'never', 'dismissed'] as const;
 export type NudgeStep = (typeof NUDGE_STEPS)[number];

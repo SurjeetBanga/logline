@@ -130,3 +130,23 @@ test('saved searches keep only their id, name, and query', () => {
   );
   assert.deepEqual(view.searches, [{ id: 's', name: 'Slow', query: 'slow' }]);
 });
+
+test('a watched search carries its new matches, and an unwatched one never does', () => {
+  const view = overviewView(
+    input({
+      searches: [
+        { id: 'w', name: 'Watched', query: 'a', watch: true },
+        { id: 'q', name: 'Quiet', query: 'b', watch: true },
+        { id: 'u', name: 'Unwatched', query: 'c' },
+      ],
+      matched: (id) => (id === 'q' ? 0 : 4),
+    }),
+  );
+  assert.deepEqual(view.searches, [
+    { id: 'w', name: 'Watched', query: 'a', watch: true, matched: 4 },
+    { id: 'q', name: 'Quiet', query: 'b', watch: true },
+    { id: 'u', name: 'Unwatched', query: 'c' },
+  ]);
+  const without = overviewView(input({ searches: [{ id: 'w', name: 'W', query: 'a', watch: true }] }));
+  assert.deepEqual(without.searches, [{ id: 'w', name: 'W', query: 'a', watch: true }]);
+});
