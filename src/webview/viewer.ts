@@ -299,6 +299,7 @@ export function createViewer(api: WebviewApi) {
       table.renderWindow();
       saveState();
     },
+    () => viewUsage.used('highlight_add'),
   );
   const pins = createPins(
     elements,
@@ -315,6 +316,7 @@ export function createViewer(api: WebviewApi) {
       }
       saveState();
     },
+    () => viewUsage.used('pin_event'),
   );
   cellActions = createCellActions(
     elements,

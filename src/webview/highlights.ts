@@ -48,6 +48,8 @@ export function createHighlights(
   changed: () => void,
   /** A rule's color changed; rows are drawn again. */
   recolored: () => void,
+  /** A rule was added, for usage counts. */
+  added: () => void,
 ) {
   createPopover(
     elements.highlightsButton.closest<HTMLElement>('.popover-container')!,
@@ -72,6 +74,7 @@ export function createHighlights(
     state.highlights.push({ query: input.trim(), color });
     render();
     changed();
+    added();
     return undefined;
   }
   function render() {

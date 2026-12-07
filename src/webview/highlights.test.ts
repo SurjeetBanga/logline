@@ -49,6 +49,8 @@ test('a typed query becomes a rule in the next unused color, and rows are asked 
   assert.equal(list.children[0].querySelector('.highlight-query')?.textContent, 'level:error');
   addTyped(get, 'timeout');
   assert.equal(app.state.highlights[1].color, 'blue');
+  const counted = messages.filter((message) => message.type === 'panelAction').map((message) => message.action);
+  assert.deepEqual(counted, ['highlight_add', 'highlight_add'], 'each rule added is counted, never its query');
 });
 
 test('every snapshot request carries the rules, in order', () => {

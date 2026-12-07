@@ -353,7 +353,7 @@ test('message router passes a Datadog query typed as is, and answers with the se
   ]);
 });
 
-test('message router counts views and how they opened, Analyze actions, exports for AI, finding votes, and how a tour ended', async () => {
+test('message router counts views and how they opened, Analyze and row actions, exports for AI, finding votes, and how a tour ended', async () => {
   const service = services() as any;
   const counted: unknown[] = [];
   service.usage = {
@@ -378,6 +378,7 @@ test('message router counts views and how they opened, Analyze actions, exports 
     // One trace opens beside its list, which only the host hears of.
     { type: 'trace', traceId: 't' },
     { type: 'panelAction', action: 'analyze_zoom' },
+    { type: 'panelAction', action: 'pin_event' },
     { type: 'panelAction', action: 'delete_everything' },
     // Fetching a connection's logs is an action, not opening the Connection tab.
     { type: 'connectionFetch', connectionId: 'prod', query: 'x', range: '1h' },
@@ -399,6 +400,7 @@ test('message router counts views and how they opened, Analyze actions, exports 
     ['view', 'trace', undefined],
     ['timed', 'trace', true, 'number'],
     ['action', 'analyze_zoom'],
+    ['action', 'pin_event'],
     ['action', 'connection_fetch'],
     ['exported_for_ai', undefined],
     ['vote', 'noisy', true],
