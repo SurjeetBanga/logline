@@ -57,6 +57,9 @@ const PANEL_REQUESTS: Partial<Record<ViewRequest['type'], PanelAction>> = {
   copyAiCall: 'copy_ai_call',
   copySpan: 'copy_span',
   toggleOtlp: 'toggle_otlp',
+  // Through 1.24.0 these counted as `view_opened` with `connection`, which now means the Connection tab was shown.
+  connectionPreview: 'connection_preview',
+  connectionFetch: 'connection_fetch',
 };
 
 // The panel says which tab it shows, and how; these open a trace or an AI call beside its list.

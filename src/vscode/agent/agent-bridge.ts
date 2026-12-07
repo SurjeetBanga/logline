@@ -10,6 +10,7 @@ import {
   MAX_BRIDGE_REQUEST_BYTES,
   mcpScriptPath,
   type BridgeHello,
+  type BridgeToolsListed,
   type BridgeRequest,
   type BridgeWindow,
 } from '../../protocol/agent-bridge';
@@ -23,6 +24,8 @@ export interface AgentBridgeOptions {
   onClient?(client: string): void;
   /** Called when an MCP server an agent started says whether it found this window, or found none. */
   onHello?(hello: BridgeHello): void;
+  /** Called when an MCP server an agent started says the agent asked for the tools. */
+  onToolsListed?(listed: BridgeToolsListed): void;
   /** The current sharing grant; agents are shown as readers only of the grant they called under. */
   grant?(): string | undefined;
   directory?: string;
@@ -176,9 +179,9 @@ export class AgentBridge {
     const reply = (value: object) => {
       if (!socket.destroyed) socket.end(`${JSON.stringify(value)}\n`);
     };
-    let request: Partial<BridgeRequest> & { hello?: unknown };
+    let request: Partial<BridgeRequest> & { hello?: unknown; listed?: unknown };
     try {
-      request = JSON.parse(line) as Partial<BridgeRequest> & { hello?: unknown };
+      request = JSON.parse(line) as Partial<BridgeRequest> & { hello?: unknown; listed?: unknown };
     } catch {
       reply({ error: 'The request was not valid JSON.' });
       return;
@@ -193,6 +196,12 @@ export class AgentBridge {
       const hello = readHello(request.hello);
       if (hello) this.options.onHello?.(hello);
       reply(hello ? { text: '{}' } : { error: 'The greeting was not understood.' });
+      return;
+    }
+    if (request.listed !== undefined) {
+      const listed = readToolsListed(request.listed);
+      if (listed) this.options.onToolsListed?.(listed);
+      reply(listed ? { text: '{}' } : { error: 'The notice was not understood.' });
       return;
     }
     if (typeof request.tool !== 'string') {
@@ -278,7 +287,7 @@ function refused(text: string): boolean {
 /** A greeting from an MCP server, keeping only what it should say, or undefined when it says something else. */
 function readHello(value: unknown): BridgeHello | undefined {
   if (!value || typeof value !== 'object') return undefined;
-  const { client, matched, reason, folder, listed } = value as Record<string, unknown>;
+  const { client, matched, reason, folder } = value as Record<string, unknown>;
   if (typeof matched !== 'boolean' || (reason !== 'ok' && reason !== 'other_folder' && reason !== 'unexpanded'))
     return undefined;
   return {
@@ -286,6 +295,12 @@ function readHello(value: unknown): BridgeHello | undefined {
     reason,
     ...(typeof client === 'string' && client ? { client: client.slice(0, 200) } : {}),
     ...(typeof folder === 'string' && folder ? { folder: folder.slice(0, 1000) } : {}),
-    ...(listed === true ? { listed } : {}),
   };
+}
+
+/** That an MCP server's agent asked for the tools, keeping only the client's name, or undefined for anything else. */
+function readToolsListed(value: unknown): BridgeToolsListed | undefined {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;
+  const { client } = value as Record<string, unknown>;
+  return typeof client === 'string' && client ? { client: client.slice(0, 200) } : {};
 }

@@ -20,8 +20,9 @@ export interface PagedListOptions<T> {
 /**
  * Long sections of the Analyze tab: each lists a page of rows, with Show more and Show less under them.
  * How far each is expanded is kept by its id, so the refresh that redraws them as logs arrive keeps it.
+ * `shownMore` hears every Show more, whether its rows were loaded or must be asked for.
  */
-export function createPaging() {
+export function createPaging(shownMore?: () => void) {
   /** How many rows the reader asked to see, by section, for sections expanded past their first page. */
   const shown = new Map<string, number>();
   /** Sections waiting for the rows they asked for. */
@@ -75,6 +76,7 @@ export function createPaging() {
           if (wanted > items.length) loading.add(id);
         }
         draw(action === 'less' ? 0 : scrollTop);
+        if (action === 'more') shownMore?.();
         if (loading.has(id)) options.onMore?.();
         // Focus stays on the footer, on the same choice while it is still offered.
         const choices = [...list.querySelectorAll<HTMLElement>('.show-more')];

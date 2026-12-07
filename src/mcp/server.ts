@@ -7,6 +7,7 @@ import {
   isAlive,
   type BridgeHello,
   type BridgeResponse,
+  type BridgeToolsListed,
   type BridgeWindow,
 } from '../protocol/agent-bridge';
 import type { AgentWorkflow } from '../protocol/agent-workflows';
@@ -213,6 +214,19 @@ export function callWindow(
 
 /** Tell a window whether this server found it; best effort, and never waits long. */
 export function sendHello(window: BridgeWindow, hello: BridgeHello, timeoutMs = 2000): Promise<void> {
+  return notify(window, { hello }, timeoutMs);
+}
+
+/**
+ * Tell a window that the agent asked for the tools. A field of its own, not a greeting: a window running an
+ * older Logline answers that it named no tool and counts nothing, rather than counting a second handshake.
+ */
+export function sendToolsListed(window: BridgeWindow, listed: BridgeToolsListed, timeoutMs = 2000): Promise<void> {
+  return notify(window, { listed }, timeoutMs);
+}
+
+/** Send a window one notice that runs no tool; best effort, and never waits long. */
+function notify(window: BridgeWindow, notice: object, timeoutMs: number): Promise<void> {
   return new Promise((done) => {
     const socket = connect({ host: '127.0.0.1', port: window.port });
     const finish = () => {
@@ -222,7 +236,7 @@ export function sendHello(window: BridgeWindow, hello: BridgeHello, timeoutMs = 
     };
     const timer = setTimeout(finish, timeoutMs);
     timer.unref?.();
-    socket.on('connect', () => socket.write(`${JSON.stringify({ token: window.token, hello })}\n`));
+    socket.on('connect', () => socket.write(`${JSON.stringify({ token: window.token, ...notice })}\n`));
     socket.on('data', finish);
     socket.on('error', finish);
     socket.on('close', finish);
@@ -255,6 +269,8 @@ export interface McpServerOptions {
   call?: typeof callWindow;
   /** Tells windows whether this server found one; without it, they are not told. */
   hello?: (window: BridgeWindow, hello: BridgeHello) => Promise<void>;
+  /** Tells the window this server reads that the agent asked for the tools; without it, it is not told. */
+  listed?: (window: BridgeWindow, listed: BridgeToolsListed) => Promise<void>;
 }
 
 type JsonRpcId = string | number;
@@ -273,6 +289,8 @@ export function createMcpServer(options: McpServerOptions) {
   let client: string | undefined;
   let greeted = false;
   let warned = false;
+  /** The agent asked for the tools, and whether its window was told: it waits for a window to tell. */
+  let asked = false;
   let listed = false;
 
   /**
@@ -297,12 +315,14 @@ export function createMcpServer(options: McpServerOptions) {
       void hello(window, { client, matched: false, reason, ...(reason === 'other_folder' ? { folder } : {}) });
   }
 
-  /** Tell the window this server reads, once, that the agent asked for the tools: some connect and never do. */
+  /**
+   * Tell the window this server reads, once, that the agent asked for the tools: some connect and never do.
+   * With no window yet, such as when the editor starts this server before Logline, the next that is found is told.
+   */
   function toolsListed(): void {
-    if (listed || !options.hello) return;
-    listed = true;
-    const picked = choose();
-    if (picked.window) void options.hello(picked.window, { client, matched: true, reason: 'ok', listed: true });
+    if (listed || !options.listed) return;
+    asked = true;
+    choose();
   }
 
   /** The window for this server, told whether it was found. */
@@ -313,6 +333,10 @@ export function createMcpServer(options: McpServerOptions) {
     // and when a single window runs Logline, that is it. What it can read is still what was shared there.
     if (!picked.window && options.unexpanded && windows.length === 1) picked = { window: windows[0] };
     announce(windows, picked);
+    if (picked.window && asked && !listed) {
+      listed = true;
+      void options.listed?.(picked.window, { client });
+    }
     return picked;
   }
 

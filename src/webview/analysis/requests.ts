@@ -46,13 +46,13 @@ export function createAnalysisView(
     state,
     {
       drill: (term, section) => {
-        used(section === 'operations' ? 'analyze_requests' : 'analyze_drill');
         const choice = addFilterTerm(search.query(), term);
         if (choice.query === undefined) {
           status = 'note';
           elements.analysisStatus.textContent = choice.reason;
           return;
         }
+        used(section === 'operations' ? 'analyze_requests' : 'analyze_drill');
         views.show('logs');
         search.setQuery(choice.query, true);
       },
@@ -63,13 +63,11 @@ export function createAnalysisView(
         views.show('logs');
         selectSource(id);
       },
-      more: () => {
-        used('analyze_more');
-        request(true);
-      },
+      more: () => request(true),
+      shownMore: () => used('analyze_more'),
       save,
-      series: () => {
-        used('analyze_series');
+      series: (added) => {
+        if (added) used('analyze_series');
         save();
         request(true);
       },

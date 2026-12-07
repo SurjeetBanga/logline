@@ -354,6 +354,7 @@ test('message router counts views and how they opened, Analyze actions, exports 
   service.traceList = () => [];
   service.metricList = () => [];
   service.traceView = () => ({ traceId: 't', spans: [] });
+  service.connections = { fetch: async () => undefined };
   const send = () => undefined;
   for (const message of [
     // The panel says which tab it shows; loading the tab's data is not counted as opening it again.
@@ -365,6 +366,8 @@ test('message router counts views and how they opened, Analyze actions, exports 
     { type: 'trace', traceId: 't' },
     { type: 'panelAction', action: 'analyze_zoom' },
     { type: 'panelAction', action: 'delete_everything' },
+    // Fetching a connection's logs is an action, not opening the Connection tab.
+    { type: 'connectionFetch', connectionId: 'prod', query: 'x', range: '1h' },
     { type: 'exportForAI', query: 'level:error' },
     { type: 'doctorFeedback', code: 'noisy', helpful: true },
     { type: 'doctorFeedback', code: 'noisy' },
@@ -383,6 +386,7 @@ test('message router counts views and how they opened, Analyze actions, exports 
     ['view', 'trace', undefined],
     ['timed', 'trace', true, 'number'],
     ['action', 'analyze_zoom'],
+    ['action', 'connection_fetch'],
     ['exported_for_ai', undefined],
     ['vote', 'noisy', true],
     ['tour', { step: 'skipped' }],

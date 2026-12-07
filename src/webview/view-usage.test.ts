@@ -42,7 +42,7 @@ test('a panel reopened on the tab it was left on says so', () => {
   ]);
 });
 
-test('what is done in Analyze is counted by name: a way into the logs, the Requests table, and a series', () => {
+test('what is done in Analyze is counted by name: a way into the logs, the Requests table, and a new series', () => {
   const view = viewer();
   view.get('analyze').listeners.get('click')!();
   const answer = () =>
@@ -70,8 +70,21 @@ test('what is done in Analyze is counted by name: a way into the logs, the Reque
   content.listeners.get('click')!({ target: operation });
   assert.deepEqual(actions(), ['analyze_drill', 'analyze_requests']);
 
-  // Charting a search adds a series, which is counted as one, not as Show more.
+  // A filter that would make the search too long is not added: the panel says so, stays in Analyze, counts nothing.
+  view.get('analyze').listeners.get('click')!();
+  answer();
+  view.app.search.setQuery('x'.repeat(250));
+  content.listeners.get('click')!({ target: operation });
+  assert.deepEqual(actions(), ['analyze_drill', 'analyze_requests']);
+
+  // Charting a search from the search box is counted as how Analyze opened, not as a series added in it.
   view.get('search').value = 'timeout';
   view.get('searchChart').listeners.get('click')!();
+  assert.deepEqual(actions(), ['analyze_drill', 'analyze_requests']);
+  // Charting a row of Analyze adds a series there.
+  const charted = { dataset: { chart: 'level:error' } };
+  content.listeners.get('click')!({
+    target: { closest: (selector: string) => (selector === '[data-chart]' ? charted : undefined) },
+  });
   assert.deepEqual(actions(), ['analyze_drill', 'analyze_requests', 'analyze_series']);
 });
