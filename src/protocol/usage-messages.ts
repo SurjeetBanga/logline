@@ -1,11 +1,11 @@
 // The Logs panel's own reports for usage counts: a failure in its script, a tab it showed, and something done in
-// Analyze. Each carries only names and numbers checked here, never text from the panel.
+// Analyze or to its rows. Each carries only names and numbers checked here, never text from the panel.
 import { MAX_POSITION, PANEL_ERROR_KINDS, type PanelErrorKind } from '../core/panel-errors';
 import {
-  ANALYZE_ACTIONS,
   isPanelView,
+  PANEL_ONLY_ACTIONS,
   VIEW_SOURCES,
-  type AnalyzeAction,
+  type PanelOnlyAction,
   type PanelView,
   type ViewSource,
 } from '../core/panel-usage';
@@ -15,8 +15,8 @@ export type UsageRequest =
   | { type: 'panelError'; kind?: PanelErrorKind; rejected?: boolean; line?: number; column?: number; view?: PanelView }
   /** The panel showed a tab, and how it came to. */
   | { type: 'viewOpened'; view: PanelView; from: ViewSource }
-  /** Something done in Analyze, which the panel handles without asking the host. */
-  | { type: 'panelAction'; action: AnalyzeAction };
+  /** Something done in Analyze or to the rows, which the panel handles without asking the host. */
+  | { type: 'panelAction'; action: PanelOnlyAction };
 
 /** A usage report from the panel, its values checked, or undefined when it is not one or names nothing known. */
 export function parseUsageRequest(msg: Record<string, unknown>): UsageRequest | undefined {
@@ -41,7 +41,7 @@ export function parseUsageRequest(msg: Record<string, unknown>): UsageRequest | 
       return isPanelView(msg.view) ? { type: msg.type, view: msg.view, from } : undefined;
     }
     case 'panelAction': {
-      const action = ANALYZE_ACTIONS.find((item) => item === msg.action);
+      const action = PANEL_ONLY_ACTIONS.find((item) => item === msg.action);
       return action ? { type: msg.type, action } : undefined;
     }
     default:

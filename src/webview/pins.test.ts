@@ -41,7 +41,8 @@ test('saved pins are checked: bad entries, repeats, and more than fifty are drop
 
 test('the inspector pins the open event and unpins it, and the table marks it', () => {
   const t = viewer({}, { snapshot: { events } });
-  const { get, app, savedStates } = t;
+  const { get, app, savedStates, messages } = t;
+  const counted = () => messages.filter((message) => message.type === 'panelAction').map((message) => message.action);
   assert.equal(get('pinStrip').hidden, true, 'no strip without pins');
   open(t, 42);
   assert.equal(pinButton(t).querySelector('.event-action-label')?.textContent, 'Pin');
@@ -53,6 +54,7 @@ test('the inspector pins the open event and unpins it, and the table marks it', 
   assert.equal(pinButton(t).attributes['aria-pressed'], 'true');
   assert.equal(get('pinStrip').hidden, false);
   assert.equal(get('pinToggle').textContent, 'Pinned (1)');
+  assert.deepEqual(counted(), ['pin_event'], 'pinning is counted, by name only');
   const mark = eventRow(get, 42).querySelector('.row-pin')!;
   assert.equal(mark.attributes['aria-label'], 'Pinned');
   assert.equal(eventRow(get, 43).querySelector('.row-pin'), undefined);
@@ -61,6 +63,7 @@ test('the inspector pins the open event and unpins it, and the table marks it', 
   assert.equal(savedStates.at(-1)?.pins, undefined);
   assert.equal(get('pinStrip').hidden, true);
   assert.equal(eventRow(get, 42).querySelector('.row-pin'), undefined);
+  assert.deepEqual(counted(), ['pin_event'], 'unpinning is not counted');
 });
 
 test('p on a row pins it and unpins it, and other keys do not', () => {

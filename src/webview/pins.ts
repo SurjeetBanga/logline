@@ -57,6 +57,8 @@ export function createPins(
   formatTime: (ms: number) => string,
   /** The strip changed and the state is kept; `marks` when rows redraw their pin marks too. */
   changed: (marks: boolean) => void,
+  /** A row was pinned, for usage counts. */
+  pinnedOne: () => void,
 ) {
   const pinned = (id: number) => state.pins.some((pin) => pin.id === id);
   function render() {
@@ -88,7 +90,7 @@ export function createPins(
     if (id === undefined) return true;
     if (pinned(id)) state.pins = state.pins.filter((pin) => pin.id !== id);
     else if (!event || state.pins.length >= PINS_MAX) return false;
-    else
+    else {
       state.pins.push({
         id,
         ...(event.timestampMs === undefined ? {} : { time: event.timestampMs }),
@@ -96,6 +98,8 @@ export function createPins(
         message: (event.message ?? '').slice(0, MESSAGE_MAX),
         ...(event.serverId ? { server: event.serverId } : {}),
       });
+      pinnedOne();
+    }
     render();
     changed(true);
     return true;

@@ -1,5 +1,5 @@
 // What the Logs panel itself may say for usage counts: which tab it shows, how that tab was opened, and what was done
-// in Analyze. Kept apart from the usage schema so the panel can name them without bundling what the schema imports.
+// in Analyze or to its rows. Kept apart from the usage schema so the panel can name them without bundling what the schema imports.
 
 /** The panel's tabs, as `ViewName` in the webview names them. */
 export const PANEL_VIEWS = [
@@ -32,6 +32,10 @@ export const ANALYZE_ACTIONS = [
   'analyze_series',
 ] as const;
 export type AnalyzeAction = (typeof ANALYZE_ACTIONS)[number];
+
+/** Everything the panel counts on its own: Analyze's actions, adding a highlight rule, and pinning a row. */
+export const PANEL_ONLY_ACTIONS = [...ANALYZE_ACTIONS, 'highlight_add', 'pin_event'] as const;
+export type PanelOnlyAction = (typeof PANEL_ONLY_ACTIONS)[number];
 
 export function isPanelView(value: unknown): value is PanelView {
   return typeof value === 'string' && (PANEL_VIEWS as readonly string[]).includes(value);

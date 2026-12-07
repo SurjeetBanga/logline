@@ -996,7 +996,7 @@
       "action": {
         "classification": "SystemMetaData",
         "purpose": "FeatureInsight",
-        "comment": "The action, by name, such as inspect_event, export, connection_fetch, or analyze_zoom."
+        "comment": "The action, by name, such as inspect_event, export, connection_fetch, analyze_zoom, highlight_add, or pin_event."
       }
     },
     "surjeetbanga.logline/welcome": {

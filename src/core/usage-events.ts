@@ -3,7 +3,7 @@
 // schema does not name: log text, queries, paths, names, and hosts have no rule.
 import type { ConnectionType } from './connections/connections';
 import { MAX_POSITION, PANEL_ERROR_KINDS } from './panel-errors';
-import { ANALYZE_ACTIONS, PANEL_VIEWS, VIEW_SOURCES } from './panel-usage';
+import { PANEL_ONLY_ACTIONS, PANEL_VIEWS, VIEW_SOURCES } from './panel-usage';
 import { BUILT_IN_FIELDS, type ParsedQuery } from './query/query';
 
 /** Where usage counts are sent: PostHog's EU region. */
@@ -135,7 +135,7 @@ export const PANEL_ACTIONS = [
   'agent_logs',
   'agent_transcript',
   'agent_terminal',
-  ...ANALYZE_ACTIONS,
+  ...PANEL_ONLY_ACTIONS,
 ] as const;
 export type PanelAction = (typeof PANEL_ACTIONS)[number];
 /** Which first step the welcome led to; `dismissed` is Escape. */
