@@ -340,11 +340,12 @@ test('message router passes a Datadog query typed as is, and answers with the se
   ]);
 });
 
-test('message router counts views, exports for AI, finding votes, and how a tour ended', async () => {
+test('message router counts views and how they opened, Analyze actions, exports for AI, finding votes, and how a tour ended', async () => {
   const service = services() as any;
   const counted: unknown[] = [];
   service.usage = {
-    view: (view: string) => counted.push(['view', view]),
+    view: (view: string, from?: string) => counted.push(['view', view, from]),
+    panelAction: (action: string) => counted.push(['action', action]),
     record: (event: string, properties?: unknown) => counted.push([event, properties]),
     findingHelpful: (code: string, helpful: boolean) => counted.push(['vote', code, helpful]),
     timed: (op: string, ms: number, events: number) =>
@@ -352,29 +353,55 @@ test('message router counts views, exports for AI, finding votes, and how a tour
   };
   service.traceList = () => [];
   service.metricList = () => [];
+  service.traceView = () => ({ traceId: 't', spans: [] });
   const send = () => undefined;
   for (const message of [
+    // The panel says which tab it shows; loading the tab's data is not counted as opening it again.
+    { type: 'viewOpened', view: 'traces', from: 'tab' },
     { type: 'traces' },
-    { type: 'metrics' },
+    { type: 'viewOpened', view: 'analysis', from: 'somewhere' },
+    { type: 'viewOpened', view: 'secret-view', from: 'tab' },
+    // One trace opens beside its list, which only the host hears of.
+    { type: 'trace', traceId: 't' },
+    { type: 'panelAction', action: 'analyze_zoom' },
+    { type: 'panelAction', action: 'delete_everything' },
     { type: 'exportForAI', query: 'level:error' },
     { type: 'doctorFeedback', code: 'noisy', helpful: true },
     { type: 'doctorFeedback', code: 'noisy' },
     { type: 'tourEnded', finished: false },
     { type: 'panelError' },
-    { type: 'panelError', kind: 'TypeError', rejected: false, line: 2, column: 4518 },
+    { type: 'panelError', kind: 'TypeError', rejected: false, line: 2, column: 4518, view: 'analysis' },
+    { type: 'panelError', view: 'secret-view' },
   ])
     await handleMessage(service, send, message);
   assert.deepEqual(counted, [
-    ['view', 'traces'],
+    ['view', 'traces', 'tab'],
     // The trace list reads many events, so how long it took is timed, with how many events the store held.
     ['timed', 'traces', true, 'number'],
-    ['view', 'metrics'],
+    // A way of opening the panel does not name is counted as another.
+    ['view', 'analysis', 'other'],
+    ['view', 'trace', undefined],
+    ['timed', 'trace', true, 'number'],
+    ['action', 'analyze_zoom'],
     ['exported_for_ai', undefined],
     ['vote', 'noisy', true],
     ['tour', { step: 'skipped' }],
-    // A failure in the panel's own script is counted by its type and where in viewer.js, never its message.
+    // A failure in the panel's own script is counted by its type, where in viewer.js, and the tab shown; never its
+    // message.
     ['error', { area: 'panel', code: 'script_failed' }],
-    ['error', { area: 'panel', code: 'script_failed', kind: 'TypeError', rejected: false, line: 2, column: 4518 }],
+    [
+      'error',
+      {
+        area: 'panel',
+        code: 'script_failed',
+        kind: 'TypeError',
+        rejected: false,
+        line: 2,
+        column: 4518,
+        view: 'analysis',
+      },
+    ],
+    ['error', { area: 'panel', code: 'script_failed' }],
   ]);
 });
 

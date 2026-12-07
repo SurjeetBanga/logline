@@ -36,6 +36,7 @@ import { createLive } from './table/live';
 import { createTimestampFormatter } from './time';
 import type { WebviewApi } from './types';
 import { createViews, isTabName, tabOf, type TabName, type ViewName } from './views';
+import { createViewUsage } from './view-usage';
 
 /**
  * The Logs panel: creates its parts, connects them to each other, and hands each message from the
@@ -63,6 +64,7 @@ export function createViewer(api: WebviewApi) {
   createTooltips(scope);
   // The remembered tab, until the first snapshot says whether it has data.
   let restoreTab: TabName | undefined;
+  const viewUsage = createViewUsage(api);
   const views = createViews(
     {
       logs: elements.logsTab,
@@ -85,7 +87,7 @@ export function createViewer(api: WebviewApi) {
       connection: elements.connectionView,
     },
     scope,
-    openView,
+    (tab) => viewUsage.via('tab', () => openView(tab)),
     viewChanged,
   );
   const connectionTab = createConnectionTab(
@@ -435,7 +437,7 @@ export function createViewer(api: WebviewApi) {
     if (openAbout) scope.frame(() => about.open(openAbout));
     // The guide's Show me: point at the control once this snapshot is on screen.
     const reveal = data.reveal;
-    if (reveal) scope.frame(() => revealControl(reveal.target, reveal.fallback));
+    if (reveal) scope.frame(() => viewUsage.via('guide', () => revealControl(reveal.target, reveal.fallback)));
     // A source and run chosen from the editor, such as a connection just added or a search just run. This
     // snapshot's rows and columns belong to the previous selection, so the next one is rendered instead.
     if (
@@ -510,7 +512,7 @@ export function createViewer(api: WebviewApi) {
     if (restoreTab) {
       const tab = restoreTab;
       restoreTab = undefined;
-      if (canOpen(tab)) openView(tab);
+      if (canOpen(tab)) viewUsage.via('restored', () => openView(tab));
     }
     if (data.openCompare) compareView.open(data.openCompare);
     if (data.sessions && receiveSessions(data.sessions)) selectionChanged = true;
@@ -596,9 +598,9 @@ export function createViewer(api: WebviewApi) {
     doctor,
     saveState,
     sourceLabel,
-    chartOverTime,
+    (query) => viewUsage.via('inspector', () => chartOverTime(query)),
   );
-  scope.click(elements.searchChart, () => chartOverTime(search.query()));
+  scope.click(elements.searchChart, () => viewUsage.via('search', () => chartOverTime(search.query())));
 
   const [requestAutocomplete, cancelAutocomplete] = createAutocomplete(
     elements,
@@ -690,6 +692,7 @@ export function createViewer(api: WebviewApi) {
     state.view = tabOf(view);
     tabRail.show(tabOf(view));
     saveState();
+    viewUsage.shown(view);
   }
 
   scope.click(elements.clear, () => {
@@ -718,9 +721,10 @@ export function createViewer(api: WebviewApi) {
   // The panel reopens on the tab it was left on: now when its tab is shown,
   // else once the first snapshot says whether it has data.
   views.show('logs');
-  if (state.view !== 'logs' && isTabName(state.view)) {
-    if (canOpen(state.view)) openView(state.view);
-    else restoreTab = state.view;
+  const left = state.view;
+  if (left !== 'logs' && isTabName(left)) {
+    if (canOpen(left)) viewUsage.via('restored', () => openView(left));
+    else restoreTab = left;
   }
 
   request();

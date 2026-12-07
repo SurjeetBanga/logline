@@ -273,6 +273,7 @@ export function createMcpServer(options: McpServerOptions) {
   let client: string | undefined;
   let greeted = false;
   let warned = false;
+  let listed = false;
 
   /**
    * Say once to the window this server reads that an agent arrived, or, when it
@@ -294,6 +295,14 @@ export function createMcpServer(options: McpServerOptions) {
     const folder = options.workspace || options.cwd;
     for (const window of windows.slice(0, MAX_HELLO_WINDOWS))
       void hello(window, { client, matched: false, reason, ...(reason === 'other_folder' ? { folder } : {}) });
+  }
+
+  /** Tell the window this server reads, once, that the agent asked for the tools: some connect and never do. */
+  function toolsListed(): void {
+    if (listed || !options.hello) return;
+    listed = true;
+    const picked = choose();
+    if (picked.window) void options.hello(picked.window, { client, matched: true, reason: 'ok', listed: true });
   }
 
   /** The window for this server, told whether it was found. */
@@ -346,6 +355,7 @@ export function createMcpServer(options: McpServerOptions) {
       case 'ping':
         return result(id, {});
       case 'tools/list':
+        toolsListed();
         return result(id, { tools: options.tools });
       case 'prompts/list':
         return result(id, {

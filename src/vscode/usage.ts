@@ -189,6 +189,7 @@ export class Usage implements vscode.Disposable {
   // This session's counts, sent as one summary.
   private readonly activeMinutes = new Set<number>();
   private readonly views = new Set<string>();
+  private readonly viewWays = new Set<string>();
   private readonly features = new Set<string>();
   private readonly clients = new Set<string>();
   private readonly operators = new Map<SearchOperator, number>();
@@ -478,12 +479,17 @@ export class Usage implements vscode.Disposable {
     this.record('panel_action', { action });
   }
 
-  /** A view the panel opened; some poll while open, so this does not count as activity. */
-  view(view: string): void {
+  /**
+   * A view the panel opened, and how, once a session for each way; some poll while open, so this does not count as
+   * activity.
+   */
+  view(view: string, from?: string): void {
     if (view !== 'logs' && view !== 'trace' && view !== 'aiCall') this.milestone('first_view_switch');
-    if (this.views.has(view)) return;
+    const way = `${view} ${from ?? ''}`;
+    if (this.viewWays.has(way)) return;
+    this.viewWays.add(way);
     this.views.add(view);
-    this.record('view_opened', { view });
+    this.record('view_opened', { view, from });
   }
 
   /** A capture started; each kind counts once a session, since terminals start a run per command. */

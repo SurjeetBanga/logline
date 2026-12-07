@@ -13,7 +13,9 @@ test('the Connection form opens as a tab of the panel, and closes back to the ta
   assert.equal(get('connectionTabLabel').textContent, 'Edit App DB');
   assert.equal(get('connectionView').hidden, false);
   assert.equal(get('logsView').hidden, true);
-  assert.deepEqual(plain(messages.at(-1)), { type: 'connectionForm', session: 3, request: { type: 'ready' } });
+  assert.deepEqual(plain(messages.at(-2)), { type: 'connectionForm', session: 3, request: { type: 'ready' } });
+  // Usage counts hear which tab opened, and that nothing the panel knows of opened it.
+  assert.deepEqual(plain(messages.at(-1)), { type: 'viewOpened', view: 'connection', from: 'other' });
   // Its rail lists every connection, the one being edited marked, each to edit or remove.
   const saved = (id: string, label: string, type: string) => ({
     id,

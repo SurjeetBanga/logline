@@ -206,11 +206,16 @@
     },
     "surjeetbanga.logline/view_opened": {
       "owner": "SurjeetBanga",
-      "comment": "A view of the Logs panel was opened, once per view per session.",
+      "comment": "A view of the Logs panel was opened, once a session for each view and each way it was opened.",
       "view": {
         "classification": "SystemMetaData",
         "purpose": "FeatureInsight",
-        "comment": "One of: logs, analysis, compare, traces, trace, metrics, aiCalls, aiCall, doctor, connection."
+        "comment": "One of: logs, analysis, compare, traces, metrics, aiCalls, doctor, connection, trace, aiCall."
+      },
+      "from": {
+        "classification": "SystemMetaData",
+        "purpose": "FeatureInsight",
+        "comment": "How a tab was opened: its tab, reopened where the panel was left, charting a search from the search box or an open event, the guide's Show me, or any other way. One of: tab, restored, search, inspector, guide, other."
       }
     },
     "surjeetbanga.logline/connection_added": {
@@ -406,6 +411,25 @@
         "classification": "SystemMetaData",
         "purpose": "FeatureInsight",
         "comment": "Whether the server found this window, or why not. One of: ok, other_folder, unexpanded."
+      },
+      "shared": {
+        "classification": "SystemMetaData",
+        "purpose": "FeatureInsight",
+        "comment": "Whether any logs were shared with agents in this window then."
+      }
+    },
+    "surjeetbanga.logline/agent_tools_listed": {
+      "owner": "SurjeetBanga",
+      "comment": "An agent connected to this window through Logline's MCP server asked for Logline's tools; once for each server it starts.",
+      "client": {
+        "classification": "SystemMetaData",
+        "purpose": "FeatureInsight",
+        "comment": "One of: claude-code, codex, cursor, copilot, other."
+      },
+      "shared": {
+        "classification": "SystemMetaData",
+        "purpose": "FeatureInsight",
+        "comment": "Whether any logs were shared with agents in this window then."
       }
     },
     "surjeetbanga.logline/agent_tool": {
@@ -578,7 +602,7 @@
     },
     "surjeetbanga.logline/error": {
       "owner": "SurjeetBanga",
-      "comment": "Something failed; an area and a code Logline names, never a message. A failure in the Logs panel's own script adds its type and where in the panel's bundled script it was thrown.",
+      "comment": "Something failed; an area and a code Logline names, never a message. A failure in the Logs panel's own script adds its type, where in the panel's bundled script it was thrown, and the tab the panel showed.",
       "area": {
         "classification": "SystemMetaData",
         "purpose": "FeatureInsight",
@@ -613,6 +637,11 @@
         "classification": "SystemMetaData",
         "purpose": "PerformanceAndHealth",
         "comment": "The column in Logline's own media/viewer.js where the panel's failure was thrown; none when another script failed."
+      },
+      "view": {
+        "classification": "SystemMetaData",
+        "purpose": "PerformanceAndHealth",
+        "comment": "For a failure in the panel's own script: the tab the panel showed. One of: logs, analysis, compare, traces, metrics, aiCalls, doctor, connection."
       }
     },
     "surjeetbanga.logline/session_summary": {
@@ -967,7 +996,7 @@
       "action": {
         "classification": "SystemMetaData",
         "purpose": "FeatureInsight",
-        "comment": "The action, by name, such as inspect_event or export."
+        "comment": "The action, by name, such as inspect_event, export, or analyze_zoom."
       }
     },
     "surjeetbanga.logline/welcome": {

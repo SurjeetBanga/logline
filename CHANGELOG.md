@@ -6,6 +6,8 @@ All notable changes to Logline are documented in this file.
 
 ### Changes
 
+- **Anonymous usage counts say more about the Logs panel and agents**: they now count how a tab was opened (its tab, reopened where the panel was left, charting a search from the search box or an open event, the guide's **Show me**, or another way), what is done in **Analyze** (opening the logs behind a bar, value, or row of the Requests table, zooming, contrasting a window, Show more, opening a trace, and adding a series), whether an agent connected through Logline's MCP server asked for its tools, whether logs were shared then, and which tab the panel showed when its own script failed. None of them carries a value, search, name, path, or command; [PRIVACY.md](PRIVACY.md) lists them.
+
 - **Build provenance on each GitHub release**: every release attaches `logline-<version>.vsix.intoto.jsonl`, the signed provenance that records the workflow and commit that built the VSIX. Check a download with `gh attestation verify`, as "Verifying a release" in SECURITY.md describes.
 
 ### Fixes

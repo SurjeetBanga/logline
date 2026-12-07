@@ -1,4 +1,5 @@
 import type { AnalysisResult } from '../../core/log-analysis';
+import type { AnalyzeAction } from '../../core/panel-usage';
 import type { Elements } from '../dom';
 import type { EventScope } from '../event-scope';
 import { addFilterTerm } from '../search/cell-filter';
@@ -37,12 +38,15 @@ export function createAnalysisView(
   let stale = false;
   /** The retained logs the last snapshot described, to tell when Analyze is behind. */
   let retainedBasis: string | undefined;
+  /** Counts what was done here by name; the host counts each kind once a session. */
+  const used = (action: AnalyzeAction) => api.postMessage({ type: 'panelAction', action });
 
   const analysis = createAnalysis(
     elements,
     state,
     {
-      drill: (term) => {
+      drill: (term, section) => {
+        used(section === 'operations' ? 'analyze_requests' : 'analyze_drill');
         const choice = addFilterTerm(search.query(), term);
         if (choice.query === undefined) {
           status = 'note';
@@ -55,14 +59,32 @@ export function createAnalysisView(
       investigate: (id, query) =>
         api.postMessage({ type: 'investigate', id, from: 'analyze', ...(query ? { query } : {}) }),
       selectSource: (id) => {
+        used('analyze_drill');
         views.show('logs');
         selectSource(id);
       },
-      more: () => request(true),
+      more: () => {
+        used('analyze_more');
+        request(true);
+      },
       save,
-      zoom: (window) => zoom.push(window),
-      compare: (window) => zoom.compare(window),
-      openTrace,
+      series: () => {
+        used('analyze_series');
+        save();
+        request(true);
+      },
+      zoom: (window) => {
+        used('analyze_zoom');
+        zoom.push(window);
+      },
+      compare: (window) => {
+        if (window) used('analyze_contrast');
+        zoom.compare(window);
+      },
+      openTrace: (traceId) => {
+        used('analyze_trace');
+        openTrace(traceId);
+      },
       query: search.query,
     },
     scope,

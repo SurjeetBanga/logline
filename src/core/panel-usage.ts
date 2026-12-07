@@ -1,0 +1,38 @@
+// What the Logs panel itself may say for usage counts: which tab it shows, how that tab was opened, and what was done
+// in Analyze. Kept apart from the usage schema so the panel can name them without bundling what the schema imports.
+
+/** The panel's tabs, as `ViewName` in the webview names them. */
+export const PANEL_VIEWS = [
+  'logs',
+  'analysis',
+  'compare',
+  'traces',
+  'metrics',
+  'aiCalls',
+  'doctor',
+  'connection',
+] as const;
+export type PanelView = (typeof PANEL_VIEWS)[number];
+
+/**
+ * How a tab came to be shown: its tab, reopened where the panel was left, charting a search from the search box or an
+ * open event, the guide's Show me, or anything else, such as a link in another view or a command.
+ */
+export const VIEW_SOURCES = ['tab', 'restored', 'search', 'inspector', 'guide', 'other'] as const;
+export type ViewSource = (typeof VIEW_SOURCES)[number];
+
+/** Things done in Analyze that the panel handles on its own, so only it can count them. */
+export const ANALYZE_ACTIONS = [
+  'analyze_drill',
+  'analyze_requests',
+  'analyze_zoom',
+  'analyze_contrast',
+  'analyze_more',
+  'analyze_trace',
+  'analyze_series',
+] as const;
+export type AnalyzeAction = (typeof ANALYZE_ACTIONS)[number];
+
+export function isPanelView(value: unknown): value is PanelView {
+  return typeof value === 'string' && (PANEL_VIEWS as readonly string[]).includes(value);
+}

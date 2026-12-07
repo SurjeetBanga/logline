@@ -41,6 +41,8 @@ export interface BridgeHello {
   reason: 'ok' | 'other_folder' | 'unexpanded';
   /** The folder the server looked for, shown to the user and never counted. */
   folder?: string;
+  /** Said again once the agent asked for the tools, so a window can tell an agent that never did. */
+  listed?: boolean;
 }
 
 /**
