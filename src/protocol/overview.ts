@@ -48,6 +48,10 @@ export interface OverviewAi {
   claude?: { tokens: number; cachedShare: number };
   /** Codex's fullest plan limit, while `logline.aiUsage.codex` is on and Codex recorded one. */
   codex?: { window: string; usedPercent: number; resetsAt: number };
+  /** Codex's tokens of today, while `logline.aiUsage.codex` is on. */
+  codexTokens?: number;
+  /** The tokens of Copilot's sessions that were active today, while agent sessions are on and there is one. */
+  copilot?: { tokens: number; sessions: number };
   /** `logline.aiUsage.claude` and `logline.aiUsage.codex`: off offers to turn it on. */
   claudeOn: boolean;
   codexOn: boolean;

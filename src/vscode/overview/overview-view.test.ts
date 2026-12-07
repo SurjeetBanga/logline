@@ -153,6 +153,42 @@ test('Codex shows its fullest limit that has not reset, only while it is on', ()
   assert.equal(none.codexOn, true);
 });
 
+test('Codex shows its tokens of today while it is on, even when there are none', () => {
+  const codex = { tokens: 5, limits: [] };
+  assert.equal(overviewView(input({ ai: ai({ codex, codexOn: true }) })).ai.codexTokens, 5);
+  assert.equal(overviewView(input({ ai: ai({ codexOn: true }) })).ai.codexTokens, 0);
+  assert.equal('codexTokens' in overviewView(input({ ai: ai({ codex }) })).ai, false);
+});
+
+test('Copilot shows the tokens of its sessions active today, while sessions are on', () => {
+  const copilot = (id: string, input: number, lastAt: number | undefined) => ({
+    id,
+    serverId: 'agent:copilot',
+    agent: 'Copilot',
+    title: id,
+    tokens: { input, output: 10, cached: 1_000 },
+    toolCalls: 0,
+    failedCalls: 0,
+    ...(lastAt === undefined ? {} : { lastAt }),
+  });
+  const midnight = new Date(NOW);
+  midnight.setHours(0, 0, 0, 0);
+  const sessions = [
+    copilot('today', 100, NOW - 1),
+    copilot('midnight', 200, midnight.getTime()),
+    copilot('yesterday', 400, midnight.getTime() - 1),
+    copilot('unknown', 800, undefined),
+    { ...copilot('claude', 1_600, NOW), serverId: 'agent:claude-code', agent: 'Claude Code' },
+  ];
+  assert.deepEqual(overviewView(input({ ai: ai({ sessionsEnabled: true, sessions }) })).ai.copilot, {
+    tokens: 320,
+    sessions: 2,
+  });
+  assert.equal('copilot' in overviewView(input({ ai: ai({ sessions }) })).ai, false);
+  const old = sessions.slice(2, 4);
+  assert.equal('copilot' in overviewView(input({ ai: ai({ sessionsEnabled: true, sessions: old }) })).ai, false);
+});
+
 test('Claude Code shows its tokens while it is on, even when there are none', () => {
   assert.deepEqual(overviewView(input({ ai: ai({ claudeOn: true }) })).ai.claude, { tokens: 0, cachedShare: 0 });
   const claude = { tokens: 900, cachedShare: 0.5 };

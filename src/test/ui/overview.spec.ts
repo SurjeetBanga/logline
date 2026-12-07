@@ -44,6 +44,8 @@ const view: OverviewView = {
   ai: {
     claude: { tokens: 1_480_000, cachedShare: 0.82 },
     codex: { window: '5h', usedPercent: 38, resetsAt: Date.now() + 2 * 3600_000 },
+    codexTokens: 820_000,
+    copilot: { tokens: 48_000, sessions: 2 },
     claudeOn: true,
     codexOn: true,
     sessionsEnabled: true,

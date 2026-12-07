@@ -85,10 +85,24 @@ test('Codex shows its limit with a meter and when it resets', () => {
   assert.equal(warn.className, 'meter full');
 });
 
-test('Codex on without a recorded limit says so', () => {
+test('Codex shows its tokens of today, with or without a limit', () => {
   const { overview, texts } = setup();
-  overview.render(view({ ai: ai({ codex: undefined }) }));
-  assert.ok(texts().includes('Codex: no limit recorded yet'));
+  overview.render(view({ ai: ai({ codexTokens: 820_000 }) }));
+  assert.ok(texts().includes('820k tok'));
+  overview.render(view({ ai: ai({ claudeOn: false, claude: undefined, codex: undefined, codexTokens: undefined }) }));
+  assert.ok(texts().includes('Codex'));
+  assert.ok(texts().includes('0 tok'));
+  assert.ok(!texts().some((value) => value.startsWith('Codex ·') || value.startsWith('Resets ')));
+});
+
+test('Copilot shows its tokens and sessions of today only when it has some', () => {
+  const { overview, texts } = setup();
+  overview.render(view());
+  assert.ok(!texts().includes('Copilot'));
+  overview.render(view({ ai: ai({ copilot: { tokens: 48_000, sessions: 1 } }) }));
+  for (const expected of ['Copilot', '48k tok', '1 session today']) assert.ok(texts().includes(expected), expected);
+  overview.render(view({ ai: ai({ copilot: { tokens: 5, sessions: 3 } }) }));
+  assert.ok(texts().includes('3 sessions today'));
 });
 
 test('Agent sessions in the header opens them', () => {
