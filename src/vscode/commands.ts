@@ -38,7 +38,7 @@ export function registerCommands(
         if (!folder) return;
       }
       controller.runner.run(command.trim(), folder?.uri.fsPath, { id: 'custom', label: command.trim() });
-      await vscode.commands.executeCommand('logline.logs.focus');
+      await vscode.commands.executeCommand('logline.showLogs');
     }),
     registerCommand('logline.followFile', async () => {
       if (!vscode.workspace.isTrusted) {
@@ -59,7 +59,7 @@ export function registerCommands(
         return;
       }
       for (const uri of files) await controller.files.follow(uri.fsPath);
-      if (files.length) await vscode.commands.executeCommand('logline.logs.focus');
+      if (files.length) await vscode.commands.executeCommand('logline.showLogs');
     }),
     registerCommand('logline.openBrowser', async (url?: unknown) => {
       // A URL is passed by the Logs panel and the offer; the command palette passes nothing and asks.
@@ -88,7 +88,7 @@ export function registerCommands(
       usage?.record('entry', { from: Array.isArray(selected) ? 'explorer' : 'editor' });
       // The whole of an ordinary log file, and whatever is written to it afterwards.
       for (const uri of files) await controller.files.follow(uri.fsPath, { tailBytes: OPEN_FILE_BYTES });
-      await vscode.commands.executeCommand('logline.logs.focus');
+      await vscode.commands.executeCommand('logline.showLogs');
     }),
     registerCommand('logline.captureThisTerminal', async (clicked?: unknown) => {
       usage?.record('entry', { from: 'terminal_menu' });
@@ -100,7 +100,7 @@ export function registerCommands(
       void vscode.window.showInformationMessage(
         'Logline will capture the next command you run in this terminal. Output from a command already in progress cannot be recovered.',
       );
-      await vscode.commands.executeCommand('logline.logs.focus');
+      await vscode.commands.executeCommand('logline.showLogs');
     }),
     registerCommand('logline.followCompose', async () => {
       if (!vscode.workspace.isTrusted) {
@@ -138,7 +138,7 @@ export function registerCommands(
         undefined,
         ['compose', '-f', picked.fsPath, 'logs', '--follow', '--no-color', '--timestamps', '--tail', '200'],
       );
-      await vscode.commands.executeCommand('logline.logs.focus');
+      await vscode.commands.executeCommand('logline.showLogs');
     }),
     registerCommand('logline.addConnection', () => controller.connections.add()),
     registerCommand('logline.searchConnection', (id?: unknown) =>
@@ -190,7 +190,9 @@ export function registerCommands(
     registerCommand('logline.showGuide', () => openGuide?.('guide')),
     registerCommand('logline.showWhatsNew', () => openGuide?.('whatsNew')),
     registerCommand('logline.takeTour', () => controller.startTour()),
-    registerCommand('logline.showLogs', () => vscode.commands.executeCommand('logline.logs.focus')),
+    registerCommand('logline.showLogs', () =>
+      controller.surfaces ? controller.surfaces.show() : vscode.commands.executeCommand('logline.logs.focus'),
+    ),
     registerCommand('logline.enableTerminalCapture', async () => {
       const saved = await controller.toggleTerminalCapture(true);
       void vscode.window.showInformationMessage(

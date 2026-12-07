@@ -9,7 +9,7 @@ const fake = fakeVscode();
 const ui = {
   asked: fake.messages.info,
   get focused() {
-    return fake.commands.executed.filter((id) => id === 'logline.logs.focus').length;
+    return fake.commands.executed.filter((id) => id === 'logline.showLogs').length;
   },
 };
 const registered = fake.commands.registered;

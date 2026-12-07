@@ -46,7 +46,7 @@ test('activation registers the provider, command/task surfaces, autostart, and i
     } as any;
     const result = activate(context);
     assert.ok(result.provider);
-    assert.equal(fake.commands.registered.size, 51);
+    assert.equal(fake.commands.registered.size, 54);
     assert.ok(context.subscriptions.length >= 20);
     await new Promise((resolve) => setTimeout(resolve, 50));
     assert.ok(existsSync(join(home, '.logline', 'mcp.js')), 'the MCP server script is installed at a stable path');

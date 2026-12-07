@@ -55,3 +55,47 @@ test('a saved search chosen in the overview opens in the panel with the next sna
   assert.equal(controller.snapshot({ type: 'snapshot', limit: 50 } as any).applySearch, 's1');
   assert.equal(controller.snapshot({ type: 'snapshot', limit: 50 } as any).applySearch, undefined, 'once');
 });
+
+test('a request for one Logs view is left for it, and one for none is taken by the first', async (t) => {
+  const controller = setup(t);
+  const shown: string[] = [];
+  let target: 'panel' | 'side' | 'editor' = 'side';
+  controller.surfaces = { target: () => target, show: async (id: any) => void shown.push(id) } as any;
+  const snapshot = (surface?: 'panel' | 'side' | 'editor') =>
+    controller.snapshot({ type: 'snapshot', limit: 50 } as any, surface);
+
+  await controller.applySearch('s1');
+  assert.deepEqual(shown, ['side']);
+  assert.equal(snapshot('panel').applySearch, undefined, 'the panel’s snapshot leaves it');
+  assert.equal(snapshot('editor').applySearch, undefined);
+  assert.equal(snapshot('side').applySearch, 's1', 'the side bar takes it');
+  assert.equal(snapshot('side').applySearch, undefined, 'once');
+
+  target = 'editor';
+  await controller.applySearch('s2');
+  assert.equal(snapshot().applySearch, 's2', 'a snapshot of no named view takes it');
+  await controller.applySearch('s3');
+  assert.equal(snapshot('editor').applySearch, 's3');
+});
+
+test('the Connection form is shown in the Logs view that requests go to', async () => {
+  const { PanelRequests } = withVscode(
+    fake.vscode,
+    () => require('./panel-requests') as typeof import('./panel-requests'),
+  );
+  const shown: string[] = [];
+  const sent: unknown[] = [];
+  const requests = new PanelRequests({
+    notifications: { send: (message: unknown) => void sent.push(message) },
+    surfaces: { target: () => 'editor', show: async (id: any) => void shown.push(id) },
+  } as any);
+  const open = { session: 1, title: 'Add' };
+  await requests.showConnectionForm(open, true);
+  assert.deepEqual(shown, ['editor']);
+  assert.deepEqual(sent, [{ type: 'update' }]);
+  assert.equal(requests.take('panel').openConnectionForm, undefined);
+  assert.equal(requests.take('editor').openConnectionForm, open);
+  await requests.showConnectionForm(open, false);
+  assert.deepEqual(shown, ['editor'], 'without focus nothing is shown');
+  assert.equal(requests.take('panel').openConnectionForm, open, 'nothing named a view');
+});
