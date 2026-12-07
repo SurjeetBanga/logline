@@ -211,6 +211,59 @@ test('a log event open in the inspector fits', async ({ openPanel }) => {
   await panel.fits('the event closed again');
 });
 
+test('the pinned strip with three pins fits, and its list stays in reach', async ({ openPanel }) => {
+  const pins = [20, 19, 18].map((id) => ({
+    id,
+    time: 1000 * id,
+    level: 'info',
+    message: `GET /api/items/${20 - id} 200 and a message long enough to be cut off in a narrow panel`,
+  }));
+  const panel = await openPanel({ saved: { pins } });
+  const { page } = panel;
+  await expect(page.getByRole('button', { name: 'Pinned (3)' })).toBeVisible();
+  await panel.fits('three pinned events');
+  const strip = await page.locator('#pinStrip').boundingBox();
+  const width = page.viewportSize()!.width;
+  expect(
+    strip && strip.x >= 0 && strip.x + strip.width <= width,
+    `the strip is in reach: ${JSON.stringify(strip)}`,
+  ).toBe(true);
+  await page.getByRole('button', { name: 'Pinned (3)' }).click();
+  await panel.fits('the pinned strip collapsed');
+  await expect(page.locator('#pinList')).toBeHidden();
+});
+
+test('the Highlights panel fits with rules, an error, and a full list', async ({ openPanel }) => {
+  const rules = ['level:error', 'GET', 'service:api'].map((query, index) => ({
+    query,
+    color: ['yellow', 'blue', 'green'][index],
+  }));
+  const panel = await openPanel({ saved: { highlights: rules } });
+  const { page } = panel;
+  await page.getByRole('button', { name: 'Highlights' }).click();
+  const popover = page.locator('#highlightsPanel');
+  await expect(popover, 'the Highlights panel opens').toBeVisible();
+  await panel.fits('the Highlights panel');
+  await page.getByRole('textbox', { name: 'Search to highlight' }).fill('/(?<=a)b/');
+  await page.getByRole('button', { name: 'Add', exact: true }).click();
+  await expect(page.locator('#highlightMessage')).toContainText('RE2');
+  await panel.fits('the Highlights panel with an error');
+  const box = await popover.boundingBox();
+  const size = page.viewportSize()!;
+  expect(
+    box && box.x >= 0 && box.y >= 0 && box.x + box.width <= size.width && box.y + box.height <= size.height,
+    `the panel is on screen: ${JSON.stringify(box)}`,
+  ).toBe(true);
+  for (const query of ['a1', 'a2', 'a3', 'a4', 'a5']) {
+    await page.getByRole('textbox', { name: 'Search to highlight' }).fill(query);
+    await page.getByRole('button', { name: 'Add', exact: true }).click();
+  }
+  await expect(page.locator('#highlightMessage')).toContainText('At most 8');
+  await panel.fits('the Highlights panel full');
+  await page.keyboard.press('Escape');
+  await expect(popover).toBeHidden();
+});
+
 test('an event in an inspector widened by its edge fits', async ({ openPanel }) => {
   // A width saved in a wide panel, then the same state in this one.
   const panel = await openPanel({ saved: { inspectorWidth: 900 } });
