@@ -317,6 +317,7 @@ export class LogsController {
     this.compare.check();
     const {
       applyQuery,
+      applySearch,
       openTrace,
       applySource,
       applyRun,
@@ -358,6 +359,7 @@ export class LogsController {
       ...(openAbout ? { openAbout } : {}),
       ...snapshot,
       ...(applyQuery !== undefined ? { applyQuery } : {}),
+      ...(applySearch ? { applySearch } : {}),
       ...(openTrace ? { openTrace } : {}),
       ...(applySource !== undefined ? { applySource } : {}),
       ...(applySource && applyRun ? { applyRun } : {}),
@@ -519,6 +521,10 @@ export class LogsController {
    */
   showSource(sourceId: string, runId?: string, query?: string): Promise<void> {
     return this.requests.showSource(sourceId, runId, query);
+  }
+  /** Restore a saved search in the Logs panel, delivered with the next snapshot like showQuery. */
+  applySearch(id: string): Promise<void> {
+    return this.requests.applySearch(id);
   }
   /** Point at a control in the Logs panel for the guide's Show me, delivered with the next snapshot like showQuery. */
   reveal(target: string, fallback?: string): Promise<void> {

@@ -72,6 +72,7 @@ New to it? Logline offers a one-minute tour the first time, which **More actions
 | **Search tools** | Field and value autocomplete, include or exclude a value from any cell, saved searches, and surrounding logs from the same run. |
 | **Export** | JSONL, JSON, CSV, or Markdown for AI tools, redacted by default. |
 | **Retention** | Keeps the newest logs within a memory budget you set, optionally written to disk. |
+| **Overview** | The Logline icon in the Activity Bar opens a side bar summary of what is captured, its sources, saved searches, and agent sharing. |
 | **Outside the panel** | A status bar item counts captured logs and errors, the Logline icon on the right opens the Logs panel and can show how much of Codex's plan limit is used and Claude Code's tokens of today, a notification says when a run logs errors while the panel is hidden, and **Open in Logline** shows a `.log` or `.jsonl` file. |
 | **Troubleshooting** | The check mark in the Logs panel's status bar opens a Status panel for capture, the OpenTelemetry receiver, agents, log issues, and memory, and **Logline: Show Status** shows what is on, off, or broken, with the fix. |
 | **Feedback** | **More actions → Send feedback…** suggests a feature or votes on what to build next. |

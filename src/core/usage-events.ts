@@ -58,8 +58,8 @@ export const CONNECTION_TYPES: readonly ConnectionType[] = [
   'elasticsearch',
   'gcp',
 ];
-/** The panel's views: its tabs, and one trace or AI call opened beside its list. */
-export const USAGE_VIEWS = [...PANEL_VIEWS, 'trace', 'aiCall'] as const;
+/** The panel's views: its tabs, and one trace or AI call opened beside its list; and the overview in the side bar. */
+export const USAGE_VIEWS = [...PANEL_VIEWS, 'trace', 'aiCall', 'overview'] as const;
 export const CAPTURE_KINDS = [
   'terminal',
   'debug',

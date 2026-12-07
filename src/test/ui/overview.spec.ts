@@ -1,0 +1,118 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { expect, test } from '@playwright/test';
+import { loadTheme } from './panel';
+import type { OverviewView } from '../../protocol/overview';
+
+// The side-bar overview in a real browser: no horizontal scroll from 170px to wide, and a click on a source
+// posts showSource. The page is media/overview.html filled as src/vscode/webview-html.ts fills it.
+
+const media = join(__dirname, '..', '..', '..', 'media');
+const origin = 'https://logline.test';
+const defaults = readFileSync(join(__dirname, 'themes', 'webview-defaults.css'), 'utf8');
+const html = readFileSync(join(media, 'overview.html'), 'utf8')
+  .replace('<head>', `<head><link rel="stylesheet" href="${origin}/vscode-defaults.css" />`)
+  .replace(
+    /\{\{([A-Z_]+)\}\}/g,
+    (_, key: string) =>
+      ({
+        CSP_SOURCE: origin,
+        NONCE: 'layout',
+        STYLE_URI: `${origin}/overview.css`,
+        SCRIPT_URI: `${origin}/overview.js`,
+      })[key] ?? '',
+  );
+
+const long = 'a-very-long-source-name-that-must-ellipsize-instead-of-widening-the-page.log';
+const view: OverviewView = {
+  type: 'overview',
+  logs: 12840,
+  errors: 37,
+  bytes: 42 * 1024 ** 2,
+  maxBytes: 256 * 1024 ** 2,
+  status: [
+    { area: 'Terminals', state: 'ok', summary: 'Capturing every terminal in this window' },
+    { area: 'Receiver', state: 'problem', summary: 'Not running', action: 'Start the receiver' },
+    { area: 'Agents', state: 'off', summary: 'Not shared' },
+  ],
+  local: [
+    { id: 'a', label: 'npm run dev', running: true, events: 9800, canStop: true },
+    { id: 'b', label: long, running: false, events: 1234567 },
+    { id: 'c', label: 'Browser', running: true, events: 12 },
+  ],
+  connections: [{ id: 'd', label: 'production-logs', running: false, events: 5 }],
+  searches: [
+    { id: 's', name: 'Errors in the checkout flow', query: 'level:error AND service:checkout AND route:/pay' },
+  ],
+  sharing: { active: true, sources: 2 },
+  agents: ['Claude Code', 'Cursor with a rather long client name'],
+};
+
+for (const width of [170, 220, 420]) {
+  test(`the overview fits at ${width}px and a source opens its logs`, async ({ page }) => {
+    const errors: string[] = [];
+    page.on('pageerror', (error) => errors.push(error.message));
+    page.on('console', (message) => message.type() === 'error' && errors.push(message.text()));
+    await page.setViewportSize({ width, height: 700 });
+    await page.route(`${origin}/**`, (route) => {
+      const name = new URL(route.request().url()).pathname.slice(1);
+      if (name === '') return route.fulfill({ contentType: 'text/html', body: html });
+      if (name === 'vscode-defaults.css') return route.fulfill({ contentType: 'text/css', body: defaults });
+      return route.fulfill({ path: join(media, name) });
+    });
+    const { bodyClass, attributes, variables } = loadTheme('dark-modern');
+    await page.addInitScript(
+      ({ bodyClass, attributes, variables }) => {
+        const observer = new MutationObserver(() => {
+          const { documentElement: root, body } = document;
+          if (!root || !body) return;
+          for (const [name, value] of Object.entries(variables)) root.style.setProperty(name, value);
+          body.classList.add(...bodyClass);
+          for (const [name, value] of Object.entries(attributes)) body.setAttribute(name, value);
+          observer.disconnect();
+        });
+        observer.observe(document, { childList: true, subtree: true });
+        const posted: unknown[] = [];
+        Object.assign(window, {
+          posted,
+          acquireVsCodeApi: () => ({
+            getState: () => JSON.parse(sessionStorage.getItem('saved') ?? 'null'),
+            setState: (saved: unknown) => sessionStorage.setItem('saved', JSON.stringify(saved)),
+            postMessage: (message: unknown) => posted.push(message),
+          }),
+        });
+      },
+      { bodyClass, attributes, variables },
+    );
+    await page.goto(`${origin}/`);
+    const posted = () => page.evaluate(() => (window as unknown as { posted: unknown[] }).posted);
+    expect(await posted()).toEqual([{ type: 'ready' }]);
+    await page.evaluate((data) => window.postMessage(data, '*'), view);
+    await expect(page.getByRole('button', { name: /^npm run dev \d/ })).toBeVisible();
+
+    const fits = async (step: string) => {
+      const { scrollWidth, clientWidth } = await page.evaluate(() => {
+        const { scrollWidth, clientWidth } = document.scrollingElement!;
+        return { scrollWidth, clientWidth };
+      });
+      expect(scrollWidth, `${step}: the page is ${scrollWidth}px wide in ${clientWidth}px`).toBeLessThanOrEqual(
+        clientWidth,
+      );
+    };
+    await fits('Local');
+    await page.getByRole('tab', { name: /Connections/ }).click();
+    await fits('Connections');
+    await page.getByRole('tab', { name: /Local/ }).click();
+    await page.getByRole('button', { name: /Sources/ }).click();
+    await fits('Sources collapsed');
+    await page.getByRole('button', { name: /Sources/ }).click();
+
+    await page.getByRole('button', { name: /^npm run dev \d/ }).click();
+    expect(await posted()).toContainEqual({ type: 'showSource', id: 'a' });
+    await page.getByRole('button', { name: /^npm run dev \d/ }).hover();
+    await page.getByRole('button', { name: 'Stop npm run dev' }).click();
+    expect(await posted()).toContainEqual({ type: 'stopSource', id: 'a' });
+
+    expect(errors, 'errors in the overview').toEqual([]);
+  });
+}

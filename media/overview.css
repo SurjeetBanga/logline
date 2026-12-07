@@ -1,0 +1,309 @@
+/* The Logline overview in the side bar. VS Code theme variables only, so it follows light, dark, and high contrast. */
+* {
+  box-sizing: border-box;
+}
+html,
+body {
+  margin: 0;
+  padding: 0;
+  overflow-x: hidden;
+}
+body {
+  color: var(--vscode-foreground);
+  font-family: var(--vscode-font-family);
+  font-size: var(--vscode-font-size);
+  line-height: 1.4;
+}
+button {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  margin: 0;
+  padding: 0;
+  text-align: left;
+  cursor: pointer;
+}
+button:focus-visible {
+  outline: 1px solid var(--vscode-focusBorder);
+  outline-offset: -1px;
+}
+#root {
+  min-width: 0;
+  padding-bottom: 8px;
+}
+
+.section {
+  border-top: 1px solid var(--vscode-sideBarSectionHeader-border, transparent);
+}
+.section:first-child {
+  border-top: 0;
+}
+.section-header {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+  min-width: 0;
+  padding: 4px 8px;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--vscode-sideBarSectionHeader-foreground, var(--vscode-foreground));
+  background: var(--vscode-sideBarSectionHeader-background, transparent);
+}
+.section-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.section-badge,
+.count {
+  flex: none;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.section-badge {
+  min-width: 18px;
+  padding: 0 5px;
+  border-radius: 9px;
+  text-align: center;
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--vscode-badge-foreground);
+  background: var(--vscode-badge-background);
+}
+.chevron {
+  flex: none;
+  transition: transform 0.1s;
+  transform: rotate(90deg);
+}
+.collapsed .chevron {
+  transform: none;
+}
+.section-body {
+  padding: 4px 0 6px;
+  min-width: 0;
+}
+.section-body[hidden] {
+  display: none;
+}
+
+.summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 12px;
+  min-width: 0;
+}
+.sep,
+.muted,
+.meter-label,
+.empty {
+  color: var(--vscode-descriptionForeground);
+}
+.errors {
+  color: var(--vscode-errorForeground);
+}
+.meter {
+  height: 4px;
+  margin: 4px 12px 2px;
+  border-radius: 2px;
+  overflow: hidden;
+  background: var(--vscode-progressBar-background);
+  background: color-mix(in srgb, var(--vscode-progressBar-background) 25%, transparent);
+  outline: 1px solid var(--vscode-contrastBorder, transparent);
+}
+.meter-fill {
+  height: 100%;
+  background: var(--vscode-progressBar-background);
+}
+.meter.full .meter-fill {
+  background: var(--vscode-editorWarning-foreground);
+}
+.meter-label {
+  display: block;
+  padding: 0 12px 4px;
+  font-size: 11px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.rows {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.row,
+.row-main {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 2px 12px;
+  min-height: 22px;
+}
+.row {
+  width: 100%;
+}
+button.row:hover,
+.source:hover {
+  background: var(--vscode-list-hoverBackground);
+}
+button.row:active,
+.source:active {
+  background: var(--vscode-list-activeSelectionBackground);
+  color: var(--vscode-list-activeSelectionForeground);
+}
+.row.static {
+  cursor: default;
+}
+.source {
+  padding: 0;
+}
+.row-main {
+  flex: 1 1 auto;
+  width: auto;
+}
+.grow {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.label,
+.area {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.area {
+  flex: none;
+  max-width: 55%;
+}
+.row .label:not(.grow) {
+  flex: 0 1 auto;
+  max-width: 60%;
+}
+.row .muted.grow {
+  text-align: right;
+}
+
+.dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+.dot.ok,
+.dot.live {
+  background: var(--vscode-testing-iconPassed, var(--vscode-charts-green));
+}
+.dot.off,
+.dot.idle {
+  border: 1px solid var(--vscode-descriptionForeground);
+  opacity: 0.7;
+}
+.dot.problem {
+  background: var(--vscode-editorWarning-foreground);
+}
+
+.stop {
+  display: none;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  margin-right: 8px;
+  border-radius: 3px;
+  color: var(--vscode-foreground);
+}
+.source:hover .stop,
+.source:focus-within .stop {
+  display: inline-flex;
+}
+.stop:hover {
+  background: var(--vscode-toolbar-hoverBackground, var(--vscode-list-hoverBackground));
+}
+
+.switch {
+  display: flex;
+  margin: 2px 12px 4px;
+  border: 1px solid var(--vscode-contrastBorder, var(--vscode-widget-border, var(--vscode-descriptionForeground)));
+  border-radius: 3px;
+  overflow: hidden;
+}
+.switch-tab {
+  display: flex;
+  flex: 1 1 0;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 2px 8px;
+  font-size: 12px;
+}
+.switch-tab + .switch-tab {
+  border-left: 1px solid var(--vscode-widget-border, var(--vscode-descriptionForeground));
+}
+.switch-tab[aria-selected='true'] {
+  background: var(--vscode-button-secondaryBackground, var(--vscode-badge-background));
+  color: var(--vscode-button-secondaryForeground, var(--vscode-badge-foreground));
+}
+.empty {
+  padding: 2px 12px;
+}
+.link-button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 4px 12px;
+  color: var(--vscode-textLink-foreground);
+}
+.link-button:hover {
+  background: var(--vscode-list-hoverBackground);
+}
+
+.button {
+  display: block;
+  width: calc(100% - 24px);
+  margin: 6px 12px 0;
+  padding: 4px 8px;
+  text-align: center;
+  border-radius: 2px;
+  border: 1px solid var(--vscode-button-border, transparent);
+  color: var(--vscode-button-foreground);
+  background: var(--vscode-button-background);
+}
+.button:hover {
+  background: var(--vscode-button-hoverBackground);
+}
+.button.secondary {
+  color: var(--vscode-button-secondaryForeground);
+  background: var(--vscode-button-secondaryBackground);
+}
+.button.secondary:hover {
+  background: var(--vscode-button-secondaryHoverBackground);
+}
+.button:focus-visible {
+  outline-offset: 2px;
+}
+
+.first-run {
+  padding: 16px 0 8px;
+}
+.first-run-title {
+  margin: 0 12px 4px;
+  font-weight: 700;
+}
+.first-run-hint {
+  margin: 0 12px 8px;
+  color: var(--vscode-descriptionForeground);
+}
