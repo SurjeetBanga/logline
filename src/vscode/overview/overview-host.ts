@@ -1,10 +1,13 @@
 import * as vscode from 'vscode';
+import { NO_CLAUDE_USAGE } from '../../core/agents/claude-usage';
+import { NO_CODEX_USAGE } from '../../core/agents/codex-usage';
 import { statusItems } from '../../core/status';
 import type { OverviewCommand, OverviewRequest } from '../../protocol/overview';
 import type { LogsController } from '../logs-controller';
 import { statusInput } from '../status/status';
 import type { OverviewHost } from './overview-provider';
 import { overviewView } from './overview-view';
+import type { AiUsageStatus } from '../status/ai-usage-status';
 
 /** What each overview button runs. */
 function runCommand(controller: LogsController, command: OverviewCommand): Promise<unknown> {
@@ -26,21 +29,41 @@ function runCommand(controller: LogsController, command: OverviewCommand): Promi
       return controller.setUpForAgent();
     case 'showStatus':
       return Promise.resolve(vscode.commands.executeCommand('logline.showStatus'));
+    case 'showAgentSessions':
+      return Promise.resolve(vscode.commands.executeCommand('logline.showAgentSessions'));
+    case 'enableClaudeUsage':
+      return Promise.resolve(vscode.commands.executeCommand('logline.enableClaudeUsage'));
+    case 'enableCodexUsage':
+      return Promise.resolve(vscode.commands.executeCommand('logline.enableCodexUsage'));
+    case 'addLogs':
+      return addLogs();
   }
 }
 
-/** What the overview reads of the watched saved searches. */
-export interface OverviewWatches {
-  count(id: string): number;
-  /** The search was shown: its count starts again. */
-  seen(id: string): void;
+/** The ways to bring logs in, each an existing command. */
+const ADD_LOGS = [
+  { label: 'Run Command', description: 'Run a command and capture its output', command: 'logline.runCommand' },
+  { label: 'Follow Log File', description: 'Tail a file as it grows', command: 'logline.followFile' },
+  { label: 'Open Browser with Capture', description: 'Capture a browser', command: 'logline.openBrowser' },
+  {
+    label: 'Enable Terminal Capture',
+    description: 'Capture what runs in VS Code terminals',
+    command: 'logline.enableTerminalCapture',
+  },
+  {
+    label: 'Show Agent Sessions',
+    description: 'Read Claude Code, Codex, and Copilot sessions',
+    command: 'logline.showAgentSessions',
+  },
+];
+
+/** Offer the ways to add logs, and run the one chosen. */
+async function addLogs(): Promise<void> {
+  const picked = await vscode.window.showQuickPick(ADD_LOGS, { title: 'Add logs' });
+  if (picked) await vscode.commands.executeCommand(picked.command);
 }
 
-export function runOverviewRequest(
-  controller: LogsController,
-  request: OverviewRequest,
-  watches?: OverviewWatches,
-): Promise<unknown> {
+export function runOverviewRequest(controller: LogsController, request: OverviewRequest): Promise<unknown> {
   switch (request.type) {
     case 'ready':
       return Promise.resolve();
@@ -51,16 +74,11 @@ export function runOverviewRequest(
     case 'stopSource':
       controller.stop(request.id);
       return Promise.resolve();
-    case 'applySearch':
-      if (!controller.searches.savedSearches().some((search) => search.id === request.id)) return Promise.resolve();
-      watches?.seen(request.id);
-      return controller.applySearch(request.id);
-    case 'watchSearch':
-      if (controller.searches.setWatch(request.id, request.watch)) {
-        controller.usage?.panelAction('watch_search');
-        controller.notifications.notify();
-      }
-      return Promise.resolve();
+    case 'showSession': {
+      // Only a session being listed can be shown, so the page cannot name a run of its own.
+      const session = controller.agentSessions.sessionStats().find((stat) => stat.id === request.id);
+      return session ? controller.showSource(session.serverId, session.id) : Promise.resolve();
+    }
     case 'runStatus': {
       // The fix is looked up again here, so the page can only ask for what Show Status offers now.
       const action = statusItems(statusInput(controller)).find((item) => item.area === request.area)?.action;
@@ -75,7 +93,7 @@ export function runOverviewRequest(
 export function controllerOverview(
   controller: LogsController,
   errors: () => number,
-  watches?: OverviewWatches,
+  ai?: Pick<AiUsageStatus, 'latest' | 'onDidRead'>,
 ): OverviewHost {
   let counted = false;
   return {
@@ -99,14 +117,26 @@ export function controllerOverview(
         ),
         events: (serverId) => store.serverEventCount(serverId),
         connections,
-        searches: controller.searches.savedSearches(),
-        matched: (id) => watches?.count(id) ?? 0,
-        sharing: { active: sharing.active, sources: sharing.sources.length },
-        agents: controller.agentBridge?.recentClients() ?? [],
+        ai: {
+          ...(ai?.latest() ?? {
+            codex: NO_CODEX_USAGE,
+            claude: NO_CLAUDE_USAGE,
+            codexOn: false,
+            claudeOn: false,
+          }),
+          sessionsEnabled: controller.agentSessions.enabled,
+          sessions: controller.agentSessions.sessionStats(),
+          sharing: { active: sharing.active, sources: sharing.sources.length },
+          agents: controller.agentBridge?.recentClients() ?? [],
+          now: Date.now(),
+        },
       });
     },
-    onChange: (listener) => controller.notifications.subscribe(() => listener()),
-    run: (request) => runOverviewRequest(controller, request, watches),
+    onChange: (listener) => {
+      const subscriptions = [controller.notifications.subscribe(() => listener()), ai?.onDidRead(listener)];
+      return { dispose: () => subscriptions.forEach((subscription) => subscription?.dispose()) };
+    },
+    run: (request) => runOverviewRequest(controller, request),
     opened: () => {
       if (counted) return;
       counted = true;

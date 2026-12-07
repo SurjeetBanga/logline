@@ -389,7 +389,7 @@ function start(context: vscode.ExtensionContext): { provider: LogsProvider } {
   // The overview in the side bar, counting errors as the status bar item does.
   const overview = new OverviewProvider(
     context,
-    controllerOverview(agentController, () => captured.errors, watch),
+    controllerOverview(agentController, () => captured.errors, aiUsage),
   );
   context.subscriptions.push(vscode.window.registerWebviewViewProvider('logline.overview', overview), overview, watch);
   if (opensPanelOnInstall(usage.newInstall, context.extensionMode, vscode.env?.remoteName))

@@ -76,6 +76,23 @@ interface Followed {
 /** What a run's detail counts. */
 export type AgentCounts = Pick<AgentSessionInfo, 'toolCalls' | 'failedCalls' | 'tokens'>;
 
+/** One session's name and spending, as the overview lists it. */
+export interface AgentSessionStat {
+  /** The session's run id. */
+  id: string;
+  /** The agent's source. */
+  serverId: string;
+  /** Claude Code, Codex, or Copilot. */
+  agent: string;
+  title: string;
+  model?: string;
+  tokens: AgentTokens;
+  toolCalls: number;
+  failedCalls: number;
+  /** When it last did something, in ms since the epoch. */
+  lastAt?: number;
+}
+
 /** No sessions yet for any agent. */
 const noCounts = (): Record<AgentName, number> =>
   Object.fromEntries(AGENT_NAMES.map((agent) => [agent, 0])) as Record<AgentName, number>;
@@ -172,6 +189,37 @@ export class AgentSessionCapture {
   summary(): { sessions: number; agents: AgentName[] } {
     const listed = this.sessions().filter((followed) => followed.listed);
     return { sessions: listed.length, agents: [...new Set(listed.map((followed) => followed.agent))] };
+  }
+
+  /**
+   * The sessions that logged something, newest first, with what each has spent
+   * since the logs were last cleared.
+   */
+  sessionStats(): AgentSessionStat[] {
+    return (
+      this.sessions()
+        // A run Clear logs dropped is gone from the Logs panel, so it is not offered here either.
+        .filter((followed) => followed.listed && this.registry.records.has(followed.record.id))
+        .map((followed): AgentSessionStat => {
+          const { info } = followed.parser;
+          const { baseline } = followed;
+          const tokens = (key: keyof AgentTokens) => Math.max(0, info.tokens[key] - (baseline?.tokens[key] ?? 0));
+          const { serverId, server } = agentSource(followed.agent);
+          return {
+            id: followed.record.id,
+            serverId,
+            agent: server,
+            title: info.title ?? info.firstPrompt ?? server,
+            ...(info.model ? { model: info.model } : {}),
+            tokens: { input: tokens('input'), output: tokens('output'), cached: tokens('cached') },
+            toolCalls: Math.max(0, info.toolCalls - (baseline?.toolCalls ?? 0)),
+            failedCalls: Math.max(0, info.failedCalls - (baseline?.failedCalls ?? 0)),
+            ...(info.lastAt !== undefined ? { lastAt: info.lastAt } : {}),
+          };
+        })
+        .sort((a, b) => (b.lastAt ?? 0) - (a.lastAt ?? 0))
+        .slice(0, AGENT_MAX_SESSIONS)
+    );
   }
 
   /** Sessions being followed. */

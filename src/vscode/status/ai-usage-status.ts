@@ -50,9 +50,12 @@ export class AiUsageStatus implements vscode.Disposable {
   private usage: CodexUsage = NO_CODEX_USAGE;
   private claudeUsage: ClaudeUsage = NO_CLAUDE_USAGE;
   private reading?: Promise<void>;
+  private readonly readers = new Set<() => void>();
   private app?: { calls: readonly GenAiCall[]; usage: AppUsage };
   /** What the item shows, so a poll that changes nothing leaves it alone instead of redrawing it. */
   private shown?: string;
+  /** What `latest()` said when the last read ended, so a change made before the next read is noticed. */
+  private lastRead?: string;
 
   constructor(private readonly sources: AiUsageSources) {
     this.item = vscode.window.createStatusBarItem?.('logline.aiUsage', vscode.StatusBarAlignment.Right, PRIORITY);
@@ -89,6 +92,23 @@ export class AiUsageStatus implements vscode.Disposable {
     return this.sources.config.get('aiUsage.claude', false);
   }
 
+  /** What was last read, with whether each assistant's usage is on. Both are off while AI usage is disabled. */
+  latest(): { codex: CodexUsage; claude: ClaudeUsage; codexOn: boolean; claudeOn: boolean } {
+    const enabled = this.sources.config.get('aiUsage.enabled', true);
+    return {
+      codex: this.usage,
+      claude: this.claudeUsage,
+      codexOn: enabled && this.codex,
+      claudeOn: enabled && this.claude && !!this.sources.claudeReader,
+    };
+  }
+
+  /** Hears each time usage was read and something of it changed. */
+  onDidRead(listener: () => void): { dispose(): void } {
+    this.readers.add(listener);
+    return { dispose: () => void this.readers.delete(listener) };
+  }
+
   /** Read usage again and show it. A read still under way is waited for, not repeated. */
   refresh(): Promise<void> {
     this.reading ??= this.read().finally(() => (this.reading = undefined));
@@ -112,6 +132,10 @@ export class AiUsageStatus implements vscode.Disposable {
         /* keep what was read last */
       }
     this.render();
+    const after = JSON.stringify(this.latest());
+    const before = this.lastRead;
+    this.lastRead = after;
+    if (after !== before) for (const listener of this.readers) listener();
   }
 
   private render(): void {
@@ -177,7 +201,9 @@ export class AiUsageStatus implements vscode.Disposable {
       },
       'Show Usage',
     );
-    if (choice === 'Show Usage') await this.update('aiUsage.codex', true);
+    if (choice !== 'Show Usage') return;
+    await this.enableUsage();
+    await this.update('aiUsage.codex', true);
   }
 
   async enableClaude(): Promise<void> {
@@ -190,7 +216,14 @@ export class AiUsageStatus implements vscode.Disposable {
       },
       'Show Usage',
     );
-    if (choice === 'Show Usage') await this.update('aiUsage.claude', true);
+    if (choice !== 'Show Usage') return;
+    await this.enableUsage();
+    await this.update('aiUsage.claude', true);
+  }
+
+  /** Turning an assistant's usage on does nothing while AI usage as a whole is off. */
+  private async enableUsage(): Promise<void> {
+    if (!this.sources.config.get('aiUsage.enabled', true)) await this.update('aiUsage.enabled', true);
   }
 
   /**

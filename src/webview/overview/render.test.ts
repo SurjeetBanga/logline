@@ -1,149 +1,148 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { Element } from '../../test/webview-harness';
-import type { OverviewRequest, OverviewView } from '../../protocol/overview';
-import { createOverview, shortBytes, shortCount, type OverviewState } from './render';
-
-const view = (extra: Partial<OverviewView> = {}): OverviewView => ({
-  type: 'overview',
-  logs: 1234,
-  errors: 3,
-  bytes: 42 * 1024 ** 2,
-  maxBytes: 256 * 1024 ** 2,
-  status: [
-    { area: 'Capture', state: 'ok', summary: 'Terminals on' },
-    { area: 'Receiver', state: 'problem', summary: 'Not running', action: 'Start the receiver' },
-  ],
-  local: [
-    { id: 'a', label: 'npm test', running: true, events: 1200, canStop: true },
-    { id: 'b', label: 'app.log', running: false, events: 5 },
-  ],
-  connections: [{ id: 'c', label: 'prod', running: false, events: 9 }],
-  searches: [{ id: 's', name: 'Errors', query: 'level:error' }],
-  sharing: { active: true, sources: 2 },
-  agents: ['Claude Code'],
-  ...extra,
-});
-
-function setup(saved?: Partial<OverviewState>) {
-  const posted: OverviewRequest[] = [];
-  const saves: OverviewState[] = [];
-  const document = Object.assign(new Element(), {
-    activeElement: undefined as Element | undefined,
-    createElement: () => new Element(),
-    createElementNS: () => new Element(),
-    createTextNode: (value: string) => Object.assign(new Element(), { textContent: value }),
-    scrollingElement: undefined,
-  });
-  const root = new Element();
-  const overview = createOverview(
-    root as never,
-    { post: (message) => posted.push(message), save: (state) => saves.push(state) },
-    saved,
-    document as never,
-  );
-  const all = (node: Element = root): Element[] => [node, ...node.children.flatMap((child) => all(child))];
-  const key = (name: string) => all().find((node) => node.dataset.key === name)!;
-  const texts = () =>
-    all()
-      .map((node) => node.textContent)
-      .filter(Boolean);
-  const click = (name: string) => key(name).listeners.get('click')!();
-  return { overview, root, posted, saves, key, texts, click, all, document };
-}
+import { setup, view } from '../../test/overview-harness';
+import { parseState, shortBytes, shortCount } from './render';
 
 test('counts and sizes are short', () => {
   assert.equal(shortCount(999), '999');
   assert.equal(shortCount(1234), '1.2k');
   assert.equal(shortCount(12_500), '13k');
   assert.equal(shortCount(2_300_000), '2.3M');
+  assert.equal(shortBytes(512), '512 B');
   assert.equal(shortBytes(42 * 1024 ** 2), '42 MB');
   assert.equal(shortBytes(1536), '1.5 KB');
+  assert.equal(shortBytes(3 * 1024 ** 3), '3 GB');
 });
 
-test('shows the capture summary, memory, status rows, sources, searches, and sharing', () => {
-  const { overview, texts, key } = setup();
+test('saved state is read defensively', () => {
+  assert.deepEqual(parseState(), {
+    collapsed: [],
+    tab: 'local',
+    group: 'kind',
+    live: false,
+    hiddenKinds: [],
+    query: '',
+    collapsedGroups: [],
+    hiddenAgents: [],
+    sessionsActive: false,
+    sessionsSort: 'recent',
+    sessionsQuery: '',
+  });
+  const odd = parseState({
+    collapsed: ['ai', 7],
+    tab: 'x',
+    group: 'sideways',
+    live: 'yes',
+    hiddenKinds: 'Files',
+    query: 3,
+    collapsedGroups: ['Files', null],
+  } as never);
+  assert.deepEqual(odd.collapsed, ['ai']);
+  assert.equal(odd.tab, 'local');
+  assert.equal(odd.group, 'kind');
+  assert.equal(odd.live, false);
+  assert.deepEqual(odd.hiddenKinds, []);
+  assert.equal(odd.query, '');
+  assert.deepEqual(odd.collapsedGroups, ['Files']);
+  const good = parseState({ tab: 'connections', group: 'none', live: true, query: 'x', hiddenKinds: ['Files'] });
+  assert.deepEqual(
+    [good.tab, good.group, good.live, good.query, good.hiddenKinds],
+    ['connections', 'none', true, 'x', ['Files']],
+  );
+});
+
+test('the capture section shows counts, memory, and only what is not fine', () => {
+  const { overview, texts, key, click, posted } = setup();
   overview.render(view());
   const shown = texts();
   for (const expected of [
-    '1.2k logs',
-    '3 errors',
-    '42 MB of 256 MB',
     'Capture',
-    'Not running',
-    'npm test',
+    'Logs',
     '1.2k',
     'Errors',
-    'level:error',
-    'Sharing on · 2 sources',
-    'Claude Code',
-    'Stop sharing',
+    '3',
+    'Memory',
+    'Retained',
+    '16%',
+    '42 MB of 256 MB',
+    'Status',
+    'Receiver',
+    'Not running',
+    '2 fine',
   ])
     assert.ok(shown.includes(expected), `shows ${expected}`);
+  assert.ok(!shown.includes('Terminals on'), 'a fine item is not listed');
   assert.equal(key('status:Receiver').title, 'Start the receiver');
-  assert.equal(key('status:Capture'), undefined, 'a status without an action is not a button');
-});
-
-test('buttons post what they run', () => {
-  const { overview, posted, click, key } = setup();
-  overview.render(view());
   click('status:Receiver');
-  click('source:a');
-  click('stop:a');
-  click('search:s');
-  click('share');
-  assert.equal(key('stop:b'), undefined, 'only a stoppable source has Stop');
+  click('show-status');
   assert.deepEqual(posted, [
     { type: 'runStatus', area: 'Receiver' },
-    { type: 'showSource', id: 'a' },
-    { type: 'stopSource', id: 'a' },
-    { type: 'applySearch', id: 's' },
-    { type: 'command', command: 'stopSharing' },
+    { type: 'command', command: 'showStatus' },
   ]);
 });
 
-test('the connections tab lists connections and adds one, and is remembered', () => {
-  const { overview, posted, saves, click, key } = setup();
-  overview.render(view());
-  assert.equal(key('add-connection'), undefined);
-  click('tab:connections');
-  assert.ok(key('source:c'));
-  assert.equal(key('source:a'), undefined);
-  assert.equal(key('tab:connections').attributes['aria-selected'], 'true');
-  click('add-connection');
-  assert.deepEqual(posted.at(-1), { type: 'command', command: 'addConnection' });
-  assert.equal(saves.at(-1)!.tab, 'connections');
-  const again = setup(saves.at(-1));
-  again.overview.render(view());
-  assert.ok(again.key('source:c'), 'the saved tab is selected');
+test('errors are red only when there are some', () => {
+  const { overview, all } = setup();
+  overview.render(view({ errors: 0 }));
+  assert.equal(all().filter((node) => node.className === 'r errors').length, 0);
+  overview.render(view({ errors: 12_000 }));
+  assert.equal(all().filter((node) => node.className === 'r errors')[0].textContent, '12k');
+});
+
+test('a part that is off is counted, not listed; with none, there is no Status part', () => {
+  const { overview, texts, key } = setup();
+  overview.render(
+    view({
+      status: [
+        { area: 'A', state: 'ok', summary: 'a' },
+        { area: 'B', state: 'ok', summary: 'b' },
+        { area: 'C', state: 'off', summary: 'Not running', action: 'Start it' },
+      ],
+    }),
+  );
+  assert.ok(texts().includes('2 fine · 1 off'));
+  assert.equal(key('status:C'), undefined, 'an off part is left to Show status');
+  assert.ok(!texts().includes('Not running'));
+  overview.render(view({ status: [{ area: 'A', state: 'off', summary: 'a' }] }));
+  assert.ok(texts().includes('1 off'));
+  overview.render(view({ status: [{ area: 'P', state: 'problem', summary: 'p' }] }));
+  assert.equal(key('status:P'), undefined, 'a status without an action is not a button');
+  assert.ok(texts().includes('p'));
+  assert.ok(!texts().some((value) => / fine| off/.test(value)), 'nothing else to count');
+  overview.render(view({ status: [] }));
+  assert.ok(!texts().includes('Status'));
 });
 
 test('a collapsed section stays collapsed and is saved', () => {
   const { overview, saves, click, key, all } = setup();
   overview.render(view());
-  assert.equal(key('section:searches').attributes['aria-expanded'], 'true');
-  click('section:searches');
-  assert.equal(key('section:searches').attributes['aria-expanded'], 'false');
-  assert.deepEqual(saves.at(-1)!.collapsed, ['searches']);
+  assert.equal(key('section:ai').attributes['aria-expanded'], 'true');
+  click('section:ai');
+  assert.equal(key('section:ai').attributes['aria-expanded'], 'false');
+  assert.deepEqual(saves.at(-1)!.collapsed, ['ai']);
   overview.render(view());
-  assert.equal(key('section:searches').attributes['aria-expanded'], 'false');
-  assert.ok(all().some((node) => (node as Element & { id?: string }).id === 'section-searches' && node.hidden));
-  const again = setup(saves.at(-1));
+  assert.equal(key('section:ai').attributes['aria-expanded'], 'false');
+  assert.ok(all().some((node) => (node as { id?: string }).id === 'section-ai' && node.hidden));
+  click('section:ai');
+  assert.deepEqual(saves.at(-1)!.collapsed, []);
+  const again = setup({ collapsed: ['ai'] });
   again.overview.render(view());
-  assert.equal(again.key('section:searches').attributes['aria-expanded'], 'false');
+  assert.equal(again.key('section:ai').attributes['aria-expanded'], 'false');
 });
 
-test('empty lists say so, and sharing off offers to share', () => {
-  const { overview, texts, click, posted } = setup();
-  overview.render(
-    view({ local: [], connections: [], searches: [], agents: [], sharing: { active: false, sources: 0 } }),
-  );
-  const shown = texts();
-  assert.ok(shown.includes('No sources yet'));
-  assert.ok(shown.includes('Save a search in the Logs panel to see it here.'));
-  assert.ok(shown.includes('Not sharing'));
-  click('share');
-  assert.deepEqual(posted, [{ type: 'command', command: 'shareWithAgent' }]);
+test('there are no saved searches or watches', () => {
+  const { overview, keys, texts } = setup();
+  overview.render(view());
+  assert.ok(!keys().some((name) => /^(search|watch):/.test(name)));
+  assert.ok(!texts().includes('Saved searches'));
+});
+
+test('with nothing captured, AI usage is still shown under the first-run block', () => {
+  const { overview, key, keys } = setup();
+  overview.render(view({ logs: 0, errors: 0, local: [], connections: [] }));
+  assert.ok(key('section:ai'));
+  assert.ok(keys().includes('first:captureTerminals'));
+  assert.equal(key('section:sources'), undefined);
 });
 
 test('with nothing captured, it offers three ways to start', () => {
@@ -172,25 +171,20 @@ test('drawing again puts focus back on the same control', () => {
   assert.equal(after.focusCalls.length, 1);
 });
 
-test('a search can be watched, and shows how many new logs match', () => {
-  const { overview, posted, click, key, texts } = setup();
-  overview.render({
-    ...view(),
-    searches: [
-      { id: 's', name: 'Errors', query: 'level:error' },
-      { id: 'w', name: 'Slow', query: 'slow', watch: true, matched: 1500 },
-    ],
-  });
-  assert.equal(key('watch:s').attributes['aria-pressed'], 'false');
-  assert.equal(key('watch:w').attributes['aria-pressed'], 'true');
-  assert.equal(key('watch:w').title, 'Stop watching');
-  assert.ok(texts().includes('1.5k'));
-  click('watch:s');
-  click('watch:w');
-  click('search:w');
-  assert.deepEqual(posted, [
-    { type: 'watchSearch', id: 's', watch: true },
-    { type: 'watchSearch', id: 'w', watch: false },
-    { type: 'applySearch', id: 'w' },
-  ]);
+test('drawing again keeps the scroll position', () => {
+  const { overview, document } = setup();
+  const scroller = { scrollTop: 40 };
+  Object.assign(document, { scrollingElement: scroller });
+  overview.render(view());
+  assert.equal(scroller.scrollTop, 40);
+});
+
+test('nothing is drawn before the first view, and a menu does not outlive the sources', () => {
+  const { overview, root, click, key } = setup();
+  assert.equal(root.children.length, 0);
+  overview.render(view());
+  click('filter');
+  assert.ok(key('menu'));
+  overview.render(view({ logs: 0, local: [], connections: [] }));
+  assert.equal(key('menu'), undefined);
 });

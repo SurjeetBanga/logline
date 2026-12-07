@@ -41,11 +41,47 @@ const view: OverviewView = {
     { id: 'c', label: 'Browser', running: true, events: 12 },
   ],
   connections: [{ id: 'd', label: 'production-logs', running: false, events: 5 }],
-  searches: [
-    { id: 's', name: 'Errors in the checkout flow', query: 'level:error AND service:checkout AND route:/pay' },
-  ],
-  sharing: { active: true, sources: 2 },
-  agents: ['Claude Code', 'Cursor with a rather long client name'],
+  ai: {
+    claude: { tokens: 1_480_000, cachedShare: 0.82 },
+    codex: { window: '5h', usedPercent: 38, resetsAt: Date.now() + 2 * 3600_000 },
+    claudeOn: true,
+    codexOn: true,
+    sessionsEnabled: true,
+    sessions: [
+      {
+        id: 'r1',
+        serverId: 'agent:claude-code',
+        agent: 'Claude Code',
+        title: 'Fix the checkout 500 that only happens when a coupon is applied to a subscription',
+        model: 'claude-opus-5-5',
+        tokens: { input: 12_400, output: 3_200, cached: 410_000 },
+        toolCalls: 42,
+        failedCalls: 3,
+        lastAt: Date.now() - 60_000,
+      },
+      {
+        id: 'r2',
+        serverId: 'agent:codex',
+        agent: 'Codex',
+        title: 'Add retries to the payment client',
+        tokens: { input: 800, output: 240, cached: 0 },
+        toolCalls: 7,
+        failedCalls: 0,
+        lastAt: Date.now() - 3600_000,
+      },
+      {
+        id: 'r3',
+        serverId: 'agent:copilot',
+        agent: 'Copilot',
+        title: 'Copilot',
+        tokens: { input: 0, output: 0, cached: 0 },
+        toolCalls: 0,
+        failedCalls: 0,
+      },
+    ],
+    sharing: { active: true, sources: 2 },
+    agents: ['Claude Code', 'Cursor with a rather long client name'],
+  },
 };
 
 for (const width of [170, 220, 420]) {
@@ -100,12 +136,50 @@ for (const width of [170, 220, 420]) {
       );
     };
     await fits('Local');
+    await page.getByRole('button', { name: 'Filter sources' }).click();
+    await expect(page.getByRole('menu')).toBeVisible();
+    await fits('Filter menu');
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('menu')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Filter sources' })).toBeFocused();
+    // In a side bar shorter than the menu, all of the menu is still in sight.
+    await page.setViewportSize({ width, height: 320 });
+    await page.getByRole('button', { name: 'Filter sources' }).click();
+    const box = (await page.getByRole('menu').boundingBox())!;
+    expect(box.y, 'the menu starts in the view').toBeGreaterThanOrEqual(0);
+    expect(box.y + box.height, 'the menu ends in the view').toBeLessThanOrEqual(320);
+    await page.keyboard.press('Escape');
+    await page.setViewportSize({ width, height: 700 });
+    // The sessions menu fits the same way, and closes with focus back on its button.
+    await page.getByRole('button', { name: 'Filter sessions' }).click();
+    await expect(page.getByRole('menu', { name: 'Filter and sort sessions' })).toBeVisible();
+    await fits('Sessions menu');
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('menu')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Filter sessions' })).toBeFocused();
+    await page.setViewportSize({ width, height: 320 });
+    await page.getByRole('button', { name: 'Filter sessions' }).click();
+    const sessionsBox = (await page.getByRole('menu', { name: 'Filter and sort sessions' }).boundingBox())!;
+    expect(sessionsBox.y, 'the sessions menu starts in the view').toBeGreaterThanOrEqual(0);
+    expect(sessionsBox.y + sessionsBox.height, 'the sessions menu ends in the view').toBeLessThanOrEqual(320);
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('button', { name: 'Filter sessions' })).toBeFocused();
+    await page.setViewportSize({ width, height: 700 });
     await page.getByRole('tab', { name: /Connections/ }).click();
     await fits('Connections');
     await page.getByRole('tab', { name: /Local/ }).click();
     await page.getByRole('button', { name: /Sources/ }).click();
     await fits('Sources collapsed');
     await page.getByRole('button', { name: /Sources/ }).click();
+    // The Sessions group folds and opens again, with no sideways scroll either way.
+    const sessionsGroup = page.getByRole('button', { name: /^Sessions/ });
+    await sessionsGroup.click();
+    await expect(sessionsGroup).toHaveAttribute('aria-expanded', 'false');
+    await expect(page.getByRole('button', { name: 'Filter sessions' })).toHaveCount(0);
+    await fits('Sessions collapsed');
+    await sessionsGroup.click();
+    await expect(page.getByRole('button', { name: 'Filter sessions' })).toBeVisible();
+    await fits('Sessions expanded');
 
     await page.getByRole('button', { name: /^npm run dev \d/ }).click();
     expect(await posted()).toContainEqual({ type: 'showSource', id: 'a' });

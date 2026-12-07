@@ -1,13 +1,27 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { ServerSummary } from '../../capture/session-registry';
-import { OVERVIEW_SOURCES_MAX, overviewView, type OverviewInput } from './overview-view';
+import { OVERVIEW_SOURCES_MAX, overviewView, type OverviewAiInput, type OverviewInput } from './overview-view';
 
 const server = (id: string, extra: Partial<ServerSummary> = {}): ServerSummary => ({
   id,
   label: id.toUpperCase(),
   status: 'idle',
   activeSessions: 0,
+  ...extra,
+});
+
+const NOW = 1_000_000;
+const ai = (extra: Partial<OverviewAiInput> = {}): OverviewAiInput => ({
+  codex: { tokens: 0, limits: [] },
+  claude: { tokens: 0, cachedShare: 0 },
+  codexOn: false,
+  claudeOn: false,
+  sessionsEnabled: false,
+  sessions: [],
+  sharing: { active: false, sources: 0 },
+  agents: [],
+  now: NOW,
   ...extra,
 });
 
@@ -20,18 +34,16 @@ const input = (extra: Partial<OverviewInput> = {}): OverviewInput => ({
   servers: [],
   events: () => 0,
   connections: [],
-  searches: [],
-  sharing: { active: false, sources: 0 },
-  agents: [],
+  ai: ai(),
   ...extra,
 });
 
 test('the totals, sharing, and agents are carried over', () => {
-  const view = overviewView(input({ sharing: { active: true, sources: 2 }, agents: ['claude-code'] }));
+  const view = overviewView(input({ ai: ai({ sharing: { active: true, sources: 2 }, agents: ['claude-code'] }) }));
   assert.equal(view.type, 'overview');
   assert.deepEqual([view.logs, view.errors, view.bytes, view.maxBytes], [10, 2, 100, 1000]);
-  assert.deepEqual(view.sharing, { active: true, sources: 2 });
-  assert.deepEqual(view.agents, ['claude-code']);
+  assert.deepEqual(view.ai.sharing, { active: true, sources: 2 });
+  assert.deepEqual(view.ai.agents, ['claude-code']);
 });
 
 test('local sources list running ones first, keep the rail order otherwise, and count retained logs', () => {
@@ -122,31 +134,45 @@ test('a status line keeps its action label only', () => {
   ]);
 });
 
-test('saved searches keep only their id, name, and query', () => {
-  const view = overviewView(
-    input({
-      searches: [{ id: 's', name: 'Slow', query: 'slow', levels: ['warn'], serverId: 'x', createdAt: 1 } as any],
-    }),
-  );
-  assert.deepEqual(view.searches, [{ id: 's', name: 'Slow', query: 'slow' }]);
+test('Codex shows its fullest limit that has not reset, only while it is on', () => {
+  const limit = (window: string, usedPercent: number, resetsAt: number) => ({ window, usedPercent, resetsAt, asOf: 1 });
+  const codex = {
+    tokens: 5,
+    limits: [limit('5h', 20, NOW + 10), limit('7d', 60, NOW + 20), limit('30d', 90, NOW - 1)],
+  };
+  assert.deepEqual(overviewView(input({ ai: ai({ codex, codexOn: true }) })).ai.codex, {
+    window: '7d',
+    usedPercent: 60,
+    resetsAt: NOW + 20,
+  });
+  const off = overviewView(input({ ai: ai({ codex }) })).ai;
+  assert.equal('codex' in off, false);
+  assert.equal(off.codexOn, false);
+  const none = overviewView(input({ ai: ai({ codexOn: true }) })).ai;
+  assert.equal('codex' in none, false);
+  assert.equal(none.codexOn, true);
 });
 
-test('a watched search carries its new matches, and an unwatched one never does', () => {
-  const view = overviewView(
-    input({
-      searches: [
-        { id: 'w', name: 'Watched', query: 'a', watch: true },
-        { id: 'q', name: 'Quiet', query: 'b', watch: true },
-        { id: 'u', name: 'Unwatched', query: 'c' },
-      ],
-      matched: (id) => (id === 'q' ? 0 : 4),
-    }),
-  );
-  assert.deepEqual(view.searches, [
-    { id: 'w', name: 'Watched', query: 'a', watch: true, matched: 4 },
-    { id: 'q', name: 'Quiet', query: 'b', watch: true },
-    { id: 'u', name: 'Unwatched', query: 'c' },
-  ]);
-  const without = overviewView(input({ searches: [{ id: 'w', name: 'W', query: 'a', watch: true }] }));
-  assert.deepEqual(without.searches, [{ id: 'w', name: 'W', query: 'a', watch: true }]);
+test('Claude Code shows its tokens while it is on, even when there are none', () => {
+  assert.deepEqual(overviewView(input({ ai: ai({ claudeOn: true }) })).ai.claude, { tokens: 0, cachedShare: 0 });
+  const claude = { tokens: 900, cachedShare: 0.5 };
+  assert.deepEqual(overviewView(input({ ai: ai({ claudeOn: true, claude }) })).ai.claude, claude);
+  assert.equal('claude' in overviewView(input({ ai: ai({ claude }) })).ai, false);
+});
+
+test('agent sessions are carried over', () => {
+  const sessions = [
+    {
+      id: 'r1',
+      serverId: 'agent:codex',
+      agent: 'Codex',
+      title: 'Fix it',
+      tokens: { input: 1, output: 2, cached: 3 },
+      toolCalls: 4,
+      failedCalls: 0,
+    },
+  ];
+  const view = overviewView(input({ ai: ai({ sessionsEnabled: true, sessions }) }));
+  assert.equal(view.ai.sessionsEnabled, true);
+  assert.deepEqual(view.ai.sessions, sessions);
 });

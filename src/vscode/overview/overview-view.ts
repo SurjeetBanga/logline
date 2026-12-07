@@ -1,12 +1,27 @@
 // What the Logline overview shows, built from what the window already knows: no capture path is touched.
 import type { ServerSummary } from '../../capture/session-registry';
+import { fullest, type CodexUsage } from '../../core/agents/codex-usage';
+import type { ClaudeUsage } from '../../core/agents/claude-usage';
 import type { StatusItem } from '../../core/status';
 import type { ConnectionView } from '../../protocol/messages';
-import type { OverviewSource, OverviewView } from '../../protocol/overview';
-import type { SavedSearch } from '../../storage/saved-searches';
+import type { OverviewAgentSession, OverviewAi, OverviewSource, OverviewView } from '../../protocol/overview';
 
 /** The most sources of each kind the overview lists; the Logs panel's rail has the rest. */
 export const OVERVIEW_SOURCES_MAX = 50;
+
+/** What the AI usage section is built from. */
+export interface OverviewAiInput {
+  codex: CodexUsage;
+  claude: ClaudeUsage;
+  codexOn: boolean;
+  claudeOn: boolean;
+  sessionsEnabled: boolean;
+  sessions: OverviewAgentSession[];
+  sharing: { active: boolean; sources: number };
+  agents: string[];
+  /** Epoch milliseconds: a limit that reset by now is left out. */
+  now: number;
+}
 
 export interface OverviewInput {
   status: StatusItem[];
@@ -18,14 +33,25 @@ export interface OverviewInput {
   /** Retained logs of a source. */
   events(serverId: string): number;
   connections: Pick<ConnectionView, 'sourceId' | 'label' | 'tailing'>[];
-  searches: Pick<SavedSearch, 'id' | 'name' | 'query' | 'watch'>[];
-  /** New matches of a watched search since it was last shown. */
-  matched?(id: string): number;
-  sharing: { active: boolean; sources: number };
-  agents: string[];
+  ai: OverviewAiInput;
 }
 
 const live = (status: string) => status === 'running' || status === 'stopping';
+
+/** Codex's fullest plan limit that has not reset, and Claude Code's tokens, each while it is turned on. */
+function overviewAi(input: OverviewAiInput): OverviewAi {
+  const limit = input.codexOn ? fullest(input.codex.limits.filter((l) => l.resetsAt > input.now)) : undefined;
+  return {
+    ...(input.claudeOn ? { claude: { tokens: input.claude.tokens, cachedShare: input.claude.cachedShare } } : {}),
+    ...(limit ? { codex: { window: limit.window, usedPercent: limit.usedPercent, resetsAt: limit.resetsAt } } : {}),
+    claudeOn: input.claudeOn,
+    codexOn: input.codexOn,
+    sessionsEnabled: input.sessionsEnabled,
+    sessions: input.sessions,
+    sharing: input.sharing,
+    agents: input.agents,
+  };
+}
 
 export function overviewView(input: OverviewInput): OverviewView {
   const connected = new Set(input.connections.map((connection) => connection.sourceId));
@@ -67,11 +93,6 @@ export function overviewView(input: OverviewInput): OverviewView {
     })),
     local,
     connections,
-    searches: input.searches.map(({ id, name, query, watch }) => {
-      const matched = watch ? (input.matched?.(id) ?? 0) : 0;
-      return { id, name, query, ...(watch ? { watch: true } : {}), ...(matched ? { matched } : {}) };
-    }),
-    sharing: input.sharing,
-    agents: input.agents,
+    ai: overviewAi(input.ai),
   };
 }

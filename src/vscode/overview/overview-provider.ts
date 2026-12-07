@@ -38,10 +38,8 @@ export function overviewRequest(message: unknown): OverviewRequest | undefined {
         : undefined;
     case 'showSource':
     case 'stopSource':
-    case 'applySearch':
+    case 'showSession':
       return id(request.id) ? { type: request.type, id: request.id } : undefined;
-    case 'watchSearch':
-      return id(request.id) ? { type: 'watchSearch', id: request.id, watch: request.watch === true } : undefined;
     case 'runStatus':
       return id(request.area) ? { type: 'runStatus', area: request.area } : undefined;
     default:
@@ -50,7 +48,7 @@ export function overviewRequest(message: unknown): OverviewRequest | undefined {
 }
 
 /**
- * The Logline overview in the side bar: what is captured, from where, the saved searches, and agent sharing.
+ * The Logline overview in the side bar: what is captured, from where, AI usage and agent sessions, and agent sharing.
  * It is sent whole, at most once a second and only while it is on screen, and not at all when nothing changed.
  */
 export class OverviewProvider implements vscode.WebviewViewProvider, vscode.Disposable {

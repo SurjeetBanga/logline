@@ -147,7 +147,8 @@ export function progressBar(percent: number, width = 10): string {
   return '█'.repeat(filled) + '░'.repeat(width - filled);
 }
 
-const fullest = (limits: readonly CodexLimit[]) =>
+/** The limit that is most used. */
+export const fullest = (limits: readonly CodexLimit[]) =>
   limits.reduce<CodexLimit | undefined>(
     (most, limit) => (most && most.usedPercent >= limit.usedPercent ? most : limit),
     undefined,
