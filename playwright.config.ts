@@ -17,8 +17,12 @@ const SIZES = [
 const VISUAL = process.platform === 'linux' || Boolean(process.env.UPDATE_SNAPSHOTS);
 
 // CI splits the projects across two runners that take about as long: PANEL_TESTS=a11y runs the accessibility checks,
-// and PANEL_TESTS=other everything else, including any project added later. Unset, every project runs.
+// and PANEL_TESTS=other everything else, including any project added later. Unset, every project runs. Any other
+// value is refused, so a misspelt group can't quietly skip the accessibility checks.
 const GROUP = process.env.PANEL_TESTS;
+if (GROUP && GROUP !== 'a11y' && GROUP !== 'other') {
+  throw new Error(`PANEL_TESTS must be 'a11y' or 'other', not '${GROUP}'`);
+}
 const inGroup = ({ name }: { name: string }) => !GROUP || name.startsWith('a11y ') === (GROUP === 'a11y');
 
 export default defineConfig({
