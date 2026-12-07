@@ -171,7 +171,7 @@ jobs:
         if: success() || steps.oldest.outcome == 'failure'
         shell: bash
         run: |
-          version=$(curl -fsSL --retry 3 https://update.code.visualstudio.com/api/releases/stable | node -p 'JSON.parse(require("fs").readFileSync(0))[0]')
+          version=$(node scripts/vscode-stable.mjs)
           echo "version=$version" >> "$GITHUB_OUTPUT"
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         id: stable-cache
@@ -270,7 +270,7 @@ jobs:
       - name: Resolve the latest stable VS Code
         id: vscode
         run: |
-          version=$(curl -fsSL --retry 3 https://update.code.visualstudio.com/api/releases/stable | node -p 'JSON.parse(require("fs").readFileSync(0))[0]')
+          version=$(node scripts/vscode-stable.mjs)
           echo "version=$version" >> "$GITHUB_OUTPUT"
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
