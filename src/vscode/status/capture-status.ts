@@ -73,6 +73,11 @@ export class CaptureStatus implements vscode.Disposable {
   private readonly seenGroups = new Set<string>();
   private dismissals = 0;
 
+  /** Retained errors, as of the last poll. */
+  get errors(): number {
+    return this.errorIds.length;
+  }
+
   constructor(private readonly sources: CaptureStatusSources) {
     this.item = vscode.window.createStatusBarItem?.('logline.captured', vscode.StatusBarAlignment.Left, 49);
     if (this.item) {

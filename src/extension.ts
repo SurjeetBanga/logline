@@ -22,6 +22,8 @@ import { ClaudeUsageReader } from './capture/claude-usage-reader';
 import { CodexUsageReader } from './capture/codex-usage-reader';
 import { AiUsageStatus } from './vscode/status/ai-usage-status';
 import { CaptureStatus } from './vscode/status/capture-status';
+import { controllerOverview } from './vscode/overview/overview-host';
+import { OverviewProvider } from './vscode/overview/overview-provider';
 import { registerDebugCapture } from './vscode/debug-capture';
 import { LogBreakpoints } from './vscode/editor/log-breakpoints';
 import { LogDoctor } from './vscode/editor/log-doctor';
@@ -352,6 +354,12 @@ function start(context: vscode.ExtensionContext): { provider: LogsProvider } {
       for (const timer of offerTimers) clearTimeout(timer);
     },
   });
+  // The overview in the side bar, counting errors as the status bar item does.
+  const overview = new OverviewProvider(
+    context,
+    controllerOverview(agentController, () => captured.errors),
+  );
+  context.subscriptions.push(vscode.window.registerWebviewViewProvider('logline.overview', overview), overview);
   if (opensPanelOnInstall(usage.newInstall, context.extensionMode, vscode.env?.remoteName))
     void vscode.commands.executeCommand('logline.logs.focus');
   usage.activated(performance.now() - started);

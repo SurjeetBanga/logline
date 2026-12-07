@@ -864,3 +864,35 @@ test('the pager hides with one page, and an empty panel says there are no logs y
   receive(quietSnapshot);
   assert.equal(get('page').textContent, 'No logs yet');
 });
+
+test('a saved search chosen in the Logline overview restores its query, source, and levels', () => {
+  const { get, app, receive } = viewer();
+  const snapshot = (extra: Record<string, unknown>) =>
+    receive({
+      type: 'snapshot',
+      generation: 1,
+      newest: 100,
+      status: 'Running',
+      command: '',
+      running: false,
+      total: 0,
+      retained: 0,
+      discarded: 0,
+      bytes: 0,
+      maxBytes: 1,
+      truncated: 0,
+      events: [],
+      columns: [],
+      page: 0,
+      pages: 1,
+      matched: 0,
+      ...extra,
+    });
+  const saved = [{ id: 's1', name: 'Slow', query: 'slow', levels: ['warn'], serverId: 'worker' }];
+  snapshot({ searches: { saved }, applySearch: 'nope' });
+  assert.notEqual(app.search.query(), 'slow', 'an unknown id changes nothing');
+  snapshot({ searches: { saved }, applySearch: 's1' });
+  assert.equal(get('search').value, 'slow');
+  assert.equal(app.state.selectedServer, 'worker');
+  assert.deepEqual([...app.state.checkedLevels], ['warn']);
+});

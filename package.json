@@ -77,6 +77,13 @@
   "main": "./out/extension.js",
   "contributes": {
     "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "logline-overview",
+          "title": "Logline",
+          "icon": "media/logs.svg"
+        }
+      ],
       "panel": [
         {
           "id": "logline",
@@ -86,6 +93,14 @@
       ]
     },
     "views": {
+      "logline-overview": [
+        {
+          "type": "webview",
+          "id": "logline.overview",
+          "name": "Overview",
+          "icon": "media/logs.svg"
+        }
+      ],
       "logline": [
         {
           "type": "webview",
@@ -99,7 +114,8 @@
       {
         "command": "logline.showLogs",
         "title": "Show Logs",
-        "category": "Logline"
+        "category": "Logline",
+        "icon": "$(output)"
       },
       {
         "command": "logline.runCommand",
@@ -428,6 +444,13 @@
       }
     ],
     "menus": {
+      "view/title": [
+        {
+          "command": "logline.showLogs",
+          "when": "view == logline.overview",
+          "group": "navigation"
+        }
+      ],
       "scm/title": [
         {
           "command": "logline.removeInsertedLogs",

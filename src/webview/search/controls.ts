@@ -326,6 +326,25 @@ export function createSearch(
   // store skip building a filter set at all; an empty array is a distinct,
   // deliberate "nothing checked", which is a real choice, not "no filter".
 
+  /** Restore a saved search: its query, source, and levels. */
+  function applySaved(item: SavedSearch) {
+    // A saved query that no longer validates is reported by setQuery.
+    // Leave every other filter as is rather than restoring half a search.
+    if (!setQuery(item.query || '')) return;
+    state.selectedServer = item.serverId || '';
+    // Saved searches do not encode a run scope. Do not silently retain a
+    // previously selected run while restoring one.
+    state.selectedSession = '';
+    state.checkedLevels = new Set(Array.isArray(item.levels) ? item.levels : LEVELS);
+    updateScopeSelection();
+    buildLevelMenu();
+    updateLevelButtonLabel();
+    for (const popover of popovers) popover.close();
+    elements.search.focus();
+    state.before = undefined;
+    filterChanged();
+  }
+
   let savedSearchSignature: string | undefined;
 
   function renderSearchState(searches: { saved: SavedSearch[] }) {
@@ -335,23 +354,7 @@ export function createSearch(
     const makeButton = (item: SavedSearch, label: string, removable = false) => {
       const button = create('button', 'search-item', label);
       button.title = item.query || item.serverId || '';
-      scope.click(button, () => {
-        // A saved query that no longer validates is reported by setQuery.
-        // Leave every other filter as is rather than restoring half a search.
-        if (!setQuery(item.query || '')) return;
-        state.selectedServer = item.serverId || '';
-        // Saved searches do not encode a run scope. Do not silently retain a
-        // previously selected run while restoring one.
-        state.selectedSession = '';
-        state.checkedLevels = new Set(Array.isArray(item.levels) ? item.levels : LEVELS);
-        updateScopeSelection();
-        buildLevelMenu();
-        updateLevelButtonLabel();
-        for (const popover of popovers) popover.close();
-        elements.search.focus();
-        state.before = undefined;
-        filterChanged();
-      });
+      scope.click(button, () => applySaved(item));
       if (!removable) return button;
       const row = create('div', 'search-item-row');
       row.append(button);
@@ -416,6 +419,7 @@ export function createSearch(
     updateLevelButtonLabel,
     buildLevelMenu,
     renderSearchState,
+    applySaved,
     renderAutocomplete,
     clearAutocomplete,
     query,

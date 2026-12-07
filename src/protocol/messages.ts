@@ -256,6 +256,8 @@ export interface Snapshot extends Stats {
   };
   /** A filter requested from the editor, such as a log statement's CodeLens, applied once. */
   applyQuery?: string;
+  /** A saved search to restore, by id, chosen in the Logline overview. */
+  applySearch?: string;
   /** A trace requested from the editor, opened once. */
   openTrace?: string;
   /** A source to select, such as a connection just added, applied once. */

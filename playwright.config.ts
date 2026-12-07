@@ -46,6 +46,8 @@ export default defineConfig({
       testMatch: /layout\.spec\.ts/,
       use: { viewport: { width, height } },
     })),
+    // The side-bar overview sets its own widths.
+    { name: 'overview', testMatch: /overview\.spec\.ts/, use: { viewport: { width: 420, height: 700 } } },
     // Behaviour tests choose their own sizes, starting from a wide editor panel.
     { name: 'behaviour', testMatch: /(behaviour|analysis)\.spec\.ts/, use: { viewport: { width: 1400, height: 600 } } },
     // Accessibility checks run in each of VS Code's default themes, in a wide editor panel.

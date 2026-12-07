@@ -48,3 +48,10 @@ test('About Logline opens in the panel with the next snapshot, once', async (t) 
     'a later snapshot does not open it again',
   );
 });
+
+test('a saved search chosen in the overview opens in the panel with the next snapshot, once', async (t) => {
+  const controller = setup(t);
+  await controller.applySearch('s1');
+  assert.equal(controller.snapshot({ type: 'snapshot', limit: 50 } as any).applySearch, 's1');
+  assert.equal(controller.snapshot({ type: 'snapshot', limit: 50 } as any).applySearch, undefined, 'once');
+});

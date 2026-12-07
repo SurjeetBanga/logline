@@ -15,6 +15,7 @@ export interface PanelRequestHost {
 /** What the next snapshot carries to the Logs panel, each once. */
 export interface PanelRequest {
   applyQuery?: string;
+  applySearch?: string;
   openTrace?: string;
   applySource?: string;
   applyRun?: string;
@@ -50,6 +51,11 @@ export class PanelRequests {
   /** Filter the Logs panel from the editor. */
   showQuery(query: string): Promise<void> {
     this.pending.applyQuery = query;
+    return this.focus();
+  }
+  /** Restore a saved search, its source and levels included, in the Logs panel. */
+  applySearch(id: string): Promise<void> {
+    this.pending.applySearch = id;
     return this.focus();
   }
   /** A local run of the compared source finished: say what it means for the production errors. */
