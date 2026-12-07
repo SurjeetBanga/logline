@@ -28,7 +28,8 @@ function draw(paging: ReturnType<typeof createPaging>, options: { items: number;
 
 test('a long list shows a page at a time, and Show less goes back to the first', () => {
   viewer();
-  const paging = createPaging();
+  let shown = 0;
+  const paging = createPaging(() => shown++);
   const list = draw(paging, { items: 50 });
   assert.equal(list.rows(), 20);
   assert.deepEqual(list.footer(), ['Show 20 more · 30 left']);
@@ -39,8 +40,10 @@ test('a long list shows a page at a time, and Show less goes back to the first',
   assert.equal(list.rows(), 50);
   assert.deepEqual(list.footer(), ['Show less']);
   assert.equal(paging.wanted('rows'), 50);
+  assert.equal(shown, 2, 'each Show more is heard, though its rows were loaded');
   list.click(/^Show less/);
   assert.equal(list.rows(), 20);
+  assert.equal(shown, 2, 'Show less is not Show more');
   assert.equal(paging.wanted('rows'), undefined);
   assert.deepEqual(draw(paging, { items: 20 }).footer(), [], 'a list of one page has no footer');
 });

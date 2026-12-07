@@ -4,6 +4,7 @@ import {
   mcpTools,
   readWindows,
   sendHello,
+  sendToolsListed,
   serveStdio,
   workspaceArgument,
   workspaceUnexpanded,
@@ -24,4 +25,5 @@ serveStdio({
   workspace: workspaceArgument(process.argv),
   unexpanded: workspaceUnexpanded(process.argv),
   hello: sendHello,
+  listed: sendToolsListed,
 });

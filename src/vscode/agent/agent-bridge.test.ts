@@ -13,10 +13,11 @@ import {
   pickWindow,
   readWindows,
   sendHello,
+  sendToolsListed,
   workspaceArgument,
   workspaceUnexpanded,
 } from '../../mcp/server';
-import type { BridgeHello } from '../../protocol/agent-bridge';
+import type { BridgeHello, BridgeToolsListed } from '../../protocol/agent-bridge';
 import { AgentBridge, installMcpScript } from './agent-bridge';
 import { fakeVscode } from '../../test/vscode-fake';
 import { withVscode } from '../../test/vscode-mock';
@@ -696,6 +697,7 @@ test('the MCP server tells its window an agent arrived, or every window why it f
     extra: { unexpanded?: boolean; workspace?: string } = {},
   ) => {
     const told: [number, BridgeHello][] = [];
+    const listed: [number, BridgeToolsListed][] = [];
     const calls: number[] = [];
     const server = createMcpServer({
       tools: mcpTools([{ name: 'logline_search_logs' }]),
@@ -708,6 +710,7 @@ test('the MCP server tells its window an agent arrived, or every window why it f
         return { text: '{}' };
       },
       hello: async (target, hello) => void told.push([target.pid, hello]),
+      listed: async (target, notice) => void listed.push([target.pid, notice]),
     });
     await server.handle({
       jsonrpc: '2.0',
@@ -724,18 +727,12 @@ test('the MCP server tells its window an agent arrived, or every window why it f
       method: 'tools/call',
       params: { name: 'logline_search_logs', arguments: {} },
     })) as { result: { isError?: boolean } };
-    return { told, calls, failed: Boolean(call.result.isError) };
+    return { told, listed, calls, failed: Boolean(call.result.isError) };
   };
 
   const found = await run('/work/api/src', [api, web]);
-  assert.deepEqual(
-    found.told,
-    [
-      [1, { client: 'cursor-vscode', matched: true, reason: 'ok' }],
-      [1, { client: 'cursor-vscode', matched: true, reason: 'ok', listed: true }],
-    ],
-    'once, to its window, and once more when the agent asked for the tools',
-  );
+  assert.deepEqual(found.told, [[1, { client: 'cursor-vscode', matched: true, reason: 'ok' }]], 'once, to its window');
+  assert.deepEqual(found.listed, [[1, { client: 'cursor-vscode' }]], 'and once that the agent asked for the tools');
   assert.deepEqual(found.calls, [1]);
 
   const lost = await run('/elsewhere', [api, web]);
@@ -748,6 +745,7 @@ test('the MCP server tells its window an agent arrived, or every window why it f
     'every window, once, even after a failed call',
   );
   assert.equal(lost.failed, true);
+  assert.deepEqual(lost.listed, [], 'no window of its own is told the agent asked for the tools');
 
   const unexpanded = await run('/', [api, web], { unexpanded: true });
   assert.deepEqual(
@@ -760,18 +758,42 @@ test('the MCP server tells its window an agent arrived, or every window why it f
 
   const only = await run('/', [api], { unexpanded: true });
   assert.deepEqual(only.calls, [1], "an editor's own agent with one Logline window reads that window");
-  assert.deepEqual(only.told, [
-    [1, { client: 'cursor-vscode', matched: true, reason: 'ok' }],
-    [1, { client: 'cursor-vscode', matched: true, reason: 'ok', listed: true }],
-  ]);
+  assert.deepEqual(only.told, [[1, { client: 'cursor-vscode', matched: true, reason: 'ok' }]]);
+  assert.deepEqual(only.listed, [[1, { client: 'cursor-vscode' }]]);
   assert.equal((await run('/', [api])).calls.length, 0, 'but an agent started elsewhere still does not');
 
   assert.deepEqual((await run('/work/api', [])).told, [], 'with no window, there is no one to tell');
 });
 
+test('an agent that asked for the tools before its window was there is counted once the window is found', async () => {
+  const api: BridgeWindow = { version: 1, pid: 1, port: 1, token: 't1', folders: ['/work/api'], name: 'api' };
+  const windows: BridgeWindow[] = [];
+  const listed: [number, BridgeToolsListed][] = [];
+  const server = createMcpServer({
+    tools: mcpTools([{ name: 'logline_search_logs' }]),
+    version: '1',
+    cwd: '/work/api',
+    windows: () => windows,
+    call: async () => ({ text: '{}' }),
+    hello: async () => undefined,
+    listed: async (target, notice) => void listed.push([target.pid, notice]),
+  });
+  await server.handle({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { clientInfo: { name: 'codex' } } });
+  await server.handle({ jsonrpc: '2.0', method: 'notifications/initialized' });
+  await server.handle({ jsonrpc: '2.0', id: 2, method: 'tools/list' });
+  assert.deepEqual(listed, [], 'no window yet');
+  windows.push(api);
+  const call = { jsonrpc: '2.0', method: 'tools/call', params: { name: 'logline_search_logs', arguments: {} } };
+  await server.handle({ ...call, id: 3 });
+  await server.handle({ ...call, id: 4 });
+  await server.handle({ jsonrpc: '2.0', id: 5, method: 'tools/list' });
+  assert.deepEqual(listed, [[1, { client: 'codex' }]]);
+});
+
 test("a window hears an MCP server's greeting with its token only, and runs no tool for it", async () => {
   const directory = join(temp(), 'agents');
   const heard: BridgeHello[] = [];
+  const asked: BridgeToolsListed[] = [];
   let ran = 0;
   const bridge = new AgentBridge({
     run: async () => {
@@ -781,6 +803,7 @@ test("a window hears an MCP server's greeting with its token only, and runs no t
     folders: () => ['/work/api'],
     name: () => 'api',
     onHello: (hello) => heard.push(hello),
+    onToolsListed: (listed) => asked.push(listed),
     directory,
     pid: process.pid,
   });
@@ -788,8 +811,10 @@ test("a window hears an MCP server's greeting with its token only, and runs no t
   const window = JSON.parse(readFileSync(join(directory, `${process.pid}.json`), 'utf8')) as BridgeWindow;
   await sendHello(window, { client: 'claude-code', matched: false, reason: 'other_folder', folder: '/elsewhere' });
   await sendHello({ ...window, token: 'wrong' }, { client: 'x', matched: true, reason: 'ok' });
-  await sendHello(window, { client: 'codex', matched: true, reason: 'ok', listed: true });
-  await sendHello(window, { matched: true, reason: 'ok', listed: 'yes' } as unknown as BridgeHello);
+  await sendHello(window, { client: 'codex', matched: true, reason: 'ok', listed: true } as BridgeHello);
+  await sendToolsListed(window, { client: 'codex' });
+  await sendToolsListed(window, { client: 7 } as unknown as BridgeToolsListed);
+  await sendToolsListed({ ...window, token: 'wrong' }, { client: 'x' });
   const odd = await new Promise<string>((resolve) => {
     const socket = createConnection(window.port, '127.0.0.1');
     let data = '';
@@ -800,9 +825,9 @@ test("a window hears an MCP server's greeting with its token only, and runs no t
   assert.match(odd, /not understood/);
   assert.deepEqual(heard, [
     { client: 'claude-code', matched: false, reason: 'other_folder', folder: '/elsewhere' },
-    { client: 'codex', matched: true, reason: 'ok', listed: true },
-    { matched: true, reason: 'ok' },
+    { client: 'codex', matched: true, reason: 'ok' },
   ]);
+  assert.deepEqual(asked, [{ client: 'codex' }, {}], 'the tools listed are their own notice, never a greeting');
   assert.equal(ran, 0);
   await bridge.stop();
   // A window that is gone does not hold the server up.

@@ -206,7 +206,7 @@
     },
     "surjeetbanga.logline/view_opened": {
       "owner": "SurjeetBanga",
-      "comment": "A view of the Logs panel was opened, once a session for each view and each way it was opened.",
+      "comment": "A view of the Logs panel was opened, once a session for each view and each way it was opened. After 1.24.0 the connection view is its tab being shown; through 1.24.0 it was a connection previewed or fetched, which are now the connection_preview and connection_fetch panel actions.",
       "view": {
         "classification": "SystemMetaData",
         "purpose": "FeatureInsight",
@@ -996,7 +996,7 @@
       "action": {
         "classification": "SystemMetaData",
         "purpose": "FeatureInsight",
-        "comment": "The action, by name, such as inspect_event, export, or analyze_zoom."
+        "comment": "The action, by name, such as inspect_event, export, connection_fetch, or analyze_zoom."
       }
     },
     "surjeetbanga.logline/welcome": {

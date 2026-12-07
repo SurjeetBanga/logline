@@ -219,16 +219,20 @@ function start(context: vscode.ExtensionContext): { provider: LogsProvider } {
       usage?.agentConnected(agentClient(client));
       agentController.notifications.notify();
     },
+    // Whether logs were shared then: an agent that finds nothing shared has nothing to call a tool for.
     onHello: (hello) => {
-      const client = agentClient(hello.client);
-      // Whether logs were shared then: an agent that finds nothing shared has nothing to call a tool for.
       const shared = agentController.agentAccess.grant !== undefined;
-      if (hello.listed) {
-        usage?.record('agent_tools_listed', { client, shared });
-        return;
-      }
-      usage?.record('agent_handshake', { client, matched: hello.matched, reason: hello.reason, shared });
+      usage?.record('agent_handshake', {
+        client: agentClient(hello.client),
+        matched: hello.matched,
+        reason: hello.reason,
+        shared,
+      });
       reachNotice.unreachable(hello);
+    },
+    onToolsListed: (listed) => {
+      const shared = agentController.agentAccess.grant !== undefined;
+      usage?.record('agent_tools_listed', { client: agentClient(listed.client), shared });
     },
     grant: () => agentController.agentAccess.grant,
   }));

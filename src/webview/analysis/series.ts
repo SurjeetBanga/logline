@@ -50,8 +50,8 @@ export function createSeries(
   redraw: () => void,
   /** Saves the panel's state. */
   persist: () => void,
-  /** Saves the series and analyzes again. */
-  changed: () => void,
+  /** Saves the series and analyzes again; `added` when a new one was chosen in Analyze. */
+  changed: (added: boolean) => void,
   /** The current search, which a new series starts from. */
   search: () => string,
   view: () => HTMLElement | undefined,
@@ -90,15 +90,16 @@ export function createSeries(
     if (at < 0) state.series.push(spec);
     else state.series[at] = spec;
     draft = undefined;
-    changed();
+    changed(at < 0);
     redraw();
   }
 
   /**
    * Charts a search: a new series counting its logs, or the form with it when there are as many as can be.
-   * True when the new series was saved and analyzed again.
+   * True when the new series was saved and analyzed again. `inAnalyze`: chosen from a row of Analyze, not
+   * charted from the search box or an open event.
    */
-  function add(query: string): boolean {
+  function add(query: string, inAnalyze = false): boolean {
     let analyzed = false;
     if (!state.series.some((spec) => spec.query === query && !spec.field)) {
       if (state.series.length >= MAX_SERIES) {
@@ -106,7 +107,7 @@ export function createSeries(
         return false;
       }
       state.series.push({ id: newId(), query, measure: 'count' });
-      changed();
+      changed(inAnalyze);
       analyzed = true;
     }
     expand();
@@ -182,7 +183,7 @@ export function createSeries(
         button('Edit', `edit|${spec.id}`, () => open(spec)),
         button('Remove', `remove|${spec.id}`, () => {
           state.series.splice(state.series.indexOf(spec), 1);
-          changed();
+          changed(false);
           redraw();
         }),
       );

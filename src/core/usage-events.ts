@@ -130,6 +130,8 @@ export const PANEL_ACTIONS = [
   'copy_ai_call',
   'copy_span',
   'toggle_otlp',
+  'connection_preview',
+  'connection_fetch',
   'agent_logs',
   'agent_transcript',
   'agent_terminal',

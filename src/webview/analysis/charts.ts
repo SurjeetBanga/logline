@@ -27,10 +27,12 @@ export interface AnalysisActions {
   investigate?(id: number, query?: string): void;
   /** Analyze again now, for the rows a Show more needs. */
   more?(): void;
+  /** Show more was chosen in a section, whether its rows were loaded or not. */
+  shownMore?(): void;
   /** Save the panel's state, as collapsing a section changes it. */
   save?(): void;
-  /** A series was added, changed, or removed: save it and analyze again. */
-  series?(): void;
+  /** A series was added, changed, or removed: save it and analyze again. `added`: a new one, chosen in Analyze. */
+  series?(added: boolean): void;
   /** Analyze only a window of time, inside the one shown. */
   zoom?(window: TimeWindow): void;
   /** Contrast a window with the rest of the logs, rather than the errors; none goes back to the errors. */
@@ -78,7 +80,7 @@ export function createAnalysis(elements: Elements, state: ViewerState, actions?:
     }
     const chart = (event.target as Element).closest?.<HTMLElement>('[data-chart]');
     if (chart?.dataset.chart) {
-      series.add(chart.dataset.chart);
+      series.add(chart.dataset.chart, true);
       return;
     }
     const target = (event.target as Element).closest?.<HTMLElement | SVGElement>('[data-term], [data-source]');
@@ -123,7 +125,7 @@ export function createAnalysis(elements: Elements, state: ViewerState, actions?:
     return formatter ? formatter.format(ms) : new Date(ms).toLocaleTimeString();
   }
 
-  const paging = createPaging();
+  const paging = createPaging(() => actions?.shownMore?.());
   const crosshair = createCrosshair(scope, () => charts.dragging());
   const charts = createTimeCharts(scope, formatClock, crosshair, actions?.zoom, actions?.compare);
   /** The analysis drawn last, which a filter, a collapsed section or a sort draws again. */
@@ -159,7 +161,7 @@ export function createAnalysis(elements: Elements, state: ViewerState, actions?:
     chrome,
     redraw,
     () => actions?.save?.(),
-    () => actions?.series?.(),
+    (added) => actions?.series?.(added),
     () => actions?.query?.() ?? '',
     () => elements.analysisContent,
   );
@@ -329,7 +331,7 @@ export function createAnalysis(elements: Elements, state: ViewerState, actions?:
     return Object.keys(limits).length ? limits : undefined;
   }
 
-  return { renderAnalysis, busy: charts.busy, more, formatClock, chart: series.add };
+  return { renderAnalysis, busy: charts.busy, more, formatClock, chart: (query: string) => series.add(query) };
 }
 
 /** The Analyze section a control is in, by the name its chrome gives it. */
