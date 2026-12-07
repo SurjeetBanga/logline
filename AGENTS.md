@@ -36,7 +36,7 @@ Follow "Releases" in [CONTRIBUTING.md](CONTRIBUTING.md). In a cloud session:
   git push origin v<version>
   ```
 
-- Once they have pushed the tag and approved the `release` environment, check that the tag points at the merge commit, the Release run succeeded, and the GitHub release has `logline-<version>.vsix` attached.
+- Once they have pushed the tag and approved the `release` environment, check that the tag points at the merge commit, the Release run succeeded, and the GitHub release has `logline-<version>.vsix` and `logline-<version>.vsix.intoto.jsonl` attached.
 
 ## Commits and pull requests
 

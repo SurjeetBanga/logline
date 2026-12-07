@@ -131,6 +131,7 @@ jobs:
     permissions:
       contents: write
       actions: read
+      attestations: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -139,7 +140,18 @@ jobs:
           path: vsix
           run-id: ${{ needs.verify.outputs.ci-run }}
           github-token: ${{ github.token }}
-      - name: Create the GitHub release with the changelog section and the VSIX
+      # The provenance the publish job verified, attached so anyone can check a download without trusting this page:
+      # see "Verifying a release" in SECURITY.md.
+      - name: Download the VSIX's build provenance
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          VERSION: ${{ needs.verify.outputs.version }}
+        working-directory: vsix
+        run: |
+          gh attestation download "logline-$VERSION.vsix" --repo "$REPO" --predicate-type https://slsa.dev/provenance/v1
+          mv sha256:*.jsonl "logline-$VERSION.vsix.intoto.jsonl"
+      - name: Create the GitHub release with the changelog section, the VSIX, and its provenance
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
@@ -150,4 +162,4 @@ jobs:
             section && /^## / { exit }
             section { print }
           ' CHANGELOG.md > notes.md
-          gh release create "$TAG" vsix/*.vsix --verify-tag --title "Logline $VERSION" --notes-file notes.md
+          gh release create "$TAG" vsix/*.vsix vsix/*.intoto.jsonl --verify-tag --title "Logline $VERSION" --notes-file notes.md

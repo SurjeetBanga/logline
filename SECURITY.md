@@ -16,6 +16,17 @@ Include:
 
 You will get a reply when the report has been reviewed. If it is confirmed, the fix is released as a new version, the advisory is published with it, and you are credited unless you ask not to be.
 
+## Verifying a release
+
+CI builds every VSIX on a GitHub-hosted runner and signs a [SLSA build provenance](https://slsa.dev/provenance/v1) attestation for it, which records the workflow and commit that built it. Each [GitHub release](https://github.com/SurjeetBanga/logline/releases) attaches that attestation beside the VSIX, as `logline-<version>.vsix.intoto.jsonl`. To check a download with the [GitHub CLI](https://cli.github.com/):
+
+```sh
+gh attestation verify logline-<version>.vsix --repo SurjeetBanga/logline \
+  --bundle logline-<version>.vsix.intoto.jsonl --signer-workflow SurjeetBanga/logline/.github/workflows/ci.yml
+```
+
+Without `--bundle`, it fetches the attestation from GitHub instead.
+
 ## Scope
 
 Logline runs inside the editor, captures output from your programs, and can share it with AI agents. Reports about these protections are especially welcome:
