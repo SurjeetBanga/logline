@@ -33,6 +33,7 @@ import { LogTransfer } from './log-transfer';
 import { handleMessage } from './message-router';
 import { buildSnapshot } from './snapshot';
 import { CaptureControl } from './capture-control';
+import type { LogsSurfaces, SurfaceId } from './logs-surfaces';
 import { PanelRequests } from './panel-requests';
 import { TaskLifecycle } from './tasks/lifecycle';
 import { ViewNotifications } from './onboarding/view-notifications';
@@ -164,6 +165,8 @@ export class LogsController {
   investigator?: Investigator;
   /** Carries tool calls from Claude Code, Codex, and other MCP clients; attached at activation. */
   agentBridge?: AgentBridge;
+  /** The open Logs views, which requests from the editor go to. */
+  surfaces?: LogsSurfaces;
   /** What the next snapshot carries to the Logs panel. */
   private readonly requests = new PanelRequests(this);
   readonly transfer = new LogTransfer(this.store, this.config, this.ingestion, this.state);
@@ -310,7 +313,7 @@ export class LogsController {
     });
     if (this.config.get('otlp.enabled', false)) void this.otel.sync();
   }
-  snapshot(request: Extract<ViewRequest, { type: 'snapshot' }>) {
+  snapshot(request: Extract<ViewRequest, { type: 'snapshot' }>, surface?: SurfaceId) {
     this.terminalCapture.pruneStale();
     // A connection's run stays even when it matched nothing: that is its result.
     this.registry.pruneEmptyCompleted(['debug', 'otel'], (serverId, id) => this.store.sessionEventCount(serverId, id));
@@ -327,7 +330,7 @@ export class LogsController {
       openConnectionForm,
       openFeedback,
       openAbout,
-    } = this.requests.take();
+    } = this.requests.take(surface);
     // The guide's first steps tick off from what was done; a search is remembered once it happens.
     const query = request.query?.trim() ?? '';
     if (query) this.onboarding.markProgress('searched');
@@ -444,7 +447,7 @@ export class LogsController {
   welcomed(): void {
     this.onboarding.welcomed();
   }
-  handleMessage(send: (message: HostMessage) => void, message: unknown): Promise<void> {
+  handleMessage(send: (message: HostMessage) => void, message: unknown, surface?: SurfaceId): Promise<void> {
     return handleMessage(
       {
         usage: this.usage,
@@ -453,7 +456,7 @@ export class LogsController {
         config: this.config,
         transfer: this.transfer,
         searches: this.searches,
-        snapshot: (request) => this.snapshot(request),
+        snapshot: (request) => this.snapshot(request, surface),
         clear: () => this.clear(),
         stop: (serverId, sessionId) => this.stop(serverId, sessionId),
         removeSource: (serverId) => this.removeSource(serverId),

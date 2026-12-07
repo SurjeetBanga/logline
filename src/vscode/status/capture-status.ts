@@ -95,7 +95,7 @@ export class CaptureStatus implements vscode.Disposable {
   async show(): Promise<void> {
     this.sources.entered?.();
     if (this.errorIds.length) await this.sources.showQuery(ERRORS_QUERY);
-    else await vscode.commands.executeCommand('logline.logs.focus');
+    else await vscode.commands.executeCommand('logline.showLogs');
   }
 
   /** Count what arrived since the last look, and say so. */

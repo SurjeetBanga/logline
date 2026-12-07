@@ -139,7 +139,7 @@ test('commands register the complete action surface and honor trust/focus/config
       { name: 'connections.revokeAgents', value: [undefined] },
     ],
   );
-  assert.ok(calls.some((call) => call.name === 'command' && call.value === 'logline.logs.focus'));
+  assert.ok(calls.some((call) => call.name === 'command' && call.value === 'logline.showLogs'));
   // The capture commands go through the controller, as the panel's toggle does.
   assert.ok(calls.some((call) => call.name === 'capture' && call.value === true));
   assert.ok(calls.some((call) => call.name === 'capture' && call.value === false));
@@ -306,7 +306,7 @@ test('Open in Logline follows the chosen files in full, and a terminal is captur
     ['/w/b.jsonl', 8 * 1024 * 1024],
   ]);
   assert.deepEqual(recorded.at(-1), ['entry', { from: 'explorer' }]);
-  assert.equal(calls.at(-1)?.value, 'logline.logs.focus');
+  assert.equal(calls.at(-1)?.value, 'logline.showLogs');
   // An editor title passes its own file; the Command Palette uses the active editor.
   calls.length = 0;
   await handlers.get('logline.openInLogline')!(file('/w/c.log'));

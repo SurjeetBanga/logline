@@ -2,6 +2,7 @@ import * as vscode from 'vscode';
 import type { FeedbackOpen } from '../core/feedback';
 import type { AboutInfo, CompareRequest, CompareView } from '../protocol/messages';
 import type { FormOpen } from './connections/connection-session';
+import type { LogsSurfaces, SurfaceId } from './logs-surfaces';
 import { feedbackSendable } from './onboarding/feedback';
 import type { ViewNotifications } from './onboarding/view-notifications';
 import type { Usage } from './usage';
@@ -10,6 +11,8 @@ import type { Usage } from './usage';
 export interface PanelRequestHost {
   readonly notifications: ViewNotifications;
   readonly usage?: Usage;
+  /** The open Logs views; without them, requests go to the panel's. */
+  readonly surfaces?: Pick<LogsSurfaces, 'target' | 'show'>;
 }
 
 /** What the next snapshot carries to the Logs panel, each once. */
@@ -25,6 +28,8 @@ export interface PanelRequest {
   openConnectionForm?: FormOpen;
   openFeedback?: FeedbackOpen;
   openAbout?: AboutInfo;
+  /** The Logs view the request is for: another one's snapshot leaves it waiting. */
+  target?: SurfaceId;
 }
 
 /**
@@ -38,8 +43,9 @@ export class PanelRequests {
 
   constructor(private readonly host: PanelRequestHost) {}
 
-  /** What the next snapshot carries, and nothing for the one after. */
-  take(): PanelRequest {
+  /** What the next snapshot of a Logs view carries, and nothing for the one after. */
+  take(surface?: SurfaceId): PanelRequest {
+    if (surface && this.pending.target && this.pending.target !== surface) return { startTour: false };
     const pending = this.pending;
     this.pending = { startTour: false };
     return pending;
@@ -83,7 +89,7 @@ export class PanelRequests {
   /** Show the Connection form as a tab of the Logs panel. */
   async showConnectionForm(open: FormOpen, focus: boolean): Promise<void> {
     this.pending.openConnectionForm = open;
-    if (focus) await vscode.commands.executeCommand('logline.logs.focus');
+    if (focus) return this.focus();
     this.host.notifications.send({ type: 'update' });
   }
   /** Point at a control in the Logs panel for the guide's Show me. */
@@ -113,7 +119,12 @@ export class PanelRequests {
     return this.focus();
   }
   private async focus(): Promise<void> {
-    await vscode.commands.executeCommand('logline.logs.focus');
+    const { surfaces } = this.host;
+    if (surfaces) {
+      // Named before the view is shown, so a view that loads meanwhile cannot take it.
+      const target = (this.pending.target = surfaces.target());
+      await surfaces.show(target);
+    } else await vscode.commands.executeCommand('logline.logs.focus');
     this.host.notifications.send({ type: 'update' });
   }
 }

@@ -23,7 +23,7 @@ const COMMANDS = [
   'logline.enableCodexUsage',
   'logline.enableClaudeUsage',
   'logline.showAgentSessions',
-  'logline.logs.focus',
+  'logline.showLogs',
   'workbench.action.openSettings',
 ];
 
@@ -62,7 +62,7 @@ export class AiUsageStatus implements vscode.Disposable {
     }
     const register = (id: string, handler: (...args: any[]) => unknown) =>
       this.disposables.push(vscode.commands.registerCommand(id, handler));
-    register('logline.showAiUsage', () => vscode.commands.executeCommand('logline.logs.focus'));
+    register('logline.showAiUsage', () => vscode.commands.executeCommand('logline.showLogs'));
     register('logline.setAiUsageDetail', (detail?: unknown) => this.setDetail(detail));
     register('logline.enableCodexUsage', () => this.enableCodex());
     register('logline.enableClaudeUsage', () => this.enableClaude());

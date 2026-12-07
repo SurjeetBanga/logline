@@ -4,7 +4,9 @@ import * as vscode from 'vscode';
 import { agentClient, WILL_FILE } from './core/usage-events';
 import { registerCommands, startAutoServers } from './vscode/commands';
 import { LogsController } from './vscode/logs-controller';
-import { LogsProvider } from './vscode/logs-view-provider';
+import { LOGS_EDITOR, LogsEditor, LogsProvider } from './vscode/logs-view-provider';
+import { logsLocation, registerLogsLocation } from './vscode/logs-location';
+import { LogsSurfaces, PANEL_VIEW, SIDE_VIEW, supportsSecondarySideBar } from './vscode/logs-surfaces';
 import { registerTasks } from './vscode/tasks/provider';
 import { GuidePanel } from './vscode/onboarding/guide-panel';
 import { GUIDE_SECTIONS, latestGuideRelease } from './vscode/onboarding/guide-content';
@@ -78,9 +80,20 @@ function start(context: vscode.ExtensionContext): { provider: LogsProvider } {
     sectionSeen: (id) => void controller!.guideSectionSeen(id),
   });
   controller.setGuideOpener((section) => guide.open(section));
-  const provider = new LogsProvider(context, controller);
+  // The Logs views: in the panel, in the secondary side bar, and in an editor tab, wherever the setting puts them.
+  const surfaces = new LogsSurfaces({
+    location: logsLocation,
+    sideBar: supportsSecondarySideBar(),
+    openEditor: () => editor.open(),
+  });
+  controller.surfaces = surfaces;
+  const provider = new LogsProvider(context, controller, surfaces, 'panel');
+  const editor = new LogsEditor(context, controller, surfaces);
   context.subscriptions.push(
-    vscode.window.registerWebviewViewProvider('logline.logs', provider),
+    vscode.window.registerWebviewViewProvider(PANEL_VIEW, provider),
+    vscode.window.registerWebviewViewProvider(SIDE_VIEW, new LogsProvider(context, controller, surfaces, 'side')),
+    vscode.window.registerWebviewPanelSerializer?.(LOGS_EDITOR, editor) ?? { dispose() {} },
+    ...registerLogsLocation(surfaces, () => editor.open()),
     ...registerCommands(controller, (section) => guide.open(section), packageJSON?.version, usage),
     ...registerTasks(controller.runner, controller.registry, controller.tasks),
     ...registerAgentTools(context, controller.agentAccess, usage),
@@ -266,7 +279,7 @@ function start(context: vscode.ExtensionContext): { provider: LogsProvider } {
     store: agentController.store,
     generation: () => agentController.state.generation,
     searches: () => agentController.searches.savedSearches(),
-    panelVisible: () => provider.visible,
+    panelVisible: () => surfaces.visible,
     show: (id) => agentController.applySearch(id),
     unwatch: (id) => {
       if (agentController.searches.setWatch(id, false)) agentController.notifications.notify();
@@ -278,7 +291,7 @@ function start(context: vscode.ExtensionContext): { provider: LogsProvider } {
     watched: () => watch.total,
     store: agentController.store,
     generation: () => agentController.state.generation,
-    panelVisible: () => provider.visible,
+    panelVisible: () => surfaces.visible,
     enabled: () => agentController.config.get('statusBar.enabled', true),
     showQuery: (query) => agentController.showQuery(query),
     memento: context.globalState,
@@ -376,7 +389,7 @@ function start(context: vscode.ExtensionContext): { provider: LogsProvider } {
   );
   context.subscriptions.push(vscode.window.registerWebviewViewProvider('logline.overview', overview), overview, watch);
   if (opensPanelOnInstall(usage.newInstall, context.extensionMode, vscode.env?.remoteName))
-    void vscode.commands.executeCommand('logline.logs.focus');
+    void vscode.commands.executeCommand('logline.showLogs');
   usage.activated(performance.now() - started);
   return { provider };
 }
