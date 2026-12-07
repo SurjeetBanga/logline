@@ -58,11 +58,11 @@ function setup(options: { visible?: boolean; enabled?: boolean } = {}) {
 }
 
 test('the status text counts logs and errors, shortening large counts', () => {
-  assert.equal(statusText(1, 0), '$(pulse) 1 log');
-  assert.equal(statusText(128, 3), '$(pulse) 128 logs · 3 errors');
-  assert.equal(statusText(1500, 1), '$(pulse) 1.5k logs · 1 error');
-  assert.equal(statusText(25_300, 1200), '$(pulse) 25k logs · 1.2k errors');
-  assert.equal(statusText(2_400_000, 0), '$(pulse) 2.4M logs');
+  assert.equal(statusText(1, 0), '$(logline-mark) 1 log');
+  assert.equal(statusText(128, 3), '$(logline-mark) 128 logs · 3 errors');
+  assert.equal(statusText(1500, 1), '$(logline-mark) 1.5k logs · 1 error');
+  assert.equal(statusText(25_300, 1200), '$(logline-mark) 25k logs · 1.2k errors');
+  assert.equal(statusText(2_400_000, 0), '$(logline-mark) 2.4M logs');
   assert.equal(isError({ level: 'ERROR' }), true);
   assert.equal(isError({ level: 'fatal' }), true);
   assert.equal(isError({ level: 'warn' }), false);
@@ -76,13 +76,13 @@ test('the status bar item appears with the first log, counts errors, and opens t
   h.log('info');
   h.status.refresh();
   assert.equal(item.shown, true);
-  assert.equal(item.text, '$(pulse) 2 logs');
+  assert.equal(item.text, '$(logline-mark) 2 logs');
   await registered.get('logline.showCaptured')!();
   assert.equal(ui.focused, 1, 'without errors it only opens the panel, keeping its search');
   assert.deepEqual(h.queries, []);
   h.log('error');
   h.status.refresh();
-  assert.equal(item.text, '$(pulse) 3 logs · 1 error');
+  assert.equal(item.text, '$(logline-mark) 3 logs · 1 error');
   assert.match(item.tooltip as string, /errors/);
   await h.status.show();
   assert.deepEqual(h.queries, ['level:error OR level:fatal']);
@@ -150,7 +150,7 @@ test('a run that only repeats errors seen before in the window does not notify, 
   h.status.refresh();
   await h.settle();
   assert.equal(ui.asked.length, 1);
-  assert.equal(item.text, '$(pulse) 2 logs · 2 errors');
+  assert.equal(item.text, '$(logline-mark) 2 logs · 2 errors');
   // A new error group notifies once the gap has passed.
   h.log('error', 'run-3', 'api', 'out of memory');
   h.status.refresh();
@@ -210,15 +210,15 @@ test('the error count follows retention, and the query it opens matches what it 
   log('fatal');
   log('info');
   status.refresh();
-  assert.equal(item.text, '$(pulse) 3 logs · 2 errors');
+  assert.equal(item.text, '$(logline-mark) 3 logs · 2 errors');
   // Later lines push the errors out of the store, and out of the count.
   log('info');
   status.refresh();
-  assert.equal(item.text, '$(pulse) 3 logs · 1 error');
+  assert.equal(item.text, '$(logline-mark) 3 logs · 1 error');
   log('info');
   log('info');
   status.refresh();
-  assert.equal(item.text, '$(pulse) 3 logs');
+  assert.equal(item.text, '$(logline-mark) 3 logs');
   status.dispose();
 });
 
@@ -235,7 +235,7 @@ test('a run already announced is not announced again when part of the history is
   h.status.refresh();
   await h.settle();
   assert.equal(ui.asked.length, 1);
-  assert.equal(item.text, '$(pulse) 1 log · 1 error');
+  assert.equal(item.text, '$(logline-mark) 1 log · 1 error');
   // A run that fails afterwards is.
   h.log('error', 'run-2', 'api', 'second failure');
   h.status.refresh();
@@ -362,18 +362,18 @@ test('new matches of watched searches are counted after the logs, and in the too
   const h = setup({ visible: true });
   h.log('info');
   h.status.refresh();
-  assert.equal(item.text, '$(pulse) 1 log');
+  assert.equal(item.text, '$(logline-mark) 1 log');
   h.state.watched = 1;
   h.status.refresh();
-  assert.equal(item.text, '$(pulse) 1 log · $(eye) 1');
+  assert.equal(item.text, '$(logline-mark) 1 log · $(eye) 1');
   assert.match(item.tooltip as string, /1 new log match your watched searches\./);
   h.state.watched = 3;
   h.log('error');
   h.status.refresh();
-  assert.equal(item.text, '$(pulse) 2 logs · 1 error · $(eye) 3');
+  assert.equal(item.text, '$(logline-mark) 2 logs · 1 error · $(eye) 3');
   assert.match(item.tooltip as string, /Click to see them in the Logs panel\.\n3 new logs match/);
   h.state.watched = 0;
   h.status.refresh();
-  assert.equal(item.text, '$(pulse) 2 logs · 1 error');
+  assert.equal(item.text, '$(logline-mark) 2 logs · 1 error');
   h.status.dispose();
 });

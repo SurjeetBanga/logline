@@ -47,7 +47,7 @@ export function isError(event: Pick<LogEvent, 'level'>): boolean {
 export function statusText(logs: number, errors: number): string {
   const short = (n: number) =>
     n < 1000 ? String(n) : n < 1_000_000 ? `${(n / 1000).toFixed(n < 10_000 ? 1 : 0)}k` : `${(n / 1e6).toFixed(1)}M`;
-  return `$(pulse) ${short(logs)} log${logs === 1 ? '' : 's'}${errors ? ` · ${short(errors)} error${errors === 1 ? '' : 's'}` : ''}`;
+  return `$(logline-mark) ${short(logs)} log${logs === 1 ? '' : 's'}${errors ? ` · ${short(errors)} error${errors === 1 ? '' : 's'}` : ''}`;
 }
 
 /**
