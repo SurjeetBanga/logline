@@ -165,3 +165,23 @@ test('the snapshot carries the span revision so a trace view knows when to load 
   assert.deepEqual([first.traceCount, first.tracesRevision], [2, 5]);
   assert.equal(withSpans({ traceCount: 2, revision: 6 }).tracesRevision, 6);
 });
+
+test('rows carry the highlight rule they match, and held rows are not reused when the rules change', () => {
+  const h = harness();
+  h.add(3);
+  const plain = h.snapshot();
+  assert.ok(plain.events!.every((event) => event.highlight === undefined));
+  const rules = ['message:"line 2"', 'level:info'];
+  const lit = h.snapshot({ highlights: rules });
+  assert.deepEqual(
+    lit.events!.map((event) => event.highlight),
+    [1, 0, 1],
+  );
+  assert.notEqual(lit.rowsVersion, plain.rowsVersion);
+  const other = h.snapshot({ highlights: ['level:info'] });
+  assert.notEqual(other.rowsVersion, lit.rowsVersion);
+  assert.equal(h.snapshot({ highlights: rules }).rowsVersion, lit.rowsVersion);
+  const have = { last: lit.events!.at(-1)!.id, count: 3, version: plain.rowsVersion! };
+  assert.equal(h.snapshot({ highlights: rules, have }).keep, undefined, 'rows held without rules are sent again');
+  assert.equal(h.snapshot({ highlights: [] }).rowsVersion, plain.rowsVersion);
+});

@@ -50,6 +50,7 @@ export class SnapshotBridge {
       sort: state.selectedSort || undefined,
       sortDirection: state.selectedSortDirection,
       columns: this.columns(),
+      highlights: state.highlights.map((rule) => rule.query),
     };
     const key = JSON.stringify([
       params.query,
@@ -61,6 +62,7 @@ export class SnapshotBridge {
       params.sort,
       params.sortDirection,
       params.columns,
+      params.highlights,
     ]);
     const held = this.held?.key === key && this.held.rows.length ? this.held : undefined;
     this.pendingKey = key;

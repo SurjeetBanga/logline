@@ -16,6 +16,10 @@ All notable changes to Logline are documented in this file.
 
 - **Watch a saved search**: the eye icon beside a saved search, in the Logs panel's **Saved searches** and in the overview, counts the new logs that match it. The count shows in the status bar (` · 👁 N`) and in the overview; while the Logs panel is hidden, a notification offers **Show** or **Stop Watching**, at most every 10 minutes for each watched search. Showing the search starts its count again.
 
+- **Highlight rows**: **Highlights**, beside **Columns** in the Logs panel, colors the rows that match a search with a bar at their left edge and a faint tint, in one of six colors. Add a rule from the applied search, from a query typed in the panel, or by right-clicking a cell and choosing **Highlight value**; a row takes the color of the first rule that matches it, as the search box matches. Up to 8 rules are kept, and highlighting never hides a row.
+
+- **Pin rows**: **Pin** in the inspector, or **p** on a row, keeps an event in a **Pinned** strip above the table, whatever the filter or page. Choosing an entry opens it in the inspector, **×** unpins it, and the heading collapses the strip. Up to 50 pins are kept, and clearing the logs clears them.
+
 ### Fixes
 
 - **The row limit of a GitHub Actions or GitLab CI search is described**: `logline.logServiceMaxRows` also limits how many job-log lines one search of a GitHub Actions or GitLab CI connection keeps (the newest 1,000 that match, by default), and its description now says so. The usage reference also gains a table of every command and the range each numeric setting accepts.

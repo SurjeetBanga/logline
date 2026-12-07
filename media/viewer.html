@@ -500,6 +500,53 @@
               <div id="fieldList"></div>
             </div>
           </div>
+          <div class="popover-container columns-control">
+            <button
+              id="highlightsButton"
+              class="icon-button"
+              type="button"
+              aria-haspopup="true"
+              aria-expanded="false"
+              aria-controls="highlightsPanel"
+              aria-label="Highlights"
+              title="Highlights"
+            >
+              <svg
+                aria-hidden="true"
+                viewBox="0 0 16 16"
+                width="14"
+                height="14"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.4"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
+                <path d="M3 13.5l2.8-.6 7-7-2.2-2.2-7 7zM9.6 4.9l1.5 1.5M2.5 14.5h4" />
+              </svg>
+            </button>
+            <div id="highlightsPanel" class="popover fields-panel" hidden>
+              <div class="popover-heading">
+                <h3>Highlights</h3>
+                <button id="highlightAddSearch" type="button">Highlight this search</button>
+              </div>
+              <p class="popover-description">
+                Rows that match a search get its color. Searches match as in the search box, and the first one that
+                matches wins.
+              </p>
+              <div id="highlightList"></div>
+              <div class="highlight-form">
+                <input
+                  id="highlightInput"
+                  type="text"
+                  placeholder="Search to highlight"
+                  aria-label="Search to highlight"
+                />
+                <button id="highlightAdd" type="button">Add</button>
+              </div>
+              <p id="highlightMessage" class="highlight-message" role="status"></p>
+            </div>
+          </div>
         </div>
         <div class="view-bar-actions">
           <button id="updateButton" class="update-button" type="button" hidden>Update</button>
@@ -939,6 +986,12 @@
         <div class="content-split">
           <main class="views">
             <section id="logsView" class="view-panel logs-view" role="tabpanel" aria-labelledby="logsTab">
+              <div id="pinStrip" class="pin-strip" hidden>
+                <button id="pinToggle" class="pin-heading" type="button" aria-controls="pinList" aria-expanded="true">
+                  Pinned
+                </button>
+                <ul id="pinList" class="pin-list" aria-label="Pinned events"></ul>
+              </div>
               <section class="table-scroll" aria-label="Log events">
                 <table id="eventsTable">
                   <colgroup id="eventColumns"></colgroup>
@@ -1293,6 +1346,7 @@
       <div id="cellFilterLabel" class="cell-filter-label"></div>
       <button id="cellFilterInclude" type="button" role="menuitem" tabindex="-1">Include value</button>
       <button id="cellFilterExclude" type="button" role="menuitem" tabindex="-1">Exclude value</button>
+      <button id="cellFilterHighlight" type="button" role="menuitem" tabindex="-1">Highlight value</button>
       <p id="cellFilterReason" class="cell-filter-reason" hidden></p>
     </div>
     <footer id="statusBar" class="status-bar">

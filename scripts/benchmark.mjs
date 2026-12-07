@@ -1102,7 +1102,8 @@ timed('panel-rows', 'Build the 60 rows the Logs panel shows, with three field co
     { key: 'field:durationMs', label: 'durationMs' },
   ];
   const { buildRow } = createRows(
-    { selected: 30 },
+    // No highlight rules or pins, as a panel starts; a build from before them reads neither.
+    { selected: 30, highlights: [], pins: [] },
     () => columns,
     (event) => event.timestamp.slice(11, 19),
   );
@@ -1113,7 +1114,13 @@ timed('panel-refresh', 'Place 50 new rows after the 950 the Logs panel holds, 20
   const { SnapshotBridge } = await webview("export { SnapshotBridge } from './src/webview/bridge';");
   let requestId = 0;
   const api = { postMessage: (message) => (requestId = message.requestId) };
-  const state = { extraColumns: [], currentLevels: () => undefined, page: 0, selectedSortDirection: 'desc' };
+  const state = {
+    extraColumns: [],
+    currentLevels: () => undefined,
+    page: 0,
+    selectedSortDirection: 'desc',
+    highlights: [],
+  };
   const bridge = new SnapshotBridge(api, state, () => '');
   let next = 0;
   const page = (count) => Array.from({ length: count }, () => panelRow(++next));

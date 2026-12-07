@@ -104,3 +104,26 @@ test('hiding only Unclassified survives a reload, while a pre-1.8 "all levels" p
   state.checkedLevels.delete('trace');
   assert.equal(state.persist('').unclassifiedHidden, undefined);
 });
+
+test('highlight rules, pins, and the collapsed strip are persisted only when set, and checked when restored', () => {
+  assert.deepEqual(
+    Object.keys(new ViewerState().persist('')).filter((key) => /highlights|pins/.test(key)),
+    [],
+  );
+  const state = new ViewerState({
+    highlights: [
+      { query: 'a', color: 'blue' },
+      { query: 'b', color: 'nope' },
+    ] as never,
+    pins: [{ id: 1, level: 'info', message: 'm' }, { id: 'x' }] as never,
+    pinsCollapsed: true,
+  });
+  assert.deepEqual(state.highlights, [{ query: 'a', color: 'blue' }]);
+  assert.deepEqual(state.pins, [{ id: 1, level: 'info', message: 'm' }]);
+  assert.equal(state.pinsCollapsed, true);
+  const saved = state.persist('');
+  assert.deepEqual(saved.highlights, state.highlights);
+  assert.deepEqual(saved.pins, state.pins);
+  assert.equal(saved.pinsCollapsed, true);
+  assert.deepEqual(new ViewerState({ highlights: 'x' as never, pins: {} as never }).pins, []);
+});

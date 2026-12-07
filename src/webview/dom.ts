@@ -55,6 +55,11 @@ const BUTTONS = [
   'searchTools',
   'saveSearch',
   'fieldsButton',
+  'highlightsButton',
+  'highlightAddSearch',
+  'highlightAdd',
+  'cellFilterHighlight',
+  'pinToggle',
   'fieldsAll',
   'fieldsNone',
   'analyze',
@@ -167,6 +172,10 @@ const PLAIN = [
   'searchToolsPanel',
   'savedSearchList',
   'fieldsPanel',
+  'highlightsPanel',
+  'highlightList',
+  'highlightMessage',
+  'pinStrip',
   'fieldList',
   'analysisView',
   'analysisStatus',
@@ -251,6 +260,7 @@ const PLAIN = [
 ] as const;
 const INPUTS = [
   'search',
+  'highlightInput',
   'metricInput',
   'connectionNative',
   'connectionService',
@@ -270,7 +280,7 @@ const SELECTS = [
   'feedbackArea',
 ] as const;
 const DIALOGS = ['welcomeDialog', 'contextDialog', 'saveSearchDialog', 'feedbackDialog', 'aboutDialog'] as const;
-const ULISTS = ['metricSuggestions', 'connectionServices', 'fieldSuggestions'] as const;
+const ULISTS = ['pinList', 'metricSuggestions', 'connectionServices', 'fieldSuggestions'] as const;
 const FORMS = ['feedbackForm', 'saveSearchForm'] as const;
 const TABLE_ROWS = ['compareHead'] as const;
 const TABLES = ['aiCallsTable'] as const;
