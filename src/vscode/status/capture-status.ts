@@ -30,6 +30,8 @@ export interface CaptureStatusSources {
   enabled(): boolean;
   /** Filter the Logs panel and bring it into view. */
   showQuery(query: string): Promise<void>;
+  /** New logs that match watched saved searches. */
+  watched?(): number;
   memento: Pick<vscode.Memento, 'get' | 'update'>;
   entered?: () => void;
   nudged?: (step: NudgeStep) => void;
@@ -175,10 +177,13 @@ export class CaptureStatus implements vscode.Disposable {
       return;
     }
     const errors = this.errorIds.length;
-    this.item.text = statusText(retained, errors);
-    this.item.tooltip = errors
-      ? 'Logline captured errors. Click to see them in the Logs panel.'
-      : 'Logline is capturing logs. Click to search them in the Logs panel.';
+    const watched = this.sources.watched?.() ?? 0;
+    this.item.text = statusText(retained, errors) + (watched ? ` · $(eye) ${watched}` : '');
+    this.item.tooltip =
+      (errors
+        ? 'Logline captured errors. Click to see them in the Logs panel.'
+        : 'Logline is capturing logs. Click to search them in the Logs panel.') +
+      (watched ? `\n${watched} new log${watched === 1 ? '' : 's'} match your watched searches.` : '');
     this.item.show();
   }
 

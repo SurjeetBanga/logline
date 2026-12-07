@@ -45,6 +45,7 @@ const PANEL_REQUESTS: Partial<Record<ViewRequest['type'], PanelAction>> = {
   import: 'import',
   saveSearch: 'save_search',
   deleteSavedSearch: 'delete_saved_search',
+  watchSavedSearch: 'watch_search',
   clear: 'clear',
   removeSource: 'remove_source',
   removeRun: 'remove_run',
@@ -263,6 +264,10 @@ async function route(services: MessageServices, send: (message: HostMessage) => 
     }
     case 'deleteSavedSearch':
       searches.deleteSavedSearch(msg.id);
+      send({ type: 'searches', searches: { saved: searches.savedSearches() } });
+      return;
+    case 'watchSavedSearch':
+      searches.setWatch(msg.id, msg.watch);
       send({ type: 'searches', searches: { saved: searches.savedSearches() } });
       return;
     case 'autocomplete':

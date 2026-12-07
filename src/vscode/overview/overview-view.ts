@@ -18,7 +18,9 @@ export interface OverviewInput {
   /** Retained logs of a source. */
   events(serverId: string): number;
   connections: Pick<ConnectionView, 'sourceId' | 'label' | 'tailing'>[];
-  searches: Pick<SavedSearch, 'id' | 'name' | 'query'>[];
+  searches: Pick<SavedSearch, 'id' | 'name' | 'query' | 'watch'>[];
+  /** New matches of a watched search since it was last shown. */
+  matched?(id: string): number;
   sharing: { active: boolean; sources: number };
   agents: string[];
 }
@@ -65,7 +67,10 @@ export function overviewView(input: OverviewInput): OverviewView {
     })),
     local,
     connections,
-    searches: input.searches.map(({ id, name, query }) => ({ id, name, query })),
+    searches: input.searches.map(({ id, name, query, watch }) => {
+      const matched = watch ? (input.matched?.(id) ?? 0) : 0;
+      return { id, name, query, ...(watch ? { watch: true } : {}), ...(matched ? { matched } : {}) };
+    }),
     sharing: input.sharing,
     agents: input.agents,
   };

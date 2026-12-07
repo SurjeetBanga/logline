@@ -31,6 +31,16 @@ test('overviewRequest accepts the requests the page makes and nothing else', () 
   assert.deepEqual(overviewRequest({ type: 'showSource', id: 'a' }), { type: 'showSource', id: 'a' });
   assert.deepEqual(overviewRequest({ type: 'stopSource', id: 'a' }), { type: 'stopSource', id: 'a' });
   assert.deepEqual(overviewRequest({ type: 'applySearch', id: 'a' }), { type: 'applySearch', id: 'a' });
+  assert.deepEqual(overviewRequest({ type: 'watchSearch', id: 'a', watch: true }), {
+    type: 'watchSearch',
+    id: 'a',
+    watch: true,
+  });
+  assert.deepEqual(overviewRequest({ type: 'watchSearch', id: 'a', watch: 1 }), {
+    type: 'watchSearch',
+    id: 'a',
+    watch: false,
+  });
   assert.deepEqual(overviewRequest({ type: 'runStatus', area: 'Receiver' }), { type: 'runStatus', area: 'Receiver' });
   for (const bad of [
     undefined,
@@ -44,6 +54,8 @@ test('overviewRequest accepts the requests the page makes and nothing else', () 
     { type: 'showSource', id: '' },
     { type: 'stopSource', id: 'x'.repeat(1025) },
     { type: 'applySearch' },
+    { type: 'watchSearch', watch: true },
+    { type: 'watchSearch', id: '' },
     { type: 'runStatus', area: {} },
   ]) {
     assert.equal(overviewRequest(bad), undefined, JSON.stringify(bad));

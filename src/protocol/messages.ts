@@ -81,6 +81,7 @@ export type ViewRequest =
   | ({ type: 'copyFiltered' } & Filter)
   | ({ type: 'saveSearch'; name?: string } & Filter)
   | { type: 'deleteSavedSearch'; id: string }
+  | { type: 'watchSavedSearch'; id: string; watch: boolean }
   | { type: 'autocomplete'; input?: string; serverId?: string }
   | { type: 'context'; id: number }
   | { type: 'details' | 'copy'; id: number; target?: 'main' | 'context' }
@@ -521,6 +522,10 @@ export function parseViewRequest(value: unknown): ViewRequest | undefined {
     case 'deleteSavedSearch': {
       const id = string('id');
       return id === undefined ? undefined : { type: msg.type, id };
+    }
+    case 'watchSavedSearch': {
+      const id = string('id');
+      return id === undefined ? undefined : { type: msg.type, id, watch: msg.watch === true };
     }
     case 'autocomplete':
       return { type: msg.type, input: string('input')?.slice(0, 256), serverId: filter.serverId };

@@ -26,7 +26,15 @@ function controller() {
     showSource: record('showSource', Promise.resolve()),
     stop: record('stop'),
     applySearch: record('applySearch', Promise.resolve()),
-    searches: { savedSearches: () => [{ id: 's1' }] },
+    searches: {
+      savedSearches: () => [{ id: 's1' }],
+      setWatch: (id: string, watch: boolean) => {
+        calls.push(`setWatch:${id}:${watch}`);
+        return id === 's1';
+      },
+    },
+    notifications: { notify: record('notify') },
+    usage: { panelAction: record('panelAction') },
   } as any;
   return { object, calls };
 }
@@ -60,6 +68,23 @@ test('a saved search is applied only when it exists', async () => {
   assert.deepEqual(calls, []);
   await runOverviewRequest(object, { type: 'applySearch', id: 's1' });
   assert.deepEqual(calls, ['applySearch:s1']);
+});
+
+test('applying a saved search marks its watch as seen', async () => {
+  const { object, calls } = controller();
+  const watches = { count: () => 0, seen: (id: string) => void calls.push(`seen:${id}`) };
+  await runOverviewRequest(object, { type: 'applySearch', id: 'nope' }, watches);
+  await runOverviewRequest(object, { type: 'applySearch', id: 's1' }, watches);
+  assert.deepEqual(calls, ['seen:s1', 'applySearch:s1']);
+});
+
+test('watching a saved search is counted and announced only when it exists', async () => {
+  const { object, calls } = controller();
+  await runOverviewRequest(object, { type: 'watchSearch', id: 'nope', watch: true });
+  assert.deepEqual(calls, ['setWatch:nope:true']);
+  calls.length = 0;
+  await runOverviewRequest(object, { type: 'watchSearch', id: 's1', watch: true });
+  assert.deepEqual(calls, ['setWatch:s1:true', 'panelAction:watch_search', 'notify']);
 });
 
 test('a Status fix runs only when Show Status offers it now', async () => {

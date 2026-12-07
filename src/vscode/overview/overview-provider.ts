@@ -40,6 +40,8 @@ export function overviewRequest(message: unknown): OverviewRequest | undefined {
     case 'stopSource':
     case 'applySearch':
       return id(request.id) ? { type: request.type, id: request.id } : undefined;
+    case 'watchSearch':
+      return id(request.id) ? { type: 'watchSearch', id: request.id, watch: request.watch === true } : undefined;
     case 'runStatus':
       return id(request.area) ? { type: 'runStatus', area: request.area } : undefined;
     default:
