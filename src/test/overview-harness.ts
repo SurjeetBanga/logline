@@ -38,6 +38,8 @@ export const view = (extra: Partial<OverviewView> = {}): OverviewView => ({
 });
 
 export function setup(saved?: Partial<OverviewState>) {
+  const clock = { now: NOW };
+  const ticks: (() => void)[] = [];
   const posted: OverviewRequest[] = [];
   const saves: OverviewState[] = [];
   const document = Object.assign(new Element(), {
@@ -57,7 +59,8 @@ export function setup(saved?: Partial<OverviewState>) {
     { post: (message) => posted.push(message), save: (state) => saves.push(state) },
     saved,
     document as never,
-    () => NOW,
+    () => clock.now,
+    (run) => ticks.push(run),
   );
   const all = (node: Element = root): Element[] => [node, ...node.children.flatMap((child) => all(child))];
   const key = (name: string) => all().find((node) => node.dataset.key === name)!;
@@ -73,5 +76,10 @@ export function setup(saved?: Partial<OverviewState>) {
     return prevented;
   };
   const focused = () => (document.activeElement as Element | undefined)?.dataset.key;
-  return { overview, root, posted, saves, key, keys, texts, click, press, focused, all, document };
+  /** Moves the clock on, and fires the timer once. */
+  const tick = (ms = 30_000) => {
+    clock.now += ms;
+    for (const run of ticks) run();
+  };
+  return { overview, root, posted, saves, key, keys, texts, click, press, focused, all, document, tick };
 }

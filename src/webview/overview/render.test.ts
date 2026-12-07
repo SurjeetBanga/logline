@@ -137,6 +137,14 @@ test('there are no saved searches or watches', () => {
   assert.ok(!texts().includes('Saved searches'));
 });
 
+test('with nothing captured, AI usage is still shown under the first-run block', () => {
+  const { overview, key, keys } = setup();
+  overview.render(view({ logs: 0, errors: 0, local: [], connections: [] }));
+  assert.ok(key('section:ai'));
+  assert.ok(keys().includes('first:captureTerminals'));
+  assert.equal(key('section:sources'), undefined);
+});
+
 test('with nothing captured, it offers three ways to start', () => {
   const { overview, texts, click, posted, key } = setup();
   overview.render(view({ logs: 0, errors: 0, local: [], connections: [] }));

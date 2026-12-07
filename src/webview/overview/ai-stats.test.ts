@@ -25,10 +25,16 @@ test('ages are one short unit', () => {
   assert.equal(ageText(NOW - 4 * 86_400_000, NOW), '4d');
 });
 
-test('a reset shows the time within a day, and the date after', () => {
-  assert.match(resetText(NOW + 3600_000, NOW), /^Resets at \d/);
-  assert.match(resetText(NOW + 3 * 86_400_000, NOW), /^Resets \w+/);
-  assert.ok(!resetText(NOW + 3 * 86_400_000, NOW).startsWith('Resets at'));
+test('a reset says today, tomorrow, a weekday, or a date, by the local calendar', () => {
+  const at = (day: number, hour: number) => new Date(2026, 0, day, hour).getTime();
+  const now = at(15, 22);
+  const time = (value: number) => new Date(value).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+  assert.equal(resetText(at(15, 23), now), `Resets at ${time(at(15, 23))}`);
+  assert.equal(resetText(at(16, 9), now), `Resets tomorrow at ${time(at(16, 9))}`);
+  const weekday = new Date(at(18, 9)).toLocaleDateString(undefined, { weekday: 'short' });
+  assert.equal(resetText(at(18, 9), now), `Resets ${weekday} at ${time(at(18, 9))}`);
+  const date = new Date(at(25, 9)).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+  assert.equal(resetText(at(25, 9), now), `Resets ${date} at ${time(at(25, 9))}`);
 });
 
 test('a bar is a share of the largest, and at least 2% when there is something', () => {
@@ -70,7 +76,7 @@ test('Codex shows its limit with a meter and when it resets', () => {
   overview.render(view());
   assert.ok(texts().includes('Codex · 5h'));
   assert.ok(texts().includes('38%'));
-  assert.ok(texts().some((value) => value.startsWith('Resets at')));
+  assert.ok(texts().some((value) => value.startsWith('Resets ')));
   const bar = all().find((node) => node.attributes['aria-label'] === 'Codex 5h limit used')!;
   assert.equal(bar.attributes['aria-valuenow'], '38');
   assert.equal(bar.className, 'meter');
@@ -154,14 +160,14 @@ test('sharing on stops, off shares, and the agents that read are named', () => {
   const { overview, click, posted, texts } = setup();
   overview.render(view({ ai: ai({ sharing: { active: true, sources: 1 }, agents: ['Claude Code', 'Cursor'] }) }));
   assert.ok(texts().includes('On · 1 source'));
-  assert.ok(texts().includes('Stop'));
+  assert.ok(texts().includes('Stop sharing'));
   assert.ok(texts().includes('Read by Claude Code') && texts().includes('Read by Cursor'));
   click('share');
   overview.render(view({ ai: ai({ sharing: { active: true, sources: 3 } }) }));
   assert.ok(texts().includes('On · 3 sources'));
   overview.render(view({ ai: ai({ sharing: { active: false, sources: 0 }, agents: [] }) }));
   assert.ok(texts().includes('Not sharing'));
-  assert.ok(texts().includes('Share'));
+  assert.ok(texts().includes('Share with agent'));
   assert.ok(!texts().some((value) => value.startsWith('Read by')));
   click('share');
   assert.deepEqual(posted, [
@@ -566,4 +572,52 @@ test('bars compare with the largest of all the matches, not only the shown', () 
   click('sessions-more');
   assert.equal(width('s0'), `${barPercent(1000, 23_000)}%`);
   assert.equal(width('s22'), '100%');
+});
+
+test('ages and the Active count follow the clock, redrawing only when they would read differently', () => {
+  const { overview, texts, key, click, tick } = setup();
+  overview.render(view({ ai: ai({ sessions: [session('a', 5, { lastAt: NOW - 5_000 })] }) }));
+  const first = key('session:a');
+  assert.ok(texts().includes('now'));
+  assert.ok(texts().includes('Active · 1'));
+  tick(10_000);
+  assert.equal(key('session:a'), first, 'nothing read differently, so nothing was drawn');
+  tick(120_000);
+  assert.ok(texts().includes('2m'));
+  assert.ok(!texts().includes('now'));
+  tick(ACTIVE_MS);
+  assert.ok(texts().includes('Active · 0'));
+  click('sessions-live');
+  assert.ok(texts().includes('No sessions match'));
+});
+
+test('the clock does not redraw under a search being typed in or an open menu', () => {
+  const { overview, texts, key, click, tick, document } = setup();
+  overview.render(view({ ai: ai({ sessions: [session('a', 5, { lastAt: NOW - 5_000 })] }) }));
+  click('sessions-search');
+  const input = key('sessions-search-input');
+  document.activeElement = input;
+  tick(120_000);
+  assert.ok(texts().includes('now'), 'still the old text');
+  assert.equal(key('sessions-search-input'), input);
+  document.activeElement = undefined;
+  click('sessions-filter');
+  assert.ok(texts().includes('2m'), 'opening the menu drew at the time of the press');
+  tick(120_000);
+  assert.ok(texts().includes('2m'), 'not drawn again under the open menu');
+  click('sessions-filter');
+  assert.ok(texts().includes('4m'));
+});
+
+test('closing the sessions search with its button drops the query', () => {
+  const { click, key, order, saves } = withSessions();
+  click('sessions-search');
+  const input = key('sessions-search-input');
+  input.value = 'RETRIES';
+  input.listeners.get('input')!();
+  assert.deepEqual(order(), ['session:b']);
+  click('sessions-search');
+  assert.equal(key('sessions-search-input'), undefined);
+  assert.equal(order().length, 4);
+  assert.equal(saves.at(-1)!.sessionsQuery, '');
 });

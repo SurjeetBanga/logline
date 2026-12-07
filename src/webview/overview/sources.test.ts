@@ -205,6 +205,20 @@ test('search narrows by label, closes with Escape, and returns focus', () => {
   assert.equal(key('search-input'), undefined, 'the button toggles it');
 });
 
+test('closing the sources search with its button drops the query', () => {
+  const { overview, key, click, saves } = setup();
+  overview.render(view());
+  click('search');
+  const input = key('search-input');
+  input.value = 'NPM';
+  input.listeners.get('input')!();
+  assert.equal(key('source:b'), undefined);
+  click('search');
+  assert.equal(key('search-input'), undefined);
+  assert.ok(key('source:b'));
+  assert.equal(saves.at(-1)!.query, '');
+});
+
 test('a saved query opens the search', () => {
   const { overview, key } = setup({ query: 'app' });
   overview.render(view());

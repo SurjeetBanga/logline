@@ -1,5 +1,5 @@
 import type { OverviewCommand, OverviewView } from '../../protocol/overview';
-import { aiStats } from './ai-stats';
+import { aiStats, timeSignature } from './ai-stats';
 import {
   findKey,
   makeDom,
@@ -22,12 +22,17 @@ import { sourcesSection } from './sources';
 export { shortBytes, shortCount, parseState };
 export type { OverviewHost, OverviewState, SourceTab, SourceGroup, SessionSort } from './dom';
 
+/** How often the ages are checked against the clock. */
+export const TICK_MS = 30_000;
+
 export function createOverview(
   root: HTMLElement,
   host: OverviewHost,
   saved?: Partial<OverviewState>,
   doc = document,
   now: () => number = Date.now,
+  /** Calls `run` every `ms`; the page's timer unless a test brings its own. */
+  every: (run: () => void, ms: number) => void = (run, ms) => void setInterval(run, ms),
 ) {
   const state = parseState(saved);
   const ui: OverviewUi = {
@@ -39,6 +44,8 @@ export function createOverview(
     sessionsFilterKey: '',
   };
   let view: OverviewView | undefined;
+  /** What the time-dependent text said when it was last drawn. */
+  let drawnAt = '';
 
   const ctx: Ctx = {
     root,
@@ -154,13 +161,26 @@ export function createOverview(
     const empty = view.logs === 0 && view.local.length === 0 && view.connections.length === 0;
     const sessionsListed = view.ai.sessionsEnabled && view.ai.sessions.length > 0;
     const sessionsHidden = !sessionsListed || state.collapsedGroups.includes('ai:Sessions');
-    if (empty || (ui.menu === 'sessions' && sessionsHidden)) ui.menu = false;
-    root.replaceChildren(...(empty ? [firstRun()] : [capture(view), sourcesSection(ctx, view), aiStats(ctx, view.ai)]));
+    if ((empty && ui.menu === 'sources') || (ui.menu === 'sessions' && sessionsHidden)) ui.menu = false;
+    root.replaceChildren(
+      ...(empty
+        ? [firstRun(), aiStats(ctx, view.ai)]
+        : [capture(view), sourcesSection(ctx, view), aiStats(ctx, view.ai)]),
+    );
+    drawnAt = timeSignature(view.ai, now());
     watchOutside();
     if (focusKey) findKey(root, focusKey)?.focus({ preventScroll: true });
     if (scroller) scroller.scrollTop = scrollTop;
     placeMenu(root, ui);
   }
+  // Ages, the active count, and a reset's wording move with the clock, but the host posts only when the view
+  // changes: draw again when they would read differently, never under a search being typed in or an open menu.
+  every(() => {
+    if (!view || ui.menu) return;
+    const focused = doc.activeElement as HTMLElement | null;
+    if (focused && root.contains(focused) && focused.dataset?.key?.endsWith('-input')) return;
+    if (timeSignature(view.ai, now()) !== drawnAt) draw();
+  }, TICK_MS);
   const win = doc.defaultView;
   win?.addEventListener('scroll', () => placeMenu(root, ui), { passive: true });
   win?.addEventListener('resize', () => placeMenu(root, ui));

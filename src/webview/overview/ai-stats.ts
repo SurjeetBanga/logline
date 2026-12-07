@@ -17,12 +17,16 @@ export function ageText(lastAt: number, now: number): string {
   return `${Math.floor(elapsed / DAY)}d`;
 }
 
-/** When a limit resets: the time of day within a day, else the date as well. */
+/** When a limit resets: the time on the same day, else tomorrow, a weekday within a week, or the date, with the time. */
 export function resetText(resetsAt: number, now: number): string {
   const at = new Date(resetsAt);
-  const time = { hour: 'numeric', minute: '2-digit' } as const;
-  if (Math.abs(resetsAt - now) <= DAY) return `Resets at ${at.toLocaleTimeString(undefined, time)}`;
-  return `Resets ${at.toLocaleString(undefined, { month: 'short', day: 'numeric', ...time })}`;
+  const time = at.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+  const midnight = (date: Date) => new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
+  const days = Math.round((midnight(at) - midnight(new Date(now))) / DAY);
+  if (days === 0) return `Resets at ${time}`;
+  if (days === 1) return `Resets tomorrow at ${time}`;
+  if (days > 1 && days < 7) return `Resets ${at.toLocaleDateString(undefined, { weekday: 'short' })} at ${time}`;
+  return `Resets ${at.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })} at ${time}`;
 }
 
 /**
@@ -62,6 +66,19 @@ export function filterSessions(
   if (filter.sessionsSort === 'tokens')
     shown.sort((a, b) => sessionTotal(b) - sessionTotal(a) || (b.lastAt ?? 0) - (a.lastAt ?? 0));
   return shown;
+}
+
+/** Everything the section says that depends on the clock, to tell whether a redraw would change it. */
+export function timeSignature(ai: OverviewAi, now: number): string {
+  return JSON.stringify([
+    ai.codexOn && ai.codex ? resetText(ai.codex.resetsAt, now) : '',
+    ai.sessionsEnabled
+      ? ai.sessions.map((session) => [
+          session.lastAt === undefined ? '' : ageText(session.lastAt, now),
+          isActive(session, now),
+        ])
+      : [],
+  ]);
 }
 
 export function aiStats(ctx: Ctx, ai: OverviewAi) {
@@ -117,7 +134,7 @@ export function aiStats(ctx: Ctx, ai: OverviewAi) {
   const { active, sources } = ai.sharing;
   const share = linkButton(
     'share',
-    active ? 'Stop' : 'Share',
+    active ? 'Stop sharing' : 'Share with agent',
     ctx.command(active ? 'stopSharing' : 'shareWithAgent'),
     'button small secondary',
   );

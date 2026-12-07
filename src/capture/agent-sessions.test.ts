@@ -518,6 +518,32 @@ test('after a clear, a run counts only what its session did since, and old lines
   }
 });
 
+test('session stats leave out an idle session that Clear logs removed, and keep a running one', async () => {
+  const t = setup(true);
+  try {
+    writeFileSync(t.claudeFile(), t.jsonl(...claudeSession(t.folder)));
+    await t.capture.poll();
+    assert.equal(t.capture.sessionStats().length, 1);
+    t.clock.now += AGENT_IDLE_MS + 1000;
+    await t.capture.poll();
+    t.registry.clearCompleted();
+    t.capture.cleared();
+    assert.deepEqual(t.capture.sessionStats(), []);
+  } finally {
+    t.cleanup();
+  }
+  const running = setup(true);
+  try {
+    writeFileSync(running.claudeFile(), running.jsonl(...claudeSession(running.folder)));
+    await running.capture.poll();
+    running.registry.clearCompleted();
+    running.capture.cleared();
+    assert.equal(running.capture.sessionStats().length, 1);
+  } finally {
+    running.cleanup();
+  }
+});
+
 test('an ended session that a clear removed is listed again when it resumes', async () => {
   const t = setup(true);
   try {

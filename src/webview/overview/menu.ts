@@ -96,6 +96,11 @@ export function search(ctx: Ctx, options: SearchOptions): { button: HTMLElement;
   const button = tool(ctx, { key, title: label, label, pressed: open }, svg('icon', ...icons.search));
   button.addEventListener('click', () => {
     ctx.ui[flag] = !ctx.ui[flag];
+    // Closing the search drops its query, as Escape does, so nothing stays narrowed by a hidden input.
+    if (!ctx.ui[flag]) {
+      options.onClear();
+      ctx.persist();
+    }
     ctx.draw();
     if (ctx.ui[flag]) findKey(ctx.root, `${key}-input`)?.focus();
   });

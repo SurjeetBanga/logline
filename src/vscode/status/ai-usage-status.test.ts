@@ -213,3 +213,29 @@ test('the latest usage is given with what is turned on, and listeners hear a rea
   assert.equal(heard, 4);
   status.dispose();
 });
+
+test('turning Claude Code or Codex usage on also turns AI usage on when it is off', async () => {
+  const claude = { tokens: 0, cachedShare: 0 };
+  const { status, run } = setup({ tokens: 0, limits: [] }, false, claude);
+  settings.set('logline.aiUsage.enabled', false);
+  fake.messages.answer = 'Show Usage';
+  await run('logline.enableClaudeUsage');
+  assert.equal(settings.get('logline.aiUsage.claude'), true);
+  assert.equal(settings.get('logline.aiUsage.enabled'), true);
+  settings.set('logline.aiUsage.enabled', false);
+  await run('logline.enableCodexUsage');
+  assert.equal(settings.get('logline.aiUsage.codex'), true);
+  assert.equal(settings.get('logline.aiUsage.enabled'), true);
+  status.dispose();
+});
+
+test('turning on Claude Code usage with nothing read yet is still announced', async () => {
+  const { status } = setup({ tokens: 0, limits: [] }, false, { tokens: 0, cachedShare: 0 });
+  await status.refresh();
+  let heard = 0;
+  status.onDidRead(() => heard++);
+  settings.set('logline.aiUsage.claude', true);
+  await status.refresh();
+  assert.equal(heard, 1);
+  status.dispose();
+});
