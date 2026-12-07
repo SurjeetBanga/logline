@@ -75,7 +75,7 @@ test('filters combine: running, hidden kinds, and the search', () => {
 test('local sources are grouped by kind, with counts, running first as given', () => {
   const { overview, keys, texts, key } = setup();
   overview.render(view());
-  const order = keys().filter((name) => /^(group|source):/.test(name));
+  const order = keys().filter((name) => /^(group|source):/.test(name) && !name.startsWith('group:ai:'));
   assert.deepEqual(order, [
     'group:Terminals',
     'source:t',
@@ -110,7 +110,7 @@ test('a group can be folded, and stays so', () => {
 test('with no grouping the list is flat', () => {
   const { overview, keys } = setup({ group: 'none' });
   overview.render(view());
-  assert.ok(!keys().some((name) => name.startsWith('group:')));
+  assert.ok(!keys().some((name) => name.startsWith('group:') && !name.startsWith('group:ai:')));
   assert.equal(keys().filter((name) => name.startsWith('source:')).length, 4);
 });
 
@@ -274,7 +274,7 @@ test('a radio sets the state, saves, closes the menu, and returns focus to its b
   assert.equal(key('menu'), undefined);
   assert.equal(saves.at(-1)!.group, 'none');
   assert.equal(focused(), 'groupby');
-  assert.ok(!keys().some((name) => name.startsWith('group:')));
+  assert.ok(!keys().some((name) => name.startsWith('group:') && !name.startsWith('group:ai:')));
   assert.equal(key('groupby').attributes['aria-label'], 'Group by: None');
   click('filter');
   click('menu:show:running');

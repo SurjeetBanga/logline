@@ -35,6 +35,8 @@ export function createOverview(
     opener: 'filter',
     searchOpen: state.query !== '',
     sessionsSearchOpen: state.sessionsQuery !== '',
+    sessionsShown: 5,
+    sessionsFilterKey: '',
   };
   let view: OverviewView | undefined;
 
@@ -151,7 +153,8 @@ export function createOverview(
     const scrollTop = scroller?.scrollTop ?? 0;
     const empty = view.logs === 0 && view.local.length === 0 && view.connections.length === 0;
     const sessionsListed = view.ai.sessionsEnabled && view.ai.sessions.length > 0;
-    if (empty || (ui.menu === 'sessions' && !sessionsListed)) ui.menu = false;
+    const sessionsHidden = !sessionsListed || state.collapsedGroups.includes('ai:Sessions');
+    if (empty || (ui.menu === 'sessions' && sessionsHidden)) ui.menu = false;
     root.replaceChildren(...(empty ? [firstRun()] : [capture(view), sourcesSection(ctx, view), aiStats(ctx, view.ai)]));
     watchOutside();
     if (focusKey) findKey(root, focusKey)?.focus({ preventScroll: true });

@@ -1,6 +1,6 @@
 import type { OverviewSource, OverviewView } from '../../protocol/overview';
 import type { SourceKind } from '../../core/types';
-import { chevron, section, shortCount, type Child, type Ctx } from './dom';
+import { groupHeader, section, shortCount, type Child, type Ctx } from './dom';
 import { filterButton, icons, menu as popupMenu, search, tool, toggleMenu, type MenuEntry } from './menu';
 
 // The Sources section: a Local and a Connections list, a toolbar to narrow and group it, and the menu behind it.
@@ -176,26 +176,7 @@ export function sourcesSection(ctx: Ctx, view: OverviewView) {
     if (!byKind || state.group === 'none') return el('div', 'rows flat', ...shown.map(sourceRow));
     const children: Child[] = [];
     for (const group of groupSources(shown)) {
-      const open = !state.collapsedGroups.includes(group.name);
-      const header = keyed(
-        el(
-          'button',
-          'group',
-          chevron(dom),
-          text('grow', group.name),
-          text('section-badge', String(group.items.length)),
-        ),
-        `group:${group.name}`,
-      );
-      header.setAttribute('aria-expanded', String(open));
-      header.classList.toggle('collapsed', !open);
-      header.addEventListener('click', () => {
-        state.collapsedGroups = open
-          ? [...state.collapsedGroups, group.name]
-          : state.collapsedGroups.filter((name) => name !== group.name);
-        ctx.persist();
-        ctx.draw();
-      });
+      const { header, open } = groupHeader(ctx, group.name, group.name, String(group.items.length));
       children.push(header);
       if (open) children.push(...group.items.map(sourceRow));
     }

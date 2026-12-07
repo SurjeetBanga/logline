@@ -265,8 +265,7 @@ button.row:active,
 /* Text of a quieter colour, and the labels that open each part of a section. */
 .muted,
 .note,
-.empty,
-.sub-note {
+.empty {
   color: var(--vscode-descriptionForeground);
 }
 .errors {
@@ -285,16 +284,6 @@ button.row:active,
   text-transform: uppercase;
   letter-spacing: 0.04em;
   color: var(--vscode-sideBarSectionHeader-foreground, var(--vscode-foreground));
-}
-.sub-split {
-  display: flex;
-  justify-content: space-between;
-  gap: 8px;
-}
-.sub-note {
-  font-weight: 400;
-  text-transform: none;
-  letter-spacing: 0;
 }
 .kv {
   display: flex;
@@ -465,6 +454,9 @@ button.row:active,
 }
 .group:hover {
   background: var(--vscode-list-hoverBackground);
+}
+.group-body {
+  padding-left: 12px;
 }
 .group.collapsed .chevron {
   transform: none;

@@ -171,6 +171,15 @@ for (const width of [170, 220, 420]) {
     await page.getByRole('button', { name: /Sources/ }).click();
     await fits('Sources collapsed');
     await page.getByRole('button', { name: /Sources/ }).click();
+    // The Sessions group folds and opens again, with no sideways scroll either way.
+    const sessionsGroup = page.getByRole('button', { name: /^Sessions/ });
+    await sessionsGroup.click();
+    await expect(sessionsGroup).toHaveAttribute('aria-expanded', 'false');
+    await expect(page.getByRole('button', { name: 'Filter sessions' })).toHaveCount(0);
+    await fits('Sessions collapsed');
+    await sessionsGroup.click();
+    await expect(page.getByRole('button', { name: 'Filter sessions' })).toBeVisible();
+    await fits('Sessions expanded');
 
     await page.getByRole('button', { name: /^npm run dev \d/ }).click();
     expect(await posted()).toContainEqual({ type: 'showSource', id: 'a' });

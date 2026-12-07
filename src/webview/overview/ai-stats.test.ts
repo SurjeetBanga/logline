@@ -95,17 +95,15 @@ test('Agent sessions in the header opens them', () => {
 test('sessions off offers to show them; on with none says so', () => {
   const { overview, click, posted, texts, all } = setup();
   overview.render(view({ ai: ai({ sessionsEnabled: false }) }));
-  assert.ok(!texts().includes('Tokens'));
   click('show-sessions');
   assert.deepEqual(posted, [{ type: 'command', command: 'showAgentSessions' }]);
   overview.render(view({ ai: ai({ sessionsEnabled: true, sessions: [] }) }));
   assert.ok(texts().includes('No agent sessions in this workspace yet'));
-  assert.ok(!texts().includes('Tokens'));
   assert.ok(!all().some((node) => node.className === 'session'));
 });
 
 test('each session shows its title, total, bar, what it did, and age, and opens', () => {
-  const { overview, key, posted, click, all, texts } = setup();
+  const { overview, key, posted, click, all } = setup();
   overview.render(
     view({
       ai: ai({
@@ -127,7 +125,6 @@ test('each session shows its title, total, bar, what it did, and age, and opens'
       }),
     }),
   );
-  assert.ok(texts().includes('Tokens'));
   const big = key('session:big');
   assert.equal(big.title, 'Title big\nIn 800k · Out 300k · Cached 2M\nopus');
   assert.equal(key('session:small').title, 'Title small\nIn 1k · Out 100 · Cached 0');
@@ -420,4 +417,153 @@ test('session state is read defensively', () => {
     [good.hiddenAgents, good.sessionsActive, good.sessionsSort, good.sessionsQuery],
     [['Codex'], true, 'tokens', 'q'],
   );
+});
+
+const many = (count: number) =>
+  Array.from({ length: count }, (_, index) => session(`s${index}`, 1000 * (index + 1), { lastAt: NOW - index * 1000 }));
+const ids = (keys: string[]) => keys.filter((name) => name.startsWith('session:'));
+
+test('Today, Sessions, and Sharing are group headers like the Sources groups', () => {
+  const { overview, key, keys } = setup();
+  overview.render(view({ ai: ai({ sessions: many(3) }) }));
+  for (const name of ['Today', 'Sessions', 'Sharing']) {
+    const header = key(`group:ai:${name}`);
+    assert.equal(header.className, 'group');
+    assert.equal(header.attributes['aria-expanded'], 'true');
+    assert.equal(header.children[0].className, 'chevron');
+  }
+  assert.equal(key('group:ai:Today').children.length, 2, 'Today has no badge');
+  assert.equal(key('group:ai:Sharing').children.length, 2, 'Sharing has no badge');
+  assert.equal(key('group:ai:Sessions').children[2].textContent, '3');
+  assert.ok(keys().includes('sessions-filter'));
+});
+
+test('the Sessions badge is left out while sessions are off', () => {
+  const { overview, key } = setup();
+  overview.render(view({ ai: ai({ sessionsEnabled: false }) }));
+  assert.equal(key('group:ai:Sessions').children.length, 2);
+});
+
+test('the Sessions badge counts the sessions the filters leave', () => {
+  const { overview, key, click } = setup({ sessionsActive: true });
+  const old = many(3).map((item, index) => (index > 0 ? { ...item, lastAt: NOW - 3_600_000 } : item));
+  overview.render(view({ ai: ai({ sessions: old }) }));
+  assert.equal(key('group:ai:Sessions').children[2].textContent, '1');
+  click('sessions-live');
+  assert.equal(key('group:ai:Sessions').children[2].textContent, '3');
+});
+
+test('each AI group folds what is under it, and the fold is saved and read back', () => {
+  const { overview, key, click, saves, texts } = setup();
+  overview.render(view({ ai: ai({ sessions: many(3) }) }));
+  click('group:ai:Today');
+  assert.deepEqual(saves.at(-1)!.collapsedGroups, ['ai:Today']);
+  assert.equal(key('group:ai:Today').attributes['aria-expanded'], 'false');
+  assert.ok(!texts().includes('1.4M tok'));
+  click('group:ai:Sessions');
+  assert.equal(key('session:s0'), undefined);
+  assert.equal(key('sessions-filter'), undefined);
+  assert.equal(key('sessions-search'), undefined);
+  click('group:ai:Sharing');
+  assert.equal(key('share'), undefined);
+  const saved = saves.at(-1)!;
+  assert.deepEqual(saved.collapsedGroups, ['ai:Today', 'ai:Sessions', 'ai:Sharing']);
+  const again = setup(parseState(saved));
+  again.overview.render(view({ ai: ai({ sessions: many(3) }) }));
+  assert.equal(again.key('group:ai:Sessions').attributes['aria-expanded'], 'false');
+  assert.equal(again.key('session:s0'), undefined);
+  again.click('group:ai:Sessions');
+  assert.ok(again.key('session:s0'));
+});
+
+test('folding Sessions closes its open menu', () => {
+  const { overview, key, click } = setup();
+  overview.render(view({ ai: ai({ sessions: many(3) }) }));
+  click('sessions-filter');
+  assert.ok(key('sessions-menu'));
+  click('group:ai:Sessions');
+  assert.equal(key('sessions-menu'), undefined);
+  click('group:ai:Sessions');
+  assert.equal(key('sessions-menu'), undefined);
+});
+
+test('an AI group does not share a key or a fold with a Sources group of the same name', () => {
+  const { overview, key, click, saves } = setup({ collapsedGroups: ['Files'] });
+  overview.render(
+    view({
+      ai: ai({ sessions: many(1) }),
+      local: [{ id: 'f', label: 'a.log', kind: 'file', running: false, events: 1 }],
+    }),
+  );
+  assert.equal(key('group:ai:Sessions').attributes['aria-expanded'], 'true');
+  click('group:ai:Today');
+  assert.equal(key('group:Files').attributes['aria-expanded'], 'false');
+  assert.deepEqual(saves.at(-1)!.collapsedGroups, ['Files', 'ai:Today']);
+});
+
+test('the sessions list shows five, then ten more each time, then fewer', () => {
+  const { overview, keys, key, click, focused, texts } = setup();
+  overview.render(view({ ai: ai({ sessions: many(23) }) }));
+  assert.equal(ids(keys()).length, 5);
+  assert.ok(texts().includes('Show 10 more'));
+  click('sessions-more');
+  assert.equal(ids(keys()).length, 15);
+  assert.equal(focused(), 'sessions-more');
+  assert.ok(texts().includes('Show 8 more'));
+  click('sessions-more');
+  assert.equal(ids(keys()).length, 23);
+  assert.equal(key('sessions-more'), undefined);
+  assert.equal(focused(), 'sessions-fewer');
+  assert.ok(texts().includes('Show fewer'));
+  click('sessions-fewer');
+  assert.equal(ids(keys()).length, 5);
+  assert.equal(focused(), 'sessions-more');
+  assert.equal(key('sessions-fewer'), undefined);
+});
+
+test('five or fewer sessions have no Show more or Show fewer', () => {
+  const { overview, key } = setup();
+  overview.render(view({ ai: ai({ sessions: many(5) }) }));
+  assert.equal(key('sessions-more'), undefined);
+  assert.equal(key('sessions-fewer'), undefined);
+});
+
+test('a changed filter, sort, or search starts the list at five again', () => {
+  const { overview, keys, click, key } = setup();
+  overview.render(view({ ai: ai({ sessions: many(23) }) }));
+  click('sessions-more');
+  assert.equal(ids(keys()).length, 15);
+  click('sessions-filter');
+  click('sessions-menu:sort:tokens');
+  assert.equal(ids(keys()).length, 5);
+  click('sessions-more');
+  click('sessions-live');
+  click('sessions-live');
+  assert.equal(ids(keys()).length, 5, 'Active on and off is a change too');
+  assert.ok(key('sessions-more'));
+});
+
+test('a search starts the list at five again', () => {
+  const { overview, keys, click, key } = setup();
+  overview.render(view({ ai: ai({ sessions: many(23) }) }));
+  click('sessions-more');
+  assert.equal(ids(keys()).length, 15);
+  click('sessions-search');
+  const input = key('sessions-search-input');
+  input.value = 'Title';
+  input.listeners.get('input')!();
+  assert.equal(ids(keys()).length, 5);
+});
+
+test('bars compare with the largest of all the matches, not only the shown', () => {
+  const { overview, key, click } = setup();
+  const list = many(23);
+  overview.render(view({ ai: ai({ sessions: list }) }));
+  const width = (id: string) => String(key(`session:${id}`).children[1].children[0].style.width);
+  // Recent order: s0 first with 1000 tokens, the largest, s22 with 23000, is not shown.
+  assert.equal(width('s0'), `${barPercent(1000, 23_000)}%`);
+  click('sessions-more');
+  click('sessions-more');
+  assert.equal(width('s0'), `${barPercent(1000, 23_000)}%`);
+  assert.equal(width('s22'), '100%');
 });

@@ -43,6 +43,10 @@ export interface OverviewUi {
   opener: string;
   searchOpen: boolean;
   sessionsSearchOpen: boolean;
+  /** How many sessions the list shows now; it starts again when the filters change. */
+  sessionsShown: number;
+  /** The filters the count belongs to. */
+  sessionsFilterKey: string;
 }
 
 const strings = (value: unknown): string[] =>
@@ -147,6 +151,34 @@ export interface Ctx {
 
 export const chevron = (dom: Dom) =>
   dom.svg('chevron', ['path', { d: 'M6 4l4 4-4 4', fill: 'none', stroke: 'currentColor', 'stroke-width': '1.6' }]);
+
+/**
+ * A group header: a button with a chevron, the name, and a count badge, that folds what is under it. `id` is what the
+ * state keeps in `collapsedGroups` and what the header's key is made of; `name` is what it shows. Returns whether the
+ * group is open with the header.
+ */
+export function groupHeader(ctx: Ctx, id: string, name: string, badge?: string) {
+  const { dom, state } = ctx;
+  const open = !state.collapsedGroups.includes(id);
+  const header = dom.keyed(
+    dom.el(
+      'button',
+      'group',
+      chevron(dom),
+      dom.text('grow', name),
+      badge !== undefined && dom.text('section-badge', badge),
+    ),
+    `group:${id}`,
+  );
+  header.setAttribute('aria-expanded', String(open));
+  header.classList.toggle('collapsed', !open);
+  header.addEventListener('click', () => {
+    state.collapsedGroups = open ? [...state.collapsedGroups, id] : state.collapsedGroups.filter((item) => item !== id);
+    ctx.persist();
+    ctx.draw();
+  });
+  return { header, open };
+}
 
 export interface SectionOptions {
   id: string;
