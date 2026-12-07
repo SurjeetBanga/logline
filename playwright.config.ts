@@ -16,10 +16,17 @@ const SIZES = [
 // Elsewhere the visual project runs only when UPDATE_SNAPSHOTS is set, to look at the pictures.
 const VISUAL = process.platform === 'linux' || Boolean(process.env.UPDATE_SNAPSHOTS);
 
+// CI splits the projects across two runners that take about as long: PANEL_TESTS=a11y runs the accessibility checks,
+// and PANEL_TESTS=other everything else, including any project added later. Unset, every project runs.
+const GROUP = process.env.PANEL_TESTS;
+const inGroup = ({ name }: { name: string }) => !GROUP || name.startsWith('a11y ') === (GROUP === 'a11y');
+
 export default defineConfig({
   testDir: 'src/test/ui',
   snapshotPathTemplate: '{testDir}/__screenshots__/{platform}/{arg}{ext}',
   fullyParallel: true,
+  // A worker per core in CI: the default of half the cores runs two on GitHub's four-core Linux runner, doubling the run.
+  workers: process.env.CI ? '100%' : undefined,
   forbidOnly: Boolean(process.env.CI),
   retries: process.env.CI ? 1 : 0,
   reporter: process.env.CI ? [['github'], ['html', { open: 'never' }]] : [['list'], ['html', { open: 'never' }]],
@@ -55,5 +62,5 @@ export default defineConfig({
           },
         ]
       : []),
-  ],
+  ].filter(inGroup),
 });
