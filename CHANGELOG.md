@@ -2,6 +2,12 @@
 
 All notable changes to Logline are documented in this file.
 
+## 1.26.1 — 2026-12-08
+
+### Changes
+
+- The MongoDB and MySQL drivers bundled for connections are updated to their latest patch releases.
+
 ## 1.26.0 — 2026-12-08
 
 ### Changes
