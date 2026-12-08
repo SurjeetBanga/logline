@@ -68,9 +68,13 @@ export class AgentSharing {
       connected: this.agentSetupCache.connected,
     };
   }
-  /** Register Logline with Claude Code, Codex, or another MCP client; the Share panel names the agent. */
-  async connectAgent(agent?: 'claude' | 'codex'): Promise<void> {
-    await this.connect(agent);
+  /**
+   * Register Logline with Claude Code, Codex, or another MCP client; the Share panel or Fix names the agent, and
+   * `after` what happens next. Resolves whether it went ahead: added, or its command run or copied.
+   */
+  async connectAgent(agent?: 'claude' | 'codex', after?: string): Promise<boolean> {
+    const { outcome } = await this.connect(agent, after);
+    return outcome === 'added' || outcome === 'terminal' || outcome === 'copied';
   }
   /** Connect an agent, saying `after` once it is added instead of the usual next step. */
   private async connect(agent?: 'claude' | 'codex' | 'host', after?: string): Promise<AgentSetup> {

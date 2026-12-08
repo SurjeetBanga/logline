@@ -490,7 +490,7 @@ export class LogsController {
         breakOnEvent: (id) => this.breakOnEvent(id),
         breakOnQuery: (query, levels) => this.breakOnQuery(query, levels),
         doctorAction: (action, siteId) => this.doctorAction(action, siteId),
-        connectAgent: (agent) => this.connectAgent(agent),
+        connectAgent: async (agent) => void (await this.connectAgent(agent)),
         installUpdate: async () => this.updateCheck?.press(),
         emptyAction: async (action) => {
           if (action === 'capture') await this.toggleTerminalCapture(true);
@@ -604,9 +604,9 @@ export class LogsController {
   stopSharing(): void {
     this.sharing.stopSharing();
   }
-  /** Register Logline with Claude Code, Codex, or another MCP client; the Share panel names the agent. */
-  connectAgent(agent?: 'claude' | 'codex'): Promise<void> {
-    return this.sharing.connectAgent(agent);
+  /** Register Logline with Claude Code, Codex, or another MCP client; resolves whether the user went ahead. */
+  connectAgent(agent?: 'claude' | 'codex', after?: string): Promise<boolean> {
+    return this.sharing.connectAgent(agent, after);
   }
   /** Whether agents read this window's logs now, or every window shares from its start. */
   agentReady(): boolean {

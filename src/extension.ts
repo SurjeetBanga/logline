@@ -188,6 +188,7 @@ function start(context: vscode.ExtensionContext): { provider: LogsProvider } {
       share: (sourceIds, anchor, sessionIds) => logController.shareWithAgent(sourceIds, anchor, sessionIds),
       openChat: (prompt) => logController.openChat(prompt, 'investigation prompt'),
       showQuery: (query) => logController.showQuery(query),
+      connect: (agent, after) => logController.connectAgent(agent, after),
       globalState: context.globalState,
       usage,
       canRerun: (serverId) => endedAndRerunnable(logController, runnables, serverId),
