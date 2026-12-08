@@ -87,7 +87,10 @@ function harness(options: Options = {}) {
     store,
     error,
     clipboard: () => fake.clipboard.text,
-    save: () => fake.events.onDidSaveTextDocument.fire(partial<vscode.TextDocument>({ uri: { scheme: 'file' } })),
+    save: () =>
+      fake.events.onDidSaveTextDocument.fire(
+        partial<vscode.TextDocument>({ uri: { scheme: 'file', fsPath: '/w/src/a.ts' } }),
+      ),
     answerWarning: (answer: string) => {
       warningAnswer = answer;
     },
