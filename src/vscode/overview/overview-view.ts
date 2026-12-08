@@ -6,6 +6,7 @@ import type { ConnectionView } from '../../protocol/messages';
 import type {
   OverviewAi,
   OverviewErrorGroup,
+  OverviewFix,
   OverviewRunSection,
   OverviewSource,
   OverviewView,
@@ -29,6 +30,7 @@ export interface OverviewInput {
   events(serverId: string): number;
   connections: Pick<ConnectionView, 'sourceId' | 'label' | 'tailing'>[];
   run: OverviewRunSection;
+  fixes?: OverviewFix[];
   ai: OverviewAi;
 }
 
@@ -86,6 +88,7 @@ export function overviewView(input: OverviewInput): OverviewView {
     local,
     connections,
     run: input.run,
+    fixes: input.fixes ?? [],
     ai: input.ai,
   };
 }

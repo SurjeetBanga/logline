@@ -108,6 +108,31 @@ export interface OverviewRunSection {
   preferred?: string;
 }
 
+/** An error handed to an agent with Fix, and where its fix stands. */
+export interface OverviewFix {
+  id: string;
+  message: string;
+  location?: string;
+  /** Who it was handed to, such as Claude Code. */
+  agent: string;
+  /** Handed over; files changed since; a run after the change is going; or settled. */
+  phase: 'handed' | 'changed' | 'checking' | 'fixed' | 'failing';
+  /** Files saved since it was handed over. */
+  files: number;
+  /** The source the error came from. */
+  source: string;
+  /** Logline runs the source again once the changes settle. */
+  rerun?: boolean;
+  /** Fixed: the events of the run that showed it, and the other errors in them. */
+  events?: number;
+  errors?: number;
+  /** Failing: how often the error happened again. */
+  occurrences?: number;
+}
+
+export const FIX_ACTIONS = ['again', 'show', 'changes', 'dismiss'] as const;
+export type FixAction = (typeof FIX_ACTIONS)[number];
+
 /** Everything the overview shows, sent whole: it is small. */
 export interface OverviewView {
   type: 'overview';
@@ -125,6 +150,8 @@ export interface OverviewView {
   /** Saved connections to log stores, databases, and CI. */
   connections: OverviewSource[];
   run: OverviewRunSection;
+  /** The errors handed to an agent with Fix, newest first. */
+  fixes: OverviewFix[];
   ai: OverviewAi;
 }
 
@@ -165,4 +192,6 @@ export type OverviewRequest =
   /** Start a source's newest run again, stopping it first while it runs. */
   | { type: 'rerun'; id: string }
   /** Open the local address a source's newest run printed. */
-  | { type: 'openUrl'; id: string };
+  | { type: 'openUrl'; id: string }
+  /** Act on a fix: hand it back to the agent, show its error, show the changes, or dismiss it. */
+  | { type: 'fix'; id: string; action: FixAction };

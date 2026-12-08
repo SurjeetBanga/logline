@@ -119,6 +119,15 @@ export function runOverviewRequest(
     }
     case 'openUrl':
       return openRunUrl(lookups.url?.(request.id));
+    case 'fix': {
+      const investigator = controller.investigator;
+      if (!investigator) return Promise.resolve();
+      if (request.action === 'again') return investigator.fixAgain(request.id);
+      if (request.action === 'show') return investigator.showFix(request.id);
+      if (request.action === 'changes') return Promise.resolve(vscode.commands.executeCommand('workbench.view.scm'));
+      investigator.dismissFix(request.id);
+      return Promise.resolve();
+    }
     case 'showSource':
       return controller.showSource(request.id);
     case 'stopSource':
@@ -243,6 +252,7 @@ export function controllerOverview(
           })),
           ...(preferred ? { preferred: preferred.id } : {}),
         },
+        fixes: controller.investigator?.fixStates() ?? [],
         ai: {
           sessionsEnabled: controller.agentSessions.enabled,
           sessions: controller.agentSessions.sessionStats(),
@@ -254,10 +264,12 @@ export function controllerOverview(
     onChange: (listener) => {
       const subscription = controller.notifications.subscribe(() => listener());
       const listed = runnables.onChange(() => listener());
+      const fixes = controller.investigator?.onChange(() => listener());
       return {
         dispose: () => {
           subscription.dispose();
           listed.dispose();
+          fixes?.dispose();
         },
       };
     },
