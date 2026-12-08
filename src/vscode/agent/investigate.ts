@@ -18,6 +18,7 @@ import {
   type Agent,
 } from './agent-setup';
 import { counted, type Usage } from '../usage';
+import { hasSessionExtension, openAgentSession } from './agent-session';
 
 export type InvestigateAgent = 'copilot' | Agent | 'copy';
 /** Where Investigate was started: Analyze, an open event, the editor, the Command Palette, or Investigate Again. */
@@ -295,12 +296,8 @@ export class Investigator implements vscode.Disposable {
     if (agent === 'copilot') {
       if (!(await this.sources.openChat(prompt))) return undefined;
     } else if (agent === 'claude' || agent === 'codex') {
-      const terminal = vscode.window.createTerminal({
-        name: `Logline · ${NAMES[agent]}`,
-        cwd: vscode.workspace.workspaceFolders?.[0]?.uri,
-      });
-      terminal.show();
-      terminal.sendText(promptCommand(agent, prompt, undefined, installedAgentCli(agent)));
+      // A new session in the agent's own extension; its CLI in a terminal only without the extension.
+      if (!(await openAgentSession(agent, prompt))) this.startInTerminal(agent, prompt);
     } else {
       await vscode.env.clipboard.writeText(prompt);
       const host = hostAgent();
@@ -310,6 +307,15 @@ export class Investigator implements vscode.Disposable {
     }
     this.watch(target, agent);
     return agent;
+  }
+
+  private startInTerminal(agent: 'claude' | 'codex', prompt: string): void {
+    const terminal = vscode.window.createTerminal({
+      name: `Logline · ${NAMES[agent]}`,
+      cwd: vscode.workspace.workspaceFolders?.[0]?.uri,
+    });
+    terminal.show();
+    terminal.sendText(promptCommand(agent, prompt, undefined, installedAgentCli(agent)));
   }
 
   /** Check for new events soon; captured events arrive in bursts. */
@@ -411,7 +417,9 @@ export class Investigator implements vscode.Disposable {
             ? 'Opens chat in agent mode'
             : agent === 'copy'
               ? 'For the agent in this editor or another tool'
-              : 'Starts it in a terminal',
+              : hasSessionExtension(agent)
+                ? 'Opens a new session'
+                : 'Starts it in a terminal',
         agent,
       })),
       { title: 'Investigate with', placeHolder: 'Choose the agent to hand this error to' },

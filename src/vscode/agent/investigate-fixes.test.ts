@@ -21,7 +21,8 @@ function harness(options: Options = {}) {
   const store = new LogStore(1000, 10 * 1024 * 1024);
   const runs: SessionSummary[] = [];
   const state = { canRerun: options.canRerun ?? true };
-  for (const module of ['./investigate', './agent-setup']) delete require.cache[require.resolve(module)];
+  for (const module of ['./investigate', './agent-setup', './agent-session'])
+    delete require.cache[require.resolve(module)];
   const { Investigator, RERUN_QUIET_MS } = withVscode(
     fake.vscode,
     () => require('./investigate') as typeof import('./investigate'),

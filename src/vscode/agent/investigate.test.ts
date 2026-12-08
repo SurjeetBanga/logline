@@ -14,11 +14,14 @@ interface Options {
   /** The source shared, when it is. */
   sharedSource?: string;
   pick?: string;
+  /** Extensions installed, by id. */
+  installed?: string[];
 }
 
 function harness(options: Options = {}) {
   const fake = fakeVscode();
   if (options.copilot) fake.installed.add('GitHub.copilot-chat');
+  for (const id of options.installed ?? []) fake.installed.add(id);
   fake.workspace.folders = ['/w'];
   const commands = fake.commands.registered;
   const messages = fake.messages.said;
@@ -34,7 +37,8 @@ function harness(options: Options = {}) {
   let sharedSources = [options.sharedSource ?? 'api'];
   const store = new LogStore(1000, 10 * 1024 * 1024);
   const runs: SessionSummary[] = [];
-  for (const module of ['./investigate', './agent-setup']) delete require.cache[require.resolve(module)];
+  for (const module of ['./investigate', './agent-setup', './agent-session'])
+    delete require.cache[require.resolve(module)];
   const { Investigator } = withVscode(fake.vscode, () => require('./investigate') as typeof import('./investigate'));
   const status = (): AgentShareStatus =>
     shared
@@ -90,6 +94,17 @@ function harness(options: Options = {}) {
     pick: (label: string) => {
       options.pick = label;
     },
+    /** The links given to `openExternal`, as text. */
+    opened: fake.opened,
+    install: (id: string) => fake.installed.add(id),
+    /** The description of each agent in the latest quick pick, by its label. */
+    descriptions: () =>
+      new Map(
+        (fake.prompts.picks.at(-1)?.items ?? []).map((item) => {
+          const { label, description } = item as { label: string; description?: string };
+          return [label, description] as const;
+        }),
+      ),
   };
 }
 
@@ -108,6 +123,26 @@ test('Investigate offers the agents here, hands the error to the chosen one, and
   assert.equal(await h.investigator.investigate(boom), 'copilot');
   assert.match(h.chats[0], /Start with event id 1/);
   assert.ok(!h.chats[0].includes('skill'), 'Copilot gets no skill to follow');
+});
+
+test('with the Claude Code or Codex extension installed, the error opens a new session there, not a terminal', async () => {
+  const h = harness({ connected: ['Claude Code', 'Codex'], pick: 'Claude Code', installed: ['anthropic.claude-code'] });
+  h.error(1);
+  assert.equal(await h.investigator.investigate(boom), 'claude');
+  assert.equal(h.descriptions().get('Claude Code'), 'Opens a new session');
+  assert.equal(h.descriptions().get('Codex'), 'Starts it in a terminal', 'without its extension');
+  assert.equal(h.terminals.length, 0);
+  const link = new URL(h.opened[0]);
+  assert.equal(`${link.protocol}//${link.host}${link.pathname}`, 'vscode://anthropic.claude-code/open');
+  // VS Code encodes the query once more; the extension reads what is inside with URLSearchParams.
+  const prompt = new URLSearchParams(decodeURIComponent(link.search.slice(1))).get('prompt');
+  assert.match(prompt ?? '', /^Investigate this error.*Follow the \/logline-triage skill.*Logline share id: share-1/);
+
+  h.install('openai.chatgpt');
+  assert.equal(await h.investigator.investigate(boom, 'codex'), 'codex');
+  assert.match(h.opened[1], /^vscode:\/\/openai\.chatgpt\/\?prompt=/);
+  assert.match(h.clipboard(), /Follow the \$logline-triage skill/, 'Codex also gets the prompt on the clipboard');
+  assert.equal(h.terminals.length, 0);
 });
 
 test('without an agent connected, the prompt is copied for the agent in the editor', async () => {
