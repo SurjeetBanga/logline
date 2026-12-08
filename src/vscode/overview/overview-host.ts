@@ -1,4 +1,5 @@
 import * as vscode from 'vscode';
+import { fromAgentSession } from '../../core/agents/agent-session';
 import { groupErrors, type ErrorGroup } from '../../core/log-analysis';
 import { statusItems } from '../../core/status';
 import type { OverviewCommand, OverviewRequest } from '../../protocol/overview';
@@ -191,15 +192,16 @@ export function controllerOverview(
   runnables: OverviewRunnables = NO_RUNNABLES,
 ): OverviewHost {
   // Grouping reads every retained error, so it is done again only when they change.
-  let grouped: { mark: string; groups: ErrorGroup[]; perRun: Map<string, number> } | undefined;
+  let grouped: { mark: string; groups: ErrorGroup[]; perRun: Map<string, number>; count: number } | undefined;
   const read = () => {
     const ids = errors.ids();
     const mark = `${ids.length}:${ids[0]}:${ids[ids.length - 1]}`;
     if (grouped?.mark !== mark) {
-      const events = ids.flatMap((id) => controller.store.find(id) ?? []);
+      // An agent's failed tool call is the agent's, not an error of the app: Agent sessions lists those.
+      const events = ids.flatMap((id) => controller.store.find(id) ?? []).filter((event) => !fromAgentSession(event));
       const perRun = new Map<string, number>();
       for (const { sessionId } of events) if (sessionId) perRun.set(sessionId, (perRun.get(sessionId) ?? 0) + 1);
-      grouped = { mark, groups: groupErrors(events), perRun };
+      grouped = { mark, groups: groupErrors(events), perRun, count: events.length };
     }
     return grouped;
   };
@@ -248,7 +250,7 @@ export function controllerOverview(
         retained: stats.retained,
         bytes: stats.bytes,
         maxBytes: stats.maxBytes,
-        errors: errors.ids().length,
+        errors: read().count,
         errorGroups: errorGroups(),
         servers,
         events: (serverId) => store.serverEventCount(serverId),

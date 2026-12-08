@@ -1,5 +1,6 @@
 import { operationOf } from './analysis-requests';
 import { durationOf, isErrorEvent, statusOf } from './log-analysis';
+import { fromAgentSession } from './agents/agent-session';
 import type { LogStore } from './log-store';
 import { getField } from './query/query';
 import type { LogEvent } from './types';
@@ -70,6 +71,8 @@ export class RecentRequests {
 
   /** Read one event; one that names no request is skipped. */
   add(event: LogEvent): void {
+    // An agent's session quotes paths and requests in its prompts and tool calls; it is not the app serving them.
+    if (fromAgentSession(event)) return;
     const operation = operationOf(event);
     if (!operation) return;
     const line = statusOf(event) === undefined || durationOf(event) === undefined ? accessLine(event.message) : {};

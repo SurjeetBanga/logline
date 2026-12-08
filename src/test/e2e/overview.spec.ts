@@ -118,3 +118,50 @@ test('Run in the overview starts a package.json script with its logs captured, a
   await requests.getByRole('button', { name: /^Failed/ }).click();
   await expect(request).toBeVisible();
 });
+
+test('Fix in the overview follows an error to Fixed once the code is changed on disk', async ({ vscode }) => {
+  const { window, workspace } = vscode;
+  await writeFile(join(workspace, 'math.js'), 'module.exports = { add: (a, b) => a - b };\n');
+  await writeFile(
+    join(workspace, 'test.js'),
+    [
+      "const assert = require('node:assert');",
+      "const { add } = require('./math');",
+      "console.log('checking 2 + 2');",
+      'assert.strictEqual(add(2, 2), 4);',
+      "console.log('2 + 2 = 4');",
+    ].join('\n'),
+  );
+  await writeFile(
+    join(workspace, 'package.json'),
+    JSON.stringify({ name: 'e2e-fix', private: true, scripts: { test: 'node test.js' } }),
+  );
+  await vscode.runCommand('View: Show Logline');
+  const overview = await pageWith(window, '[data-key$=":test"][data-key^="runnable:"]');
+  await overview.locator('[data-key$=":test"][data-key^="runnable:"]').click();
+  const logsFrame = await pageWith(window, 'dialog, [role="region"][aria-label="Log events"]');
+  const welcome = logsFrame.getByRole('dialog', { name: 'Welcome to Logline' });
+  await expect(welcome).toBeVisible({ timeout: 30_000 });
+  await welcome.getByRole('button', { name: /Explore on my own/ }).click();
+
+  // The failed test's error is listed, and Fix hands it over: with no agent connected, its prompt is copied.
+  await vscode.runCommand('View: Show Logline');
+  const errors = overview.locator('#section-errors');
+  const fix = errors.getByRole('button', { name: /^Fix AssertionError/ });
+  await expect(fix).toBeVisible({ timeout: 30_000 });
+  await fix.click();
+  // Copilot may be offered too; the prompt is copied for another agent.
+  const copy = window.getByRole('option', { name: /Copy prompt for another agent/ });
+  if (await copy.isVisible({ timeout: 5_000 }).catch(() => false)) await copy.click();
+  const row = errors.locator('.fix');
+  await expect(row).toContainText('waiting for changes', { timeout: 30_000 });
+
+  // The agent writes its fix to disk, as Claude Code and Codex do, without the editor saving it. Logline runs the
+  // test again once the writes stop, and the row ends at Fixed rather than spinning.
+  // An agent reads and thinks before it writes; the file is written a moment after the handoff.
+  await window.waitForTimeout(2_000);
+  await writeFile(join(workspace, 'math.js'), 'module.exports = { add: (a, b) => a + b };\n');
+  await expect(row).toContainText('1 file changed', { timeout: 20_000 });
+  await expect(row).toContainText(/Fixed · not seen in \d+ events?, no other errors/, { timeout: 45_000 });
+  await expect(row.locator('.spinner')).toHaveCount(0);
+});

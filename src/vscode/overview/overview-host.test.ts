@@ -158,6 +158,20 @@ test('the overview groups the retained errors, again only when they change, and 
     ids = [1, 2, 3, 4];
     assert.equal(host.view().errorGroups[1].count, 2);
     assert.equal(finds, 7);
+    // A failed tool call of an agent's session is the agent's error, not the app's: it is neither listed nor counted.
+    real.store.add({
+      level: 'error',
+      id: 5,
+      serverId: 'agent:claude-code',
+      server: 'Claude Code',
+      sessionId: 's',
+      message: 'Bash cat /missing',
+      fields: { kind: 'agent' },
+    });
+    ids = [1, 2, 3, 4, 5];
+    const withAgent = host.view();
+    assert.equal(withAgent.errors, 4);
+    assert.ok(!withAgent.errorGroups.some((group) => group.message.startsWith('Bash')));
     assert.deepEqual(first.ai.sessions, []);
     assert.equal(first.ai.sessionsEnabled, real.agentSessions.enabled);
     assert.equal('codex' in first.ai, false);

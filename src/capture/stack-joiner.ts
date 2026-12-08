@@ -10,6 +10,7 @@
 // held or joined.
 
 import { NODE_CRASH_CARET, NODE_CRASH_LOCATION } from '../core/errors/exceptions';
+import { stripAnsi } from '../core/log-event';
 
 const FRAME = /^\s+at\s+\S/; // Java `\tat a.B(C.java:1)`, Node `    at fn (file.js:1:2)`
 const OMITTED = /^\s*\.\.\. \d+ (?:more|common frames omitted)/;
@@ -27,6 +28,8 @@ const CLOSES_PROPERTIES = /^\}\s*$/; // nested objects close indented
 const NODE_HINT = /^\(Use `node --trace-/;
 const NODE_VERSION = /^Node\.js v\d+\.\d+\.\d+/;
 const MAX_LINES = 1000;
+// How many lines a Node crash's message may run to before its first frame.
+const NODE_MESSAGE_LINES = 60;
 
 const looksStructured = (line: string) => /^\s*[[{]/.test(line);
 // A crash's source line is printed as written and may itself start with a
@@ -47,7 +50,8 @@ const isJson = (line: string) => {
  * so a lone `path:line` line, or one followed by something else, is released
  * line by line exactly as before.
  */
-type Mode = 'trace' | 'traceback' | 'node-source' | 'node-caret' | 'node-error' | 'properties';
+type Mode =
+  'trace' | 'traceback' | 'node-source' | 'node-caret' | 'node-error' | 'node-message' | 'node-tail' | 'properties';
 
 interface Held<M> {
   text: string;
@@ -56,6 +60,8 @@ interface Held<M> {
   mode: Mode;
   /** Set once a frame or confirmed crash header is part of the text. */
   trace: boolean;
+  /** Set once a Node crash header is confirmed: its block may hold blank lines. */
+  node?: boolean;
   /** The physical lines of a block that is not confirmed yet. */
   tentative?: { text: string; truncated: boolean; meta?: M }[];
   meta?: M;
@@ -80,15 +86,18 @@ export class StackJoiner<M = undefined> {
   ) {}
 
   write(line: string, truncated: boolean, meta?: M): void {
+    // Lines are told apart by their text without colour: Node colours its internal frames when colour is forced.
+    const plain = stripAnsi(line);
     const held = this.held;
     if (held) {
       const mode =
-        held.lines < MAX_LINES && held.text.length + 1 + line.length <= this.limit ? next(held, line) : undefined;
+        held.lines < MAX_LINES && held.text.length + 1 + line.length <= this.limit ? next(held, plain) : undefined;
       if (mode) {
         held.text += '\n' + line;
         held.truncated ||= truncated;
         held.lines++;
-        held.trace ||= FRAME.test(line) || mode === 'node-error';
+        held.trace ||= FRAME.test(plain) || mode === 'node-error';
+        held.node ||= mode === 'node-error';
         if (mode === 'node-caret') held.tentative?.push({ text: line, truncated, meta });
         else held.tentative = undefined;
         held.mode = mode;
@@ -101,18 +110,18 @@ export class StackJoiner<M = undefined> {
       this.write(line, truncated, meta);
       return;
     }
-    if (looksStructured(line)) {
+    if (looksStructured(plain)) {
       this.deliver(line, truncated, meta);
       return;
     }
-    const crash = NODE_CRASH_LOCATION.test(line);
+    const crash = NODE_CRASH_LOCATION.test(plain);
     this.held = {
       text: line,
       truncated,
       lines: 1,
       trace: false,
       meta,
-      mode: TRACEBACK.test(line) ? 'traceback' : crash ? 'node-source' : 'trace',
+      mode: TRACEBACK.test(plain) ? 'traceback' : crash ? 'node-source' : 'trace',
       tentative: crash ? [{ text: line, truncated, meta }] : undefined,
     };
     this.schedule();
@@ -144,7 +153,8 @@ export class StackJoiner<M = undefined> {
     if (!held) return;
     this.held = undefined;
     if (!held.tentative) {
-      this.deliver(held.text, held.truncated, held.meta);
+      // A crash block may end on the blank lines Node prints between its parts.
+      this.deliver(held.node ? held.text.replace(/(?:\n[ \t]*)+$/, '') : held.text, held.truncated, held.meta);
       return;
     }
     const [first, ...rest] = held.tentative;
@@ -172,14 +182,27 @@ function next<M>(held: Held<M>, line: string): Mode | undefined {
       return isJson(line) ? undefined : 'node-caret';
     case 'node-caret':
       return NODE_CRASH_CARET.test(line) ? 'node-error' : undefined;
-    // The error line itself: `Error: boom`, `TypeError: x`, or a thrown value.
+    // The error line itself: `Error: boom`, `TypeError: x`, or a thrown value, after a blank line in newer Node.
     case 'node-error':
-      return line.trim() && !looksStructured(line) ? 'trace' : undefined;
+      if (!line.trim()) return 'node-error';
+      return looksStructured(line) ? undefined : 'node-message';
+    // The rest of the error's message, which can run over lines and blank lines, as an AssertionError's diff does,
+    // up to its first frame, the hint for a thrown value, or the version.
+    case 'node-message':
+      if (FRAME.test(line)) return OPENS_PROPERTIES.test(line) ? 'properties' : 'trace';
+      if (NODE_VERSION.test(line)) return 'trace';
+      if (isJson(line) || held.lines >= NODE_MESSAGE_LINES) return undefined;
+      return 'node-message';
+    // Blank lines after the frames, before the version.
+    case 'node-tail':
+      if (!line.trim()) return 'node-tail';
+      return NODE_VERSION.test(line) || NODE_HINT.test(line) ? 'trace' : undefined;
     case 'properties':
       if (CLOSES_PROPERTIES.test(line)) return 'trace';
       return INDENTED.test(line) ? 'properties' : undefined;
   }
   if (looksStructured(line)) return undefined;
+  if (held.node && !line.trim()) return 'node-tail';
   if (FRAME.test(line) && OPENS_PROPERTIES.test(line)) return 'properties';
   if (held.trace && (NODE_VERSION.test(line) || NODE_HINT.test(line))) return 'trace';
   const traceback = held.mode === 'traceback' || CHAINED.test(line);

@@ -158,6 +158,47 @@ test('Node crash shapes: error properties, ESM URLs, internal locations and thro
     assert.deepEqual(join([...block, 'after']), [block.join('\n'), 'after']);
 });
 
+test('a newer Node crash keeps its blank lines and multi-line message, as an AssertionError prints them', () => {
+  const block = [
+    'node:internal/assert/utils:146',
+    '  throw error;',
+    '  ^',
+    '',
+    'AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:',
+    '',
+    '0 !== 4',
+    '',
+    '    at Object.<anonymous> (/srv/app/test.js:5:8)',
+    '    at node:internal/main/run_main_module:33:47 {',
+    '  generatedMessage: true,',
+    "  code: 'ERR_ASSERTION',",
+    '  actual: 0,',
+    '  expected: 4,',
+    "  operator: 'strictEqual'",
+    '}',
+    '',
+    'Node.js v26.8.1',
+  ];
+  assert.deepEqual(join([...block, '', 'after']), [block.join('\n'), 'after'], 'the trailing blank line is dropped');
+  const [event] = join(block).map((line, id) => parseLogLine(line, 'stderr', id, new Date()));
+  assert.equal(event.level, 'error');
+  assert.deepEqual(
+    groupErrors([event]).map((group) => [group.message, group.location]),
+    [['AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:', '/srv/app/test.js:5']],
+  );
+});
+
+test('a trace whose frames are coloured, as Node prints them when colour is forced, is still joined', () => {
+  const grey = (text: string) => `\x1b[90m${text}\x1b[39m`;
+  const block = [
+    'Error: boom',
+    '    at main (/srv/app/a.js:2:9)',
+    grey('    at Module._compile (node:internal/modules/cjs/loader:1934:14)'),
+    grey('    at node:internal/main/run_main_module:33:47'),
+  ];
+  assert.deepEqual(join([...block, 'after']), [block.join('\n'), 'after'], 'the colour is kept in the text');
+});
+
 test('a path:line line that does not start a crash block is released line by line', () => {
   assert.deepEqual(join(['/srv/app/server.js:12', 'listening on 3000', 'ready']), [
     '/srv/app/server.js:12',

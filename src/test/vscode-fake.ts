@@ -823,6 +823,7 @@ export function fakeVscode<O extends VscodeFake = {}>(overrides?: O) {
       sessionId: 'session',
       remoteName: undefined as string | undefined,
       shell: '/bin/zsh',
+      uriScheme: 'vscode',
       uiKind: UIKind.Desktop as vscode.UIKind,
       clipboard: {
         readText: async () => clipboard.text,
@@ -841,7 +842,7 @@ export function fakeVscode<O extends VscodeFake = {}>(overrides?: O) {
       // Extension ids are matched without regard to case, as in VS Code.
       getExtension: (id: string) =>
         [...installed].some((item) => item.toLowerCase() === id.toLowerCase())
-          ? partial<vscode.Extension<unknown>>({ id, isActive: false })
+          ? partial<vscode.Extension<unknown>>({ id, isActive: false, activate: async () => undefined })
           : undefined,
     },
     workspace: {

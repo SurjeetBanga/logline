@@ -18,6 +18,7 @@ import {
   type Agent,
 } from './agent-setup';
 import { counted, type Usage } from '../usage';
+import { hasSessionExtension, openAgentSession } from './agent-session';
 
 export type InvestigateAgent = 'copilot' | Agent | 'copy';
 /** Where Investigate was started: Analyze, an open event, the editor, the Command Palette, or Investigate Again. */
@@ -103,11 +104,50 @@ const MAX_SETTLED = 3;
  * it needs to start, then watches the runs that follow and says whether the
  * error is gone.
  */
+/** Folders a build, an install, a test run, or a tool writes, whose changes are not edits to the code. */
+const GENERATED = new Set([
+  '.git',
+  'node_modules',
+  'out',
+  'dist',
+  'build',
+  'coverage',
+  '.next',
+  '.nuxt',
+  '.turbo',
+  '.cache',
+  'target',
+  'tmp',
+  'logs',
+  '.venv',
+  'venv',
+  '__pycache__',
+  '.pytest_cache',
+  '.vscode-test',
+  'test-results',
+]);
+
+/** Whether a changed file, by its path in the workspace, is one a tool wrote, not an edit: in a generated folder, or a log. */
+export function generatedPath(path: string): boolean {
+  return path.endsWith('.log') || path.split(/[\\/]/).some((part) => GENERATED.has(part));
+}
+
+/** The newest run of a source. */
+function newestRun(runs: readonly SessionSummary[], serverId: string): SessionSummary | undefined {
+  return runs
+    .filter((run) => run.serverId === serverId)
+    .reduce<SessionSummary | undefined>(
+      (newest, run) => (!newest || run.startedAt > newest.startedAt ? run : newest),
+      undefined,
+    );
+}
+
 export class Investigator implements vscode.Disposable {
   private fixes: Fix[] = [];
   private nextId = 1;
   private readonly listeners = new Set<() => void>();
   private readonly disposables: vscode.Disposable[] = [];
+  private diskWatcher?: vscode.FileSystemWatcher;
   private timer?: ReturnType<typeof setTimeout>;
 
   private get watches(): InvestigationWatch[] {
@@ -123,20 +163,59 @@ export class Investigator implements vscode.Disposable {
         ),
       ),
       vscode.workspace.onDidSaveTextDocument((document) => {
-        if (document.uri.scheme !== 'file' || !this.watches.length) return;
-        // Events logged before the save are read as before it.
-        this.check();
-        const last = this.newestId();
-        const now = Date.now();
-        for (const fix of this.fixes) {
-          if (fix.outcome || now < fix.watch.startedAt) continue;
-          fix.watch.saved(now, last);
-          fix.files.add(document.uri.fsPath);
-          fix.changedAt ??= now;
-          this.scheduleRerun(fix);
-        }
-        this.changed();
+        if (document.uri.scheme === 'file') this.fileChanged(document.uri.fsPath);
       }),
+    );
+    // Watched from the start, so a write right after a handoff is not missed while a watcher gets ready. It shares
+    // the editor's own watcher of the workspace, and nothing is done with a change unless a fix is being watched.
+    this.watchDisk();
+  }
+
+  /**
+   * A file of the workspace was saved in the editor or written on disk. Claude Code and Codex write their edits to
+   * disk without the editor saving them, so a fix is told of either; what a check's own run writes, or a build,
+   * dependency, or log folder, is not a change to the code.
+   */
+  private fileChanged(path: string): void {
+    // Only the part inside the workspace counts: a project may itself sit under a folder named `build` or `tmp`.
+    if (!this.watches.length || generatedPath(vscode.workspace.asRelativePath(path, false))) return;
+    const runs = [...this.sources.runs()];
+    const fixes = this.fixes.filter((fix) => !fix.outcome && !this.checking(fix, runs));
+    if (!fixes.length) return;
+    // Events logged before the change are read as before it.
+    this.check();
+    const last = this.newestId();
+    const now = Date.now();
+    for (const fix of fixes) {
+      if (fix.outcome || now < fix.watch.startedAt) continue;
+      fix.watch.saved(now, last);
+      fix.files.add(path);
+      fix.changedAt ??= now;
+      this.scheduleRerun(fix);
+    }
+    this.changed();
+  }
+
+  /** Watch the workspace's files on disk, for the fixes being watched. */
+  private watchDisk(): void {
+    if (this.diskWatcher) return;
+    const watcher = vscode.workspace.createFileSystemWatcher?.('**/*', false, false, true);
+    if (!watcher) return;
+    this.diskWatcher = watcher;
+    const changed = (uri: vscode.Uri) => {
+      if (uri.scheme === 'file') this.fileChanged(uri.fsPath);
+    };
+    this.disposables.push(watcher, watcher.onDidChange(changed), watcher.onDidCreate(changed));
+  }
+
+  /** Whether a run of the fix's source started after its change and is still going: the check under way. */
+  private checking(fix: Fix, runs: readonly SessionSummary[]): boolean {
+    const latest = newestRun(runs, fix.watch.target.serverId ?? '');
+    return (
+      fix.changedAt !== undefined &&
+      latest !== undefined &&
+      latest.startedAt >= fix.changedAt &&
+      (latest.status === 'running' || latest.status === 'stopping')
     );
   }
 
@@ -184,17 +263,8 @@ export class Investigator implements vscode.Disposable {
     return [...this.fixes].reverse().map((fix) => {
       const { target } = fix.watch;
       const serverId = target.serverId ?? '';
-      const latest = runs
-        .filter((run) => run.serverId === serverId)
-        .reduce<SessionSummary | undefined>(
-          (newest, run) => (!newest || run.startedAt > newest.startedAt ? run : newest),
-          undefined,
-        );
-      const checking =
-        fix.changedAt !== undefined &&
-        latest !== undefined &&
-        latest.startedAt >= fix.changedAt &&
-        (latest.status === 'running' || latest.status === 'stopping');
+      const latest = newestRun(runs, serverId);
+      const checking = this.checking(fix, runs);
       const phase: FixPhase = fix.outcome
         ? fix.outcome.state
         : checking
@@ -295,12 +365,8 @@ export class Investigator implements vscode.Disposable {
     if (agent === 'copilot') {
       if (!(await this.sources.openChat(prompt))) return undefined;
     } else if (agent === 'claude' || agent === 'codex') {
-      const terminal = vscode.window.createTerminal({
-        name: `Logline · ${NAMES[agent]}`,
-        cwd: vscode.workspace.workspaceFolders?.[0]?.uri,
-      });
-      terminal.show();
-      terminal.sendText(promptCommand(agent, prompt, undefined, installedAgentCli(agent)));
+      // A new session in the agent's own extension; its CLI in a terminal only without the extension.
+      if (!(await openAgentSession(agent, prompt))) this.startInTerminal(agent, prompt);
     } else {
       await vscode.env.clipboard.writeText(prompt);
       const host = hostAgent();
@@ -310,6 +376,15 @@ export class Investigator implements vscode.Disposable {
     }
     this.watch(target, agent);
     return agent;
+  }
+
+  private startInTerminal(agent: 'claude' | 'codex', prompt: string): void {
+    const terminal = vscode.window.createTerminal({
+      name: `Logline · ${NAMES[agent]}`,
+      cwd: vscode.workspace.workspaceFolders?.[0]?.uri,
+    });
+    terminal.show();
+    terminal.sendText(promptCommand(agent, prompt, undefined, installedAgentCli(agent)));
   }
 
   /** Check for new events soon; captured events arrive in bursts. */
@@ -411,7 +486,9 @@ export class Investigator implements vscode.Disposable {
             ? 'Opens chat in agent mode'
             : agent === 'copy'
               ? 'For the agent in this editor or another tool'
-              : 'Starts it in a terminal',
+              : hasSessionExtension(agent)
+                ? 'Opens a new session'
+                : 'Starts it in a terminal',
         agent,
       })),
       { title: 'Investigate with', placeHolder: 'Choose the agent to hand this error to' },
