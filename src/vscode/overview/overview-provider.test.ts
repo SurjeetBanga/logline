@@ -19,6 +19,7 @@ const emptyView = (logs = 0): OverviewView => ({
   errorGroupCount: 0,
   run: { runs: [], runnables: [] },
   fixes: [],
+  requests: { list: [], total: 0, failed: 0, slow: 0 },
   bytes: 0,
   maxBytes: 1,
   status: [],
@@ -43,7 +44,25 @@ test('overviewRequest accepts the requests the page makes and nothing else', () 
   assert.deepEqual(overviewRequest({ type: 'investigateError', key: 'k' }), { type: 'investigateError', key: 'k' });
   for (const action of ['again', 'show', 'changes', 'dismiss'])
     assert.deepEqual(overviewRequest({ type: 'fix', id: '2', action }), { type: 'fix', id: '2', action });
+  assert.deepEqual(overviewRequest({ type: 'showRequest', operation: 'GET /a' }), {
+    type: 'showRequest',
+    operation: 'GET /a',
+  });
+  assert.deepEqual(overviewRequest({ type: 'showRequest', operation: 'GET /a', trace: true }), {
+    type: 'showRequest',
+    operation: 'GET /a',
+    trace: true,
+  });
+  for (const trace of [false, 'true', 1, null])
+    assert.deepEqual(overviewRequest({ type: 'showRequest', operation: 'GET /a', trace }), {
+      type: 'showRequest',
+      operation: 'GET /a',
+    });
   for (const bad of [
+    { type: 'showRequest' },
+    { type: 'showRequest', operation: '' },
+    { type: 'showRequest', operation: 7 },
+    { type: 'showRequest', operation: 'x'.repeat(1025) },
     undefined,
     null,
     'ready',

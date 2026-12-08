@@ -238,8 +238,8 @@ function errorFingerprint(event: LogEvent, message: string): { key: string; loca
 }
 
 // The status and duration fields, with their aliases resolved once: they are read for every event analysed.
-const statusOf = numberReader(['statusCode', 'status']);
-const durationOf = numberReader(['durationMs', 'duration']);
+export const statusOf = numberReader(['statusCode', 'status']);
+export const durationOf = numberReader(['durationMs', 'duration']);
 
 /** An event Analyze counts as an error: logged at error or fatal, or with an HTTP status of 500 or more. */
 export function isErrorEvent(event: LogEvent, status?: number): boolean {

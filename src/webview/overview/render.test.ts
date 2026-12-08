@@ -27,6 +27,7 @@ test('saved state is read defensively', () => {
     sessionsActive: false,
     sessionsSort: 'recent',
     sessionsQuery: '',
+    requestsFilter: 'all',
   });
   const odd = parseState({
     collapsed: ['ai', 7],
@@ -36,7 +37,9 @@ test('saved state is read defensively', () => {
     hiddenKinds: 'Files',
     query: 3,
     collapsedGroups: ['Files', null],
+    requestsFilter: 'broken',
   } as never);
+  assert.equal(odd.requestsFilter, 'all');
   assert.deepEqual(odd.collapsed, ['ai']);
   assert.equal(odd.tab, 'local');
   assert.equal(odd.group, 'kind');

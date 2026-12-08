@@ -52,6 +52,10 @@ export function overviewRequest(message: unknown): OverviewRequest | undefined {
       return id(request.id) && FIX_ACTIONS.includes(request.action as FixAction)
         ? { type: 'fix', id: request.id, action: request.action as FixAction }
         : undefined;
+    case 'showRequest':
+      return id(request.operation)
+        ? { type: 'showRequest', operation: request.operation, ...(request.trace === true ? { trace: true } : {}) }
+        : undefined;
     case 'runStatus':
       return id(request.area) ? { type: 'runStatus', area: request.area } : undefined;
     default:

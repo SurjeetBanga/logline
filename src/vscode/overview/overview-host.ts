@@ -5,8 +5,10 @@ import type { OverviewCommand, OverviewRequest } from '../../protocol/overview';
 import type { LogsController } from '../logs-controller';
 import { statusInput } from '../status/status';
 import type { OverviewHost } from './overview-provider';
-import { overviewView } from './overview-view';
+import { overviewRequests, overviewView } from './overview-view';
 import { ERRORS_QUERY } from '../status/capture-status';
+import { operationQuery } from '../../core/analysis-requests';
+import { RecentRequests, type RecentRequest } from '../../core/recent-requests';
 import { preferredRunnable, type RunnableOrigin } from '../../core/runnables';
 import { openRunUrl, overviewRuns, pickRunnable, rerun, startRunnable, type RunnableList } from './run-actions';
 
@@ -27,6 +29,8 @@ export interface OverviewLookups {
   runnables: RunnableList;
   /** The address a source's newest run printed, as the overview shows it. */
   url(serverId: string): string | undefined;
+  /** An operation the Requests section lists. */
+  request(operation: string): RecentRequest | undefined;
 }
 
 /** What each overview button runs. */
@@ -128,6 +132,13 @@ export function runOverviewRequest(
       investigator.dismissFix(request.id);
       return Promise.resolve();
     }
+    case 'showRequest': {
+      // Only a listed operation can be shown, so the page cannot name a search of its own.
+      const served = lookups.request?.(request.operation);
+      if (!served) return Promise.resolve();
+      if (request.trace && served.traceId) return controller.showTrace(served.traceId);
+      return controller.showQuery(operationQuery(served.operation) ?? `id:${served.eventId}`);
+    }
     case 'showSource':
       return controller.showSource(request.id);
     case 'stopSource':
@@ -206,6 +217,8 @@ export function controllerOverview(
   /** What the Run section shows of each run, kept to answer Open for exactly the address it showed. */
   let shownUrls = new Map<string, string>();
   let counted = false;
+  // Read as events arrive, a few at a time, rather than again over everything retained.
+  const requests = new RecentRequests();
   return {
     view: () => {
       const { config, store } = controller;
@@ -253,6 +266,7 @@ export function controllerOverview(
           ...(preferred ? { preferred: preferred.id } : {}),
         },
         fixes: controller.investigator?.fixStates() ?? [],
+        requests: overviewRequests((requests.catchUp(store), requests.list())),
         ai: {
           sessionsEnabled: controller.agentSessions.enabled,
           sessions: controller.agentSessions.sessionStats(),
@@ -274,7 +288,12 @@ export function controllerOverview(
       };
     },
     run: (request) =>
-      runOverviewRequest(controller, request, { errorGroups, runnables, url: (id) => shownUrls.get(id) }),
+      runOverviewRequest(controller, request, {
+        errorGroups,
+        runnables,
+        url: (id) => shownUrls.get(id),
+        request: (operation) => requests.find(operation),
+      }),
     opened: () => {
       if (counted) return;
       counted = true;

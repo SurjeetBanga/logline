@@ -47,6 +47,7 @@ export const icons = {
   external: [stroke('M9 3h4v4M13 3 7 9M11 9.5V13H3V5h3.5', '1.3')],
   warning: [stroke('M8 2 14.5 13.5h-13zM8 6.5V10M8 11.8v.4', '1.3')],
   stop: [['rect', { x: '4', y: '4', width: '8', height: '8', rx: '1', fill: 'currentColor' }]] as Shape[],
+  trace: [stroke('M2 4h6M5 8h7M8 12h6', '1.5')],
   cross: [stroke('M4 4l8 8M12 4l-8 8', '1.8')],
   sparkle: [
     ['path', { d: 'M8 1.5 9.4 6.6 14.5 8 9.4 9.4 8 14.5 6.6 9.4 1.5 8 6.6 6.6z', fill: 'currentColor' }],

@@ -102,6 +102,18 @@ const view: OverviewView = {
       occurrences: 3,
     },
   ],
+  requests: {
+    list: [
+      { operation: 'POST /api/checkout', count: 3, status: 500, ms: 1240, failed: true, slow: true, trace: true },
+      { operation: 'GET /api/cart', count: 1, status: 200, ms: 38, failed: false, slow: false, trace: false },
+      { operation: 'GET /api/products/*', count: 12, status: 200, ms: 112, failed: false, slow: false, trace: true },
+      { operation: 'POST /api/login', count: 2, status: 401, ms: 20, failed: false, slow: false, trace: false },
+      { operation: `GET /api/${long}`, count: 1, status: 200, ms: 3010, failed: false, slow: true, trace: false },
+    ],
+    total: 48,
+    failed: 1,
+    slow: 2,
+  },
   ai: {
     sessionsEnabled: true,
     sessions: [
@@ -259,3 +271,57 @@ for (const width of [170, 220, 420]) {
     expect(errors, 'errors in the overview').toEqual([]);
   });
 }
+
+test('the Requests section lists the requests, narrows to the failed ones, and a row shows its logs', async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  page.on('console', (message) => message.type() === 'error' && errors.push(message.text()));
+  await page.setViewportSize({ width: 420, height: 700 });
+  await page.route(`${origin}/**`, (route) => {
+    const name = new URL(route.request().url()).pathname.slice(1);
+    if (name === '') return route.fulfill({ contentType: 'text/html', body: html });
+    if (name === 'vscode-defaults.css') return route.fulfill({ contentType: 'text/css', body: defaults });
+    return route.fulfill({ path: join(media, name) });
+  });
+  const { bodyClass, attributes, variables } = loadTheme('dark-modern');
+  await page.addInitScript(
+    ({ bodyClass, attributes, variables }) => {
+      const observer = new MutationObserver(() => {
+        const { documentElement: root, body } = document;
+        if (!root || !body) return;
+        for (const [name, value] of Object.entries(variables)) root.style.setProperty(name, value);
+        body.classList.add(...bodyClass);
+        for (const [name, value] of Object.entries(attributes)) body.setAttribute(name, value);
+        observer.disconnect();
+      });
+      observer.observe(document, { childList: true, subtree: true });
+      const posted: unknown[] = [];
+      Object.assign(window, {
+        posted,
+        acquireVsCodeApi: () => ({
+          getState: () => JSON.parse(sessionStorage.getItem('saved') ?? 'null'),
+          setState: (saved: unknown) => sessionStorage.setItem('saved', JSON.stringify(saved)),
+          postMessage: (message: unknown) => posted.push(message),
+        }),
+      });
+    },
+    { bodyClass, attributes, variables },
+  );
+  await page.goto(`${origin}/`);
+  const posted = () => page.evaluate(() => (window as unknown as { posted: unknown[] }).posted);
+  await page.evaluate((data) => window.postMessage(data, '*'), view);
+  const requests = page.locator('#section-requests');
+  await expect(requests.getByRole('button', { name: /500 POST \/api\/checkout/ })).toBeVisible();
+  await expect(requests.getByRole('button', { name: /200 GET \/api\/cart/ })).toBeVisible();
+  await expect(requests.getByRole('button', { name: 'Failed 1' })).toHaveAttribute('aria-pressed', 'false');
+  await requests.getByRole('button', { name: 'Failed 1' }).click();
+  await expect(requests.getByRole('button', { name: 'Failed 1' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(requests.getByRole('button', { name: /200 GET \/api\/cart/ })).toHaveCount(0);
+  await requests.getByRole('button', { name: /500 POST \/api\/checkout/ }).click();
+  expect(await posted()).toContainEqual({ type: 'showRequest', operation: 'POST /api/checkout' });
+  await requests.getByRole('button', { name: 'Open the trace of POST /api/checkout' }).click();
+  expect(await posted()).toContainEqual({ type: 'showRequest', operation: 'POST /api/checkout', trace: true });
+  expect(errors, 'errors in the overview').toEqual([]);
+});

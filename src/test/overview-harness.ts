@@ -37,6 +37,7 @@ export const view = (extra: Partial<OverviewView> = {}): OverviewView => ({
   connections: [{ id: 'c', label: 'prod', running: false, events: 9 }],
   run: { runs: [], runnables: [] },
   fixes: [],
+  requests: { list: [], total: 0, failed: 0, slow: 0 },
   ai: {
     sessionsEnabled: true,
     sessions: [],

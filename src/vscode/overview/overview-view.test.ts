@@ -2,7 +2,15 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { ServerSummary } from '../../capture/session-registry';
 import type { OverviewAi } from '../../protocol/overview';
-import { OVERVIEW_ERROR_GROUPS, OVERVIEW_SOURCES_MAX, overviewView, type OverviewInput } from './overview-view';
+import { SLOW_MS, type RecentRequest } from '../../core/recent-requests';
+import {
+  OVERVIEW_ERROR_GROUPS,
+  OVERVIEW_REQUESTS_RECENT,
+  OVERVIEW_SOURCES_MAX,
+  overviewRequests,
+  overviewView,
+  type OverviewInput,
+} from './overview-view';
 
 const server = (id: string, extra: Partial<ServerSummary> = {}): ServerSummary => ({
   id,
@@ -179,4 +187,71 @@ test('agent sessions are carried over', () => {
   const view = overviewView(input({ ai: ai({ sessionsEnabled: true, sessions }) }));
   assert.equal(view.ai.sessionsEnabled, true);
   assert.deepEqual(view.ai.sessions, sessions);
+});
+
+const served = (operation: string, extra: Partial<RecentRequest> = {}): RecentRequest => ({
+  operation,
+  count: 1,
+  errors: 0,
+  at: 0,
+  eventId: 1,
+  ...extra,
+});
+
+test('the requests are counted, newest first, with only what the logs had', () => {
+  const view = overviewRequests([
+    served('GET /a', { count: 3, status: 200, ms: 40, slowestMs: 40, traceId: 't' }),
+    served('GET /b'),
+  ]);
+  assert.deepEqual(view, {
+    list: [
+      { operation: 'GET /a', count: 3, status: 200, ms: 40, failed: false, slow: false, trace: true },
+      { operation: 'GET /b', count: 1, failed: false, slow: false, trace: false },
+    ],
+    total: 2,
+    failed: 0,
+    slow: 0,
+  });
+  assert.equal('status' in view.list[1], false);
+  assert.equal('ms' in view.list[1], false);
+});
+
+test('a request is failed or slow by its status, errors, or slowest duration', () => {
+  const view = overviewRequests([
+    served('GET /a', { status: 500 }),
+    served('GET /b', { errors: 1 }),
+    served('GET /c', { ms: 5, slowestMs: SLOW_MS }),
+  ]);
+  assert.deepEqual(
+    view.list.map((item) => [item.failed, item.slow]),
+    [
+      [true, false],
+      [true, false],
+      [false, true],
+    ],
+  );
+  assert.equal(view.failed, 2);
+  assert.equal(view.slow, 1);
+});
+
+test('the newest requests are listed, and every failed or slow one beyond them', () => {
+  const list = Array.from({ length: OVERVIEW_REQUESTS_RECENT + 10 }, (_, i) => served(`GET /r${i}`));
+  list[OVERVIEW_REQUESTS_RECENT + 2] = served('GET /late-failed', { status: 502 });
+  list[OVERVIEW_REQUESTS_RECENT + 5] = served('GET /late-slow', { slowestMs: 5000 });
+  const view = overviewRequests(list);
+  assert.equal(view.total, OVERVIEW_REQUESTS_RECENT + 10);
+  assert.equal(view.list.length, OVERVIEW_REQUESTS_RECENT + 2);
+  assert.deepEqual(
+    view.list.slice(OVERVIEW_REQUESTS_RECENT).map((item) => item.operation),
+    ['GET /late-failed', 'GET /late-slow'],
+  );
+  assert.equal(view.failed, 1);
+  assert.equal(view.slow, 1);
+  assert.deepEqual(overviewRequests([]), { list: [], total: 0, failed: 0, slow: 0 });
+});
+
+test('the view has no requests unless it is given them', () => {
+  assert.deepEqual(overviewView(input()).requests, { list: [], total: 0, failed: 0, slow: 0 });
+  const requests = overviewRequests([served('GET /a')]);
+  assert.equal(overviewView(input({ requests })).requests, requests);
 });

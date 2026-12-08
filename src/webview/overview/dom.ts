@@ -28,6 +28,8 @@ export interface OverviewState {
   sessionsSort: SessionSort;
   /** The text the sessions search narrows by. */
   sessionsQuery: string;
+  /** Which requests the Requests section lists. */
+  requestsFilter: 'all' | 'failed' | 'slow';
 }
 
 export interface OverviewHost {
@@ -47,6 +49,8 @@ export interface OverviewUi {
   sessionsShown: number;
   /** The filters the count belongs to. */
   sessionsFilterKey: string;
+  /** The Requests section lists every request of its filter, not only the first few. */
+  requestsAll: boolean;
 }
 
 const strings = (value: unknown): string[] =>
@@ -66,6 +70,8 @@ export function parseState(saved?: Partial<OverviewState>): OverviewState {
     sessionsActive: saved?.sessionsActive === true,
     sessionsSort: saved?.sessionsSort === 'tokens' ? 'tokens' : 'recent',
     sessionsQuery: typeof saved?.sessionsQuery === 'string' ? saved.sessionsQuery : '',
+    requestsFilter:
+      saved?.requestsFilter === 'failed' || saved?.requestsFilter === 'slow' ? saved.requestsFilter : 'all',
   };
 }
 

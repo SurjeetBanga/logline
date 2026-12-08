@@ -785,3 +785,75 @@ svg.step-mark {
   gap: 6px;
   margin-top: 4px;
 }
+
+/* Requests: what the app served, narrowed with a chip, each with its status, how often, and how long it took. */
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 2px 16px 4px;
+}
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 20px;
+  padding: 0 8px;
+  border-radius: 10px;
+  font-size: 11px;
+  color: var(--vscode-foreground);
+  border: 1px solid var(--vscode-checkbox-border, var(--vscode-widget-border, transparent));
+}
+.chip:hover {
+  background: var(--vscode-toolbar-hoverBackground, var(--vscode-list-hoverBackground));
+}
+.chip[aria-pressed='true'] {
+  color: var(--vscode-inputOption-activeForeground, var(--vscode-foreground));
+  background: var(--vscode-inputOption-activeBackground, var(--vscode-list-activeSelectionBackground));
+  border-color: var(--vscode-inputOption-activeBorder, var(--vscode-focusBorder));
+}
+.chip-count {
+  font-variant-numeric: tabular-nums;
+  color: var(--vscode-descriptionForeground);
+}
+.chip[aria-pressed='true'] .chip-count {
+  color: inherit;
+}
+.chip-failed::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--vscode-testing-iconFailed, var(--vscode-errorForeground));
+}
+.req-status {
+  flex: none;
+  min-width: 26px;
+  font-variant-numeric: tabular-nums;
+}
+.req-status.ok {
+  color: var(--vscode-testing-iconPassed, var(--vscode-charts-green));
+}
+.req-status.warn {
+  color: var(--vscode-editorWarning-foreground);
+}
+.req-status.bad {
+  color: var(--vscode-testing-iconFailed, var(--vscode-errorForeground));
+}
+.req-count,
+.req-ms {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+  color: var(--vscode-descriptionForeground);
+}
+.req-ms.slow {
+  color: var(--vscode-editorWarning-foreground);
+}
+.requests-more {
+  padding-bottom: 4px;
+}
+/* Where a trace button would be, so durations line up down the list. */
+.trace-space {
+  flex: none;
+  width: 22px;
+}
