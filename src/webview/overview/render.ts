@@ -119,24 +119,26 @@ export function createOverview(
     return el('div', 'row source', open, investigate);
   };
 
-  const errorsPart = (v: OverviewView) => {
-    if (v.errors === 0) return [label('Errors'), el('div', 'note', 'No errors')];
-    return [
-      label('Errors'),
-      ...v.errorGroups.map(errorRow),
-      linkButton(
-        'show-errors',
-        `Show all ${shortCount(v.errors)} ${v.errors === 1 ? 'error' : 'errors'}`,
-        ctx.command('showErrors'),
-        'link-button muted-link',
-      ),
-    ];
-  };
+  /** Its own section, first, so an error list is not folded away with Capture & usage. */
+  const errorsSection = (v: OverviewView) =>
+    section(
+      ctx,
+      {
+        id: 'errors',
+        title: 'Errors',
+        ...(v.errors > 0
+          ? {
+              badge: shortCount(v.errors),
+              action: { key: 'show-errors', label: 'Show all', run: ctx.command('showErrors') },
+            }
+          : {}),
+      },
+      ...(v.errors === 0 ? [el('div', 'note', 'No errors')] : v.errorGroups.map(errorRow)),
+    );
 
   const capture = (v: OverviewView) => {
     const percent = v.maxBytes > 0 ? Math.min(100, Math.round((v.bytes / v.maxBytes) * 100)) : 0;
     const body = [
-      ...errorsPart(v),
       label('Memory'),
       kv('Retained', `${percent}%`),
       meter(percent, 'Memory used by retained logs', 90),
@@ -201,7 +203,7 @@ export function createOverview(
     root.replaceChildren(
       ...(empty
         ? [firstRun(), aiStats(ctx, view.ai)]
-        : [capture(view), sourcesSection(ctx, view), aiStats(ctx, view.ai)]),
+        : [errorsSection(view), capture(view), sourcesSection(ctx, view), aiStats(ctx, view.ai)]),
     );
     drawnAt = timeSignature(view.ai, now());
     watchOutside();

@@ -6,7 +6,7 @@ All notable changes to Logline are documented in this file.
 
 ### Changes
 
-- **The Overview shows your errors, not counts the status bar already has**: **Capture & usage** lists the three largest groups of retained errors, each with its count and a **New** mark when it first appeared recently, in place of the log and error counts. Choosing one opens the Logs panel on its events, its sparkle button hands it to an agent with **Investigate**, and **Show all errors** opens every error. Agent sessions are no longer listed under **Sources** as well as under **AI usage**, and **AI usage** drops its **Today** group: today's tokens are in the status bar's AI usage item.
+- **The Overview shows your errors, not counts the status bar already has**: a new **Errors** section, first in the Overview, lists the three largest groups of retained errors, each with its count and a **New** mark when it first appeared recently, in place of the log and error counts under **Capture & usage**. Choosing one opens the Logs panel on its events, its sparkle button hands it to an agent with **Investigate**, and **Show all** opens every error. Agent sessions are no longer listed under **Sources** as well as under **AI usage**; when they are all a window has, **Sources** says so and offers to capture terminals or open a log file instead of *No sources yet*, and **AI usage** drops its **Today** group: today's tokens are in the status bar's AI usage item.
 - **Copilot in the AI usage hover**: while agent sessions are on, the status bar's AI usage hover has a **Copilot** row with the tokens of the Copilot sessions active today and how many there were.
 - Anonymous usage counts say when **Investigate** was started from the Overview. [PRIVACY.md](PRIVACY.md) lists it.
 

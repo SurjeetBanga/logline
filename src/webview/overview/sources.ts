@@ -163,6 +163,15 @@ export function sourcesSection(ctx: Ctx, view: OverviewView) {
 
   const rows = (): HTMLElement => {
     const shown = filterSources(list, state, byKind);
+    // Agent sessions are listed under AI usage, so a window with only those still has a way to capture more.
+    if (list.length === 0 && local && view.ai.sessions.length > 0)
+      return el(
+        'div',
+        '',
+        el('div', 'empty', 'Only agent sessions so far: they are under AI usage'),
+        linkButton('empty:captureTerminals', 'Capture my terminals', ctx.command('captureTerminals'), 'link-button'),
+        linkButton('empty:openFile', 'Open a log file…', ctx.command('openFile'), 'link-button'),
+      );
     if (list.length === 0) return el('div', 'empty', local ? 'No sources yet' : 'No connections yet');
     if (shown.length === 0)
       return el(

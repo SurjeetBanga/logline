@@ -51,7 +51,7 @@ test('saved state is read defensively', () => {
   );
 });
 
-test('the capture section shows the error groups, memory, and only what is not fine', () => {
+test('Errors comes first, and capture shows memory and only what is not fine', () => {
   const { overview, texts, key, click, posted } = setup();
   overview.render(view());
   const shown = texts();
@@ -60,7 +60,7 @@ test('the capture section shows the error groups, memory, and only what is not f
     'Errors',
     'TypeError: cannot read properties of undefined',
     'New',
-    'Show all 3 errors',
+    'Show all',
     'Memory',
     'Retained',
     '16%',
@@ -72,6 +72,8 @@ test('the capture section shows the error groups, memory, and only what is not f
   ])
     assert.ok(shown.includes(expected), `shows ${expected}`);
   assert.ok(!shown.includes('Terminals on'), 'a fine item is not listed');
+  assert.ok(shown.indexOf('Errors') < shown.indexOf('Capture & usage'), 'Errors is the first section');
+  assert.equal(key('section:errors').children[2].textContent, '3');
   assert.equal(key('status:Receiver').title, 'Start the receiver');
   click('status:Receiver');
   click('show-status');
@@ -79,6 +81,13 @@ test('the capture section shows the error groups, memory, and only what is not f
     { type: 'runStatus', area: 'Receiver' },
     { type: 'command', command: 'showStatus' },
   ]);
+});
+
+test('folding Capture & usage leaves the errors on screen', () => {
+  const { overview, key } = setup({ collapsed: ['capture'] });
+  overview.render(view());
+  assert.ok(key('error:g1'));
+  assert.equal(key('section:errors').attributes['aria-expanded'], 'true');
 });
 
 test('each error group opens its logs, and its sparkle hands it to an agent', () => {
@@ -100,16 +109,18 @@ test('each error group opens its logs, and its sparkle hands it to an agent', ()
   ]);
 });
 
-test('with no errors it says so, and counts are red', () => {
+test('with no errors it says so, with no badge or Show all; counts are red', () => {
   const { overview, texts, key, all } = setup();
   overview.render(view({ errors: 0, errorGroups: [], errorGroupCount: 0 }));
   assert.ok(texts().includes('No errors'));
   assert.equal(key('show-errors'), undefined);
+  assert.equal(key('section:errors').children.length, 2, 'no badge');
   overview.render(
     view({ errors: 12_000, errorGroups: [{ key: 'g', message: 'x', count: 12_000 }], errorGroupCount: 1 }),
   );
   assert.equal(all().filter((node) => node.className === 'count errors')[0].textContent, '12k');
-  assert.ok(texts().includes('Show all 12k errors'));
+  assert.equal(key('section:errors').children[2].textContent, '12k');
+  assert.ok(key('show-errors'));
 });
 
 test('a part that is off is counted, not listed; with none, there is no Status part', () => {
