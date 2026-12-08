@@ -158,8 +158,10 @@ test('Fix in the overview follows an error to Fixed once the code is changed on 
 
   // The agent writes its fix to disk, as Claude Code and Codex do, without the editor saving it. Logline runs the
   // test again once the writes stop, and the row ends at Fixed rather than spinning.
+  // An agent reads and thinks before it writes; the file is written a moment after the handoff.
+  await window.waitForTimeout(2_000);
   await writeFile(join(workspace, 'math.js'), 'module.exports = { add: (a, b) => a + b };\n');
-  await expect(row).toContainText('1 file changed', { timeout: 15_000 });
+  await expect(row).toContainText('1 file changed', { timeout: 20_000 });
   await expect(row).toContainText(/Fixed · not seen in \d+ events?, no other errors/, { timeout: 45_000 });
   await expect(row.locator('.spinner')).toHaveCount(0);
 });

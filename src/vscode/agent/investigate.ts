@@ -166,6 +166,9 @@ export class Investigator implements vscode.Disposable {
         if (document.uri.scheme === 'file') this.fileChanged(document.uri.fsPath);
       }),
     );
+    // Watched from the start, so a write right after a handoff is not missed while a watcher gets ready. It shares
+    // the editor's own watcher of the workspace, and nothing is done with a change unless a fix is being watched.
+    this.watchDisk();
   }
 
   /**
@@ -192,7 +195,7 @@ export class Investigator implements vscode.Disposable {
     this.changed();
   }
 
-  /** Watch the workspace's files on disk while a fix is watched; made once, on the first fix. */
+  /** Watch the workspace's files on disk, for the fixes being watched. */
   private watchDisk(): void {
     if (this.diskWatcher) return;
     const watcher = vscode.workspace.createFileSystemWatcher?.('**/*', false, false, true);
@@ -453,7 +456,6 @@ export class Investigator implements vscode.Disposable {
     this.fixes = this.fixes.filter(
       (fix) => !(fix.watch.target.message === target.message && fix.watch.target.serverId === target.serverId),
     );
-    this.watchDisk();
     this.fixes.push({
       id: this.nextId++,
       watch: new InvestigationWatch(target, Date.now(), this.newestId()),

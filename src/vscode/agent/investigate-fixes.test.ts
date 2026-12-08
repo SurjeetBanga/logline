@@ -159,7 +159,7 @@ test('an agent writing a file on disk, without the editor saving it, moves the f
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const h = harness();
   await handOver(h, { status: 'exited' });
-  assert.equal(h.disk.watchers, 1, 'the disk is watched once a fix starts');
+  assert.equal(h.disk.watchers, 1, 'the disk is watched from the start');
   h.write('/w/src/math.js');
   h.write('/w/src/new.js', true);
   h.write('/w/src/math.js');
