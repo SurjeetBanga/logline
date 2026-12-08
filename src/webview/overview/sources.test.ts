@@ -370,3 +370,27 @@ test('switching tabs closes the menu', () => {
   click('tab:connections');
   assert.equal(key('menu'), undefined);
 });
+
+test('a window with only agent sessions says where they are and offers ways to capture more', () => {
+  const { overview, texts, click, posted } = setup();
+  const session = {
+    id: 's',
+    serverId: 'agent:claude-code',
+    agent: 'Claude Code',
+    title: 'Fix it',
+    tokens: { input: 1, output: 1, cached: 0 },
+    toolCalls: 0,
+    failedCalls: 0,
+  };
+  overview.render(view({ local: [], ai: { ...view().ai, sessions: [session] } }));
+  assert.ok(texts().includes('Only agent sessions so far: they are under AI usage'));
+  assert.ok(!texts().includes('No sources yet'));
+  click('empty:captureTerminals');
+  click('empty:openFile');
+  assert.deepEqual(posted.slice(-2), [
+    { type: 'command', command: 'captureTerminals' },
+    { type: 'command', command: 'openFile' },
+  ]);
+  overview.render(view({ local: [], ai: { ...view().ai, sessions: [] } }));
+  assert.ok(texts().includes('No sources yet'));
+});
