@@ -16,6 +16,8 @@ interface Options {
   pick?: string;
   /** Extensions installed, by id. */
   installed?: string[];
+  /** Whether the user goes ahead when Logline asks to connect an agent; no connecting at all unless given. */
+  connects?: boolean;
 }
 
 function harness(options: Options = {}) {
@@ -50,6 +52,8 @@ function harness(options: Options = {}) {
           sources: sharedSources.map((id) => ({ id, runs: [{ id: id === 'api' ? 'run-1' : `${id}-run` }] })) as never,
         }
       : { active: false, revision: 0, sources: [] };
+  const connected = [...(options.connected ?? [])];
+  const connects: [string, string][] = [];
   const investigator = new Investigator({
     store,
     runs: () => runs,
@@ -67,12 +71,22 @@ function harness(options: Options = {}) {
       queries.push(query);
     },
     globalState: state,
-    connected: () => options.connected ?? [],
+    connected: () => connected,
+    ...(options.connects === undefined
+      ? {}
+      : {
+          connect: async (agent: 'claude' | 'codex', after: string) => {
+            connects.push([agent, after]);
+            if (options.connects) connected.push(agent === 'claude' ? 'Claude Code' : 'Codex');
+            return options.connects ?? false;
+          },
+        }),
   });
   const error = (id: number, sessionId = 'run-1') =>
     store.add({ id, level: 'error', message: 'Error: boom', serverId: 'api', sessionId });
   return {
     investigator,
+    connects,
     commands,
     messages,
     terminals,
@@ -147,6 +161,37 @@ test('with the Claude Code or Codex extension installed, the error opens a new s
   assert.match(h.clipboard(), /Follow the \$logline-triage skill/, 'Codex also gets the prompt on the clipboard');
   assert.match(h.messages.at(-1) ?? '', /If its chat is empty, paste the prompt/, 'and a notice that stays says so');
   assert.equal(h.terminals.length, 0);
+});
+
+test('Claude Code or Codex with its extension installed is offered before it is connected, and connected when chosen', async () => {
+  const h = harness({ installed: ['anthropic.claude-code'], connects: true, pick: 'Claude Code' });
+  h.error(1);
+  assert.equal(await h.investigator.investigate(boom), 'claude');
+  assert.deepEqual(h.picks[0], ['Claude Code', 'Copy prompt for another agent'], 'not Codex: its extension is missing');
+  assert.equal(h.descriptions().get('Claude Code'), 'Connects it to Logline, then opens a new session');
+  assert.equal(h.connects.length, 1);
+  assert.match(h.connects[0][1], /opens a new Claude Code session with the error/);
+  assert.match(h.opened[0], /^vscode:\/\/anthropic\.claude-code\/open\?prompt=/, 'and the session opens after');
+
+  // Connected now, it is not asked again.
+  assert.equal(await h.investigator.investigate(boom, 'claude'), 'claude');
+  assert.equal(h.connects.length, 1);
+  assert.equal(h.opened.length, 2);
+});
+
+test('an agent not connected, whose connecting is cancelled, is handed nothing', async () => {
+  const h = harness({ installed: ['openai.chatgpt'], connects: false });
+  h.error(1);
+  assert.equal(await h.investigator.investigate(boom, 'codex'), undefined);
+  assert.equal(h.connects.length, 1);
+  assert.equal(h.opened.length, 0);
+  assert.equal(h.terminals.length, 0);
+  assert.equal(h.investigator.fixStates().length, 0, 'no fix is watched');
+});
+
+test('without a way to connect, an installed agent that is not connected is not offered', async () => {
+  const h = harness({ installed: ['anthropic.claude-code'] });
+  assert.deepEqual(h.investigator.agents(), ['copy']);
 });
 
 test('without an agent connected, the prompt is copied for the agent in the editor', async () => {

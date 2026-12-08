@@ -42,6 +42,11 @@ export interface InvestigatorSources {
   usage?: Usage;
   /** The agents connected with their skills, by name; for tests. */
   connected?: () => string[];
+  /**
+   * Connect Claude Code or Codex to Logline, its MCP server and skills, as Connect Claude Code or Codex does, with
+   * `after` said once it is added; resolves whether the user went ahead.
+   */
+  connect?(agent: 'claude' | 'codex', after: string): Promise<boolean>;
   /** Whether a source's newest run has ended and Logline can start it again, to check a fix. */
   canRerun?(serverId: string): boolean;
   /** Start a source's newest run again; resolves whether it started. */
@@ -349,8 +354,9 @@ export class Investigator implements vscode.Disposable {
     const connected = (this.sources.connected ?? agentsWithSkills)();
     const agents: InvestigateAgent[] = [];
     if (copilotAvailable()) agents.push('copilot');
-    if (connected.includes(NAMES.claude)) agents.push('claude');
-    if (connected.includes(NAMES.codex)) agents.push('codex');
+    // An agent whose extension is installed is offered too: choosing it connects it first.
+    for (const agent of ['claude', 'codex'] as const)
+      if (connected.includes(NAMES[agent]) || (this.sources.connect && hasSessionExtension(agent))) agents.push(agent);
     agents.push('copy');
     const last = this.sources.globalState.get<InvestigateAgent>(LAST_AGENT_KEY);
     return last && agents.includes(last) ? [last, ...agents.filter((agent) => agent !== last)] : agents;
@@ -385,6 +391,11 @@ export class Investigator implements vscode.Disposable {
     if (!status.active || !status.shareId || !shared()) return undefined;
     agent ??= await this.chooseAgent();
     if (!agent) return undefined;
+    // An agent not yet connected could not read the shared logs or follow the skill: connect it first.
+    if ((agent === 'claude' || agent === 'codex') && this.sources.connect && !this.isConnected(agent)) {
+      const after = `Logline then opens a new ${NAMES[agent]} session with the error; send it once the command has run.`;
+      if (!(await this.sources.connect(agent, after))) return undefined;
+    }
     await this.sources.globalState.update(LAST_AGENT_KEY, agent);
     const prompt = investigationPrompt(target, {
       shareId: status.shareId,
@@ -506,6 +517,10 @@ export class Investigator implements vscode.Disposable {
     return this.sources.store.newestFirst().next().value?.id ?? 0;
   }
 
+  private isConnected(agent: 'claude' | 'codex'): boolean {
+    return (this.sources.connected ?? agentsWithSkills)().includes(NAMES[agent]);
+  }
+
   private async chooseAgent(): Promise<InvestigateAgent | undefined> {
     const agents = this.agents();
     if (agents.length === 1) return agents[0];
@@ -517,9 +532,11 @@ export class Investigator implements vscode.Disposable {
             ? 'Opens chat in agent mode'
             : agent === 'copy'
               ? 'For the agent in this editor or another tool'
-              : hasSessionExtension(agent)
-                ? 'Opens a new session'
-                : 'Starts it in a terminal',
+              : !this.isConnected(agent)
+                ? 'Connects it to Logline, then opens a new session'
+                : hasSessionExtension(agent)
+                  ? 'Opens a new session'
+                  : 'Starts it in a terminal',
         agent,
       })),
       { title: 'Fix with', placeHolder: 'Choose the agent to hand this error to' },
