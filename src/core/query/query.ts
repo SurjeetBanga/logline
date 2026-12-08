@@ -138,6 +138,32 @@ function compileRegex(source: string, flags: string): CompiledRegex {
   return compiled;
 }
 
+// Levels from the quietest to the most severe, for `level:>=error`; other names a log uses for the same levels.
+const LEVEL_ORDER = ['trace', 'debug', 'info', 'warn', 'error', 'fatal'];
+const LEVEL_NAMES: Record<string, string> = { warning: 'warn', err: 'error', critical: 'fatal', crit: 'fatal' };
+
+/**
+ * A level compared with another, such as `level:>=error`, as the expression matching the levels at or past it:
+ * `/^(?:error|fatal)$/i`. Any other value, or a level Logline does not know, is left as it is.
+ */
+function levelsCompared(canonical: string | undefined, value: string): string {
+  const comparison = canonical === 'level' ? value.match(/^(>=|<=|>|<)\s*([a-z]+)$/i) : null;
+  if (!comparison) return value;
+  const name = comparison[2].toLowerCase();
+  const at = LEVEL_ORDER.indexOf(LEVEL_NAMES[name] ?? name);
+  if (at < 0) return value;
+  const operator = comparison[1];
+  const levels = LEVEL_ORDER.filter((_, index) =>
+    operator === '>=' ? index >= at : operator === '>' ? index > at : operator === '<=' ? index <= at : index < at,
+  );
+  // Each level with the other names logs give it, so `warning` and `critical` events match too.
+  const names = levels.flatMap((level) => [
+    level,
+    ...Object.keys(LEVEL_NAMES).filter((alias) => LEVEL_NAMES[alias] === level),
+  ]);
+  return names.length ? `/^(?:${names.join('|')})$/i` : '/$^/';
+}
+
 /** One term of a search, as `parseQuery` reads it. */
 export function parseToken(token: string): Token {
   let negate = token.startsWith('-');
@@ -166,6 +192,7 @@ export function parseToken(token: string): Token {
   // JavaScript regex flags. A literal route such as path:/api/users otherwise
   // looks like a regex with an invalid "users" flag suffix. Valid JavaScript
   // flags that RE2 lacks (d, v) are still reported as unsupported.
+  value = quoted ? value : levelsCompared(canonical, value);
   const regexMatch = quoted ? null : value.match(/^\/(.+)\/([dgimsuvy]*)$/);
   let regexError: string | undefined;
   let regexPlan: RegexPlan | undefined;

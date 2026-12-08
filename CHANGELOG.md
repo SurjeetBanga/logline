@@ -18,6 +18,7 @@ All notable changes to Logline are documented in this file.
 - **Capture & usage lists only what needs attention**: a **Needs attention** heading appears only when a part of Logline needs a fix, with the fix, rather than a **Status** heading counting what works or is off, such as `4 fine · 1 off`. **Show status** still lists every part. Memory takes one line, such as `9 MB of 64 MB · 14%`, with its bar.
 - **Copilot in the AI usage hover**: while agent sessions are on, the status bar's AI usage hover has a **Copilot** row with the tokens of the Copilot sessions active today and how many there were.
 - **Fix, wherever an error is shown**: **Investigate** is now **Fix** in the Logs panel too, on Analyze's error groups and an open error, as **Fix with agent** in the editor's quick fix, and as **Logline: Fix an Error with an Agent**. **Show all** in the Overview's **Errors** opens **Analyze** on every error group, each with its **Fix**, leaving out agent sessions' errors, rather than the list of error lines. **Still failing** offers **Send Back**, which hands the error back to the agent it went to, in place of **Investigate Again**.
+- **Search by level, and past it**: `level:>=error` finds errors and fatals, and `level:<warn` the quieter levels, with other names logs give a level, such as `warning` or `critical`, counted too. **Show all** and the status bar use it to open the app's errors as `level:>=error -serverId:agent:*`.
 - Anonymous usage counts say when **Fix** was started from the Overview. [PRIVACY.md](PRIVACY.md) lists it.
 
 ## 1.25.0 — 2026-12-07
