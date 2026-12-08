@@ -53,7 +53,13 @@ function setup(
   ui.picked = undefined;
   settings.clear();
   if (codex) settings.set('logline.aiUsage.codex', true);
-  const state = { usage, calls: [] as GenAiCall[], polls: 0, fail: false };
+  const state = {
+    usage,
+    calls: [] as GenAiCall[],
+    polls: 0,
+    fail: false,
+    copilot: undefined as { tokens: number; sessions: number } | undefined,
+  };
   const status = new AiUsageStatus({
     config: {
       get: <T>(key: string, fallback: T) =>
@@ -68,6 +74,7 @@ function setup(
       },
     },
     ...(claude ? { claudeReader: { poll: async () => claude } } : {}),
+    copilot: () => state.copilot,
     now: () => NOW,
   });
   item = fake.statusBar.items.at(-1)! as typeof item;
@@ -237,5 +244,15 @@ test('turning on Claude Code usage with nothing read yet is still announced', as
   settings.set('logline.aiUsage.claude', true);
   await status.refresh();
   assert.equal(heard, 1);
+  status.dispose();
+});
+
+test("the hover shows Copilot's sessions of today, and a change to them is redrawn", async () => {
+  const { status, state } = setup({ tokens: 0, limits: [limit(23)] });
+  await status.refresh();
+  assert.doesNotMatch(item.tooltip!.value, /Copilot/);
+  state.copilot = { tokens: 48_000, sessions: 2 };
+  await status.refresh();
+  assert.match(item.tooltip!.value, /\| \| Copilot \| 2 sessions today \| 48k tok \|/);
   status.dispose();
 });

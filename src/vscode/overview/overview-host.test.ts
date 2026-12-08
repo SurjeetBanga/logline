@@ -24,6 +24,13 @@ function controller() {
     toggleTerminalCapture: record('toggleTerminalCapture', Promise.resolve()),
     setUpForAgent: record('setUpForAgent', Promise.resolve()),
     showSource: record('showSource', Promise.resolve()),
+    showQuery: record('showQuery', Promise.resolve()),
+    investigator: {
+      investigate: (target: unknown, agent: unknown, from: string) => {
+        calls.push(`investigate:${JSON.stringify(target)}:${String(agent)}:${from}`);
+        return Promise.resolve();
+      },
+    },
     stop: record('stop'),
     agentSessions: { sessionStats: () => [{ id: 'run1', serverId: 'agent:codex' }], enabled: true },
   } as any;
@@ -42,10 +49,14 @@ test('each button runs its command or controller call', async () => {
     'logline.followFile',
     'logline.showStatus',
     'logline.showAgentSessions',
-    'logline.enableClaudeUsage',
-    'logline.enableCodexUsage',
   ]);
-  assert.deepEqual(calls, ['shareWithAgent', 'stopSharing', 'toggleTerminalCapture:true', 'setUpForAgent']);
+  assert.deepEqual(calls, [
+    'shareWithAgent',
+    'stopSharing',
+    'toggleTerminalCapture:true',
+    'setUpForAgent',
+    'showQuery:level:error OR level:fatal',
+  ]);
 });
 
 test('sources are shown and stopped through the controller, and ready does nothing', async () => {
@@ -87,7 +98,27 @@ test('Add logs offers the ways to bring logs in and runs the one chosen', async 
   assert.deepEqual(fake.commands.executed, []);
 });
 
-test('the overview builds its AI part from the sessions and usage, and changes when usage is read', async () => {
+test('an error group is shown or investigated only when the overview lists it', async () => {
+  const { object, calls } = controller();
+  const group = (key: string, extra = {}) => ({ key, message: `boom ${key}`, count: 3, sampleIds: [4, 9], ...extra });
+  const groups = () => [group('a', { query: '"boom a"', location: 'src/a.ts:1' }), group('b')];
+  await runOverviewRequest(object, { type: 'showError', key: 'nope' }, groups);
+  await runOverviewRequest(object, { type: 'investigateError', key: 'nope' }, groups);
+  await runOverviewRequest(object, { type: 'showError', key: 'a' });
+  assert.deepEqual(calls, []);
+  await runOverviewRequest(object, { type: 'showError', key: 'a' }, groups);
+  await runOverviewRequest(object, { type: 'showError', key: 'b' }, groups);
+  await runOverviewRequest(object, { type: 'investigateError', key: 'a' }, groups);
+  await runOverviewRequest(object, { type: 'investigateError', key: 'b' }, groups);
+  assert.deepEqual(calls, [
+    'showQuery:"boom a"',
+    'showQuery:id:9',
+    `investigate:${JSON.stringify({ message: 'boom a', eventId: 9, query: '"boom a"', count: 3, location: 'src/a.ts:1' })}:undefined:overview`,
+    `investigate:${JSON.stringify({ message: 'boom b', eventId: 9, count: 3 })}:undefined:overview`,
+  ]);
+});
+
+test('the overview groups the retained errors, again only when they change, and leaves agent sources out', async () => {
   const { LogsController } = withVscode(
     fake.vscode,
     () => require('../logs-controller') as typeof import('../logs-controller'),
@@ -96,29 +127,36 @@ test('the overview builds its AI part from the sessions and usage, and changes w
   fake.settings.clear();
   const real = new LogsController(fakeContext());
   try {
-    let read: (() => void) | undefined;
-    let disposed = 0;
-    const usage = { tokens: 0, limits: [{ window: '5h', usedPercent: 30, resetsAt: Date.now() + 60_000, asOf: 1 }] };
-    const host = controllerOverview(real, () => 0, {
-      latest: () => ({ codex: usage, claude: { tokens: 7, cachedShare: 0.1 }, codexOn: true, claudeOn: true }),
-      onDidRead: (listener) => {
-        read = listener;
-        return { dispose: () => void disposed++ };
-      },
-    });
-    const { ai } = host.view();
-    assert.deepEqual(ai.codex, { window: '5h', usedPercent: 30, resetsAt: usage.limits[0]!.resetsAt });
-    assert.deepEqual(ai.claude, { tokens: 7, cachedShare: 0.1 });
-    assert.deepEqual(ai.sessions, []);
-    assert.equal(ai.sessionsEnabled, real.agentSessions.enabled);
-    let heard = 0;
-    const subscription = host.onChange(() => heard++);
-    read?.();
-    assert.equal(heard, 1);
-    subscription.dispose();
-    assert.equal(disposed, 1);
-    const without = controllerOverview(real, () => 0).view().ai;
-    assert.deepEqual([without.codexOn, without.claudeOn, 'codex' in without], [false, false, false]);
+    const add = (id: number, message: string) =>
+      real.store.add({ level: 'error', id, serverId: 'api', server: 'API', sessionId: 'a', message });
+    add(1, 'Database timeout');
+    add(2, 'Database timeout');
+    add(3, 'Cache miss storm');
+    let ids = [1, 2, 3];
+    let finds = 0;
+    const find = real.store.find.bind(real.store);
+    real.store.find = (id: number) => (finds++, find(id));
+    const host = controllerOverview(real, { ids: () => ids });
+    const first = host.view();
+    assert.equal(first.errors, 3);
+    assert.equal(first.errorGroupCount, 2);
+    assert.deepEqual(
+      first.errorGroups.map((group) => [group.message, group.count]),
+      [
+        ['Database timeout', 2],
+        ['Cache miss storm', 1],
+      ],
+    );
+    assert.equal(finds, 3);
+    host.view();
+    assert.equal(finds, 3, 'unchanged errors are not grouped again');
+    add(4, 'Cache miss storm');
+    ids = [1, 2, 3, 4];
+    assert.equal(host.view().errorGroups[1].count, 2);
+    assert.equal(finds, 7);
+    assert.deepEqual(first.ai.sessions, []);
+    assert.equal(first.ai.sessionsEnabled, real.agentSessions.enabled);
+    assert.equal('codex' in first.ai, false);
   } finally {
     await real.dispose();
   }

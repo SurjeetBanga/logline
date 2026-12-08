@@ -2,7 +2,7 @@ import type { OverviewAgentSession, OverviewAi } from '../../protocol/overview';
 import { findKey, groupHeader, section, shortCount, type Child, type Ctx, type OverviewState } from './dom';
 import { filterButton, icons, menu as popupMenu, search, tool, toggleMenu, type MenuEntry } from './menu';
 
-// The AI usage section: what Claude Code, Codex, and Copilot used today, the agent sessions and what each spent, and sharing.
+// The AI usage section: the agent sessions and what each spent, and sharing. Today's tokens are in the status bar.
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
@@ -15,18 +15,6 @@ export function ageText(lastAt: number, now: number): string {
   if (elapsed < HOUR) return `${Math.floor(elapsed / MINUTE)}m`;
   if (elapsed < DAY) return `${Math.floor(elapsed / HOUR)}h`;
   return `${Math.floor(elapsed / DAY)}d`;
-}
-
-/** When a limit resets: the time on the same day, else tomorrow, a weekday within a week, or the date, with the time. */
-export function resetText(resetsAt: number, now: number): string {
-  const at = new Date(resetsAt);
-  const time = at.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
-  const midnight = (date: Date) => new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
-  const days = Math.round((midnight(at) - midnight(new Date(now))) / DAY);
-  if (days === 0) return `Resets at ${time}`;
-  if (days === 1) return `Resets tomorrow at ${time}`;
-  if (days > 1 && days < 7) return `Resets ${at.toLocaleDateString(undefined, { weekday: 'short' })} at ${time}`;
-  return `Resets ${at.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })} at ${time}`;
 }
 
 /**
@@ -70,58 +58,20 @@ export function filterSessions(
 
 /** Everything the section says that depends on the clock, to tell whether a redraw would change it. */
 export function timeSignature(ai: OverviewAi, now: number): string {
-  return JSON.stringify([
-    ai.codexOn && ai.codex ? resetText(ai.codex.resetsAt, now) : '',
+  return JSON.stringify(
     ai.sessionsEnabled
       ? ai.sessions.map((session) => [
           session.lastAt === undefined ? '' : ageText(session.lastAt, now),
           isActive(session, now),
         ])
       : [],
-  ]);
+  );
 }
 
 export function aiStats(ctx: Ctx, ai: OverviewAi) {
   const { dom } = ctx;
-  const { el, text, kv, linkButton, meter, dot } = dom;
+  const { el, text, linkButton, dot } = dom;
   const now = ctx.now();
-  const note = (value: string) => el('div', 'note', value);
-
-  const today: HTMLElement[] = [];
-  if (ai.claudeOn) {
-    today.push(kv('Claude Code', `${shortCount(ai.claude?.tokens ?? 0)} tok`));
-    if (ai.claude && ai.claude.tokens > 0)
-      today.push(note(`${Math.round(ai.claude.cachedShare * 100)}% read from cache`));
-  } else
-    today.push(
-      linkButton(
-        'enable-claude',
-        'Turn on Claude Code usage',
-        ctx.command('enableClaudeUsage'),
-        'link-button muted-link',
-      ),
-    );
-  if (ai.codexOn) {
-    today.push(kv('Codex', `${shortCount(ai.codexTokens ?? 0)} tok`));
-    if (ai.codex) {
-      const percent = Math.max(0, Math.round(ai.codex.usedPercent));
-      today.push(
-        kv(`Codex · ${ai.codex.window}`, `${percent}%`),
-        meter(Math.min(100, percent), `Codex ${ai.codex.window} limit used`, 80),
-        note(resetText(ai.codex.resetsAt, now)),
-      );
-    }
-  } else
-    today.push(
-      linkButton('enable-codex', 'Turn on Codex usage', ctx.command('enableCodexUsage'), 'link-button muted-link'),
-    );
-  if (ai.copilot) {
-    const { tokens, sessions: count } = ai.copilot;
-    today.push(
-      kv('Copilot', `${shortCount(tokens)} tok`),
-      note(`${count} ${count === 1 ? 'session' : 'sessions'} today`),
-    );
-  }
 
   const sessions: HTMLElement[] = [];
   const listed = ai.sessionsEnabled && ai.sessions.length > 0;
@@ -169,7 +119,6 @@ export function aiStats(ctx: Ctx, ai: OverviewAi) {
       title: 'AI usage',
       action: { key: 'agent-sessions', label: 'Agent sessions', run: ctx.command('showAgentSessions') },
     },
-    ...fold(ctx, groupHeader(ctx, 'ai:Today', 'Today'), today),
     ...fold(ctx, sessionsGroup, sessions),
     ...fold(ctx, groupHeader(ctx, 'ai:Sharing', 'Sharing'), sharing),
   );

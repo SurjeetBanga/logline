@@ -16,7 +16,7 @@ import { counted, type Usage } from '../usage';
 
 export type InvestigateAgent = 'copilot' | Agent | 'copy';
 /** Where Investigate was started: Analyze, an open event, the editor, the Command Palette, or Investigate Again. */
-export type InvestigateFrom = 'analyze' | 'inspector' | 'editor' | 'palette' | 'again';
+export type InvestigateFrom = 'analyze' | 'inspector' | 'editor' | 'palette' | 'again' | 'overview';
 
 export interface InvestigatorSources {
   store: Pick<LogStore, 'find' | 'eventsAfter' | 'all' | 'newestFirst'>;

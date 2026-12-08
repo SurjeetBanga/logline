@@ -699,7 +699,7 @@ export const emptyAiCalls = {
   tools: [],
 };
 
-/** The Logline overview in the side bar, for the same checkout app: its sources, memory, and Claude Code's work. */
+/** The Logline overview in the side bar, for the same checkout app: its errors, sources, memory, and Claude Code's work. */
 export function overview() {
   const ago = (minutes) => NOW - minutes * 60_000;
   const local = (id, label, kind, running, events, more = {}) => ({ id, label, kind, running, events, ...more });
@@ -707,6 +707,18 @@ export function overview() {
     type: 'overview',
     logs: 4810,
     errors: 41,
+    errorGroups: [
+      {
+        key: 'timeout',
+        message: 'PaymentTimeoutError: stripe.charges.create timed out after 3000ms',
+        count: 23,
+        location: 'src/payments/charge.ts:42',
+        isNew: true,
+      },
+      { key: 'coupon', message: "TypeError: Cannot read properties of undefined (reading 'code')", count: 12 },
+      { key: 'pool', message: 'Error: connection pool exhausted (max 10)', count: 6 },
+    ],
+    errorGroupCount: 4,
     bytes: 38 * 1024 * 1024,
     maxBytes: 256 * 1024 * 1024,
     status: [
@@ -720,17 +732,12 @@ export function overview() {
       local('dev', 'npm run dev', 'process', true, 2214, { canStop: true }),
       local('test', 'Task: test (watch)', 'task', true, 640, { canStop: true }),
       local('terminal:zsh', 'zsh · checkout', 'terminal', true, 212),
-      local('agent:claude-code', 'Claude Code', 'agent', true, 186),
     ],
     connections: [
       { id: 'remote:dd', label: 'Datadog · prod', kind: 'remote', running: true, events: 1024, canStop: true },
       { id: 'remote:pg', label: 'Postgres · orders', kind: 'remote', running: false, events: 0 },
     ],
     ai: {
-      claude: { tokens: 1_420_000, cachedShare: 0.86 },
-      codex: { window: '5h', usedPercent: 38, resetsAt: NOW + 2 * 3_600_000 + 14 * 60_000 },
-      claudeOn: true,
-      codexOn: true,
       sessionsEnabled: true,
       sessions: [
         {

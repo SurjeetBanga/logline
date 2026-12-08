@@ -1,4 +1,5 @@
 import type { ClaudeUsage } from './claude-usage';
+import type { CopilotToday } from './copilot-usage';
 import { summarizeGenAiCalls, type GenAiCall } from '../otel/gen-ai';
 
 /** How much the status bar says: Codex's fullest limit, with its name, or with today's tokens too. */
@@ -195,6 +196,8 @@ export interface AiUsageTooltipOptions {
   claude?: boolean;
   /** Claude Code's tokens of today, while they are read. */
   claudeUsage?: ClaudeUsage;
+  /** What Copilot's sessions active today spent, while agent sessions are read and one was. */
+  copilot?: CopilotToday;
   now: number;
   locale?: string;
   timeZone?: string;
@@ -259,6 +262,11 @@ export function aiUsageTooltip(usage: CodexUsage, app: AppUsage, options: AiUsag
   if (claude?.tokens)
     rows.push(
       `| | Claude Code | ${Math.round(claude.cachedShare * 100)}% from cache | ${shortCount(claude.tokens)} tok |`,
+    );
+  const copilot = options.copilot;
+  if (copilot)
+    rows.push(
+      `| | Copilot | ${copilot.sessions} ${copilot.sessions === 1 ? 'session' : 'sessions'} today | ${shortCount(copilot.tokens)} tok |`,
     );
   if (app.calls) rows.push(`| | This app | ${callsText(app.calls)} | ${shortCount(app.tokens)} tok |`);
   const lines = [`$(logline-mark) **Logline AI usage** &nbsp;&nbsp; Show ${levels}`];

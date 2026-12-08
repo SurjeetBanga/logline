@@ -359,7 +359,7 @@
       "from": {
         "classification": "SystemMetaData",
         "purpose": "FeatureInsight",
-        "comment": "One of: analyze, inspector, editor, palette, or again."
+        "comment": "One of: analyze, inspector, editor, palette, again, or overview."
       },
       "ci": {
         "classification": "SystemMetaData",

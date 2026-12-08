@@ -38,6 +38,9 @@ export const icons = {
   lines: [stroke('M2 4h12M2 8h12M5 12h9')],
   plus: [stroke('M8 3v10M3 8h10', '1.4')],
   check: [stroke('M3 8.5 6.5 12 13 4.5', '1.6')],
+  sparkle: [
+    ['path', { d: 'M8 1.5 9.4 6.6 14.5 8 9.4 9.4 8 14.5 6.6 9.4 1.5 8 6.6 6.6z', fill: 'currentColor' }],
+  ] as Shape[],
 };
 
 export interface ToolOptions {

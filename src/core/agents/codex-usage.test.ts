@@ -259,3 +259,15 @@ test('Claude Code tokens join the status text and the hover', () => {
   // Without the claude option the hover is as it was.
   assert.doesNotMatch(aiUsageTooltip({ tokens: 0, limits: [] }, NO_APP, options), /Agent sessions|Claude Code/);
 });
+
+test('Copilot sessions of today join the hover', () => {
+  const options = { detail: 'medium' as const, codex: true, now: NOON, locale: 'en-US' };
+  const one = aiUsageTooltip({ tokens: 0, limits: [] }, NO_APP, {
+    ...options,
+    copilot: { tokens: 48_000, sessions: 1 },
+  });
+  assert.match(one, /\| \| Copilot \| 1 session today \| 48k tok \|/);
+  const two = aiUsageTooltip({ tokens: 0, limits: [] }, NO_APP, { ...options, copilot: { tokens: 5, sessions: 2 } });
+  assert.match(two, /\| \| Copilot \| 2 sessions today \| 5 tok \|/);
+  assert.doesNotMatch(aiUsageTooltip({ tokens: 0, limits: [] }, NO_APP, options), /Copilot/);
+});

@@ -42,19 +42,8 @@ export interface OverviewAgentSession {
   lastAt?: number;
 }
 
-/** What the AI usage section shows. */
+/** What the AI usage section shows: the agent sessions and sharing. Today's tokens are in the status bar. */
 export interface OverviewAi {
-  /** Claude Code's tokens of today, while `logline.aiUsage.claude` is on. */
-  claude?: { tokens: number; cachedShare: number };
-  /** Codex's fullest plan limit, while `logline.aiUsage.codex` is on and Codex recorded one. */
-  codex?: { window: string; usedPercent: number; resetsAt: number };
-  /** Codex's tokens of today, while `logline.aiUsage.codex` is on. */
-  codexTokens?: number;
-  /** The tokens of Copilot's sessions that were active today, while agent sessions are on and there is one. */
-  copilot?: { tokens: number; sessions: number };
-  /** `logline.aiUsage.claude` and `logline.aiUsage.codex`: off offers to turn it on. */
-  claudeOn: boolean;
-  codexOn: boolean;
   /** `logline.agentSessions.enabled`: off offers to show agent sessions. */
   sessionsEnabled: boolean;
   /** The sessions being read, newest first. */
@@ -64,11 +53,27 @@ export interface OverviewAi {
   agents: string[];
 }
 
+/** One group of retained errors, as Analyze groups them. */
+export interface OverviewErrorGroup {
+  key: string;
+  /** Its first line, as first logged. */
+  message: string;
+  count: number;
+  /** Where it was raised or logged, such as `src/lib/payments.ts:40`. */
+  location?: string;
+  /** First seen in the last quarter of the retained range. */
+  isNew?: boolean;
+}
+
 /** Everything the overview shows, sent whole: it is small. */
 export interface OverviewView {
   type: 'overview';
   logs: number;
   errors: number;
+  /** The largest error groups, most errors first. */
+  errorGroups: OverviewErrorGroup[];
+  /** How many error groups there are in all. */
+  errorGroupCount: number;
   bytes: number;
   maxBytes: number;
   status: OverviewStatus[];
@@ -91,8 +96,7 @@ export const OVERVIEW_COMMANDS = [
   'showStatus',
   'addLogs',
   'showAgentSessions',
-  'enableClaudeUsage',
-  'enableCodexUsage',
+  'showErrors',
 ] as const;
 export type OverviewCommand = (typeof OVERVIEW_COMMANDS)[number];
 
@@ -106,4 +110,8 @@ export type OverviewRequest =
   /** Run the fix of a Status line, named by its area. */
   | { type: 'runStatus'; area: string }
   /** Show an agent session's run in the Logs panel, by its run id. */
-  | { type: 'showSession'; id: string };
+  | { type: 'showSession'; id: string }
+  /** Show an error group's logs in the Logs panel, by its key. */
+  | { type: 'showError'; key: string }
+  /** Hand an error group to an agent, by its key. */
+  | { type: 'investigateError'; key: string };

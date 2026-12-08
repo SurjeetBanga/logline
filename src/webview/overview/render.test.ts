@@ -51,16 +51,16 @@ test('saved state is read defensively', () => {
   );
 });
 
-test('the capture section shows counts, memory, and only what is not fine', () => {
+test('the capture section shows the error groups, memory, and only what is not fine', () => {
   const { overview, texts, key, click, posted } = setup();
   overview.render(view());
   const shown = texts();
+  assert.ok(!shown.includes('Logs'), 'the log count is in the status bar');
   for (const expected of [
-    'Capture',
-    'Logs',
-    '1.2k',
     'Errors',
-    '3',
+    'TypeError: cannot read properties of undefined',
+    'New',
+    'Show all 3 errors',
     'Memory',
     'Retained',
     '16%',
@@ -81,12 +81,35 @@ test('the capture section shows counts, memory, and only what is not fine', () =
   ]);
 });
 
-test('errors are red only when there are some', () => {
-  const { overview, all } = setup();
-  overview.render(view({ errors: 0 }));
-  assert.equal(all().filter((node) => node.className === 'r errors').length, 0);
-  overview.render(view({ errors: 12_000 }));
-  assert.equal(all().filter((node) => node.className === 'r errors')[0].textContent, '12k');
+test('each error group opens its logs, and its sparkle hands it to an agent', () => {
+  const { overview, key, click, posted } = setup();
+  overview.render(view());
+  const row = key('error:g1');
+  assert.equal(row.title, 'TypeError: cannot read properties of undefined\nsrc/app.ts:4\n2 errors · new');
+  assert.equal(key('error:g2').title, 'ECONNREFUSED 127.0.0.1:5432\n1 error');
+  const sparkle = key('investigate:g2');
+  assert.equal(sparkle.attributes['aria-label'], 'Investigate ECONNREFUSED 127.0.0.1:5432');
+  assert.equal(sparkle.title, 'Investigate with an agent');
+  click('error:g1');
+  click('investigate:g2');
+  click('show-errors');
+  assert.deepEqual(posted, [
+    { type: 'showError', key: 'g1' },
+    { type: 'investigateError', key: 'g2' },
+    { type: 'command', command: 'showErrors' },
+  ]);
+});
+
+test('with no errors it says so, and counts are red', () => {
+  const { overview, texts, key, all } = setup();
+  overview.render(view({ errors: 0, errorGroups: [], errorGroupCount: 0 }));
+  assert.ok(texts().includes('No errors'));
+  assert.equal(key('show-errors'), undefined);
+  overview.render(
+    view({ errors: 12_000, errorGroups: [{ key: 'g', message: 'x', count: 12_000 }], errorGroupCount: 1 }),
+  );
+  assert.equal(all().filter((node) => node.className === 'count errors')[0].textContent, '12k');
+  assert.ok(texts().includes('Show all 12k errors'));
 });
 
 test('a part that is off is counted, not listed; with none, there is no Status part', () => {

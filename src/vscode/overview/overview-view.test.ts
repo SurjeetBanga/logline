@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { ServerSummary } from '../../capture/session-registry';
-import { OVERVIEW_SOURCES_MAX, overviewView, type OverviewAiInput, type OverviewInput } from './overview-view';
+import type { OverviewAi } from '../../protocol/overview';
+import { OVERVIEW_ERROR_GROUPS, OVERVIEW_SOURCES_MAX, overviewView, type OverviewInput } from './overview-view';
 
 const server = (id: string, extra: Partial<ServerSummary> = {}): ServerSummary => ({
   id,
@@ -11,17 +12,11 @@ const server = (id: string, extra: Partial<ServerSummary> = {}): ServerSummary =
   ...extra,
 });
 
-const NOW = 1_000_000;
-const ai = (extra: Partial<OverviewAiInput> = {}): OverviewAiInput => ({
-  codex: { tokens: 0, limits: [] },
-  claude: { tokens: 0, cachedShare: 0 },
-  codexOn: false,
-  claudeOn: false,
+const ai = (extra: Partial<OverviewAi> = {}): OverviewAi => ({
   sessionsEnabled: false,
   sessions: [],
   sharing: { active: false, sources: 0 },
   agents: [],
-  now: NOW,
   ...extra,
 });
 
@@ -31,6 +26,7 @@ const input = (extra: Partial<OverviewInput> = {}): OverviewInput => ({
   bytes: 100,
   maxBytes: 1000,
   errors: 2,
+  errorGroups: [],
   servers: [],
   events: () => 0,
   connections: [],
@@ -134,66 +130,37 @@ test('a status line keeps its action label only', () => {
   ]);
 });
 
-test('Codex shows its fullest limit that has not reset, only while it is on', () => {
-  const limit = (window: string, usedPercent: number, resetsAt: number) => ({ window, usedPercent, resetsAt, asOf: 1 });
-  const codex = {
-    tokens: 5,
-    limits: [limit('5h', 20, NOW + 10), limit('7d', 60, NOW + 20), limit('30d', 90, NOW - 1)],
-  };
-  assert.deepEqual(overviewView(input({ ai: ai({ codex, codexOn: true }) })).ai.codex, {
-    window: '7d',
-    usedPercent: 60,
-    resetsAt: NOW + 20,
+test('the largest error groups are listed, with how many there are in all', () => {
+  const group = (n: number) => ({
+    key: `k${n}`,
+    message: `Error ${n}`,
+    count: 10 - n,
+    sampleIds: [n],
+    trend: [1, 2],
+    query: `"Error ${n}"`,
+    ...(n === 0 ? { location: 'src/a.ts:3', isNew: true } : {}),
   });
-  const off = overviewView(input({ ai: ai({ codex }) })).ai;
-  assert.equal('codex' in off, false);
-  assert.equal(off.codexOn, false);
-  const none = overviewView(input({ ai: ai({ codexOn: true }) })).ai;
-  assert.equal('codex' in none, false);
-  assert.equal(none.codexOn, true);
+  const view = overviewView(input({ errorGroups: [0, 1, 2, 3, 4].map(group) }));
+  assert.equal(view.errorGroups.length, OVERVIEW_ERROR_GROUPS);
+  assert.equal(view.errorGroupCount, 5);
+  assert.deepEqual(view.errorGroups[0], {
+    key: 'k0',
+    message: 'Error 0',
+    count: 10,
+    location: 'src/a.ts:3',
+    isNew: true,
+  });
+  assert.deepEqual(view.errorGroups[1], { key: 'k1', message: 'Error 1', count: 9 });
 });
 
-test('Codex shows its tokens of today while it is on, even when there are none', () => {
-  const codex = { tokens: 5, limits: [] };
-  assert.equal(overviewView(input({ ai: ai({ codex, codexOn: true }) })).ai.codexTokens, 5);
-  assert.equal(overviewView(input({ ai: ai({ codexOn: true }) })).ai.codexTokens, 0);
-  assert.equal('codexTokens' in overviewView(input({ ai: ai({ codex }) })).ai, false);
-});
-
-test('Copilot shows the tokens of its sessions active today, while sessions are on', () => {
-  const copilot = (id: string, input: number, lastAt: number | undefined) => ({
-    id,
-    serverId: 'agent:copilot',
-    agent: 'Copilot',
-    title: id,
-    tokens: { input, output: 10, cached: 1_000 },
-    toolCalls: 0,
-    failedCalls: 0,
-    ...(lastAt === undefined ? {} : { lastAt }),
-  });
-  const midnight = new Date(NOW);
-  midnight.setHours(0, 0, 0, 0);
-  const sessions = [
-    copilot('today', 100, NOW - 1),
-    copilot('midnight', 200, midnight.getTime()),
-    copilot('yesterday', 400, midnight.getTime() - 1),
-    copilot('unknown', 800, undefined),
-    { ...copilot('claude', 1_600, NOW), serverId: 'agent:claude-code', agent: 'Claude Code' },
-  ];
-  assert.deepEqual(overviewView(input({ ai: ai({ sessionsEnabled: true, sessions }) })).ai.copilot, {
-    tokens: 320,
-    sessions: 2,
-  });
-  assert.equal('copilot' in overviewView(input({ ai: ai({ sessions }) })).ai, false);
-  const old = sessions.slice(2, 4);
-  assert.equal('copilot' in overviewView(input({ ai: ai({ sessionsEnabled: true, sessions: old }) })).ai, false);
-});
-
-test('Claude Code shows its tokens while it is on, even when there are none', () => {
-  assert.deepEqual(overviewView(input({ ai: ai({ claudeOn: true }) })).ai.claude, { tokens: 0, cachedShare: 0 });
-  const claude = { tokens: 900, cachedShare: 0.5 };
-  assert.deepEqual(overviewView(input({ ai: ai({ claudeOn: true, claude }) })).ai.claude, claude);
-  assert.equal('claude' in overviewView(input({ ai: ai({ claude }) })).ai, false);
+test('agent sessions are left out of the sources: AI usage lists them', () => {
+  const view = overviewView(
+    input({ servers: [server('agent:claude-code', { kind: 'agent' }), server('npm', { kind: 'process' })] }),
+  );
+  assert.deepEqual(
+    view.local.map((source) => source.id),
+    ['npm'],
+  );
 });
 
 test('agent sessions are carried over', () => {

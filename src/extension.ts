@@ -21,6 +21,7 @@ import { CaptureOffer } from './vscode/onboarding/capture-offer';
 import { looksLikeDevServer } from './capture/dev-command';
 import { IntegrationNotice } from './vscode/onboarding/integration-notice';
 import { ClaudeUsageReader } from './capture/claude-usage-reader';
+import { copilotToday } from './core/agents/copilot-usage';
 import { CodexUsageReader } from './capture/codex-usage-reader';
 import { AiUsageStatus } from './vscode/status/ai-usage-status';
 import { CaptureStatus } from './vscode/status/capture-status';
@@ -241,6 +242,10 @@ function start(context: vscode.ExtensionContext): { provider: LogsProvider } {
     calls: () => agentController.aiCallRecords(),
     reader: new CodexUsageReader({ codexDir: process.env.CODEX_HOME || join(homedir(), '.codex') }),
     claudeReader: new ClaudeUsageReader({ claudeDir: join(homedir(), '.claude') }),
+    copilot: () =>
+      agentController.agentSessions.enabled
+        ? copilotToday(agentController.agentSessions.sessionStats(), Date.now())
+        : undefined,
     showAgentSessions: () => {
       // The command also brings back agents whose source was removed.
       agentController.agentSessions.restore();
@@ -389,7 +394,7 @@ function start(context: vscode.ExtensionContext): { provider: LogsProvider } {
   // The overview in the side bar, counting errors as the status bar item does.
   const overview = new OverviewProvider(
     context,
-    controllerOverview(agentController, () => captured.errors, aiUsage),
+    controllerOverview(agentController, { ids: () => captured.errorIdList() }),
   );
   context.subscriptions.push(vscode.window.registerWebviewViewProvider('logline.overview', overview), overview, watch);
   if (opensPanelOnInstall(usage.newInstall, context.extensionMode, vscode.env?.remoteName))

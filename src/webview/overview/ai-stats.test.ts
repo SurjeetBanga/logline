@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { OverviewAgentSession, OverviewAi } from '../../protocol/overview';
 import { NOW, setup, view } from '../../test/overview-harness';
-import { ACTIVE_MS, ageText, barPercent, filterSessions, resetText } from './ai-stats';
+import { ACTIVE_MS, ageText, barPercent, filterSessions } from './ai-stats';
 import { parseState } from './dom';
 
 const ai = (extra: Partial<OverviewAi> = {}): OverviewAi => ({ ...view().ai, ...extra });
@@ -25,18 +25,6 @@ test('ages are one short unit', () => {
   assert.equal(ageText(NOW - 4 * 86_400_000, NOW), '4d');
 });
 
-test('a reset says today, tomorrow, a weekday, or a date, by the local calendar', () => {
-  const at = (day: number, hour: number) => new Date(2026, 0, day, hour).getTime();
-  const now = at(15, 22);
-  const time = (value: number) => new Date(value).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
-  assert.equal(resetText(at(15, 23), now), `Resets at ${time(at(15, 23))}`);
-  assert.equal(resetText(at(16, 9), now), `Resets tomorrow at ${time(at(16, 9))}`);
-  const weekday = new Date(at(18, 9)).toLocaleDateString(undefined, { weekday: 'short' });
-  assert.equal(resetText(at(18, 9), now), `Resets ${weekday} at ${time(at(18, 9))}`);
-  const date = new Date(at(25, 9)).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
-  assert.equal(resetText(at(25, 9), now), `Resets ${date} at ${time(at(25, 9))}`);
-});
-
 test('a bar is a share of the largest, and at least 2% when there is something', () => {
   assert.equal(barPercent(0, 100), 0);
   assert.equal(barPercent(5, 0), 0);
@@ -45,64 +33,12 @@ test('a bar is a share of the largest, and at least 2% when there is something',
   assert.equal(barPercent(250, 1000), 25);
 });
 
-test('Claude Code shows today tokens and the share read from cache', () => {
+test("AI usage has no Today group: today's tokens are in the status bar", () => {
   const { overview, texts, key } = setup();
   overview.render(view());
-  const shown = texts();
-  for (const expected of ['AI usage', 'Today', 'Claude Code', '1.4M tok', '92% read from cache'])
-    assert.ok(shown.includes(expected), expected);
-  assert.equal(key('enable-claude'), undefined);
-  overview.render(view({ ai: ai({ claude: { tokens: 0, cachedShare: 0 } }) }));
-  assert.ok(texts().includes('0 tok'));
-  assert.ok(!texts().some((value) => /read from cache/.test(value)));
-  overview.render(view({ ai: ai({ claude: undefined }) }));
-  assert.ok(texts().includes('0 tok'));
-});
-
-test('with Claude Code off it offers to turn it on', () => {
-  const { overview, click, posted, texts } = setup();
-  overview.render(view({ ai: ai({ claudeOn: false, claude: undefined, codexOn: false, codex: undefined }) }));
-  assert.ok(!texts().includes('Claude Code'));
-  click('enable-claude');
-  click('enable-codex');
-  assert.deepEqual(posted, [
-    { type: 'command', command: 'enableClaudeUsage' },
-    { type: 'command', command: 'enableCodexUsage' },
-  ]);
-});
-
-test('Codex shows its limit with a meter and when it resets', () => {
-  const { overview, texts, all } = setup();
-  overview.render(view());
-  assert.ok(texts().includes('Codex · 5h'));
-  assert.ok(texts().includes('38%'));
-  assert.ok(texts().some((value) => value.startsWith('Resets ')));
-  const bar = all().find((node) => node.attributes['aria-label'] === 'Codex 5h limit used')!;
-  assert.equal(bar.attributes['aria-valuenow'], '38');
-  assert.equal(bar.className, 'meter');
-  overview.render(view({ ai: ai({ codex: { window: 'week', usedPercent: 91, resetsAt: NOW + 5 * 86_400_000 } }) }));
-  const warn = all().find((node) => node.attributes['aria-label'] === 'Codex week limit used')!;
-  assert.equal(warn.className, 'meter full');
-});
-
-test('Codex shows its tokens of today, with or without a limit', () => {
-  const { overview, texts } = setup();
-  overview.render(view({ ai: ai({ codexTokens: 820_000 }) }));
-  assert.ok(texts().includes('820k tok'));
-  overview.render(view({ ai: ai({ claudeOn: false, claude: undefined, codex: undefined, codexTokens: undefined }) }));
-  assert.ok(texts().includes('Codex'));
-  assert.ok(texts().includes('0 tok'));
-  assert.ok(!texts().some((value) => value.startsWith('Codex ·') || value.startsWith('Resets ')));
-});
-
-test('Copilot shows its tokens and sessions of today only when it has some', () => {
-  const { overview, texts } = setup();
-  overview.render(view());
-  assert.ok(!texts().includes('Copilot'));
-  overview.render(view({ ai: ai({ copilot: { tokens: 48_000, sessions: 1 } }) }));
-  for (const expected of ['Copilot', '48k tok', '1 session today']) assert.ok(texts().includes(expected), expected);
-  overview.render(view({ ai: ai({ copilot: { tokens: 5, sessions: 3 } }) }));
-  assert.ok(texts().includes('3 sessions today'));
+  assert.equal(key('group:ai:Today'), undefined);
+  for (const gone of ['Today', 'Claude Code', 'Codex', 'Turn on Claude Code usage', 'Turn on Codex usage'])
+    assert.ok(!texts().includes(gone), gone);
 });
 
 test('Agent sessions in the header opens them', () => {
@@ -443,16 +379,15 @@ const many = (count: number) =>
   Array.from({ length: count }, (_, index) => session(`s${index}`, 1000 * (index + 1), { lastAt: NOW - index * 1000 }));
 const ids = (keys: string[]) => keys.filter((name) => name.startsWith('session:'));
 
-test('Today, Sessions, and Sharing are group headers like the Sources groups', () => {
+test('Sessions and Sharing are group headers like the Sources groups', () => {
   const { overview, key, keys } = setup();
   overview.render(view({ ai: ai({ sessions: many(3) }) }));
-  for (const name of ['Today', 'Sessions', 'Sharing']) {
+  for (const name of ['Sessions', 'Sharing']) {
     const header = key(`group:ai:${name}`);
     assert.equal(header.className, 'group');
     assert.equal(header.attributes['aria-expanded'], 'true');
     assert.equal(header.children[0].className, 'chevron');
   }
-  assert.equal(key('group:ai:Today').children.length, 2, 'Today has no badge');
   assert.equal(key('group:ai:Sharing').children.length, 2, 'Sharing has no badge');
   assert.equal(key('group:ai:Sessions').children[2].textContent, '3');
   assert.ok(keys().includes('sessions-filter'));
@@ -474,20 +409,18 @@ test('the Sessions badge counts the sessions the filters leave', () => {
 });
 
 test('each AI group folds what is under it, and the fold is saved and read back', () => {
-  const { overview, key, click, saves, texts } = setup();
+  const { overview, key, click, saves } = setup();
   overview.render(view({ ai: ai({ sessions: many(3) }) }));
-  click('group:ai:Today');
-  assert.deepEqual(saves.at(-1)!.collapsedGroups, ['ai:Today']);
-  assert.equal(key('group:ai:Today').attributes['aria-expanded'], 'false');
-  assert.ok(!texts().includes('1.4M tok'));
   click('group:ai:Sessions');
+  assert.deepEqual(saves.at(-1)!.collapsedGroups, ['ai:Sessions']);
+  assert.equal(key('group:ai:Sessions').attributes['aria-expanded'], 'false');
   assert.equal(key('session:s0'), undefined);
   assert.equal(key('sessions-filter'), undefined);
   assert.equal(key('sessions-search'), undefined);
   click('group:ai:Sharing');
   assert.equal(key('share'), undefined);
   const saved = saves.at(-1)!;
-  assert.deepEqual(saved.collapsedGroups, ['ai:Today', 'ai:Sessions', 'ai:Sharing']);
+  assert.deepEqual(saved.collapsedGroups, ['ai:Sessions', 'ai:Sharing']);
   const again = setup(parseState(saved));
   again.overview.render(view({ ai: ai({ sessions: many(3) }) }));
   assert.equal(again.key('group:ai:Sessions').attributes['aria-expanded'], 'false');
@@ -516,9 +449,9 @@ test('an AI group does not share a key or a fold with a Sources group of the sam
     }),
   );
   assert.equal(key('group:ai:Sessions').attributes['aria-expanded'], 'true');
-  click('group:ai:Today');
+  click('group:ai:Sharing');
   assert.equal(key('group:Files').attributes['aria-expanded'], 'false');
-  assert.deepEqual(saves.at(-1)!.collapsedGroups, ['Files', 'ai:Today']);
+  assert.deepEqual(saves.at(-1)!.collapsedGroups, ['Files', 'ai:Sharing']);
 });
 
 test('the sessions list shows five, then ten more each time, then fewer', () => {
