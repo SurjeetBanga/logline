@@ -15,6 +15,32 @@ export interface GuideRelease {
 
 export const GUIDE_RELEASES: GuideRelease[] = [
   {
+    version: '1.26.0',
+    date: '2026-12-08',
+    highlights: [
+      {
+        title: 'Fix an error, and see it proven',
+        text: 'Fix, in the Overview or beside any error, hands it to Copilot or opens a new Claude Code or Codex session with it. Logline follows the fix: the files the agent changes, the run it starts again by itself, and Fixed or Not fixed, with Review or Send back.',
+        section: 'share',
+      },
+      {
+        title: 'Run your app from the Overview',
+        text: 'The Overview’s Run section starts your package.json scripts, launch configurations, tasks, and compose services with their logs captured, and shows each run’s state, errors, and local address, with Restart and Stop.',
+        section: 'capture',
+      },
+      {
+        title: 'Your app’s errors and requests at a glance',
+        text: 'The Overview lists the largest groups of errors, each with Fix, and the requests your app served, grouped like GET /orders/*, with their status, count, and duration. Agent sessions stay under AI usage.',
+        section: 'capture',
+      },
+      {
+        title: 'Search by level',
+        text: 'level:>=error finds errors and fatals, and level:<warn the quieter levels, counting warning and critical as the same levels.',
+        section: 'search',
+      },
+    ],
+  },
+  {
     version: '1.25.0',
     date: '2026-12-07',
     highlights: [

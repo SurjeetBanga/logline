@@ -49,7 +49,6 @@ export const GUIDE_SECTIONS: GuideSection[] = [
     id: 'inspect',
     title: 'Inspect and analyze',
     summary: 'Move from a row to the story around it, and see the patterns in what is retained.',
-    isNew: true,
   },
   {
     id: 'traces',
@@ -65,12 +64,12 @@ export const GUIDE_SECTIONS: GuideSection[] = [
     id: 'share',
     title: 'Share with agents',
     summary: 'Let Copilot, Claude Code, or Codex read what you choose, redacted and read-only.',
+    isNew: true,
   },
   {
     id: 'settings',
     title: 'Settings and memory',
     summary: 'Keep memory bounded, redact what you export, and see what Logline is doing.',
-    isNew: true,
   },
 ];
 
@@ -88,7 +87,14 @@ export const GUIDE_CARDS: GuideCard[] = [
     section: 'capture',
     title: 'The Logline overview',
     where: ['Activity Bar', 'Logline'],
-    text: 'A summary of the window beside your code: the largest groups of errors, each one click from its logs or from Fix; memory, and what needs attention; every source by kind, with whether it runs and a stop button; Add logs; and each agent session with its tokens. Choosing a source or a session shows it in the Logs panel.',
+    text: 'A summary of the window beside your code: Run, to start your app; the largest groups of errors, each one click from its logs or from Fix; the requests your app served; memory, and what needs attention; every source by kind, with whether it runs and a stop button; Add logs; and each agent session with its tokens.',
+    docs: 'where-the-logs-open',
+  },
+  {
+    section: 'capture',
+    title: 'Run your app from the Overview',
+    where: ['Overview', 'Run'],
+    text: 'Starts what the workspace can run, its package.json scripts, launch configurations, tasks, compose services, and saved servers, with its logs captured and no shell integration needed. Each run shows whether it runs, how it ended, its errors, and its local address, with Restart, Rerun, and Stop.',
     docs: 'where-the-logs-open',
   },
   {
@@ -289,7 +295,7 @@ export const GUIDE_CARDS: GuideCard[] = [
     section: 'search',
     title: 'Build a query',
     where: ['Search box'],
-    text: 'Combine free text, phrases, negation, OR, field filters, numeric ranges, regular expressions, and time windows. Applied terms become chips you can edit.',
+    text: 'Combine free text, phrases, negation, OR, field filters, numeric ranges, level comparisons such as level:>=error, regular expressions, and time windows. Applied terms become chips you can edit.',
     example: 'status:5xx last:15m',
     target: 'search',
   },
@@ -519,8 +525,8 @@ export const GUIDE_CARDS: GuideCard[] = [
   {
     section: 'share',
     title: 'Fix an error',
-    where: ['Analyze', 'Error group', 'Fix'],
-    text: 'Hands one error to Copilot, Claude Code, or Codex with the event to start from and the search for its other occurrences, shared first if it is not yet. Logline then watches the error’s source and says Fixed locally or Still failing.',
+    where: ['Overview', 'Errors', 'Fix'],
+    text: 'Hands one error to Copilot, or to a new Claude Code or Codex session, with the event to start from, shared first if it is not yet. Logline then follows the fix in the Overview: the files the agent changes, the run it starts again to check, and Fixed or Not fixed, with Review or Send back.',
     command: 'logline.investigate',
     docs: 'fix-an-error-with-an-agent',
   },
