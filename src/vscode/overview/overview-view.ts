@@ -3,7 +3,13 @@ import type { ServerSummary } from '../../capture/session-registry';
 import type { ErrorGroup } from '../../core/log-analysis';
 import type { StatusItem } from '../../core/status';
 import type { ConnectionView } from '../../protocol/messages';
-import type { OverviewAi, OverviewErrorGroup, OverviewSource, OverviewView } from '../../protocol/overview';
+import type {
+  OverviewAi,
+  OverviewErrorGroup,
+  OverviewRunSection,
+  OverviewSource,
+  OverviewView,
+} from '../../protocol/overview';
 
 /** The most sources of each kind the overview lists; the Logs panel's rail has the rest. */
 export const OVERVIEW_SOURCES_MAX = 50;
@@ -22,6 +28,7 @@ export interface OverviewInput {
   /** Retained logs of a source. */
   events(serverId: string): number;
   connections: Pick<ConnectionView, 'sourceId' | 'label' | 'tailing'>[];
+  run: OverviewRunSection;
   ai: OverviewAi;
 }
 
@@ -78,6 +85,7 @@ export function overviewView(input: OverviewInput): OverviewView {
     })),
     local,
     connections,
+    run: input.run,
     ai: input.ai,
   };
 }

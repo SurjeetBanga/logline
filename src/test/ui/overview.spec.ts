@@ -53,6 +53,34 @@ const view: OverviewView = {
     { id: 'c', label: 'Browser', running: true, events: 12 },
   ],
   connections: [{ id: 'd', label: 'production-logs', running: false, events: 5 }],
+  run: {
+    runs: [
+      {
+        id: 'a',
+        label: 'npm run dev',
+        kind: 'process',
+        state: 'running',
+        startedAt: Date.now() - 240_000,
+        url: 'http://localhost:5173/',
+        errors: 2,
+        canStop: true,
+        canRerun: true,
+      },
+      {
+        id: 'b',
+        label: long,
+        kind: 'process',
+        state: 'failed',
+        exitCode: 1,
+        startedAt: Date.now() - 60_000,
+        endedAt: Date.now() - 12_000,
+        errors: 3,
+        canRerun: true,
+      },
+    ],
+    runnables: [{ id: 'run:npm:app:dev', name: 'dev', origin: 'npm', file: 'package.json', command: 'npm run dev' }],
+    preferred: 'run:npm:app:dev',
+  },
   ai: {
     sessionsEnabled: true,
     sessions: [
@@ -191,9 +219,21 @@ for (const width of [170, 220, 420]) {
 
     await page.getByRole('button', { name: /^npm run dev \d/ }).click();
     expect(await posted()).toContainEqual({ type: 'showSource', id: 'a' });
-    await page.getByRole('button', { name: /^npm run dev \d/ }).hover();
-    await page.getByRole('button', { name: 'Stop npm run dev' }).click();
+    const sources = page.locator('#section-sources');
+    await sources.getByRole('button', { name: /^npm run dev \d/ }).hover();
+    await sources.getByRole('button', { name: 'Stop npm run dev' }).click();
     expect(await posted()).toContainEqual({ type: 'stopSource', id: 'a' });
+
+    // The Run section: its address opens, a running run restarts, and an ended one reruns.
+    const run = page.locator('#section-run');
+    await run.getByRole('button', { name: 'localhost:5173' }).click();
+    expect(await posted()).toContainEqual({ type: 'openUrl', id: 'a' });
+    await run.getByRole('button', { name: 'Restart npm run dev' }).click();
+    await run.getByRole('button', { name: `Rerun ${long}` }).click();
+    expect(await posted()).toContainEqual({ type: 'rerun', id: 'b' });
+    await run.getByRole('button', { name: 'Stop npm run dev' }).click();
+    await page.getByRole('button', { name: 'Run…' }).click();
+    expect(await posted()).toContainEqual({ type: 'command', command: 'pickRunnable' });
 
     expect(errors, 'errors in the overview').toEqual([]);
   });

@@ -139,6 +139,25 @@
         "comment": "For a terminal: true when capture is on only because nobody set logline.captureTerminals."
       }
     },
+    "surjeetbanga.logline/run_from_overview": {
+      "owner": "SurjeetBanga",
+      "comment": "A run was started from the Overview's Run section.",
+      "origin": {
+        "classification": "SystemMetaData",
+        "purpose": "FeatureInsight",
+        "comment": "Where it was found: npm (a package.json script), launch, task, compose, server, or command (a command Logline ran before)."
+      },
+      "again": {
+        "classification": "SystemMetaData",
+        "purpose": "FeatureInsight",
+        "comment": "Whether it was a Restart or Rerun of a run, rather than a first start."
+      },
+      "first": {
+        "classification": "SystemMetaData",
+        "purpose": "FeatureInsight",
+        "comment": "Whether nothing had been captured in the window before it."
+      }
+    },
     "surjeetbanga.logline/debug_session": {
       "owner": "SurjeetBanga",
       "comment": "A debug session started; once a session for each kind of debugger.",

@@ -27,6 +27,7 @@ import { AiUsageStatus } from './vscode/status/ai-usage-status';
 import { CaptureStatus } from './vscode/status/capture-status';
 import { WatchStatus } from './vscode/status/watch-status';
 import { controllerOverview } from './vscode/overview/overview-host';
+import { WorkspaceRunnables } from './vscode/overview/runnables';
 import { OverviewProvider } from './vscode/overview/overview-provider';
 import { registerDebugCapture } from './vscode/debug-capture';
 import { LogBreakpoints } from './vscode/editor/log-breakpoints';
@@ -392,11 +393,17 @@ function start(context: vscode.ExtensionContext): { provider: LogsProvider } {
     },
   });
   // The overview in the side bar, counting errors as the status bar item does.
+  const runnables = new WorkspaceRunnables();
   const overview = new OverviewProvider(
     context,
-    controllerOverview(agentController, { ids: () => captured.errorIdList() }),
+    controllerOverview(agentController, { ids: () => captured.errorIdList() }, runnables),
   );
-  context.subscriptions.push(vscode.window.registerWebviewViewProvider('logline.overview', overview), overview, watch);
+  context.subscriptions.push(
+    vscode.window.registerWebviewViewProvider('logline.overview', overview),
+    overview,
+    runnables,
+    watch,
+  );
   if (opensPanelOnInstall(usage.newInstall, context.extensionMode, vscode.env?.remoteName))
     void vscode.commands.executeCommand('logline.showLogs');
   usage.activated(performance.now() - started);

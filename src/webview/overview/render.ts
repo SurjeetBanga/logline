@@ -13,6 +13,7 @@ import {
   type OverviewUi,
 } from './dom';
 import { icons, placeMenu } from './menu';
+import { firstRunWithRunnables, runSection, runSignature } from './run';
 import { sourcesSection } from './sources';
 
 // The Logline overview in the side bar: collapsible sections of what is captured, where it comes from, and
@@ -46,6 +47,7 @@ export function createOverview(
   let view: OverviewView | undefined;
   /** What the time-dependent text said when it was last drawn. */
   let drawnAt = '';
+  const signature = (v: OverviewView) => `${timeSignature(v.ai, now())}|${runSignature(v.run, now())}`;
 
   const ctx: Ctx = {
     root,
@@ -197,10 +199,16 @@ export function createOverview(
     if ((empty && ui.menu === 'sources') || (ui.menu === 'sessions' && sessionsHidden)) ui.menu = false;
     root.replaceChildren(
       ...(empty
-        ? [firstRun(), aiStats(ctx, view.ai)]
-        : [errorsSection(view), capture(view), sourcesSection(ctx, view), aiStats(ctx, view.ai)]),
+        ? [view.run.runnables.length > 0 ? firstRunWithRunnables(ctx, view.run) : firstRun(), aiStats(ctx, view.ai)]
+        : [
+            ...(view.run.runs.length > 0 || view.run.runnables.length > 0 ? [runSection(ctx, view.run)] : []),
+            errorsSection(view),
+            capture(view),
+            sourcesSection(ctx, view),
+            aiStats(ctx, view.ai),
+          ]),
     );
-    drawnAt = timeSignature(view.ai, now());
+    drawnAt = signature(view);
     watchOutside();
     if (focusKey) findKey(root, focusKey)?.focus({ preventScroll: true });
     if (scroller) scroller.scrollTop = scrollTop;
@@ -212,7 +220,7 @@ export function createOverview(
     if (!view || ui.menu) return;
     const focused = doc.activeElement as HTMLElement | null;
     if (focused && root.contains(focused) && focused.dataset?.key?.endsWith('-input')) return;
-    if (timeSignature(view.ai, now()) !== drawnAt) draw();
+    if (signature(view) !== drawnAt) draw();
   }, TICK_MS);
   const win = doc.defaultView;
   win?.addEventListener('scroll', () => placeMenu(root, ui), { passive: true });

@@ -7,9 +7,30 @@ import { statusInput } from '../status/status';
 import type { OverviewHost } from './overview-provider';
 import { overviewView } from './overview-view';
 import { ERRORS_QUERY } from '../status/capture-status';
+import { preferredRunnable, type RunnableOrigin } from '../../core/runnables';
+import { openRunUrl, overviewRuns, pickRunnable, rerun, startRunnable, type RunnableList } from './run-actions';
+
+/** What the Run section reads: what the workspace can run, and hears when that changes. */
+export interface OverviewRunnables extends RunnableList {
+  onChange(listener: () => void): { dispose(): void };
+}
+
+const NO_RUNNABLES: OverviewRunnables = {
+  get: () => [],
+  find: () => undefined,
+  onChange: () => ({ dispose: () => undefined }),
+};
+
+/** What a request may read beyond the controller: the listed error groups, runnables, and run addresses. */
+export interface OverviewLookups {
+  errorGroups(): readonly ErrorGroup[];
+  runnables: RunnableList;
+  /** The address a source's newest run printed, as the overview shows it. */
+  url(serverId: string): string | undefined;
+}
 
 /** What each overview button runs. */
-function runCommand(controller: LogsController, command: OverviewCommand): Promise<unknown> {
+function runCommand(controller: LogsController, command: OverviewCommand, runnables: RunnableList): Promise<unknown> {
   switch (command) {
     case 'showLogs':
       return Promise.resolve(vscode.commands.executeCommand('logline.showLogs'));
@@ -34,6 +55,8 @@ function runCommand(controller: LogsController, command: OverviewCommand): Promi
       return controller.showQuery(ERRORS_QUERY);
     case 'addLogs':
       return addLogs();
+    case 'pickRunnable':
+      return pickRunnable(controller, runnables);
   }
 }
 
@@ -60,6 +83,11 @@ async function addLogs(): Promise<void> {
   if (picked) await vscode.commands.executeCommand(picked.command);
 }
 
+/** Count a run started from the Run section, and whether the window had captured nothing before it. */
+function counted(controller: LogsController, origin: RunnableOrigin | 'command', again: boolean): void {
+  controller.usage?.record('run_from_overview', { origin, again, first: controller.store.stats().retained === 0 });
+}
+
 /**
  * Run what the overview asked for. An error group is looked up again by its key among `errorGroups`, so the page
  * can only name a group the overview lists.
@@ -67,13 +95,30 @@ async function addLogs(): Promise<void> {
 export function runOverviewRequest(
   controller: LogsController,
   request: OverviewRequest,
-  errorGroups: () => readonly ErrorGroup[] = () => [],
+  lookups: Partial<OverviewLookups> = {},
 ): Promise<unknown> {
+  const errorGroups = lookups.errorGroups ?? (() => []);
+  const runnables = lookups.runnables ?? NO_RUNNABLES;
   switch (request.type) {
     case 'ready':
       return Promise.resolve();
     case 'command':
-      return runCommand(controller, request.command);
+      return runCommand(controller, request.command, runnables);
+    case 'runRunnable': {
+      // Only a runnable the workspace lists can be run, so the page cannot name a command of its own.
+      const runnable = runnables.find(request.id);
+      if (!runnable) return Promise.resolve();
+      counted(controller, runnable.origin, false);
+      return startRunnable(controller, runnable);
+    }
+    case 'rerun': {
+      const origin = runnables.find(request.id)?.origin ?? (request.id.startsWith('debug:') ? 'launch' : 'command');
+      return rerun(controller, runnables, request.id).then((started) => {
+        if (started) counted(controller, origin, true);
+      });
+    }
+    case 'openUrl':
+      return openRunUrl(lookups.url?.(request.id));
     case 'showSource':
       return controller.showSource(request.id);
     case 'stopSource':
@@ -120,18 +165,37 @@ export interface OverviewErrors {
 }
 
 /** The overview of this window's Logline. */
-export function controllerOverview(controller: LogsController, errors: OverviewErrors): OverviewHost {
+export function controllerOverview(
+  controller: LogsController,
+  errors: OverviewErrors,
+  runnables: OverviewRunnables = NO_RUNNABLES,
+): OverviewHost {
   // Grouping reads every retained error, so it is done again only when they change.
-  let grouped: { mark: string; groups: ErrorGroup[] } | undefined;
-  const errorGroups = (): ErrorGroup[] => {
+  let grouped: { mark: string; groups: ErrorGroup[]; perRun: Map<string, number> } | undefined;
+  const read = () => {
     const ids = errors.ids();
     const mark = `${ids.length}:${ids[0]}:${ids[ids.length - 1]}`;
     if (grouped?.mark !== mark) {
       const events = ids.flatMap((id) => controller.store.find(id) ?? []);
-      grouped = { mark, groups: groupErrors(events) };
+      const perRun = new Map<string, number>();
+      for (const { sessionId } of events) if (sessionId) perRun.set(sessionId, (perRun.get(sessionId) ?? 0) + 1);
+      grouped = { mark, groups: groupErrors(events), perRun };
     }
-    return grouped.groups;
+    return grouped;
   };
+  const errorGroups = (): ErrorGroup[] => read().groups;
+  // A dev server prints its address once, as it starts: what was found is kept for the run, so it is not looked for
+  // again among newer logs it may have scrolled out of.
+  const urls = new Map<string, string>();
+  const runUrl = (sessionId: string): string | undefined => {
+    const known = urls.get(sessionId);
+    if (known) return known;
+    const found = controller.recentLocalUrl(sessionId);
+    if (found) urls.set(sessionId, found);
+    return found;
+  };
+  /** What the Run section shows of each run, kept to answer Open for exactly the address it showed. */
+  let shownUrls = new Map<string, string>();
   let counted = false;
   return {
     view: () => {
@@ -139,6 +203,24 @@ export function controllerOverview(controller: LogsController, errors: OverviewE
       const stats = store.stats();
       const sharing = controller.agentAccess.status();
       const connections = controller.connections.views();
+      const servers = controller.registry.serverSummaries(
+        [
+          ...config.get<{ id: string; label: string }[]>('servers', []),
+          ...connections.map((connection) => ({ id: connection.sourceId, label: connection.label })),
+        ],
+        store,
+      );
+      const listed = runnables.get();
+      const runs = overviewRuns({
+        summaries: servers,
+        records: controller.registry.records,
+        runnables,
+        errors: (sessionId) => read().perRun.get(sessionId) ?? 0,
+        url: runUrl,
+      });
+      for (const id of urls.keys()) if (!controller.registry.records.has(id)) urls.delete(id);
+      shownUrls = new Map(runs.flatMap((run) => (run.url ? [[run.id, run.url] as const] : [])));
+      const preferred = preferredRunnable(listed);
       return overviewView({
         status: statusItems(statusInput(controller)),
         retained: stats.retained,
@@ -146,15 +228,21 @@ export function controllerOverview(controller: LogsController, errors: OverviewE
         maxBytes: stats.maxBytes,
         errors: errors.ids().length,
         errorGroups: errorGroups(),
-        servers: controller.registry.serverSummaries(
-          [
-            ...config.get<{ id: string; label: string }[]>('servers', []),
-            ...connections.map((connection) => ({ id: connection.sourceId, label: connection.label })),
-          ],
-          store,
-        ),
+        servers,
         events: (serverId) => store.serverEventCount(serverId),
         connections,
+        run: {
+          runs,
+          runnables: listed.map((item) => ({
+            id: item.id,
+            name: item.name,
+            origin: item.origin,
+            file: item.file,
+            ...(item.command ? { command: item.command } : {}),
+            ...(item.detail ? { detail: item.detail } : {}),
+          })),
+          ...(preferred ? { preferred: preferred.id } : {}),
+        },
         ai: {
           sessionsEnabled: controller.agentSessions.enabled,
           sessions: controller.agentSessions.sessionStats(),
@@ -165,9 +253,16 @@ export function controllerOverview(controller: LogsController, errors: OverviewE
     },
     onChange: (listener) => {
       const subscription = controller.notifications.subscribe(() => listener());
-      return { dispose: () => subscription.dispose() };
+      const listed = runnables.onChange(() => listener());
+      return {
+        dispose: () => {
+          subscription.dispose();
+          listed.dispose();
+        },
+      };
     },
-    run: (request) => runOverviewRequest(controller, request, errorGroups),
+    run: (request) =>
+      runOverviewRequest(controller, request, { errorGroups, runnables, url: (id) => shownUrls.get(id) }),
     opened: () => {
       if (counted) return;
       counted = true;

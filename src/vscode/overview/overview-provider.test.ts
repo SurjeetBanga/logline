@@ -17,6 +17,7 @@ const emptyView = (logs = 0): OverviewView => ({
   errors: 0,
   errorGroups: [],
   errorGroupCount: 0,
+  run: { runs: [], runnables: [] },
   bytes: 0,
   maxBytes: 1,
   status: [],
@@ -224,4 +225,19 @@ test('disposing releases the host subscription and stops the timers', (t) => {
   mock.timers.tick(OVERVIEW_POLL_MS * 2);
   assert.equal(posted.length, 1);
   provider.dispose();
+});
+
+test('overviewRequest accepts the Run section requests with a valid id and rejects the rest', () => {
+  for (const type of ['runRunnable', 'rerun', 'openUrl'] as const) {
+    assert.deepEqual(overviewRequest({ type, id: 'run:npm:app:dev' }), { type, id: 'run:npm:app:dev' });
+    assert.equal(overviewRequest({ type }), undefined);
+    assert.equal(overviewRequest({ type, id: '' }), undefined);
+    assert.equal(overviewRequest({ type, id: 5 }), undefined);
+    assert.equal(overviewRequest({ type, id: 'x'.repeat(1025) }), undefined);
+    assert.ok(overviewRequest({ type, id: 'x'.repeat(1024) }));
+  }
+  assert.deepEqual(overviewRequest({ type: 'command', command: 'pickRunnable' }), {
+    type: 'command',
+    command: 'pickRunnable',
+  });
 });
