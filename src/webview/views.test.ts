@@ -80,3 +80,37 @@ test('the views are one per tab: a trace or a conversation is not a view of its 
   assert.equal(app.views.active(), 'aiCalls');
   assert.equal(dom.body.dataset.subview, undefined);
 });
+
+test("a search from the editor can open Analyze on its result, as the Overview's Show all of its errors does", () => {
+  const { app, receive, messages, flushFrames, get } = viewer();
+  const snapshot = (extra: Record<string, unknown>) =>
+    receive({
+      type: 'snapshot',
+      generation: 1,
+      newest: 0,
+      status: 'Running',
+      command: '',
+      running: false,
+      total: 0,
+      retained: 0,
+      discarded: 0,
+      bytes: 0,
+      maxBytes: 1,
+      truncated: 0,
+      events: [],
+      columns: [],
+      page: 0,
+      pages: 1,
+      matched: 0,
+      ...extra,
+    });
+  snapshot({ applyQuery: 'level:error' });
+  flushFrames();
+  assert.equal(app.views.active(), 'logs', 'a search alone stays on Logs');
+  snapshot({ applyQuery: 'level:error -serverId:/^agent:/', openView: 'analysis' });
+  flushFrames();
+  assert.equal(get('search').value, 'level:error -serverId:/^agent:/');
+  assert.equal(app.views.active(), 'analysis');
+  const asked = messages.filter((message) => message.type === 'analysis').at(-1) as { query?: string } | undefined;
+  assert.equal(asked?.query, 'level:error -serverId:/^agent:/', 'Analyze reads the search it was opened with');
+});

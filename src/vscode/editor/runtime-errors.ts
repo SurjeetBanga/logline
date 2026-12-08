@@ -140,10 +140,10 @@ export class RuntimeErrors implements vscode.CodeActionProvider, vscode.Disposab
         arguments: [entry.error.key],
       };
       breakpoint.diagnostics = [diagnostic];
-      const investigate = new vscode.CodeAction('Investigate with agent', vscode.CodeActionKind.QuickFix);
+      const investigate = new vscode.CodeAction('Fix with agent', vscode.CodeActionKind.QuickFix);
       const relative = vscode.workspace.asRelativePath?.(entry.uri) ?? entry.uri.path;
       investigate.command = {
-        title: 'Investigate with agent',
+        title: 'Fix with agent',
         command: 'logline.investigate',
         arguments: [
           {

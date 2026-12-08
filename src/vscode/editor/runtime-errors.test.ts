@@ -177,7 +177,7 @@ test('the line that raised an error is marked in the Problems panel and after th
   );
   assert.deepEqual(
     actions.map((action) => action.title),
-    ['Show in Logs', 'Investigate with agent', 'Break here next time'],
+    ['Show in Logs', 'Fix with agent', 'Break here next time'],
   );
   await h.commands.get('logline.showRuntimeError')!(actions[0].command!.arguments![0]);
   assert.equal(h.queries.length, 1);
@@ -291,7 +291,7 @@ test('a test that failed locally offers to run its command again, and clears onc
   );
   assert.deepEqual(
     actions.map((action) => action.title),
-    ['Run npm test again', 'Show in Logs', 'Investigate with agent', 'Break here next time'],
+    ['Run npm test again', 'Show in Logs', 'Fix with agent', 'Break here next time'],
   );
   assert.equal((actions[2].command!.arguments![0] as { ci?: string }).ci, undefined, 'not said to fail in CI');
   await h.commands.get('logline.runTestsAgain')!(actions[0].command!.arguments![0]);

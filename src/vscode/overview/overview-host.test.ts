@@ -59,7 +59,8 @@ test('each button runs its command or controller call', async () => {
     'stopSharing',
     'toggleTerminalCapture:true',
     'setUpForAgent',
-    'showQuery:level:error OR level:fatal',
+    // Show all opens Analyze on the app's errors, each group with its own Fix.
+    'showQuery:level:error -serverId:/^agent:/ OR level:fatal -serverId:/^agent:/:analysis',
   ]);
 });
 

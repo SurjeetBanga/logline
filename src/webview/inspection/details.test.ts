@@ -330,7 +330,7 @@ test('the inspector hands the open error to an agent with Investigate', () => {
   assert.match(notError.title, /not an error/);
   receive({ type: 'details', id: 42, text: 'raw', exceptions: [], error: true });
   const button = get('inspectorBody').querySelector('.event-details')!.querySelector('.investigate-button')!;
-  assert.equal(button.querySelector('.event-action-label')?.textContent, 'Investigate');
+  assert.equal(button.querySelector('.event-action-label')?.textContent, 'Fix');
   assert.equal(button.getAttribute('aria-disabled'), null);
   get('inspectorBody').listeners.get('click')!(clickOn('.investigate-button', button));
   assert.deepEqual(JSON.parse(JSON.stringify(messages.at(-1))), { type: 'investigate', id: 42, from: 'inspector' });

@@ -1,12 +1,15 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { matchesQuery } from '../query/query';
 import {
+  APP_ERRORS_QUERY,
   AgentSessionParser,
   agentSource,
   claudeProjectDir,
   embeddedCommand,
   exitCodeOf,
   headline,
+  fromAgentSession,
   within,
   type AgentRecord,
 } from './agent-session';
@@ -521,4 +524,16 @@ test('Copilot Chat: a failed request is an error, and a new request after it is 
       ['reply', 'info', 'Done.', new Date(T0 + 7000).toISOString()],
     ],
   );
+});
+
+test("the app's errors are its errors and fatals, and an agent session's failed tool call is not one", () => {
+  const event = (level: string, serverId: string) =>
+    ({ id: 1, level, serverId, message: 'x', raw: 'x', timestamp: '', timestampMs: 0 }) as never;
+  assert.equal(matchesQuery(event('error', 'cmd:1'), APP_ERRORS_QUERY), true);
+  assert.equal(matchesQuery(event('fatal', 'terminal:2'), APP_ERRORS_QUERY), true);
+  assert.equal(matchesQuery(event('warn', 'cmd:1'), APP_ERRORS_QUERY), false);
+  assert.equal(matchesQuery(event('error', 'agent:claude-code'), APP_ERRORS_QUERY), false);
+  assert.equal(matchesQuery(event('fatal', 'agent:codex'), APP_ERRORS_QUERY), false);
+  assert.equal(fromAgentSession({ serverId: 'agent:copilot' }), true);
+  assert.equal(fromAgentSession({ serverId: 'cmd:agent:1' }), false);
 });

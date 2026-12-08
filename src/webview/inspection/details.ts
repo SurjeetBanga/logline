@@ -196,7 +196,7 @@ export function buildEventDetails(
   const actions = create('div', 'event-actions');
   const investigate = create('div', 'event-action-group');
   investigate.role = 'group';
-  investigate.ariaLabel = 'Investigate this event';
+  investigate.ariaLabel = 'Fix this event';
   const output = create('div', 'event-action-group event-action-output');
   output.role = 'group';
   output.ariaLabel = 'Copy or share this event';
@@ -244,12 +244,12 @@ export function buildEventDetails(
   const investigateAction = eventAction(
     'investigate-button',
     'agent',
-    'Investigate',
+    'Fix',
     'Hand this error to an agent, such as Copilot, Claude Code, or Codex, to find the cause and fix it; Logline then checks whether the fix works',
     links.error
       ? undefined
       : (loading ??
-          'This event is not an error. Investigate hands an error to an agent: an event logged at error or fatal, or with an HTTP status of 500 or more.'),
+          'This event is not an error. Fix hands an error to an agent: an event logged at error or fatal, or with an HTTP status of 500 or more.'),
   );
   copy.dataset.id = share.dataset.id = investigateAction.dataset.id = String(id);
   output.append(copy, share, investigateAction);

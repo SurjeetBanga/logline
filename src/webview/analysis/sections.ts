@@ -192,12 +192,12 @@ export function createSections(
       const row = groupRow(item, errorTotal, errorMax, { detail: seen(item, analysis.range) });
       const sample = item.sampleIds[item.sampleIds.length - 1];
       if (sample === undefined || !investigate) return row;
-      // The row is itself a button, so Investigate sits beside it rather than in it.
+      // The row is itself a button, so Fix sits beside it rather than in it.
       const entry = create('div', 'group-item');
-      const button = create('button', 'group-investigate', 'Investigate');
+      const button = create('button', 'group-investigate', 'Fix');
       button.title =
         'Hand this error to an agent, such as Copilot, Claude Code, or Codex, and check whether its fix works';
-      button.ariaLabel = `Investigate ${item.message} with an agent`;
+      button.ariaLabel = `Fix ${item.message} with an agent`;
       button.dataset.id = String(sample);
       if (item.query) button.dataset.query = item.query;
       entry.append(row, button);

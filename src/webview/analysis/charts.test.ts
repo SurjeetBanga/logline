@@ -308,7 +308,7 @@ test('Analyze lists Investigate beside an error group and hands its newest event
   });
   const buttons = get('analysisContent').querySelectorAll('.group-investigate');
   assert.equal(buttons.length, 1, 'a group with no event to start from has nothing to investigate');
-  assert.equal(buttons[0].textContent, 'Investigate');
+  assert.equal(buttons[0].textContent, 'Fix');
   get('analysisContent').listeners.get('click')!({ target: buttons[0] });
   assert.deepEqual(JSON.parse(JSON.stringify(messages.at(-1))), {
     type: 'investigate',
