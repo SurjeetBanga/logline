@@ -39,6 +39,29 @@ test('supports numeric comparisons and ranges', () => {
   assert.equal(matchesQuery(event, 'status:[100 TO 199]'), false);
 });
 
+test('compares levels: level:>=error is errors and fatals, under any of their names', () => {
+  const at = (level: string, query: string) => matchesQuery({ ...event, level }, query);
+  for (const level of ['error', 'fatal', 'ERROR', 'critical']) assert.equal(at(level, 'level:>=error'), true, level);
+  for (const level of ['warn', 'info', 'debug', 'trace']) assert.equal(at(level, 'level:>=error'), false, level);
+  assert.equal(at('warning', 'level:>=warn'), true);
+  assert.equal(at('error', 'level:>warn'), true);
+  assert.equal(at('warn', 'level:>warn'), false);
+  assert.equal(at('debug', 'level:<info'), true);
+  assert.equal(at('info', 'level:<=info'), true);
+  assert.equal(at('trace', 'level:<trace'), false, 'nothing is quieter than trace');
+  assert.equal(at('error', '-level:>=error'), false);
+  assert.equal(at('error', 'level:>=ERR'), true, 'a level by another name');
+  assert.equal(queryError('level:>=error'), undefined);
+  // A word Logline does not know as a level is searched for as written.
+  assert.equal(at('error', 'level:>=loud'), false);
+});
+
+test("an agent session's source is left out with a wildcard", () => {
+  assert.equal(matchesQuery({ ...event, serverId: 'agent:claude-code' }, 'level:>=error -serverId:agent:*'), false);
+  assert.equal(matchesQuery({ ...event, serverId: 'cmd:1' }, 'level:>=error -serverId:agent:*'), true);
+  assert.equal(matchesQuery({ ...event, serverId: undefined }, 'level:>=error -serverId:agent:*'), true);
+});
+
 test('supports regex matching, including invalid patterns', () => {
   assert.equal(matchesQuery(event, 'message:/time.?out/i'), true);
   assert.equal(matchesQuery(event, 'message:/nomatch/'), false);

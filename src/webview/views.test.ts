@@ -107,10 +107,10 @@ test("a search from the editor can open Analyze on its result, as the Overview's
   snapshot({ applyQuery: 'level:error' });
   flushFrames();
   assert.equal(app.views.active(), 'logs', 'a search alone stays on Logs');
-  snapshot({ applyQuery: 'level:error -serverId:/^agent:/', openView: 'analysis' });
+  snapshot({ applyQuery: 'level:>=error -serverId:agent:*', openView: 'analysis' });
   flushFrames();
-  assert.equal(get('search').value, 'level:error -serverId:/^agent:/');
+  assert.equal(get('search').value, 'level:>=error -serverId:agent:*');
   assert.equal(app.views.active(), 'analysis');
   const asked = messages.filter((message) => message.type === 'analysis').at(-1) as { query?: string } | undefined;
-  assert.equal(asked?.query, 'level:error -serverId:/^agent:/', 'Analyze reads the search it was opened with');
+  assert.equal(asked?.query, 'level:>=error -serverId:agent:*', 'Analyze reads the search it was opened with');
 });
