@@ -9,7 +9,7 @@ name: Release
 #
 # No stored token publishes to the Marketplace: the publish job signs in to Azure as a managed identity federated with
 # the `release` environment, which only `v*` tags reach and which waits for a reviewer. Open VSX uses trusted
-# publishing the same way; until it is registered (it needs one published version), it uses the `OVSX_PAT` secret.
+# publishing the same way.
 on:
   push:
     tags: ['v*']
@@ -114,15 +114,7 @@ jobs:
       - name: Publish to the VS Code Marketplace
         run: npx vsce publish --packagePath vsix/*.vsix --azure-credential --skip-duplicate
       - name: Publish to Open VSX
-        env:
-          OVSX_PAT: ${{ secrets.OVSX_PAT }}
-        run: |
-          if [ -n "$OVSX_PAT" ]; then
-            npx ovsx publish --packagePath vsix/*.vsix --skip-duplicate
-          else
-            unset OVSX_PAT
-            npx ovsx publish --packagePath vsix/*.vsix --skip-duplicate --trusted-publishing
-          fi
+        run: npx ovsx publish --packagePath vsix/*.vsix --skip-duplicate --trusted-publishing
 
   github-release:
     needs: [verify, publish]
