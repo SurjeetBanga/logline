@@ -29,6 +29,7 @@ export const view = (extra: Partial<OverviewView> = {}): OverviewView => ({
     codexOn: true,
     claude: { tokens: 1_400_000, cachedShare: 0.924 },
     codex: { window: '5h', usedPercent: 37.6, resetsAt: NOW + 2 * 3600_000 },
+    codexTokens: 820_000,
     sessionsEnabled: true,
     sessions: [],
     sharing: { active: true, sources: 2 },

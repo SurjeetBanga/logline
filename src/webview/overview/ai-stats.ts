@@ -2,7 +2,7 @@ import type { OverviewAgentSession, OverviewAi } from '../../protocol/overview';
 import { findKey, groupHeader, section, shortCount, type Child, type Ctx, type OverviewState } from './dom';
 import { filterButton, icons, menu as popupMenu, search, tool, toggleMenu, type MenuEntry } from './menu';
 
-// The AI usage section: what Claude Code and Codex used today, the agent sessions and what each spent, and sharing.
+// The AI usage section: what Claude Code, Codex, and Copilot used today, the agent sessions and what each spent, and sharing.
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
@@ -101,18 +101,27 @@ export function aiStats(ctx: Ctx, ai: OverviewAi) {
         'link-button muted-link',
       ),
     );
-  if (ai.codexOn && ai.codex) {
-    const percent = Math.max(0, Math.round(ai.codex.usedPercent));
-    today.push(
-      kv(`Codex · ${ai.codex.window}`, `${percent}%`),
-      meter(Math.min(100, percent), `Codex ${ai.codex.window} limit used`, 80),
-      note(resetText(ai.codex.resetsAt, now)),
-    );
-  } else if (ai.codexOn) today.push(el('div', 'note', 'Codex: no limit recorded yet'));
-  else
+  if (ai.codexOn) {
+    today.push(kv('Codex', `${shortCount(ai.codexTokens ?? 0)} tok`));
+    if (ai.codex) {
+      const percent = Math.max(0, Math.round(ai.codex.usedPercent));
+      today.push(
+        kv(`Codex · ${ai.codex.window}`, `${percent}%`),
+        meter(Math.min(100, percent), `Codex ${ai.codex.window} limit used`, 80),
+        note(resetText(ai.codex.resetsAt, now)),
+      );
+    }
+  } else
     today.push(
       linkButton('enable-codex', 'Turn on Codex usage', ctx.command('enableCodexUsage'), 'link-button muted-link'),
     );
+  if (ai.copilot) {
+    const { tokens, sessions: count } = ai.copilot;
+    today.push(
+      kv('Copilot', `${shortCount(tokens)} tok`),
+      note(`${count} ${count === 1 ? 'session' : 'sessions'} today`),
+    );
+  }
 
   const sessions: HTMLElement[] = [];
   const listed = ai.sessionsEnabled && ai.sessions.length > 0;

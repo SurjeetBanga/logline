@@ -2,6 +2,12 @@
 
 All notable changes to Logline are documented in this file.
 
+## Unreleased
+
+### Changes
+
+- **Today in the Overview counts Codex and Copilot**: **AI usage** › **Today** now shows Codex's tokens of today above its plan limit, as it does for Claude Code, rather than *Codex: no limit recorded yet* when Codex was not used. While agent sessions are on, it also shows the tokens of the Copilot sessions active today and how many there were, such as `Copilot 48k tok` and *2 sessions today*.
+
 ## 1.25.0 — 2026-12-07
 
 ### Changes

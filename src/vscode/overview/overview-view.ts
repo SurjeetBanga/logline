@@ -1,6 +1,6 @@
 // What the Logline overview shows, built from what the window already knows: no capture path is touched.
 import type { ServerSummary } from '../../capture/session-registry';
-import { fullest, type CodexUsage } from '../../core/agents/codex-usage';
+import { fullest, startOfDay, type CodexUsage } from '../../core/agents/codex-usage';
 import type { ClaudeUsage } from '../../core/agents/claude-usage';
 import type { StatusItem } from '../../core/status';
 import type { ConnectionView } from '../../protocol/messages';
@@ -38,12 +38,30 @@ export interface OverviewInput {
 
 const live = (status: string) => status === 'running' || status === 'stopping';
 
-/** Codex's fullest plan limit that has not reset, and Claude Code's tokens, each while it is turned on. */
+/**
+ * Copilot records no usage of its own outside its sessions: what its sessions active today spent, since the logs
+ * were last cleared. A session that began yesterday counts whole.
+ */
+function copilotToday(input: OverviewAiInput): OverviewAi['copilot'] {
+  if (!input.sessionsEnabled) return undefined;
+  const day = startOfDay(input.now);
+  const today = input.sessions.filter(
+    (session) => session.serverId === 'agent:copilot' && session.lastAt !== undefined && session.lastAt >= day,
+  );
+  if (today.length === 0) return undefined;
+  const tokens = today.reduce((sum, session) => sum + session.tokens.input + session.tokens.output, 0);
+  return { tokens, sessions: today.length };
+}
+
+/** Codex's tokens and fullest plan limit that has not reset, Claude Code's tokens, and Copilot's sessions of today. */
 function overviewAi(input: OverviewAiInput): OverviewAi {
   const limit = input.codexOn ? fullest(input.codex.limits.filter((l) => l.resetsAt > input.now)) : undefined;
+  const copilot = copilotToday(input);
   return {
     ...(input.claudeOn ? { claude: { tokens: input.claude.tokens, cachedShare: input.claude.cachedShare } } : {}),
     ...(limit ? { codex: { window: limit.window, usedPercent: limit.usedPercent, resetsAt: limit.resetsAt } } : {}),
+    ...(input.codexOn ? { codexTokens: input.codex.tokens } : {}),
+    ...(copilot ? { copilot } : {}),
     claudeOn: input.claudeOn,
     codexOn: input.codexOn,
     sessionsEnabled: input.sessionsEnabled,
