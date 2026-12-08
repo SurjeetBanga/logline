@@ -737,6 +737,62 @@ export function overview() {
       { id: 'remote:dd', label: 'Datadog · prod', kind: 'remote', running: true, events: 1024, canStop: true },
       { id: 'remote:pg', label: 'Postgres · orders', kind: 'remote', running: false, events: 0 },
     ],
+    // The dev server running at its address, and the test run Logline started again to check Claude Code's fix.
+    run: {
+      runs: [
+        {
+          id: 'dev',
+          label: 'npm run dev',
+          kind: 'process',
+          state: 'running',
+          startedAt: ago(18),
+          url: 'http://localhost:5173/',
+          errors: 18,
+          canStop: true,
+          canRerun: true,
+        },
+        {
+          id: 'test',
+          label: 'npm test',
+          kind: 'process',
+          state: 'exited',
+          exitCode: 0,
+          startedAt: ago(2),
+          endedAt: ago(1),
+          errors: 0,
+          canRerun: true,
+        },
+      ],
+      runnables: [
+        { id: 'npm:dev', name: 'dev', origin: 'npm', file: 'package.json', command: 'vite' },
+        { id: 'npm:test', name: 'test', origin: 'npm', file: 'package.json', command: 'vitest run' },
+      ],
+    },
+    fixes: [
+      {
+        id: '1',
+        message: 'PaymentTimeoutError: stripe.charges.create timed out after 3000ms',
+        location: 'src/payments/charge.ts:42',
+        agent: 'Claude Code',
+        phase: 'fixed',
+        files: 2,
+        source: 'npm test',
+        events: 184,
+        errors: 0,
+      },
+    ],
+    requests: {
+      list: [
+        { operation: 'POST /checkout', count: 412, status: 200, ms: 182, failed: false, slow: false, trace: true },
+        { operation: 'POST /payments/charge', count: 96, status: 504, ms: 3012, failed: true, slow: true, trace: true },
+        { operation: 'GET /orders/*', count: 1288, status: 200, ms: 34, failed: false, slow: false, trace: true },
+        { operation: 'GET /cart', count: 640, status: 200, ms: 21, failed: false, slow: false, trace: false },
+        { operation: 'POST /coupons/apply', count: 58, status: 422, ms: 45, failed: false, slow: false, trace: false },
+      ],
+      total: 9,
+      failed: 1,
+      slow: 1,
+    },
     ai: {
       sessionsEnabled: true,
       sessions: [
