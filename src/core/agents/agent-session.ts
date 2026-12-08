@@ -14,6 +14,11 @@ export const AGENT_LABELS: Record<AgentName, string> = {
 };
 export const AGENT_NAMES = Object.keys(AGENT_LABELS) as AgentName[];
 
+/** Whether an event is part of an agent's session, such as a prompt or a tool call, rather than the app's own logs. */
+export function fromAgentSession(event: { fields?: Record<string, unknown> }): boolean {
+  return event.fields?.kind === 'agent';
+}
+
 export function isAgentName(value: unknown): value is AgentName {
   return typeof value === 'string' && (AGENT_NAMES as string[]).includes(value);
 }

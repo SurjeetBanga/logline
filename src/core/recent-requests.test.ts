@@ -43,6 +43,13 @@ test('events that name no request are skipped', () => {
   assert.deepEqual(requests.list(), []);
 });
 
+test("an agent's session is not the app: the paths and requests it quotes are skipped", () => {
+  const requests = new RecentRequests();
+  requests.add({ ...plain('GET /orders/1 200 12ms'), fields: { kind: 'agent' } });
+  requests.add({ ...request('/new'), fields: { kind: 'agent', path: '/new' } });
+  assert.equal(requests.size, 0);
+});
+
 test('a request named only in its message is read', () => {
   const requests = new RecentRequests();
   requests.add(plain('GET /orders/1 200 12ms'));
