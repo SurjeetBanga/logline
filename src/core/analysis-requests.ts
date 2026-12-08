@@ -76,6 +76,11 @@ function eventOperation(event: LogEvent): string | null {
   return key;
 }
 
+/** The operation an event names, `GET /orders/*`, or undefined when it names none. */
+export function operationOf(event: LogEvent): string | undefined {
+  return eventOperation(event) ?? undefined;
+}
+
 /** Collects the request operations of the events it is given, one at a time, as the analysis loop visits them. */
 export function createRequestTracker() {
   const groups = new Map<string, Group>();

@@ -1,12 +1,14 @@
 // What the Logline overview shows, built from what the window already knows: no capture path is touched.
 import type { ServerSummary } from '../../capture/session-registry';
 import type { ErrorGroup } from '../../core/log-analysis';
+import { failed, slow, type RecentRequest } from '../../core/recent-requests';
 import type { StatusItem } from '../../core/status';
 import type { ConnectionView } from '../../protocol/messages';
 import type {
   OverviewAi,
   OverviewErrorGroup,
   OverviewFix,
+  OverviewRequests,
   OverviewRunSection,
   OverviewSource,
   OverviewView,
@@ -31,7 +33,32 @@ export interface OverviewInput {
   connections: Pick<ConnectionView, 'sourceId' | 'label' | 'tailing'>[];
   run: OverviewRunSection;
   fixes?: OverviewFix[];
+  requests?: OverviewRequests;
   ai: OverviewAi;
+}
+
+/** The newest operations the overview lists; failed and slow ones are listed besides, wherever they are. */
+export const OVERVIEW_REQUESTS_RECENT = 50;
+
+/** The Requests section, from the operations kept, most recently served first. */
+export function overviewRequests(list: readonly RecentRequest[]): OverviewRequests {
+  const rows = list
+    .map((request, index) => ({ request, index, failed: failed(request), slow: slow(request) }))
+    .filter((row) => row.index < OVERVIEW_REQUESTS_RECENT || row.failed || row.slow);
+  return {
+    list: rows.map(({ request, failed, slow }) => ({
+      operation: request.operation,
+      count: request.count,
+      ...(request.status !== undefined ? { status: request.status } : {}),
+      ...(request.ms !== undefined ? { ms: request.ms } : {}),
+      failed,
+      slow,
+      trace: request.traceId !== undefined,
+    })),
+    total: list.length,
+    failed: rows.filter((row) => row.failed).length,
+    slow: rows.filter((row) => row.slow).length,
+  };
 }
 
 const live = (status: string) => status === 'running' || status === 'stopping';
@@ -89,6 +116,7 @@ export function overviewView(input: OverviewInput): OverviewView {
     connections,
     run: input.run,
     fixes: input.fixes ?? [],
+    requests: input.requests ?? { list: [], total: 0, failed: 0, slow: 0 },
     ai: input.ai,
   };
 }

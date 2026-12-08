@@ -133,6 +133,32 @@ export interface OverviewFix {
 export const FIX_ACTIONS = ['again', 'show', 'changes', 'dismiss'] as const;
 export type FixAction = (typeof FIX_ACTIONS)[number];
 
+/** An operation a local app served, such as `GET /orders/*`, as it was last served. */
+export interface OverviewRequestStat {
+  operation: string;
+  /** How many times it was served. */
+  count: number;
+  /** The newest status and duration, when the logs had them. */
+  status?: number;
+  ms?: number;
+  /** Its newest status was 500 or more, or it logged errors. */
+  failed: boolean;
+  /** It took a second or longer at least once. */
+  slow: boolean;
+  /** Its newest event has a trace. */
+  trace: boolean;
+}
+
+/** The Requests section: what the app served, most recently served first. */
+export interface OverviewRequests {
+  /** The newest operations, and every failed or slow one among those kept. */
+  list: OverviewRequestStat[];
+  /** All operations kept, and how many of them failed or were slow. */
+  total: number;
+  failed: number;
+  slow: number;
+}
+
 /** Everything the overview shows, sent whole: it is small. */
 export interface OverviewView {
   type: 'overview';
@@ -152,6 +178,7 @@ export interface OverviewView {
   run: OverviewRunSection;
   /** The errors handed to an agent with Fix, newest first. */
   fixes: OverviewFix[];
+  requests: OverviewRequests;
   ai: OverviewAi;
 }
 
@@ -194,4 +221,6 @@ export type OverviewRequest =
   /** Open the local address a source's newest run printed. */
   | { type: 'openUrl'; id: string }
   /** Act on a fix: hand it back to the agent, show its error, show the changes, or dismiss it. */
-  | { type: 'fix'; id: string; action: FixAction };
+  | { type: 'fix'; id: string; action: FixAction }
+  /** Show an operation's logs, or its newest trace, in the Logs panel. */
+  | { type: 'showRequest'; operation: string; trace?: boolean };

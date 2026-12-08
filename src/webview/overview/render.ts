@@ -14,6 +14,7 @@ import {
 } from './dom';
 import { icons, placeMenu } from './menu';
 import { fixCard } from './fixes';
+import { requestsSection } from './requests';
 import { firstRunWithRunnables, runSection, runSignature } from './run';
 import { sourcesSection } from './sources';
 
@@ -44,6 +45,7 @@ export function createOverview(
     sessionsSearchOpen: state.sessionsQuery !== '',
     sessionsShown: 5,
     sessionsFilterKey: '',
+    requestsAll: false,
   };
   let view: OverviewView | undefined;
   /** What the time-dependent text said when it was last drawn. */
@@ -69,6 +71,7 @@ export function createOverview(
         sessionsActive: state.sessionsActive,
         sessionsSort: state.sessionsSort,
         sessionsQuery: state.sessionsQuery,
+        requestsFilter: state.requestsFilter,
       }),
     draw: () => draw(),
     command: (name: OverviewCommand) => () => host.post({ type: 'command', command: name }),
@@ -207,6 +210,7 @@ export function createOverview(
         : [
             ...(view.run.runs.length > 0 || view.run.runnables.length > 0 ? [runSection(ctx, view.run)] : []),
             errorsSection(view),
+            ...(view.requests.total > 0 ? [requestsSection(ctx, view.requests)] : []),
             capture(view),
             sourcesSection(ctx, view),
             aiStats(ctx, view.ai),

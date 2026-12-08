@@ -25,6 +25,7 @@ function controller() {
     setUpForAgent: record('setUpForAgent', Promise.resolve()),
     showSource: record('showSource', Promise.resolve()),
     showQuery: record('showQuery', Promise.resolve()),
+    showTrace: record('showTrace', Promise.resolve()),
     investigator: {
       fixAgain: record('fixAgain', Promise.resolve()),
       showFix: record('showFix', Promise.resolve()),
@@ -295,4 +296,81 @@ test('a fix request without an investigator does nothing', async () => {
     await runOverviewRequest(object, { type: 'fix', id: '4', action });
   assert.deepEqual(calls, []);
   assert.deepEqual(fake.commands.executed, []);
+});
+
+const served = (operation: string, extra: Record<string, unknown> = {}) => ({
+  operation,
+  count: 1,
+  errors: 0,
+  at: 0,
+  eventId: 7,
+  ...extra,
+});
+
+test('showRequest shows only a listed operation, its trace when asked and it has one, and else its logs', async () => {
+  const { object, calls } = controller();
+  const known: Record<string, ReturnType<typeof served>> = {
+    'GET /orders/*': served('GET /orders/*', { traceId: 'abc' }),
+    'GET /plain': served('GET /plain'),
+    'GET https://x.test': served('GET https://x.test', { eventId: 9 }),
+  };
+  const request = (operation: string) => known[operation];
+  await runOverviewRequest(object, { type: 'showRequest', operation: 'GET /nope' }, { request });
+  await runOverviewRequest(object, { type: 'showRequest', operation: 'GET /orders/*' });
+  assert.deepEqual(calls, [], 'an operation that is not listed does nothing');
+  await runOverviewRequest(object, { type: 'showRequest', operation: 'GET /orders/*' }, { request });
+  await runOverviewRequest(object, { type: 'showRequest', operation: 'GET /orders/*', trace: true }, { request });
+  await runOverviewRequest(object, { type: 'showRequest', operation: 'GET /plain', trace: true }, { request });
+  await runOverviewRequest(object, { type: 'showRequest', operation: 'GET https://x.test' }, { request });
+  assert.deepEqual(calls, ['showQuery:path:/orders/*', 'showTrace:abc', 'showQuery:path:/plain', 'showQuery:id:9']);
+});
+
+test('the overview lists the requests the store took, and showRequest opens a listed one', async () => {
+  const { LogsController } = withVscode(
+    fake.vscode,
+    () => require('../logs-controller') as typeof import('../logs-controller'),
+  );
+  const { controllerOverview } = require('./overview-host') as typeof import('./overview-host');
+  fake.settings.clear();
+  const real = new LogsController(fakeContext());
+  try {
+    const add = (id: number, path: string, fields: Record<string, unknown> = {}) =>
+      real.store.add({
+        level: 'info',
+        id,
+        serverId: 'api',
+        server: 'API',
+        sessionId: 'a',
+        message: `GET ${path}`,
+        fields: { method: 'GET', path, ...fields },
+      });
+    const host = controllerOverview(real, { ids: () => [] });
+    assert.equal(host.view().requests.total, 0);
+    add(1, '/orders/1', { statusCode: 200, durationMs: 12 });
+    add(2, '/orders/2', { statusCode: 500, durationMs: 1500, traceId: 'trace-1' });
+    add(3, '/health');
+    const { requests } = host.view();
+    assert.equal(requests.total, 2);
+    assert.equal(requests.failed, 1);
+    assert.equal(requests.slow, 1);
+    assert.deepEqual(
+      requests.list.map((item) => [item.operation, item.count, item.trace]),
+      [
+        ['GET /health', 1, false],
+        ['GET /orders/*', 2, true],
+      ],
+    );
+    assert.equal(host.view().requests.list[1].count, 2, 'events are not read twice');
+    const queries: string[] = [];
+    const traces: string[] = [];
+    real.showQuery = (query: string) => (queries.push(query), Promise.resolve());
+    real.showTrace = (id: string) => (traces.push(id), Promise.resolve());
+    await host.run({ type: 'showRequest', operation: 'GET /orders/*' });
+    await host.run({ type: 'showRequest', operation: 'GET /orders/*', trace: true });
+    await host.run({ type: 'showRequest', operation: 'GET /unlisted' });
+    assert.deepEqual(queries, ['path:/orders/*']);
+    assert.deepEqual(traces, ['trace-1']);
+  } finally {
+    await real.dispose();
+  }
 });

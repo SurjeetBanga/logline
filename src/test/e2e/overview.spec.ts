@@ -71,11 +71,17 @@ test('clicking a source in the overview opens the Logs panel on its rows', async
     await expect(events.getByRole('row').filter({ hasText: line.message })).toBeVisible({ timeout: 15_000 });
 });
 
-test('Run in the overview starts a package.json script with its logs captured', async ({ vscode }) => {
+test('Run in the overview starts a package.json script with its logs captured, and Requests lists what it served', async ({
+  vscode,
+}) => {
   const { window } = vscode;
   await writeFile(
     join(vscode.workspace, 'emit.js'),
-    LINES.map((line) => `console.log(${JSON.stringify(JSON.stringify(line))});`).join('\n'),
+    [
+      ...LINES.map((line) => `console.log(${JSON.stringify(JSON.stringify(line))});`),
+      // An access line, as a dev server prints one, for the Requests section.
+      `console.log('GET /orders/123 500 1.2s');`,
+    ].join('\n'),
   );
   await writeFile(
     join(vscode.workspace, 'package.json'),
@@ -103,4 +109,12 @@ test('Run in the overview starts a package.json script with its logs captured', 
   const run = overview.locator('#section-run');
   await expect(run.getByText(/exited 0/)).toBeVisible({ timeout: 30_000 });
   await expect(run.getByRole('button', { name: 'Rerun npm run emit' })).toBeVisible();
+
+  // The Requests section lists the request the script logged, grouped, with its status and duration.
+  const requests = overview.locator('#section-requests');
+  const request = requests.locator('[data-key="request:GET /orders/*"]');
+  await expect(request).toContainText('500');
+  await expect(request).toContainText('1.2s');
+  await requests.getByRole('button', { name: /^Failed/ }).click();
+  await expect(request).toBeVisible();
 });
