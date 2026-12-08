@@ -14,10 +14,15 @@ export const AGENT_LABELS: Record<AgentName, string> = {
 };
 export const AGENT_NAMES = Object.keys(AGENT_LABELS) as AgentName[];
 
-/** Whether an event is part of an agent's session, such as a prompt or a tool call, rather than the app's own logs. */
-export function fromAgentSession(event: { fields?: Record<string, unknown> }): boolean {
-  return event.fields?.kind === 'agent';
+/**
+ * Whether an event is part of an agent's session, such as a prompt or a tool call, rather than the app's own logs:
+ * told by the source Logline reads sessions into, never by a field an app's own JSON log could carry too.
+ */
+export function fromAgentSession(event: { serverId?: string }): boolean {
+  return event.serverId?.startsWith(AGENT_SOURCE_PREFIX) ?? false;
 }
+
+const AGENT_SOURCE_PREFIX = 'agent:';
 
 export function isAgentName(value: unknown): value is AgentName {
   return typeof value === 'string' && (AGENT_NAMES as string[]).includes(value);
@@ -25,7 +30,7 @@ export function isAgentName(value: unknown): value is AgentName {
 
 /** The source an agent's sessions belong to. */
 export function agentSource(agent: AgentName): { serverId: string; server: string } {
-  return { serverId: `agent:${agent}`, server: AGENT_LABELS[agent] };
+  return { serverId: `${AGENT_SOURCE_PREFIX}${agent}`, server: AGENT_LABELS[agent] };
 }
 
 /** One step of a session as a JSON log line's fields. */

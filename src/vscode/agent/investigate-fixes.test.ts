@@ -12,6 +12,8 @@ interface Options {
   canRerun?: boolean;
   withRerun?: boolean;
   rerunFails?: boolean;
+  /** The workspace paths git ignores. */
+  ignored?: string[];
 }
 
 function harness(options: Options = {}) {
@@ -61,6 +63,8 @@ function harness(options: Options = {}) {
     connected: () => [],
     usage: { investigated: (_agent: string, from: string) => handoffs.push(from), record: () => undefined } as never,
     canRerun: () => state.canRerun,
+    ignored: async (_root: string, paths: readonly string[]) =>
+      new Set(paths.filter((path) => options.ignored?.includes(path))),
     ...(options.withRerun === false
       ? {}
       : {
@@ -85,9 +89,31 @@ function harness(options: Options = {}) {
     });
   const save = (path = '/w/a.ts', scheme = 'file') =>
     fake.events.onDidSaveTextDocument.fire(partial<vscode.TextDocument>({ uri: { scheme, fsPath: path } }));
-  const write = (path: string, created = false) =>
-    (created ? disk.created : disk.changed).fire(partial<vscode.Uri>({ scheme: 'file', fsPath: path }));
-  return { investigator, RERUN_QUIET_MS, queries, reruns, handoffs, store, runs, error, run, save, write, disk, state };
+  // Writes are looked at in batches; a test waits for the batch before it reads the fixes.
+  const write = async (...paths: string[]) => {
+    for (const path of paths) disk.changed.fire(partial<vscode.Uri>({ scheme: 'file', fsPath: path }));
+    await investigator.settled();
+  };
+  const create = async (path: string) => {
+    disk.created.fire(partial<vscode.Uri>({ scheme: 'file', fsPath: path }));
+    await investigator.settled();
+  };
+  return {
+    investigator,
+    RERUN_QUIET_MS,
+    queries,
+    reruns,
+    handoffs,
+    store,
+    runs,
+    error,
+    run,
+    save,
+    write,
+    create,
+    disk,
+    state,
+  };
 }
 
 const boom = { message: 'Error: boom', eventId: 1, query: 'message:/boom/', location: 'src/a.ts:4', serverId: 'api' };
@@ -162,9 +188,9 @@ test('an agent writing a file on disk, without the editor saving it, moves the f
   const h = harness();
   await handOver(h, { status: 'exited' });
   assert.equal(h.disk.watchers, 1, 'the disk is watched from the start');
-  h.write('/w/src/math.js');
-  h.write('/w/src/new.js', true);
-  h.write('/w/src/math.js');
+  await h.write('/w/src/math.js');
+  await h.create('/w/src/new.js');
+  await h.write('/w/src/math.js');
   assert.deepEqual([h.investigator.fixStates()[0].phase, h.investigator.fixStates()[0].files], ['changed', 2]);
   t.mock.timers.tick(h.RERUN_QUIET_MS);
   assert.deepEqual(h.reruns, ['api'], 'and the command runs again once the writes stop');
@@ -172,43 +198,93 @@ test('an agent writing a file on disk, without the editor saving it, moves the f
   assert.equal(h.disk.watchers, 1, 'one watcher serves every fix');
 });
 
-test('what a build, an install, a test run, or a log writes is not a change to the code', async () => {
-  const h = harness();
+test('what a build, an install, a test run, the app, the editor, or the agent writes is not a change to the code', async () => {
+  const h = harness({ ignored: ['vendor/lib.php', 'db.sqlite3.bak'] });
   await handOver(h, { status: 'exited' });
-  for (const path of [
+  await h.write(
     '/w/node_modules/x/index.js',
     '/w/.git/index',
+    '/w/.claude/settings.local.json',
+    '/w/.idea/workspace.xml',
+    '/w/.DS_Store',
     '/w/coverage/lcov.info',
     '/w/dist/app.js',
     '/w/app.log',
-    'C:\\w\\out\\a.js',
-  ])
-    h.write(path);
+    '/w/db.sqlite3',
+    '/w/db.sqlite3-journal',
+    '/w/vendor/lib.php',
+    '/w/db.sqlite3.bak',
+  );
   assert.equal(h.investigator.fixStates()[0].phase, 'handed');
+});
+
+test('a write or a save outside the workspace is not a change to its code', async () => {
+  const h = harness();
+  await handOver(h, { status: 'exited' });
+  await h.write('/elsewhere/src/a.ts', 'C:\\w\\src\\a.ts');
+  h.save('/Users/me/Library/settings.json');
+  assert.equal(h.investigator.fixStates()[0].phase, 'handed');
+});
+
+test('a folder named like a build folder is code below the top of the workspace or a package', async () => {
+  const h = harness();
+  await handOver(h, { status: 'exited' });
+  await h.write('/w/src/logs/logger.ts', '/w/scripts/build/index.ts');
+  assert.equal(h.investigator.fixStates()[0].files, 2);
+  h.save('/w/out/edited-by-hand.js');
+  assert.equal(h.investigator.fixStates()[0].files, 3, 'a save in the editor always counts');
 });
 
 test('a project under a folder named like a build folder still has its edits counted', async () => {
   const h = harness({ folder: '/tmp/build/app' });
   await handOver(h, { status: 'exited' });
-  h.write('/tmp/build/app/src/math.js');
+  await h.write('/tmp/build/app/src/math.js');
   assert.equal(h.investigator.fixStates()[0].phase, 'changed');
-  h.write('/tmp/build/app/dist/math.js');
+  await h.write('/tmp/build/app/dist/math.js');
   assert.equal(h.investigator.fixStates()[0].files, 1, 'its own build folder is still skipped');
 });
 
-test('what the checking run writes while it runs does not start another check', async (t: TestContext) => {
+test('writes to many files are looked at together, once', async () => {
+  const h = harness();
+  await handOver(h, { status: 'exited' });
+  let changes = 0;
+  h.investigator.onChange(() => changes++);
+  await h.write(...Array.from({ length: 500 }, (_, i) => `/w/src/gen/file${i}.ts`));
+  assert.equal(changes, 1);
+  assert.equal(h.investigator.fixStates()[0].files, 500);
+});
+
+test('what the check Logline started writes while it runs does not start another check', async (t: TestContext) => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const h = harness();
   await handOver(h, { status: 'exited' });
-  h.write('/w/src/math.js');
+  await h.write('/w/src/math.js');
   t.mock.timers.tick(h.RERUN_QUIET_MS);
   assert.deepEqual(h.reruns, ['api']);
   h.run({ id: 'run-2', startedAt: Date.now() + 1, status: 'running' });
   assert.equal(h.investigator.fixStates()[0].phase, 'checking');
-  h.write('/w/src/snapshot.json');
+  await h.write('/w/src/snapshot.json');
   t.mock.timers.tick(h.RERUN_QUIET_MS * 2);
   assert.deepEqual(h.reruns, ['api'], 'once');
   assert.equal(h.investigator.fixStates()[0].files, 1);
+  // A save in the editor during the check is an edit: it counts, and the check runs again after it.
+  h.save('/w/src/math.js');
+  h.save('/w/src/other.ts');
+  assert.equal(h.investigator.fixStates()[0].files, 2);
+  t.mock.timers.tick(h.RERUN_QUIET_MS);
+  assert.deepEqual(h.reruns, ['api', 'api']);
+});
+
+test('edits on disk while a run you started yourself is going still count', async (t: TestContext) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const h = harness();
+  await handOver(h, { status: 'exited' });
+  await h.write('/w/src/a.ts');
+  // You restart the dev server before Logline's check: its run is going, but Logline did not start it.
+  h.run({ id: 'run-2', startedAt: Date.now() + 1, status: 'running' });
+  await h.write('/w/src/b.ts');
+  await h.write('/w/src/c.ts');
+  assert.equal(h.investigator.fixStates()[0].files, 3);
 });
 
 test('a save of a file that is not on disk does not count', async () => {

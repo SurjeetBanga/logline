@@ -145,6 +145,7 @@ test('with the Claude Code or Codex extension installed, the error opens a new s
   assert.equal(await h.investigator.investigate(boom, 'codex'), 'codex');
   assert.match(h.opened[1], /^vscode:\/\/openai\.chatgpt\/\?prompt=/);
   assert.match(h.clipboard(), /Follow the \$logline-triage skill/, 'Codex also gets the prompt on the clipboard');
+  assert.match(h.messages.at(-1) ?? '', /If its chat is empty, paste the prompt/, 'and a notice that stays says so');
   assert.equal(h.terminals.length, 0);
 });
 

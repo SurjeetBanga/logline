@@ -44,7 +44,11 @@ export async function openAgentSession(agent: SessionAgent, prompt: string): Pro
   } catch {
     return false;
   }
+  // The editor opens a link of its own as soon as it routes it, whether or not Codex then fills its composer, so the
+  // fallback stays in view until read rather than passing by in the status bar.
   if (opened && agent === 'codex')
-    vscode.window.setStatusBarMessage?.('Logline: The prompt is also on the clipboard.', 8000);
+    void vscode.window.showInformationMessage(
+      'Logline: Opened Codex with the prompt. If its chat is empty, paste the prompt: it is on the clipboard.',
+    );
   return opened;
 }

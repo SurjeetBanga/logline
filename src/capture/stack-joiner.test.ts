@@ -188,6 +188,43 @@ test('a newer Node crash keeps its blank lines and multi-line message, as an Ass
   );
 });
 
+test('a long assert diff stays in its crash, past the lines a short message takes', () => {
+  const diff = Array.from({ length: 200 }, (_, i) => `+   value${i}: ${i},`);
+  const block = [
+    'node:internal/assert/utils:146',
+    '  throw error;',
+    '  ^',
+    '',
+    'AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:',
+    '+ actual - expected',
+    '',
+    ...diff,
+    '',
+    '    at Object.<anonymous> (/srv/app/test.js:5:8)',
+    '',
+    'Node.js v26.8.1',
+  ];
+  assert.deepEqual(join([...block, 'after']), [block.join('\n'), 'after']);
+});
+
+test("a crash header followed by another program's lines does not take them in", () => {
+  const header = ['/srv/app/build.js:12', '  run();', '  ^', '', 'Error: build failed'];
+  for (const other of [
+    '2026-12-08T10:00:00Z server started',
+    '[api] listening on 3000',
+    'INFO ready',
+    '10:00:01 compiled',
+    '> app@1.0.0 dev',
+  ])
+    assert.deepEqual(join([...header, other, 'more']), [header.join('\n'), other, 'more'], other);
+  // Two blank lines in a row end the message too.
+  assert.deepEqual(join([...header, 'more text', '', '', 'unrelated']), [
+    [...header, 'more text'].join('\n'),
+    '',
+    'unrelated',
+  ]);
+});
+
 test('a trace whose frames are coloured, as Node prints them when colour is forced, is still joined', () => {
   const grey = (text: string) => `\x1b[90m${text}\x1b[39m`;
   const block = [

@@ -45,9 +45,16 @@ test('events that name no request are skipped', () => {
 
 test("an agent's session is not the app: the paths and requests it quotes are skipped", () => {
   const requests = new RecentRequests();
-  requests.add({ ...plain('GET /orders/1 200 12ms'), fields: { kind: 'agent' } });
-  requests.add({ ...request('/new'), fields: { kind: 'agent', path: '/new' } });
+  requests.add({ ...plain('GET /orders/1 200 12ms'), serverId: 'agent:claude-code' });
+  requests.add({ ...request('/new'), serverId: 'agent:codex' });
   assert.equal(requests.size, 0);
+  // An app's own log that happens to carry `kind: agent`, as a user-agent service's might, is still the app's.
+  requests.add({
+    ...request('/checkout'),
+    serverId: 'cmd:1',
+    fields: { method: 'GET', path: '/checkout', kind: 'agent' },
+  });
+  assert.equal(requests.size, 1);
 });
 
 test('a request named only in its message is read', () => {

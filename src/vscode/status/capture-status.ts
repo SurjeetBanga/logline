@@ -1,4 +1,5 @@
 import * as vscode from 'vscode';
+import { fromAgentSession } from '../../core/agents/agent-session';
 import { normalizeMessage } from '../../core/log-analysis';
 import type { LogStore } from '../../core/log-store';
 import type { LogEvent } from '../../core/types';
@@ -125,7 +126,8 @@ export class CaptureStatus implements vscode.Disposable {
       this.watermark = event.id;
       const id = event.sessionId ?? event.serverId;
       if (id && this.announced.has(id)) this.announced.set(id, event.id);
-      if (!isError(event)) continue;
+      // An agent's failed tool call is the agent's, not an error of the app's.
+      if (!isError(event) || fromAgentSession(event)) continue;
       this.errorIds.push(event.id);
       if (!id) continue;
       let run = this.runs.get(id);

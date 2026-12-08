@@ -6,6 +6,7 @@ import {
   type InvestigationOutcome,
   type InvestigationTarget,
 } from '../../core/investigation';
+import { fromAgentSession } from '../../core/agents/agent-session';
 import { groupErrors } from '../../core/log-analysis';
 import type { LogStore } from '../../core/log-store';
 import type { SessionSummary } from '../../core/types';
@@ -19,6 +20,7 @@ import {
 } from './agent-setup';
 import { counted, type Usage } from '../usage';
 import { hasSessionExtension, openAgentSession } from './agent-session';
+import { DiskChanges, generatedPath, gitIgnored, packageRoot, workspaceFile } from './workspace-changes';
 
 export type InvestigateAgent = 'copilot' | Agent | 'copy';
 /** Where Investigate was started: Analyze, an open event, the editor, the Command Palette, or Investigate Again. */
@@ -44,6 +46,8 @@ export interface InvestigatorSources {
   canRerun?(serverId: string): boolean;
   /** Start a source's newest run again; resolves whether it started. */
   rerun?(serverId: string): Promise<boolean>;
+  /** The paths, of those given in a workspace folder, that git ignores; git itself unless given. */
+  ignored?(root: string, paths: readonly string[]): Promise<Set<string>>;
 }
 
 /**
@@ -81,6 +85,8 @@ interface Fix {
   /** When the first file was saved after the handoff. */
   changedAt?: number;
   rerunTimer?: ReturnType<typeof setTimeout>;
+  /** When Logline last started the fix's run again to check it. */
+  rerunAt?: number;
 }
 
 const LAST_AGENT_KEY = 'logline.investigateAgent';
@@ -96,6 +102,9 @@ const MAX_WATCHES = 5;
 const CHECK_DELAY_MS = 500;
 // After the last save of a fix, how long Logline waits for more before it runs the failed command again.
 export const RERUN_QUIET_MS = 4000;
+// For this long after Logline starts a check, what is written to disk is taken as the check's own output, such as
+// snapshots or a report, not as the agent's edits; a long-running source, such as a dev server, counts writes again.
+const RERUN_WRITES_MS = 60_000;
 // Settled fixes the Overview keeps showing until they are dismissed.
 const MAX_SETTLED = 3;
 
@@ -104,34 +113,6 @@ const MAX_SETTLED = 3;
  * it needs to start, then watches the runs that follow and says whether the
  * error is gone.
  */
-/** Folders a build, an install, a test run, or a tool writes, whose changes are not edits to the code. */
-const GENERATED = new Set([
-  '.git',
-  'node_modules',
-  'out',
-  'dist',
-  'build',
-  'coverage',
-  '.next',
-  '.nuxt',
-  '.turbo',
-  '.cache',
-  'target',
-  'tmp',
-  'logs',
-  '.venv',
-  'venv',
-  '__pycache__',
-  '.pytest_cache',
-  '.vscode-test',
-  'test-results',
-]);
-
-/** Whether a changed file, by its path in the workspace, is one a tool wrote, not an edit: in a generated folder, or a log. */
-export function generatedPath(path: string): boolean {
-  return path.endsWith('.log') || path.split(/[\\/]/).some((part) => GENERATED.has(part));
-}
-
 /** The newest run of a source. */
 function newestRun(runs: readonly SessionSummary[], serverId: string): SessionSummary | undefined {
   return runs
@@ -148,6 +129,7 @@ export class Investigator implements vscode.Disposable {
   private readonly listeners = new Set<() => void>();
   private readonly disposables: vscode.Disposable[] = [];
   private diskWatcher?: vscode.FileSystemWatcher;
+  private readonly disk = new DiskChanges((paths) => this.written(paths));
   private timer?: ReturnType<typeof setTimeout>;
 
   private get watches(): InvestigationWatch[] {
@@ -163,7 +145,10 @@ export class Investigator implements vscode.Disposable {
         ),
       ),
       vscode.workspace.onDidSaveTextDocument((document) => {
-        if (document.uri.scheme === 'file') this.fileChanged(document.uri.fsPath);
+        // A save in the editor is an edit, wherever in the workspace; a file outside it is another project's.
+        const path = document.uri.fsPath;
+        if (document.uri.scheme === 'file' && this.watches.length && workspaceFile(path, this.roots()))
+          this.fileChanged([path], 'saved');
       }),
     );
     // Watched from the start, so a write right after a handoff is not missed while a watcher gets ready. It shares
@@ -171,29 +156,58 @@ export class Investigator implements vscode.Disposable {
     this.watchDisk();
   }
 
+  private roots(): string[] {
+    return (vscode.workspace.workspaceFolders ?? []).map((folder) => folder.uri.fsPath);
+  }
+
   /**
-   * A file of the workspace was saved in the editor or written on disk. Claude Code and Codex write their edits to
-   * disk without the editor saving them, so a fix is told of either; what a check's own run writes, or a build,
-   * dependency, or log folder, is not a change to the code.
+   * Files of the workspace were saved in the editor or written on disk. Claude Code and Codex write their edits to
+   * disk without the editor saving them, so a fix is told of either. A write while the check Logline started is
+   * going is the check's own output; a save in the editor always counts.
    */
-  private fileChanged(path: string): void {
-    // Only the part inside the workspace counts: a project may itself sit under a folder named `build` or `tmp`.
-    if (!this.watches.length || generatedPath(vscode.workspace.asRelativePath(path, false))) return;
+  private fileChanged(paths: readonly string[], how: 'saved' | 'written'): void {
     const runs = [...this.sources.runs()];
-    const fixes = this.fixes.filter((fix) => !fix.outcome && !this.checking(fix, runs));
+    const now = Date.now();
+    const fixes = this.fixes.filter(
+      (fix) => !fix.outcome && now >= fix.watch.startedAt && (how === 'saved' || !this.selfChecking(fix, runs, now)),
+    );
     if (!fixes.length) return;
     // Events logged before the change are read as before it.
     this.check();
     const last = this.newestId();
-    const now = Date.now();
     for (const fix of fixes) {
-      if (fix.outcome || now < fix.watch.startedAt) continue;
       fix.watch.saved(now, last);
-      fix.files.add(path);
+      for (const path of paths) fix.files.add(path);
       fix.changedAt ??= now;
       this.scheduleRerun(fix);
     }
     this.changed();
+  }
+
+  /** A batch of files written on disk: those that are edits to the code, not what git ignores, move the fixes on. */
+  private async written(paths: readonly string[]): Promise<void> {
+    if (!this.watches.length) return;
+    const byRoot = new Map<string, Map<string, string>>();
+    const roots = this.roots();
+    for (const path of paths) {
+      const file = workspaceFile(path, roots);
+      if (!file) continue;
+      if (!byRoot.has(file.root)) byRoot.set(file.root, new Map());
+      byRoot.get(file.root)?.set(file.path, path);
+    }
+    const edits: string[] = [];
+    for (const [root, files] of byRoot) {
+      const ignored = await (this.sources.ignored ?? gitIgnored)(root, [...files.keys()]).catch(
+        () => new Set<string>(),
+      );
+      for (const [inside, path] of files) if (!ignored.has(inside)) edits.push(path);
+    }
+    if (edits.length) this.fileChanged(edits, 'written');
+  }
+
+  /** Resolves once the writes to disk seen so far have been looked at. */
+  settled(): Promise<void> {
+    return this.disk.flush();
   }
 
   /** Watch the workspace's files on disk, for the fixes being watched. */
@@ -203,9 +217,23 @@ export class Investigator implements vscode.Disposable {
     if (!watcher) return;
     this.diskWatcher = watcher;
     const changed = (uri: vscode.Uri) => {
-      if (uri.scheme === 'file') this.fileChanged(uri.fsPath);
+      if (uri.scheme !== 'file' || !this.watches.length) return;
+      // Only the part inside the workspace is looked at: a project may itself sit under a folder named `build`.
+      const file = workspaceFile(uri.fsPath, this.roots());
+      if (file && !generatedPath(file.path, packageRoot(file.root))) this.disk.add(uri.fsPath);
     };
     this.disposables.push(watcher, watcher.onDidChange(changed), watcher.onDidCreate(changed));
+  }
+
+  /** Whether the run Logline started to check the fix is going, and recently enough to be writing its own output. */
+  private selfChecking(fix: Fix, runs: readonly SessionSummary[], now: number): boolean {
+    if (fix.rerunAt === undefined || now - fix.rerunAt > RERUN_WRITES_MS) return false;
+    const latest = newestRun(runs, fix.watch.target.serverId ?? '');
+    return (
+      latest !== undefined &&
+      latest.startedAt >= fix.rerunAt &&
+      (latest.status === 'running' || latest.status === 'stopping')
+    );
   }
 
   /** Whether a run of the fix's source started after its change and is still going: the check under way. */
@@ -220,6 +248,7 @@ export class Investigator implements vscode.Disposable {
   }
 
   dispose(): void {
+    this.disk.dispose();
     clearTimeout(this.timer);
     this.timer = undefined;
     for (const fix of this.fixes) clearTimeout(fix.rerunTimer);
@@ -248,6 +277,7 @@ export class Investigator implements vscode.Disposable {
     fix.rerunTimer = setTimeout(() => {
       fix.rerunTimer = undefined;
       if (fix.outcome || !this.sources.canRerun?.(serverId)) return;
+      fix.rerunAt = Date.now();
       // A run that cannot start leaves the fix waiting for one; the card still moves on.
       void this.sources
         .rerun?.(serverId)
@@ -498,7 +528,7 @@ export class Investigator implements vscode.Disposable {
 
   // From the Command Palette: choose one of the error groups in the retained logs.
   private async pickError(): Promise<InvestigateAgent | undefined> {
-    const groups = groupErrors(this.sources.store.all()).slice(0, 30);
+    const groups = groupErrors(this.sources.store.all().filter((event) => !fromAgentSession(event))).slice(0, 30);
     if (!groups.length) {
       void vscode.window.showInformationMessage('Logline: No errors in the retained logs to investigate.');
       return undefined;
