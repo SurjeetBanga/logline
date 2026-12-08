@@ -547,7 +547,7 @@ button.row:active,
   background: var(--vscode-progressBar-background);
 }
 
-/* An error group's Fix, which hands it to an agent: always shown, quieter than the row. */
+/* An error group's Fix, which hands it to an agent: always shown, as quiet as the row's count. */
 .fix-button {
   display: inline-flex;
   align-items: center;
@@ -555,9 +555,8 @@ button.row:active,
   flex: none;
   height: 20px;
   margin-right: 8px;
-  padding: 0 6px;
+  padding: 0 4px;
   border-radius: 3px;
-  border: 1px solid var(--vscode-checkbox-border, var(--vscode-widget-border, transparent));
   font-size: 12px;
   color: var(--vscode-descriptionForeground);
 }
@@ -679,34 +678,41 @@ button.row:active,
   margin-top: 8px;
 }
 
-/* A fix handed to an agent: its steps while it runs, then what the run after the change showed. */
+/* A fix handed to an agent, as a row at the top of Errors: its state, the error, and where the fix stands. */
 .fix {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  margin: 4px 8px 8px;
-  padding: 6px 8px 8px;
-  border-radius: 4px;
-  border: 1px solid var(--vscode-focusBorder);
+  padding: 3px 8px 3px 16px;
 }
-.fix.fixed {
-  border-color: var(--vscode-testing-iconPassed, var(--vscode-charts-green));
-}
-.fix.failing {
-  border-color: var(--vscode-editorWarning-foreground);
-}
-.fix-head {
+.fix-head,
+.fix-meta {
   display: flex;
   align-items: center;
   gap: 6px;
   min-width: 0;
+  min-height: 22px;
 }
-.fix-title {
-  font-weight: 600;
+.fix-meta {
+  min-height: 18px;
+  padding-left: 18px;
+  font-size: 12px;
+  color: var(--vscode-descriptionForeground);
+}
+.fix-message,
+.fix-line {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.fix-line {
+  flex: 1 1 auto;
 }
 .fix-icon {
   flex: none;
-  color: var(--vscode-textLink-foreground);
+  width: 12px;
+  height: 12px;
+  color: var(--vscode-descriptionForeground);
 }
 .fix.fixed .fix-icon {
   color: var(--vscode-testing-iconPassed, var(--vscode-charts-green));
@@ -714,53 +720,7 @@ button.row:active,
 .fix.failing .fix-icon {
   color: var(--vscode-editorWarning-foreground);
 }
-.fix-message {
-  overflow-wrap: anywhere;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}
-.fix-where {
-  font-size: 12px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.fix-steps {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  margin: 4px 0 0;
-  padding: 0;
-  list-style: none;
-}
-.step {
-  display: flex;
-  align-items: flex-start;
-  gap: 6px;
-  min-width: 0;
-}
-.step .grow {
-  white-space: normal;
-}
-.step.todo {
-  color: var(--vscode-descriptionForeground);
-}
-.step-mark {
-  flex: none;
-  width: 12px;
-  height: 12px;
-  margin-top: 2px;
-}
-svg.step-mark {
-  color: var(--vscode-testing-iconPassed, var(--vscode-charts-green));
-}
-.step-mark.pending {
-  border-radius: 50%;
-  border: 1px solid var(--vscode-descriptionForeground);
-}
-.step-mark.spinner {
+.fix-icon.spinner {
   border-radius: 50%;
   border: 2px solid color-mix(in srgb, var(--vscode-progressBar-background) 30%, transparent);
   border-top-color: var(--vscode-progressBar-background);
@@ -772,18 +732,28 @@ svg.step-mark {
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .step-mark.spinner {
+  .fix-icon.spinner {
     animation: none;
   }
 }
-.fix-result {
-  overflow-wrap: anywhere;
+.fix-message {
+  flex: 1 1 auto;
+  text-align: left;
 }
-.fix-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-top: 4px;
+.fix-message:hover {
+  text-decoration: underline;
+}
+.fix-action {
+  flex: none;
+  padding: 0 2px;
+  color: var(--vscode-textLink-foreground);
+}
+.fix-action:hover {
+  color: var(--vscode-textLink-activeForeground, var(--vscode-textLink-foreground));
+  text-decoration: underline;
+}
+.fix .run-action {
+  margin-right: -4px;
 }
 
 /* Requests: what the app served, narrowed with a chip, each with its status, how often, and how long it took. */
@@ -832,7 +802,7 @@ svg.step-mark {
   font-variant-numeric: tabular-nums;
 }
 .req-status.ok {
-  color: var(--vscode-testing-iconPassed, var(--vscode-charts-green));
+  color: var(--vscode-descriptionForeground);
 }
 .req-status.warn {
   color: var(--vscode-editorWarning-foreground);
@@ -856,4 +826,19 @@ svg.step-mark {
 .trace-space {
   flex: none;
   width: 22px;
+}
+
+/* A row's own actions, such as Rerun, Stop, and a request's trace, show where the pointer or focus is, as in VS Code's
+   trees; where nothing can hover, they always show. */
+@media (hover: hover) {
+  .run .run-action,
+  #section-requests .run-action {
+    opacity: 0;
+  }
+  .run:hover .run-action,
+  .run:focus-within .run-action,
+  #section-requests .row:hover .run-action,
+  #section-requests .row:focus-within .run-action {
+    opacity: 1;
+  }
 }

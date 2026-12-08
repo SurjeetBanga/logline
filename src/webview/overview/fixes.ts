@@ -8,29 +8,22 @@ import { icons } from './menu';
 const plural = (count: number, one: string, many = `${one}s`) =>
   `${count.toLocaleString()} ${count === 1 ? one : many}`;
 
-/** A step of a fix: done, the one under way, or still to come. */
-type Step = ['done' | 'now' | 'todo', string];
-
-/** The steps of a fix that has not settled, in order. */
-export function fixSteps(fix: OverviewFix): Step[] {
-  const changed = fix.phase !== 'handed';
-  const checking = fix.phase === 'checking';
-  return [
-    ['done', `Sent the error and its logs to ${fix.agent}`],
-    changed ? ['done', `${plural(fix.files, 'file')} changed`] : ['now', `Waiting for ${fix.agent} to change the code`],
-    checking
-      ? ['now', `Checking ${fix.source}…`]
-      : ['todo', fix.rerun ? `Run ${fix.source} again once the changes settle` : `Wait for ${fix.source} to run again`],
-    ['todo', 'Check the error is gone and nothing new broke'],
-  ];
-}
-
-/** What a settled fix found. */
-export function fixResult(fix: OverviewFix): string {
-  if (fix.phase === 'failing')
-    return `It happened ${fix.occurrences === 1 ? 'again' : `${shortCount(fix.occurrences ?? 0)} more times`} in ${fix.source}.`;
-  const others = fix.errors ? `${plural(fix.errors, 'other error')} logged.` : 'No other errors.';
-  return `It did not happen in ${plural(fix.events ?? 0, 'event')} from ${fix.source} since the change. ${others}`;
+/** What a fix is doing now, or what the run after the change showed, in one line. */
+export function fixLine(fix: OverviewFix): string {
+  switch (fix.phase) {
+    case 'handed':
+      return 'waiting for changes';
+    case 'changed':
+      return `${plural(fix.files, 'file')} changed · ${fix.rerun ? `rerunning ${fix.source} soon` : `waiting for ${fix.source} to run`}`;
+    case 'checking':
+      return `${plural(fix.files, 'file')} changed · checking ${fix.source}…`;
+    case 'fixed':
+      return `not seen in ${plural(fix.events ?? 0, 'event')}${fix.errors ? `, ${plural(fix.errors, 'other error')}` : ', no other errors'}`;
+    case 'failing':
+      return fix.occurrences === 1 || fix.occurrences === undefined
+        ? `happened again in ${fix.source}`
+        : `happened ${shortCount(fix.occurrences)} more times in ${fix.source}`;
+  }
 }
 
 /** A card's title: who is fixing it, or what the run after the change showed. */
@@ -40,17 +33,15 @@ export function fixTitle(fix: OverviewFix): string {
   return `Fixing with ${fix.agent}`;
 }
 
+/** A fix as a row at the top of Errors: its state, the error, and one line on where it stands. */
 export function fixCard(ctx: Ctx, fix: OverviewFix) {
   const { dom, host } = ctx;
   const { el, text, keyed, svg } = dom;
   const settled = fix.phase === 'fixed' || fix.phase === 'failing';
   const post = (action: FixAction) => () => host.post({ type: 'fix', id: fix.id, action });
-  const button = (action: FixAction, name: string, primary = false) => {
-    const node = keyed(
-      el('button', primary ? 'button small' : 'button small secondary', name),
-      `fix:${action}:${fix.id}`,
-    );
-    node.addEventListener('click', post(action));
+  const action = (name: FixAction, label: string) => {
+    const node = keyed(el('button', 'fix-action', label), `fix:${name}:${fix.id}`);
+    node.addEventListener('click', post(name));
     return node;
   };
 
@@ -59,43 +50,36 @@ export function fixCard(ctx: Ctx, fix: OverviewFix) {
       ? svg('fix-icon', ...icons.check)
       : fix.phase === 'failing'
         ? svg('fix-icon', ...icons.warning)
-        : svg('fix-icon', ...icons.sparkle);
+        : el('span', 'fix-icon spinner');
   const close = keyed(el('button', 'run-action', svg('', ...icons.cross)), `fix:close:${fix.id}`);
   const closeName = settled ? 'Dismiss' : 'Stop watching this fix';
   close.title = closeName;
   close.setAttribute('aria-label', closeName);
   close.addEventListener('click', post('dismiss'));
 
+  // The error itself opens its events: the one it started from, or the one that failed again.
+  const message = keyed(el('button', 'grow fix-message', fix.message), `fix:show:${fix.id}`);
+  message.title = [fix.message, fix.location, 'Show the error'].filter(Boolean).join('\n');
+  message.addEventListener('click', post('show'));
+  const lead = fix.phase === 'fixed' ? 'Fixed' : fix.phase === 'failing' ? 'Not fixed' : fix.agent;
+  const status = text('fix-line', `${lead} · ${fixLine(fix)}`);
+  status.setAttribute('aria-live', 'polite');
   const card = el(
     'div',
     `fix ${fix.phase}`,
-    el('div', 'fix-head', icon, text('grow fix-title', fixTitle(fix)), close),
-    text('fix-message', fix.message),
+    el('div', 'fix-head', icon, message, close),
+    el(
+      'div',
+      'fix-meta',
+      status,
+      ...(fix.phase === 'failing'
+        ? [action('again', 'Send back')]
+        : fix.phase === 'fixed'
+          ? [action('changes', 'Review')]
+          : []),
+    ),
   );
   card.setAttribute('role', 'group');
   card.setAttribute('aria-label', `${fixTitle(fix)}: ${fix.message}`);
-  if (fix.location) card.append(text('fix-where muted', fix.location));
-  if (!settled) {
-    const list = el('ol', 'fix-steps');
-    for (const [state, words] of fixSteps(fix)) {
-      const mark =
-        state === 'done'
-          ? svg('step-mark', ...icons.check)
-          : state === 'now'
-            ? el('span', 'step-mark spinner')
-            : el('span', 'step-mark pending');
-      const item = el('li', `step ${state}`, mark, text('grow', words));
-      if (state === 'now') item.setAttribute('aria-current', 'step');
-      list.append(item);
-    }
-    card.append(list);
-    return card;
-  }
-  card.append(text('fix-result', fixResult(fix)));
-  card.append(
-    fix.phase === 'failing'
-      ? el('div', 'fix-actions', button('again', 'Send back', true), button('show', 'Show error'))
-      : el('div', 'fix-actions', button('changes', 'Review changes'), button('dismiss', 'Done', true)),
-  );
   return card;
 }

@@ -142,16 +142,17 @@ export function createOverview(
           : {}),
       },
       ...v.fixes.map((fix) => fixCard(ctx, fix)),
-      ...(v.errors === 0 ? [el('div', 'note', 'No errors')] : v.errorGroups.map(errorRow)),
+      // An error being fixed is listed once, as its fix.
+      ...(v.errors === 0
+        ? [el('div', 'note', 'No errors')]
+        : v.errorGroups.filter((group) => !v.fixes.some((fix) => fix.message === group.message)).map(errorRow)),
     );
 
   const capture = (v: OverviewView) => {
     const percent = v.maxBytes > 0 ? Math.min(100, Math.round((v.bytes / v.maxBytes) * 100)) : 0;
     const body = [
-      label('Memory'),
-      kv('Retained', `${percent}%`),
+      kv('Memory', `${shortBytes(v.bytes)} of ${shortBytes(v.maxBytes)} · ${percent}%`),
       meter(percent, 'Memory used by retained logs', 90),
-      el('div', 'note', `${shortBytes(v.bytes)} of ${shortBytes(v.maxBytes)}`),
     ];
     // Only what needs attention is listed, each with its fix: what works or was turned off is left to Show status.
     const problems = v.status.filter((entry) => entry.state === 'problem');
