@@ -261,7 +261,7 @@ export const INSERT_LANGUAGES = [
   'dart',
 ] as const;
 /** Where Investigate was started from. */
-export const INVESTIGATE_FROM = ['analyze', 'inspector', 'editor', 'palette', 'again'] as const;
+export const INVESTIGATE_FROM = ['analyze', 'inspector', 'editor', 'palette', 'again', 'overview'] as const;
 /** The agents connected to Logline in an editor: its own, Claude Code, Codex, or Copilot. */
 export const READY_AGENTS = ['host', 'claude', 'codex', 'copilot'] as const;
 /** Agents whose sessions Logline reads. */

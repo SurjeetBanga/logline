@@ -10,6 +10,17 @@ export const view = (extra: Partial<OverviewView> = {}): OverviewView => ({
   type: 'overview',
   logs: 1234,
   errors: 3,
+  errorGroups: [
+    {
+      key: 'g1',
+      message: 'TypeError: cannot read properties of undefined',
+      count: 2,
+      location: 'src/app.ts:4',
+      isNew: true,
+    },
+    { key: 'g2', message: 'ECONNREFUSED 127.0.0.1:5432', count: 1 },
+  ],
+  errorGroupCount: 2,
   bytes: 42 * 1024 ** 2,
   maxBytes: 256 * 1024 ** 2,
   status: [
@@ -25,11 +36,6 @@ export const view = (extra: Partial<OverviewView> = {}): OverviewView => ({
   ],
   connections: [{ id: 'c', label: 'prod', running: false, events: 9 }],
   ai: {
-    claudeOn: true,
-    codexOn: true,
-    claude: { tokens: 1_400_000, cachedShare: 0.924 },
-    codex: { window: '5h', usedPercent: 37.6, resetsAt: NOW + 2 * 3600_000 },
-    codexTokens: 820_000,
     sessionsEnabled: true,
     sessions: [],
     sharing: { active: true, sources: 2 },

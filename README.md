@@ -59,9 +59,9 @@ Run your app the way you already do: in a terminal, with F5, as a task, in Docke
 
 ## The whole window at a glance
 
-![The Logline overview in the side bar: logs, errors, and memory; sources grouped by kind; and AI usage with Claude Code's tokens, Codex's plan limit, and each agent session's tokens and tool calls](media/readme/overview.webp)
+![The Logline overview in the side bar: the largest error groups and memory; sources grouped by kind; and each agent session's tokens and tool calls](media/readme/overview.webp)
 
-The **Logline** icon in the Activity Bar opens the **Overview** beside your code: the retained logs and errors, memory, and anything that needs attention, with its fix; every source grouped by kind, with whether it runs and a stop button; **Add logs…**; and Claude Code's and Codex's usage with each agent session that worked in this workspace, its tokens, tool calls, and failures. Choose a source or a session to see its logs.
+The **Logline** icon in the Activity Bar opens the **Overview** beside your code: your largest groups of errors, each one click from its logs or from an agent with **Investigate**; memory, and anything that needs attention, with its fix; every source grouped by kind, with whether it runs and a stop button; **Add logs…**; and each agent session that worked in this workspace, with its tokens, tool calls, and failures. Choose a source or a session to see its logs.
 ## Get started
 
 1. Install Logline in **VS Code 1.99+** from the [Marketplace](https://marketplace.visualstudio.com/items?itemName=surjeetbanga.logline). In Cursor, Windsurf, or Kiro, install it from [Open VSX](https://open-vsx.org/extension/surjeetbanga/logline).

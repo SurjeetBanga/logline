@@ -546,3 +546,22 @@ button.row:active,
   border-radius: 2px;
   background: var(--vscode-progressBar-background);
 }
+
+/* An error group's sparkle, which hands it to an agent: always shown, quieter than the row. */
+.stop.investigate {
+  display: inline-flex;
+  color: var(--vscode-descriptionForeground);
+}
+.stop.investigate:hover,
+.stop.investigate:focus-visible {
+  color: var(--vscode-foreground);
+}
+.tag {
+  flex: none;
+  padding: 0 4px;
+  border-radius: 3px;
+  font-size: 10px;
+  line-height: 14px;
+  color: var(--vscode-badge-foreground);
+  background: var(--vscode-badge-background);
+}

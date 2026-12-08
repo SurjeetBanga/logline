@@ -11,6 +11,7 @@ import {
   type CodexUsage,
 } from '../../core/agents/codex-usage';
 import { NO_CLAUDE_USAGE, type ClaudeUsage } from '../../core/agents/claude-usage';
+import type { CopilotToday } from '../../core/agents/copilot-usage';
 import type { GenAiCall } from '../../core/otel/gen-ai';
 import type { Settings } from '../../core/settings';
 
@@ -34,6 +35,8 @@ export interface AiUsageSources {
   reader: { poll(): Promise<CodexUsage> };
   /** Claude Code's tokens of today. */
   claudeReader?: { poll(): Promise<ClaudeUsage> };
+  /** What Copilot's sessions active today spent, while agent sessions are read. */
+  copilot?: () => CopilotToday | undefined;
   /** Show the agent sessions captured in the Logs panel. */
   showAgentSessions?: () => void;
   now?: () => number;
@@ -151,10 +154,12 @@ export class AiUsageStatus implements vscode.Disposable {
       this.shown = undefined;
       return;
     }
+    const copilot = this.sources.copilot?.();
     const tooltip = aiUsageTooltip(this.usage, this.app.usage, {
       detail,
       codex: this.codex,
       ...(this.sources.claudeReader ? { claude: this.claude, claudeUsage: this.claudeUsage } : {}),
+      ...(copilot ? { copilot } : {}),
       now: (this.sources.now ?? Date.now)(),
     });
     const severity = aiUsageSeverity(this.usage);

@@ -10,7 +10,6 @@ export const GROUPS = [
   'Commands and tasks',
   'Files',
   'Browser',
-  'Agent sessions',
   'OpenTelemetry',
   'Debug',
   'Other',
@@ -23,7 +22,6 @@ const GROUP_OF: Partial<Record<SourceKind, string>> = {
   file: 'Files',
   import: 'Files',
   browser: 'Browser',
-  agent: 'Agent sessions',
   otel: 'OpenTelemetry',
   debug: 'Debug',
 };

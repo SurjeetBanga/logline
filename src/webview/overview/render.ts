@@ -1,4 +1,4 @@
-import type { OverviewCommand, OverviewView } from '../../protocol/overview';
+import type { OverviewCommand, OverviewErrorGroup, OverviewView } from '../../protocol/overview';
 import { aiStats, timeSignature } from './ai-stats';
 import {
   findKey,
@@ -12,7 +12,7 @@ import {
   type OverviewState,
   type OverviewUi,
 } from './dom';
-import { placeMenu } from './menu';
+import { icons, placeMenu } from './menu';
 import { sourcesSection } from './sources';
 
 // The Logline overview in the side bar: collapsible sections of what is captured, where it comes from, and
@@ -71,7 +71,7 @@ export function createOverview(
     command: (name: OverviewCommand) => () => host.post({ type: 'command', command: name }),
     now,
   };
-  const { el, text, keyed, dot, label, kv, linkButton, meter } = ctx.dom;
+  const { el, text, keyed, dot, label, kv, linkButton, meter, svg } = ctx.dom;
 
   // The menus and the buttons that open them: a press on one of them is not outside.
   const MENU_KEYS = ['menu', 'filter', 'groupby', 'sessions-menu', 'sessions-filter'];
@@ -95,12 +95,48 @@ export function createOverview(
     else doc.removeEventListener('mousedown', outside);
   };
 
+  /** An error group: choosing it shows its logs, and the sparkle hands it to an agent. */
+  const errorRow = (group: OverviewErrorGroup) => {
+    const open = keyed(
+      el('button', 'row-main', dot('problem'), text('grow label', group.message)),
+      `error:${group.key}`,
+    );
+    if (group.isNew) open.append(text('tag', 'New'));
+    open.append(text('count errors', shortCount(group.count)));
+    open.title = [
+      group.message,
+      group.location,
+      `${group.count.toLocaleString()} ${group.count === 1 ? 'error' : 'errors'}${group.isNew ? ' · new' : ''}`,
+    ]
+      .filter(Boolean)
+      .join('\n');
+    open.addEventListener('click', () => host.post({ type: 'showError', key: group.key }));
+    const investigate = keyed(el('button', 'stop investigate'), `investigate:${group.key}`);
+    investigate.title = 'Investigate with an agent';
+    investigate.setAttribute('aria-label', `Investigate ${group.message}`);
+    investigate.append(svg('', ...icons.sparkle));
+    investigate.addEventListener('click', () => host.post({ type: 'investigateError', key: group.key }));
+    return el('div', 'row source', open, investigate);
+  };
+
+  const errorsPart = (v: OverviewView) => {
+    if (v.errors === 0) return [label('Errors'), el('div', 'note', 'No errors')];
+    return [
+      label('Errors'),
+      ...v.errorGroups.map(errorRow),
+      linkButton(
+        'show-errors',
+        `Show all ${shortCount(v.errors)} ${v.errors === 1 ? 'error' : 'errors'}`,
+        ctx.command('showErrors'),
+        'link-button muted-link',
+      ),
+    ];
+  };
+
   const capture = (v: OverviewView) => {
     const percent = v.maxBytes > 0 ? Math.min(100, Math.round((v.bytes / v.maxBytes) * 100)) : 0;
     const body = [
-      label('Capture'),
-      kv('Logs', shortCount(v.logs)),
-      kv('Errors', shortCount(v.errors), v.errors > 0 ? 'r errors' : 'r'),
+      ...errorsPart(v),
       label('Memory'),
       kv('Retained', `${percent}%`),
       meter(percent, 'Memory used by retained logs', 90),

@@ -19,7 +19,7 @@ test('kinds map to groups, and what is unknown is Other', () => {
   assert.equal(groupOf('file'), 'Files');
   assert.equal(groupOf('import'), 'Files');
   assert.equal(groupOf('browser'), 'Browser');
-  assert.equal(groupOf('agent'), 'Agent sessions');
+  assert.equal(groupOf('agent'), 'Other', 'agent sessions are listed under AI usage');
   assert.equal(groupOf('otel'), 'OpenTelemetry');
   assert.equal(groupOf('debug'), 'Debug');
   assert.equal(groupOf('remote'), 'Other');

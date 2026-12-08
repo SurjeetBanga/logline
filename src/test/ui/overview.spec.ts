@@ -28,6 +28,18 @@ const view: OverviewView = {
   type: 'overview',
   logs: 12840,
   errors: 37,
+  errorGroups: [
+    {
+      key: 'g1',
+      message: "TypeError: Cannot read properties of undefined (reading 'coupon') at applyDiscount",
+      count: 21,
+      location: 'src/checkout/discount.ts:88',
+      isNew: true,
+    },
+    { key: 'g2', message: 'ECONNREFUSED 127.0.0.1:5432', count: 12_400 },
+    { key: 'g3', message: 'Unhandled rejection', count: 4 },
+  ],
+  errorGroupCount: 6,
   bytes: 42 * 1024 ** 2,
   maxBytes: 256 * 1024 ** 2,
   status: [
@@ -42,12 +54,6 @@ const view: OverviewView = {
   ],
   connections: [{ id: 'd', label: 'production-logs', running: false, events: 5 }],
   ai: {
-    claude: { tokens: 1_480_000, cachedShare: 0.82 },
-    codex: { window: '5h', usedPercent: 38, resetsAt: Date.now() + 2 * 3600_000 },
-    codexTokens: 820_000,
-    copilot: { tokens: 48_000, sessions: 2 },
-    claudeOn: true,
-    codexOn: true,
     sessionsEnabled: true,
     sessions: [
       {

@@ -15,14 +15,14 @@ const emptyView = (logs = 0): OverviewView => ({
   type: 'overview',
   logs,
   errors: 0,
+  errorGroups: [],
+  errorGroupCount: 0,
   bytes: 0,
   maxBytes: 1,
   status: [],
   local: [],
   connections: [],
   ai: {
-    claudeOn: false,
-    codexOn: false,
     sessionsEnabled: false,
     sessions: [],
     sharing: { active: false, sources: 0 },
@@ -37,6 +37,8 @@ test('overviewRequest accepts the requests the page makes and nothing else', () 
   assert.deepEqual(overviewRequest({ type: 'stopSource', id: 'a' }), { type: 'stopSource', id: 'a' });
   assert.deepEqual(overviewRequest({ type: 'showSession', id: 'a' }), { type: 'showSession', id: 'a' });
   assert.deepEqual(overviewRequest({ type: 'runStatus', area: 'Receiver' }), { type: 'runStatus', area: 'Receiver' });
+  assert.deepEqual(overviewRequest({ type: 'showError', key: 'k' }), { type: 'showError', key: 'k' });
+  assert.deepEqual(overviewRequest({ type: 'investigateError', key: 'k' }), { type: 'investigateError', key: 'k' });
   for (const bad of [
     undefined,
     null,
@@ -53,6 +55,11 @@ test('overviewRequest accepts the requests the page makes and nothing else', () 
     { type: 'showSession' },
     { type: 'showSession', id: '' },
     { type: 'runStatus', area: {} },
+    { type: 'showError' },
+    { type: 'showError', key: '' },
+    { type: 'investigateError', key: 7 },
+    { type: 'investigateError', key: 'x'.repeat(1025) },
+    { type: 'command', command: 'enableCodexUsage' },
   ]) {
     assert.equal(overviewRequest(bad), undefined, JSON.stringify(bad));
   }

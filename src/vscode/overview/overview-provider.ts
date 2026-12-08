@@ -40,6 +40,9 @@ export function overviewRequest(message: unknown): OverviewRequest | undefined {
     case 'stopSource':
     case 'showSession':
       return id(request.id) ? { type: request.type, id: request.id } : undefined;
+    case 'showError':
+    case 'investigateError':
+      return id(request.key) ? { type: request.type, key: request.key } : undefined;
     case 'runStatus':
       return id(request.area) ? { type: 'runStatus', area: request.area } : undefined;
     default:

@@ -88,7 +88,7 @@ export const GUIDE_CARDS: GuideCard[] = [
     section: 'capture',
     title: 'The Logline overview',
     where: ['Activity Bar', 'Logline'],
-    text: 'A summary of the window beside your code: the retained logs and errors, memory, and what needs attention; every source by kind, with whether it runs and a stop button; Add logs; and the tokens and sessions of Claude Code and Codex. Choosing a source or a session shows it in the Logs panel.',
+    text: 'A summary of the window beside your code: the largest groups of errors, each one click from its logs or from Investigate; memory, and what needs attention; every source by kind, with whether it runs and a stop button; Add logs; and each agent session with its tokens. Choosing a source or a session shows it in the Logs panel.',
     docs: 'where-the-logs-open',
   },
   {
