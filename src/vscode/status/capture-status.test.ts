@@ -85,7 +85,7 @@ test('the status bar item appears with the first log, counts errors, and opens t
   assert.equal(item.text, '$(logline-mark) 3 logs · 1 error');
   assert.match(item.tooltip as string, /errors/);
   await h.status.show();
-  assert.deepEqual(h.queries, ['level:error OR level:fatal']);
+  assert.deepEqual(h.queries, [ERRORS_QUERY]);
   assert.equal(h.entered(), 2);
   // Clearing the logs starts the counts again.
   h.store.clear();
@@ -113,7 +113,7 @@ test('errors caught while the panel is hidden are announced once per run, and no
   await h.settle();
   assert.deepEqual(ui.asked, ['Logline caught 2 errors from api.']);
   assert.deepEqual(h.steps, ['shown', 'accepted']);
-  assert.deepEqual(h.queries, ['level:error OR level:fatal']);
+  assert.deepEqual(h.queries, [ERRORS_QUERY]);
   // More errors from the same run say nothing more.
   h.log('error');
   h.status.refresh();
@@ -192,6 +192,11 @@ test('the error count follows retention, and the query it opens matches what it 
   const h = setup({ visible: true });
   for (const level of ['error', 'fatal'])
     assert.equal(matchesQuery({ id: 1, level, message: '' }, parseQuery(ERRORS_QUERY)), true, level);
+  // An agent session's failed tool call is neither counted nor shown.
+  assert.equal(
+    matchesQuery({ id: 1, level: 'error', message: '', serverId: 'agent:claude-code' }, parseQuery(ERRORS_QUERY)),
+    false,
+  );
   // A window has one status bar item and command: this one takes over from the window `setup` made.
   h.status.dispose();
   const small = new LogStore(3);
