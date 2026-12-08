@@ -84,7 +84,7 @@ export function runSection(ctx: Ctx, run: OverviewRunSection) {
           host.post({ type: 'stopSource', id: item.id }),
         ),
       );
-    const meta = el('div', 'run-meta', text(failed(item) ? 'grow run-bad' : 'grow muted', runDetail(item, ctx.now())));
+    const meta = el('div', 'run-meta', text('grow muted', runDetail(item, ctx.now())));
     if (item.errors > 0)
       meta.append(text('run-bad', `${shortCount(item.errors)} ${item.errors === 1 ? 'error' : 'errors'}`));
     return el('div', state === 'failed' ? 'run failed' : 'run', line, meta);

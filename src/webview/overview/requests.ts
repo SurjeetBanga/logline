@@ -8,7 +8,7 @@ import { icons } from './menu';
 export type RequestFilter = 'all' | 'failed' | 'slow';
 
 /** The most requests listed before **Show more**. */
-export const REQUESTS_SHOWN = 8;
+export const REQUESTS_SHOWN = 5;
 
 /** How long a request took: 38ms, 1.2s. */
 export function msText(ms: number): string {
