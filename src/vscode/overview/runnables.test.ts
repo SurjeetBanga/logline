@@ -7,13 +7,14 @@ const files = new Map<string, string>();
 const fake = fakeVscode({
   workspace: {
     fs: {
-      readFile: async (uri: { fsPath: string }) => {
-        const text = files.get(uri.fsPath);
+      // Keyed by the URI's path, which has forward slashes on every platform.
+      readFile: async (uri: { path: string }) => {
+        const text = files.get(uri.path);
         if (text === undefined) throw new Error('missing');
         return new TextEncoder().encode(text);
       },
-      stat: async (uri: { fsPath: string }) => {
-        if (!files.has(uri.fsPath)) throw new Error('missing');
+      stat: async (uri: { path: string }) => {
+        if (!files.has(uri.path)) throw new Error('missing');
         return {};
       },
     },
@@ -25,6 +26,8 @@ const { folderRunnables, serverRunnables } = withVscode(
 );
 
 const folder = { uri: fake.vscode.Uri.file('/ws/app'), name: 'app', index: 0 } as any;
+/** The folder's own path, as the platform writes it: what commands run in. */
+const app: string = folder.uri.fsPath;
 
 test('serverRunnables lists saved servers with their folder, env, and Settings as the file', () => {
   const found = serverRunnables(
@@ -68,12 +71,12 @@ test('folderRunnables reads scripts with the lockfile manager, launch configurat
   assert.deepEqual(
     found.map((item) => [item.id, item.origin, item.file, item.command, item.cwd]),
     [
-      ['run:npm:app:dev', 'npm', 'app/package.json', 'pnpm dev', '/ws/app'],
-      ['run:npm:app:my test', 'npm', 'app/package.json', 'pnpm "my test"', '/ws/app'],
-      ['debug:Api', 'launch', 'app/launch.json', undefined, '/ws/app'],
+      ['run:npm:app:dev', 'npm', 'app/package.json', 'pnpm dev', app],
+      ['run:npm:app:my test', 'npm', 'app/package.json', 'pnpm "my test"', app],
+      ['debug:Api', 'launch', 'app/launch.json', undefined, app],
       ['run:task:app:build', 'task', 'app/tasks.json', 'make all "a b"', '/ws/other'],
-      ['run:compose:app:db', 'compose', 'app/compose.yaml', 'docker compose -f compose.yaml up db', '/ws/app'],
-      ['run:compose:app:cache', 'compose', 'app/compose.yaml', 'docker compose -f compose.yaml up cache', '/ws/app'],
+      ['run:compose:app:db', 'compose', 'app/compose.yaml', 'docker compose -f compose.yaml up db', app],
+      ['run:compose:app:cache', 'compose', 'app/compose.yaml', 'docker compose -f compose.yaml up cache', app],
     ],
   );
 });
