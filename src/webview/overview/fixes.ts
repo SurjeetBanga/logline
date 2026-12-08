@@ -33,13 +33,12 @@ export function fixResult(fix: OverviewFix): string {
   return `It did not happen in ${plural(fix.events ?? 0, 'event')} from ${fix.source} since the change. ${others}`;
 }
 
-const TITLES: Record<OverviewFix['phase'], (fix: OverviewFix) => string> = {
-  handed: (fix) => `Fixing with ${fix.agent}`,
-  changed: (fix) => `Fixing with ${fix.agent}`,
-  checking: (fix) => `Fixing with ${fix.agent}`,
-  fixed: () => 'Fixed and verified',
-  failing: () => 'Not fixed yet',
-};
+/** A card's title: who is fixing it, or what the run after the change showed. */
+export function fixTitle(fix: OverviewFix): string {
+  if (fix.phase === 'fixed') return 'Fixed and verified';
+  if (fix.phase === 'failing') return 'Not fixed yet';
+  return `Fixing with ${fix.agent}`;
+}
 
 export function fixCard(ctx: Ctx, fix: OverviewFix) {
   const { dom, host } = ctx;
@@ -70,11 +69,11 @@ export function fixCard(ctx: Ctx, fix: OverviewFix) {
   const card = el(
     'div',
     `fix ${fix.phase}`,
-    el('div', 'fix-head', icon, text('grow fix-title', TITLES[fix.phase](fix)), close),
+    el('div', 'fix-head', icon, text('grow fix-title', fixTitle(fix)), close),
     text('fix-message', fix.message),
   );
   card.setAttribute('role', 'group');
-  card.setAttribute('aria-label', `${TITLES[fix.phase](fix)}: ${fix.message}`);
+  card.setAttribute('aria-label', `${fixTitle(fix)}: ${fix.message}`);
   if (fix.location) card.append(text('fix-where muted', fix.location));
   if (!settled) {
     const list = el('ol', 'fix-steps');
