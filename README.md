@@ -54,14 +54,14 @@ Run your app the way you already do: in a terminal, with F5, as a task, in Docke
 
 **Logline: Set Up for My Agent** turns on capture, shares, and connects the agent in your editor in one step. **Share with agent** gives Copilot, Claude Code, Codex, or the agent in Cursor, Windsurf, or Kiro read-only access to what you choose: everything, or specific runs. Logs are always redacted, agents can't run anything, and **Stop sharing** cuts them off at once. Allow an agent to fetch from a connection, and it can pull production logs and compare them with your run, then verify its own fix.
 
-**Investigate** hands one error to Copilot, Claude Code, or Codex, from an error group in Analyze, an open error, or the error's mark in the editor. The agent gets the event to start from and the search for its other occurrences, and is asked to find the cause, fix it, and confirm with fresh logs. Logline then watches the error's source and says **Fixed locally** or **Still failing**.
+**Fix** hands one error to Copilot, Claude Code, or Codex, from an error group in Analyze, an open error, or the error's mark in the editor. The agent gets the event to start from and the search for its other occurrences, and is asked to find the cause, fix it, and confirm with fresh logs. Logline then watches the error's source and says **Fixed locally** or **Still failing**.
 
 
 ## The whole window at a glance
 
 ![The Logline overview in the side bar: the largest error groups and memory; sources grouped by kind; and each agent session's tokens and tool calls](media/readme/overview.webp)
 
-The **Logline** icon in the Activity Bar opens the **Overview** beside your code: your largest groups of errors, each one click from its logs or from an agent with **Investigate**; memory, and anything that needs attention, with its fix; every source grouped by kind, with whether it runs and a stop button; **Add logs…**; and each agent session that worked in this workspace, with its tokens, tool calls, and failures. Choose a source or a session to see its logs.
+The **Logline** icon in the Activity Bar opens the **Overview** beside your code: your largest groups of errors, each one click from its logs or from an agent with **Fix**; memory, and anything that needs attention, with its fix; every source grouped by kind, with whether it runs and a stop button; **Add logs…**; and each agent session that worked in this workspace, with its tokens, tool calls, and failures. Choose a source or a session to see its logs.
 ## Get started
 
 1. Install Logline in **VS Code 1.99+** from the [Marketplace](https://marketplace.visualstudio.com/items?itemName=surjeetbanga.logline). In Cursor, Windsurf, or Kiro, install it from [Open VSX](https://open-vsx.org/extension/surjeetbanga/logline).

@@ -56,6 +56,16 @@ test('a saved search chosen in the overview opens in the panel with the next sna
   assert.equal(controller.snapshot({ type: 'snapshot', limit: 50 } as any).applySearch, undefined, 'once');
 });
 
+test('a search can open Analyze on its result, with the next snapshot, once', async (t) => {
+  const controller = setup(t);
+  await controller.showQuery('level:error', 'analysis');
+  const first = controller.snapshot({ type: 'snapshot', limit: 50 } as any);
+  assert.deepEqual([first.applyQuery, first.openView], ['level:error', 'analysis']);
+  assert.equal(controller.snapshot({ type: 'snapshot', limit: 50 } as any).openView, undefined, 'once');
+  await controller.showQuery('level:warn');
+  assert.equal(controller.snapshot({ type: 'snapshot', limit: 50 } as any).openView, undefined, 'only when asked');
+});
+
 test('a request for one Logs view is left for it, and one for none is taken by the first', async (t) => {
   const controller = setup(t);
   const shown: string[] = [];

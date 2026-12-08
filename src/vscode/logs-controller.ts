@@ -320,6 +320,7 @@ export class LogsController {
     this.compare.check();
     const {
       applyQuery,
+      openView,
       applySearch,
       openTrace,
       applySource,
@@ -362,6 +363,7 @@ export class LogsController {
       ...(openAbout ? { openAbout } : {}),
       ...snapshot,
       ...(applyQuery !== undefined ? { applyQuery } : {}),
+      ...(openView ? { openView } : {}),
       ...(applySearch ? { applySearch } : {}),
       ...(openTrace ? { openTrace } : {}),
       ...(applySource !== undefined ? { applySource } : {}),
@@ -514,9 +516,9 @@ export class LogsController {
       message,
     );
   }
-  /** Filter the Logs panel from the editor. The next snapshot carries the query, so a panel that is still loading applies it too. */
-  showQuery(query: string): Promise<void> {
-    return this.requests.showQuery(query);
+  /** Filter the Logs panel from the editor, and open a view such as Analyze on the result; a loading panel applies it too. */
+  showQuery(query: string, view?: 'analysis'): Promise<void> {
+    return this.requests.showQuery(query, view);
   }
   /**
    * Select a source, and optionally one of its runs and a search, in the Logs

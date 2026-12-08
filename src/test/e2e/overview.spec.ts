@@ -149,6 +149,14 @@ test('Fix in the overview follows an error to Fixed once the code is changed on 
   const errors = overview.locator('#section-errors');
   const fix = errors.getByRole('button', { name: /^Fix AssertionError/ });
   await expect(fix).toBeVisible({ timeout: 30_000 });
+
+  // Show all opens Analyze on every error group, each with its own Fix.
+  await overview.getByRole('button', { name: 'Show all', exact: true }).click();
+  await expect(logsFrame.getByRole('tab', { name: 'Analyze' })).toHaveAttribute('aria-selected', 'true');
+  await expect(logsFrame.getByRole('button', { name: /^Fix AssertionError.* with an agent$/ })).toBeVisible({
+    timeout: 30_000,
+  });
+  await vscode.runCommand('View: Show Logline');
   await fix.click();
   // Copilot may be offered too; the prompt is copied for another agent.
   const copy = window.getByRole('option', { name: /Copy prompt for another agent/ });

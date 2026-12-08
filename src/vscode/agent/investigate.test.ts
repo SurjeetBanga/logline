@@ -236,6 +236,28 @@ test('after the handoff, the error happening again in a new run is still failing
   assert.equal(h.messages.filter((message) => message.includes('Still failing')).length, 1, 'said once');
 });
 
+test('Send Back on a fix still failing hands the error back to the agent it went to', async () => {
+  const h = harness({ connected: ['Claude Code'], installed: ['anthropic.claude-code'] });
+  h.error(1);
+  await h.investigator.investigate(boom, 'claude');
+  h.runs.push({
+    id: 'run-2',
+    serverId: 'api',
+    server: 'npm test',
+    status: 'running',
+    startedAt: Date.now() + 1,
+    events: 1,
+  });
+  h.error(2, 'run-2');
+  h.answerWarning('Send Back');
+  h.investigator.check();
+  await new Promise((resolve) => setImmediate(resolve));
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(h.opened.length, 2, 'a second Claude Code session, with no agent to choose');
+  assert.equal(h.picks.length, 0);
+  assert.match(decodeURIComponent(h.opened[1]).replace(/\+/g, ' '), /Start with event id 2/);
+});
+
 test('a run that keeps going is fixed once it logs enough after a save without the error', async () => {
   const h = harness();
   h.error(1);
