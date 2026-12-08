@@ -1,5 +1,6 @@
 // What the Logline overview in the side bar shows, and what it asks of the editor.
 import type { StatusState } from '../core/status';
+import type { RunnableOrigin } from '../core/runnables';
 import type { SourceKind } from '../core/types';
 
 /** One part of Logline, as Logline: Show Status reports it; choosing it runs its fix, when it has one. */
@@ -65,6 +66,48 @@ export interface OverviewErrorGroup {
   isNew?: boolean;
 }
 
+/** Something the workspace can run with its logs captured, such as a package.json script. */
+export interface OverviewRunnable {
+  id: string;
+  name: string;
+  origin: RunnableOrigin;
+  /** The file it was found in, such as `package.json`. */
+  file: string;
+  /** The command it runs; none for a launch configuration. */
+  command?: string;
+  /** What it does, as its file says, such as a script's command line. */
+  detail?: string;
+}
+
+/** The newest run of something started from Logline, a launch configuration, or a task. */
+export interface OverviewRun {
+  /** Its source's id. */
+  id: string;
+  label: string;
+  kind?: SourceKind;
+  state: 'running' | 'stopping' | 'exited' | 'failed';
+  exitCode?: number;
+  /** In ms since the epoch. */
+  startedAt: number;
+  endedAt?: number;
+  /** The newest local address it printed, such as `http://localhost:5173/`. */
+  url?: string;
+  /** Its retained errors. */
+  errors: number;
+  canStop?: boolean;
+  /** Logline can start it again: Restart while it runs, Rerun once it ended. */
+  canRerun?: boolean;
+}
+
+/** The Run section: the runs, and what else can be run. */
+export interface OverviewRunSection {
+  runs: OverviewRun[];
+  /** What the workspace can run, in the order found. */
+  runnables: OverviewRunnable[];
+  /** The id of the runnable to offer first, such as the `dev` script. */
+  preferred?: string;
+}
+
 /** Everything the overview shows, sent whole: it is small. */
 export interface OverviewView {
   type: 'overview';
@@ -81,6 +124,7 @@ export interface OverviewView {
   local: OverviewSource[];
   /** Saved connections to log stores, databases, and CI. */
   connections: OverviewSource[];
+  run: OverviewRunSection;
   ai: OverviewAi;
 }
 
@@ -97,6 +141,7 @@ export const OVERVIEW_COMMANDS = [
   'addLogs',
   'showAgentSessions',
   'showErrors',
+  'pickRunnable',
 ] as const;
 export type OverviewCommand = (typeof OVERVIEW_COMMANDS)[number];
 
@@ -114,4 +159,10 @@ export type OverviewRequest =
   /** Show an error group's logs in the Logs panel, by its key. */
   | { type: 'showError'; key: string }
   /** Hand an error group to an agent, by its key. */
-  | { type: 'investigateError'; key: string };
+  | { type: 'investigateError'; key: string }
+  /** Run something the workspace can run, by its id. */
+  | { type: 'runRunnable'; id: string }
+  /** Start a source's newest run again, stopping it first while it runs. */
+  | { type: 'rerun'; id: string }
+  /** Open the local address a source's newest run printed. */
+  | { type: 'openUrl'; id: string };

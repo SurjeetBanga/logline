@@ -38,6 +38,15 @@ export const icons = {
   lines: [stroke('M2 4h12M2 8h12M5 12h9')],
   plus: [stroke('M8 3v10M3 8h10', '1.4')],
   check: [stroke('M3 8.5 6.5 12 13 4.5', '1.6')],
+  play: [['path', { d: 'M5 3v10l8-5z', fill: 'currentColor' }]] as Shape[],
+  debug: [
+    ['circle', { cx: '8', cy: '8', r: '5.5', fill: 'none', stroke: 'currentColor', 'stroke-width': '1.3' }],
+    ['path', { d: 'M6.5 5.5v5l4-2.5z', fill: 'currentColor' }],
+  ] as Shape[],
+  restart: [stroke('M13 8a5 5 0 1 1-1.5-3.6M13 2.5v3h-3', '1.4')],
+  external: [stroke('M9 3h4v4M13 3 7 9M11 9.5V13H3V5h3.5', '1.3')],
+  stop: [['rect', { x: '4', y: '4', width: '8', height: '8', rx: '1', fill: 'currentColor' }]] as Shape[],
+  cross: [stroke('M4 4l8 8M12 4l-8 8', '1.8')],
   sparkle: [
     ['path', { d: 'M8 1.5 9.4 6.6 14.5 8 9.4 9.4 8 14.5 6.6 9.4 1.5 8 6.6 6.6z', fill: 'currentColor' }],
   ] as Shape[],

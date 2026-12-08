@@ -30,6 +30,7 @@ const input = (extra: Partial<OverviewInput> = {}): OverviewInput => ({
   servers: [],
   events: () => 0,
   connections: [],
+  run: { runs: [], runnables: [] },
   ai: ai(),
   ...extra,
 });

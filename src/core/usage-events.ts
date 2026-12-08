@@ -1,6 +1,7 @@
 // Anonymous usage events: what may leave the machine, and in what shape. Every
 // property is checked against a rule here, so a caller cannot send a string the
 // schema does not name: log text, queries, paths, names, and hosts have no rule.
+import { RUNNABLE_ORIGINS } from './runnables';
 import type { ConnectionType } from './connections/connections';
 import { MAX_POSITION, PANEL_ERROR_KINDS } from './panel-errors';
 import { PANEL_ONLY_ACTIONS, PANEL_VIEWS, VIEW_SOURCES } from './panel-usage';
@@ -330,6 +331,8 @@ export const USAGE_EVENTS: Record<string, Record<string, Rule>> = {
   milestone: { name: oneOf(...MILESTONES), after: DURATION },
   command: { id: { kind: 'enum', values: (vocabulary) => vocabulary.commands } },
   capture_started: { kind: oneOf(...CAPTURE_KINDS), auto: BOOL, by_default: BOOL },
+  /** A run started from the Overview's Run section: what it came from, whether it ran before, and on an empty window. */
+  run_from_overview: { origin: oneOf(...RUNNABLE_ORIGINS, 'command'), again: BOOL, first: BOOL },
   debug_session: { debugger: oneOf(...DEBUGGERS) },
   exception_snapshot: { debugger: oneOf(...DEBUGGERS), frames: COUNT, locals: COUNT },
   test_run: { framework: oneOf(...TEST_FRAMEWORKS), failed: COUNT, fixed: COUNT },

@@ -40,7 +40,7 @@ function controller() {
 test('each button runs its command or controller call', async () => {
   const { object, calls } = controller();
   fake.commands.clear();
-  for (const command of OVERVIEW_COMMANDS.filter((name) => name !== 'addLogs')) {
+  for (const command of OVERVIEW_COMMANDS.filter((name) => name !== 'addLogs' && name !== 'pickRunnable')) {
     await runOverviewRequest(object, { type: 'command', command });
   }
   assert.deepEqual(fake.commands.executed, [
@@ -102,14 +102,14 @@ test('an error group is shown or investigated only when the overview lists it', 
   const { object, calls } = controller();
   const group = (key: string, extra = {}) => ({ key, message: `boom ${key}`, count: 3, sampleIds: [4, 9], ...extra });
   const groups = () => [group('a', { query: '"boom a"', location: 'src/a.ts:1' }), group('b')];
-  await runOverviewRequest(object, { type: 'showError', key: 'nope' }, groups);
-  await runOverviewRequest(object, { type: 'investigateError', key: 'nope' }, groups);
+  await runOverviewRequest(object, { type: 'showError', key: 'nope' }, { errorGroups: groups });
+  await runOverviewRequest(object, { type: 'investigateError', key: 'nope' }, { errorGroups: groups });
   await runOverviewRequest(object, { type: 'showError', key: 'a' });
   assert.deepEqual(calls, []);
-  await runOverviewRequest(object, { type: 'showError', key: 'a' }, groups);
-  await runOverviewRequest(object, { type: 'showError', key: 'b' }, groups);
-  await runOverviewRequest(object, { type: 'investigateError', key: 'a' }, groups);
-  await runOverviewRequest(object, { type: 'investigateError', key: 'b' }, groups);
+  await runOverviewRequest(object, { type: 'showError', key: 'a' }, { errorGroups: groups });
+  await runOverviewRequest(object, { type: 'showError', key: 'b' }, { errorGroups: groups });
+  await runOverviewRequest(object, { type: 'investigateError', key: 'a' }, { errorGroups: groups });
+  await runOverviewRequest(object, { type: 'investigateError', key: 'b' }, { errorGroups: groups });
   assert.deepEqual(calls, [
     'showQuery:"boom a"',
     'showQuery:id:9',
@@ -183,4 +183,91 @@ test('a Status fix runs only when Show Status offers it now', async () => {
   } finally {
     await real.dispose();
   }
+});
+
+function runController(retained = 0) {
+  const calls: string[] = [];
+  const usage: { name: string; props: any }[] = [];
+  const records = new Map<string, unknown>();
+  const object = {
+    runner: { run: (command: string) => calls.push(`run:${command}`) },
+    registry: { records },
+    store: { stats: () => ({ retained }) },
+    usage: { record: (name: string, props: unknown) => usage.push({ name, props }) },
+    showSource: async (id: string) => void calls.push(`showSource:${id}`),
+    stop: (id: string) => calls.push(`stop:${id}`),
+  } as any;
+  return { object, calls, usage, records };
+}
+
+const dev = {
+  id: 'run:npm:app:dev',
+  name: 'dev',
+  origin: 'npm' as const,
+  file: 'package.json',
+  command: 'npm run dev',
+};
+const listed = {
+  get: () => [dev],
+  find: (id: string) => (id === dev.id ? dev : undefined),
+};
+
+test('runRunnable runs only a runnable the lookups list, and counts it', async () => {
+  fake.workspace.trusted = true;
+  const { object, calls, usage } = runController(0);
+  await runOverviewRequest(object, { type: 'runRunnable', id: 'run:npm:app:evil' }, { runnables: listed });
+  await runOverviewRequest(object, { type: 'runRunnable', id: dev.id });
+  assert.deepEqual(calls, []);
+  assert.deepEqual(usage, []);
+  await runOverviewRequest(object, { type: 'runRunnable', id: dev.id }, { runnables: listed });
+  assert.deepEqual(calls, ['run:npm run dev', `showSource:${dev.id}`]);
+  assert.deepEqual(usage, [{ name: 'run_from_overview', props: { origin: 'npm', again: false, first: true } }]);
+  const later = runController(10);
+  await runOverviewRequest(later.object, { type: 'runRunnable', id: dev.id }, { runnables: listed });
+  assert.deepEqual(later.usage[0].props.first, false);
+});
+
+test('a rerun that started counts again, and one that did not start does not', async () => {
+  fake.workspace.trusted = true;
+  const { object, usage, records } = runController(3);
+  await runOverviewRequest(object, { type: 'rerun', id: 'unknown' }, { runnables: listed });
+  assert.deepEqual(usage, []);
+  records.set('r1', { id: 'r1', serverId: dev.id, server: 'dev', status: 'exited', startedAt: 1, events: 0 });
+  await runOverviewRequest(object, { type: 'rerun', id: dev.id }, { runnables: listed });
+  assert.deepEqual(usage, [{ name: 'run_from_overview', props: { origin: 'npm', again: true, first: false } }]);
+  records.set('r2', {
+    id: 'r2',
+    serverId: 'custom',
+    server: 'make',
+    status: 'exited',
+    startedAt: 1,
+    events: 0,
+    owned: true,
+    command: 'make',
+  });
+  await runOverviewRequest(object, { type: 'rerun', id: 'custom' });
+  assert.equal((usage as any[])[1].props.origin, 'command');
+});
+
+test('openUrl opens only the address the lookups give for that id', async () => {
+  const { object } = runController();
+  fake.opened.length = 0;
+  const url = (id: string) => (id === 'a' ? 'http://localhost:3000/' : undefined);
+  await runOverviewRequest(object, { type: 'openUrl', id: 'b' }, { url });
+  await runOverviewRequest(object, { type: 'openUrl', id: 'a' });
+  assert.deepEqual(fake.opened, []);
+  await runOverviewRequest(object, { type: 'openUrl', id: 'a' }, { url });
+  assert.deepEqual(fake.opened, ['http://localhost:3000/']);
+});
+
+test('the pickRunnable command shows a quick pick of the runnables', async () => {
+  fake.workspace.trusted = true;
+  const { object, calls } = runController();
+  fake.prompts.clear();
+  fake.commands.clear();
+  fake.prompts.pick = (items: unknown[]) => items[0];
+  await runOverviewRequest(object, { type: 'command', command: 'pickRunnable' }, { runnables: listed });
+  assert.deepEqual(fake.prompts.labels, ['dev', 'Run another command…']);
+  assert.equal(fake.prompts.picks.at(-1)?.options?.title, 'Run with Logline');
+  assert.deepEqual(calls, ['run:npm run dev', `showSource:${dev.id}`]);
 });

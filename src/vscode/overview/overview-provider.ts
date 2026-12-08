@@ -39,6 +39,9 @@ export function overviewRequest(message: unknown): OverviewRequest | undefined {
     case 'showSource':
     case 'stopSource':
     case 'showSession':
+    case 'runRunnable':
+    case 'rerun':
+    case 'openUrl':
       return id(request.id) ? { type: request.type, id: request.id } : undefined;
     case 'showError':
     case 'investigateError':

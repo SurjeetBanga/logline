@@ -70,3 +70,37 @@ test('clicking a source in the overview opens the Logs panel on its rows', async
   for (const line of LINES)
     await expect(events.getByRole('row').filter({ hasText: line.message })).toBeVisible({ timeout: 15_000 });
 });
+
+test('Run in the overview starts a package.json script with its logs captured', async ({ vscode }) => {
+  const { window } = vscode;
+  await writeFile(
+    join(vscode.workspace, 'emit.js'),
+    LINES.map((line) => `console.log(${JSON.stringify(JSON.stringify(line))});`).join('\n'),
+  );
+  await writeFile(
+    join(vscode.workspace, 'package.json'),
+    JSON.stringify({ name: 'e2e', private: true, scripts: { emit: 'node emit.js', build: 'node -e 0' } }),
+  );
+  await vscode.runCommand('View: Show Logline');
+  // Before anything is captured, the overview offers the workspace's scripts, the likeliest first.
+  const overview = await pageWith(window, '[data-key="first:run"]');
+  const primary = overview.locator('[data-key="first:run"]');
+  await expect(primary).toHaveText(/Run npm run (emit|build)/);
+  await expect(overview.getByText('node emit.js')).toBeVisible();
+  await overview.locator('[data-key$=":emit"][data-key^="runnable:"]').click();
+
+  // The script runs through Logline's runner, and the Logs panel opens on its rows.
+  const logsFrame = await pageWith(window, 'dialog, [role="region"][aria-label="Log events"]');
+  const welcome = logsFrame.getByRole('dialog', { name: 'Welcome to Logline' });
+  await expect(welcome).toBeVisible({ timeout: 30_000 });
+  await welcome.getByRole('button', { name: /Explore on my own/ }).click();
+  const events = logsFrame.getByRole('region', { name: 'Log events' });
+  for (const line of LINES)
+    await expect(events.getByRole('row').filter({ hasText: line.message })).toBeVisible({ timeout: 30_000 });
+
+  // The Run section lists the run once it ended, with a way to run it again.
+  await vscode.runCommand('View: Show Logline');
+  const run = overview.locator('#section-run');
+  await expect(run.getByText(/exited 0/)).toBeVisible({ timeout: 30_000 });
+  await expect(run.getByRole('button', { name: 'Rerun npm run emit' })).toBeVisible();
+});
