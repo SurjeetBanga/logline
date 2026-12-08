@@ -548,6 +548,7 @@ button.row:active,
 }
 
 /* An error group's Fix, which hands it to an agent: always shown, as quiet as the row's count. */
+/* A secondary button, in the theme's own colours: it stands out from the row without competing with it. */
 .fix-button {
   display: inline-flex;
   align-items: center;
@@ -555,15 +556,15 @@ button.row:active,
   flex: none;
   height: 20px;
   margin-right: 8px;
-  padding: 0 4px;
+  padding: 0 6px;
+  border: 1px solid var(--vscode-button-border, transparent);
   border-radius: 3px;
   font-size: 12px;
-  color: var(--vscode-descriptionForeground);
+  color: var(--vscode-button-secondaryForeground, var(--vscode-foreground));
+  background: var(--vscode-button-secondaryBackground, var(--vscode-toolbar-hoverBackground));
 }
-.fix-button:hover,
-.fix-button:focus-visible {
-  color: var(--vscode-foreground);
-  background: var(--vscode-toolbar-hoverBackground, var(--vscode-list-hoverBackground));
+.fix-button:hover {
+  background: var(--vscode-button-secondaryHoverBackground, var(--vscode-toolbar-hoverBackground));
 }
 .tag {
   flex: none;
