@@ -1,6 +1,8 @@
 import * as vscode from 'vscode';
 import {
+  FIX_ACTIONS,
   OVERVIEW_COMMANDS,
+  type FixAction,
   type OverviewCommand,
   type OverviewRequest,
   type OverviewView,
@@ -46,6 +48,10 @@ export function overviewRequest(message: unknown): OverviewRequest | undefined {
     case 'showError':
     case 'investigateError':
       return id(request.key) ? { type: request.type, key: request.key } : undefined;
+    case 'fix':
+      return id(request.id) && FIX_ACTIONS.includes(request.action as FixAction)
+        ? { type: 'fix', id: request.id, action: request.action as FixAction }
+        : undefined;
     case 'runStatus':
       return id(request.area) ? { type: 'runStatus', area: request.area } : undefined;
     default:

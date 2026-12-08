@@ -1,6 +1,11 @@
 import * as vscode from 'vscode';
 import type { AgentShareStatus } from '../../core/agents/agent-types';
-import { InvestigationWatch, investigationPrompt, type InvestigationTarget } from '../../core/investigation';
+import {
+  InvestigationWatch,
+  investigationPrompt,
+  type InvestigationOutcome,
+  type InvestigationTarget,
+} from '../../core/investigation';
 import { groupErrors } from '../../core/log-analysis';
 import type { LogStore } from '../../core/log-store';
 import type { SessionSummary } from '../../core/types';
@@ -34,6 +39,47 @@ export interface InvestigatorSources {
   usage?: Usage;
   /** The agents connected with their skills, by name; for tests. */
   connected?: () => string[];
+  /** Whether a source's newest run has ended and Logline can start it again, to check a fix. */
+  canRerun?(serverId: string): boolean;
+  /** Start a source's newest run again; resolves whether it started. */
+  rerun?(serverId: string): Promise<boolean>;
+}
+
+/**
+ * Where a fix stands: handed to the agent; files changed since; a run after the change is going; or settled, the
+ * error gone from that run or seen in it again.
+ */
+export type FixPhase = 'handed' | 'changed' | 'checking' | 'fixed' | 'failing';
+
+/** One error handed to an agent, as the Overview shows it. */
+export interface FixState {
+  id: string;
+  message: string;
+  location?: string;
+  /** Who it was handed to: GitHub Copilot, Claude Code, Codex, or your agent for a copied prompt. */
+  agent: string;
+  phase: FixPhase;
+  /** Files saved since it was handed over. */
+  files: number;
+  /** The source the error came from, as the Logs panel names it. */
+  source: string;
+  /** Logline will start the source's run again once the saves settle. */
+  rerun?: boolean;
+  /** Settled: the events of the run that told, the other errors in it, or how often the error happened again. */
+  events?: number;
+  errors?: number;
+  occurrences?: number;
+}
+
+interface Fix {
+  id: number;
+  watch: InvestigationWatch;
+  agent: InvestigateAgent;
+  files: Set<string>;
+  outcome?: InvestigationOutcome;
+  /** When the first file was saved after the handoff. */
+  changedAt?: number;
+  rerunTimer?: ReturnType<typeof setTimeout>;
 }
 
 const LAST_AGENT_KEY = 'logline.investigateAgent';
@@ -47,6 +93,10 @@ const NAMES: Record<InvestigateAgent, string> = {
 const MAX_WATCHES = 5;
 // Captured events are checked at most this often, as the Logs panel refreshes.
 const CHECK_DELAY_MS = 500;
+// After the last save of a fix, how long Logline waits for more before it runs the failed command again.
+export const RERUN_QUIET_MS = 4000;
+// Settled fixes the Overview keeps showing until they are dismissed.
+const MAX_SETTLED = 3;
 
 /**
  * Investigate: hands one error to an agent the user has, with the evidence
@@ -54,9 +104,15 @@ const CHECK_DELAY_MS = 500;
  * error is gone.
  */
 export class Investigator implements vscode.Disposable {
-  private readonly watches: InvestigationWatch[] = [];
+  private fixes: Fix[] = [];
+  private nextId = 1;
+  private readonly listeners = new Set<() => void>();
   private readonly disposables: vscode.Disposable[] = [];
   private timer?: ReturnType<typeof setTimeout>;
+
+  private get watches(): InvestigationWatch[] {
+    return this.fixes.filter((fix) => !fix.outcome).map((fix) => fix.watch);
+  }
 
   constructor(private readonly sources: InvestigatorSources) {
     this.disposables.push(
@@ -71,7 +127,15 @@ export class Investigator implements vscode.Disposable {
         // Events logged before the save are read as before it.
         this.check();
         const last = this.newestId();
-        for (const watch of this.watches) watch.saved(Date.now(), last);
+        const now = Date.now();
+        for (const fix of this.fixes) {
+          if (fix.outcome || now < fix.watch.startedAt) continue;
+          fix.watch.saved(now, last);
+          fix.files.add(document.uri.fsPath);
+          fix.changedAt ??= now;
+          this.scheduleRerun(fix);
+        }
+        this.changed();
       }),
     );
   }
@@ -79,7 +143,105 @@ export class Investigator implements vscode.Disposable {
   dispose(): void {
     clearTimeout(this.timer);
     this.timer = undefined;
+    for (const fix of this.fixes) clearTimeout(fix.rerunTimer);
     for (const disposable of this.disposables) disposable.dispose();
+    this.listeners.clear();
+  }
+
+  /** Hears that a fix moved on, for the Overview. */
+  onChange(listener: () => void): vscode.Disposable {
+    this.listeners.add(listener);
+    return { dispose: () => this.listeners.delete(listener) };
+  }
+
+  private changed(): void {
+    for (const listener of this.listeners) listener();
+  }
+
+  /**
+   * Once the saves of a fix settle, run the command the error came from again, so the fix is checked without
+   * anyone starting it: only a run that has ended and that Logline can start again, such as a test command.
+   */
+  private scheduleRerun(fix: Fix): void {
+    const serverId = fix.watch.target.serverId;
+    if (!serverId || !this.sources.rerun || !this.sources.canRerun?.(serverId)) return;
+    clearTimeout(fix.rerunTimer);
+    fix.rerunTimer = setTimeout(() => {
+      fix.rerunTimer = undefined;
+      if (fix.outcome || !this.sources.canRerun?.(serverId)) return;
+      // A run that cannot start leaves the fix waiting for one; the card still moves on.
+      void this.sources
+        .rerun?.(serverId)
+        .catch(() => false)
+        .finally(() => this.changed());
+    }, RERUN_QUIET_MS);
+    fix.rerunTimer.unref?.();
+  }
+
+  /** The errors handed to an agent, newest first, as the Overview shows them. */
+  fixStates(): FixState[] {
+    const runs = [...this.sources.runs()];
+    return [...this.fixes].reverse().map((fix) => {
+      const { target } = fix.watch;
+      const serverId = target.serverId ?? '';
+      const latest = runs
+        .filter((run) => run.serverId === serverId)
+        .reduce<SessionSummary | undefined>(
+          (newest, run) => (!newest || run.startedAt > newest.startedAt ? run : newest),
+          undefined,
+        );
+      const checking =
+        fix.changedAt !== undefined &&
+        latest !== undefined &&
+        latest.startedAt >= fix.changedAt &&
+        (latest.status === 'running' || latest.status === 'stopping');
+      const phase: FixPhase = fix.outcome
+        ? fix.outcome.state
+        : checking
+          ? 'checking'
+          : fix.changedAt !== undefined
+            ? 'changed'
+            : 'handed';
+      const outcome = fix.outcome;
+      return {
+        id: String(fix.id),
+        message: shortMessage(target.message, 200),
+        ...(target.location ? { location: target.location } : {}),
+        agent: fix.agent === 'copy' ? 'your agent' : NAMES[fix.agent],
+        phase,
+        files: fix.files.size,
+        source: outcome?.run.server ?? latest?.server ?? serverId,
+        ...(!outcome && serverId && this.sources.rerun && this.sources.canRerun?.(serverId) ? { rerun: true } : {}),
+        ...(outcome?.state === 'fixed' ? { events: outcome.events, errors: outcome.errors } : {}),
+        ...(outcome?.state === 'failing' ? { occurrences: outcome.occurrences } : {}),
+      };
+    });
+  }
+
+  /** Forget a fix: stop watching it, or clear its result. */
+  dismissFix(id: string): void {
+    const fix = this.fixes.find((entry) => String(entry.id) === id);
+    if (!fix) return;
+    clearTimeout(fix.rerunTimer);
+    this.fixes = this.fixes.filter((entry) => entry !== fix);
+    this.changed();
+  }
+
+  /** Show the event a fix settled on: the error seen again, or the one it started from. */
+  showFix(id: string): Promise<void> {
+    const fix = this.fixes.find((entry) => String(entry.id) === id);
+    if (!fix) return Promise.resolve();
+    const eventId = fix.outcome?.state === 'failing' ? fix.outcome.eventId : fix.watch.target.eventId;
+    return this.sources.showQuery(`id:${eventId}`);
+  }
+
+  /** Hand a fix that failed back to the agent it went to, with the error as it happened again. */
+  async fixAgain(id: string): Promise<void> {
+    const fix = this.fixes.find((entry) => String(entry.id) === id);
+    if (fix?.outcome?.state !== 'failing') return;
+    const { target } = fix.watch;
+    const { eventId, occurrences } = fix.outcome;
+    await this.investigate({ ...target, eventId, count: occurrences }, fix.agent, 'again');
   }
 
   /** The agents Investigate can hand an error to here, most recently used first. */
@@ -146,7 +308,7 @@ export class Investigator implements vscode.Disposable {
         `Logline: The investigation prompt was copied. Paste it into ${host ? `${host.name}'s` : "your agent's"} chat; agents connected to Logline can read the shared logs.`,
       );
     }
-    this.watch(target);
+    this.watch(target, agent);
     return agent;
   }
 
@@ -164,11 +326,15 @@ export class Investigator implements vscode.Disposable {
   check(): void {
     if (!this.watches.length) return;
     const runs = [...this.sources.runs()];
-    // Copy: the loop removes finished watches.
-    for (const watch of Array.from(this.watches)) {
+    let moved = false;
+    for (const fix of this.fixes) {
+      if (fix.outcome) continue;
+      const { watch } = fix;
       const outcome = watch.check(runs, (afterId) => this.sources.store.eventsAfter(afterId));
       if (!outcome) continue;
-      this.watches.splice(this.watches.indexOf(watch), 1);
+      fix.outcome = outcome;
+      clearTimeout(fix.rerunTimer);
+      moved = true;
       const name = shortMessage(watch.target.message);
       if (outcome.state === 'fixed') {
         this.sources.usage?.record('investigate_outcome', { fixed: true });
@@ -197,17 +363,37 @@ export class Investigator implements vscode.Disposable {
           });
       }
     }
+    if (moved) {
+      // Keep the latest few results on show; older ones give way.
+      const settled = this.fixes.filter((fix) => fix.outcome);
+      const extra = new Set(settled.slice(0, Math.max(0, settled.length - MAX_SETTLED)));
+      if (extra.size) this.fixes = this.fixes.filter((fix) => !extra.has(fix));
+      this.changed();
+    }
   }
 
-  private watch(target: InvestigationTarget): void {
+  private watch(target: InvestigationTarget, agent: InvestigateAgent): void {
     // Without a source there is no run to tell the fix by.
     if (!target.serverId) return;
-    const existing = this.watches.findIndex(
-      (watch) => watch.target.message === target.message && watch.target.serverId === target.serverId,
+    // The same error handed over again replaces its earlier fix, settled or not.
+    for (const fix of this.fixes)
+      if (fix.watch.target.message === target.message && fix.watch.target.serverId === target.serverId)
+        clearTimeout(fix.rerunTimer);
+    this.fixes = this.fixes.filter(
+      (fix) => !(fix.watch.target.message === target.message && fix.watch.target.serverId === target.serverId),
     );
-    if (existing !== -1) this.watches.splice(existing, 1);
-    this.watches.push(new InvestigationWatch(target, Date.now(), this.newestId()));
-    if (this.watches.length > MAX_WATCHES) this.watches.shift();
+    this.fixes.push({
+      id: this.nextId++,
+      watch: new InvestigationWatch(target, Date.now(), this.newestId()),
+      agent,
+      files: new Set(),
+    });
+    const active = this.fixes.filter((fix) => !fix.outcome);
+    if (active.length > MAX_WATCHES) {
+      clearTimeout(active[0].rerunTimer);
+      this.fixes = this.fixes.filter((fix) => fix !== active[0]);
+    }
+    this.changed();
   }
 
   private newestId(): number {

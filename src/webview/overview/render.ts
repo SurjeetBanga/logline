@@ -13,6 +13,7 @@ import {
   type OverviewUi,
 } from './dom';
 import { icons, placeMenu } from './menu';
+import { fixCard } from './fixes';
 import { firstRunWithRunnables, runSection, runSignature } from './run';
 import { sourcesSection } from './sources';
 
@@ -113,10 +114,12 @@ export function createOverview(
       .filter(Boolean)
       .join('\n');
     open.addEventListener('click', () => host.post({ type: 'showError', key: group.key }));
-    const investigate = keyed(el('button', 'stop investigate'), `investigate:${group.key}`);
-    investigate.title = 'Investigate with an agent';
-    investigate.setAttribute('aria-label', `Investigate ${group.message}`);
-    investigate.append(svg('', ...icons.sparkle));
+    const investigate = keyed(
+      el('button', 'fix-button', svg('', ...icons.sparkle), text('', 'Fix')),
+      `investigate:${group.key}`,
+    );
+    investigate.title = 'Fix with an agent, then check the error is gone';
+    investigate.setAttribute('aria-label', `Fix ${group.message}`);
     investigate.addEventListener('click', () => host.post({ type: 'investigateError', key: group.key }));
     return el('div', 'row source', open, investigate);
   };
@@ -135,6 +138,7 @@ export function createOverview(
             }
           : {}),
       },
+      ...v.fixes.map((fix) => fixCard(ctx, fix)),
       ...(v.errors === 0 ? [el('div', 'note', 'No errors')] : v.errorGroups.map(errorRow)),
     );
 

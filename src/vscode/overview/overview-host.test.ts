@@ -26,6 +26,9 @@ function controller() {
     showSource: record('showSource', Promise.resolve()),
     showQuery: record('showQuery', Promise.resolve()),
     investigator: {
+      fixAgain: record('fixAgain', Promise.resolve()),
+      showFix: record('showFix', Promise.resolve()),
+      dismissFix: record('dismissFix'),
       investigate: (target: unknown, agent: unknown, from: string) => {
         calls.push(`investigate:${JSON.stringify(target)}:${String(agent)}:${from}`);
         return Promise.resolve();
@@ -270,4 +273,26 @@ test('the pickRunnable command shows a quick pick of the runnables', async () =>
   assert.deepEqual(fake.prompts.labels, ['dev', 'Run another command…']);
   assert.equal(fake.prompts.picks.at(-1)?.options?.title, 'Run with Logline');
   assert.deepEqual(calls, ['run:npm run dev', `showSource:${dev.id}`]);
+});
+
+test('a fix request again, show, or dismiss goes to the investigator, and changes opens source control', async () => {
+  const { object, calls } = controller();
+  fake.commands.clear();
+  for (const action of ['again', 'show', 'dismiss'] as const)
+    await runOverviewRequest(object, { type: 'fix', id: '4', action });
+  assert.deepEqual(calls, ['fixAgain:4', 'showFix:4', 'dismissFix:4']);
+  assert.deepEqual(fake.commands.executed, []);
+  await runOverviewRequest(object, { type: 'fix', id: '4', action: 'changes' });
+  assert.deepEqual(fake.commands.executed, ['workbench.view.scm']);
+  assert.equal(calls.length, 3, 'the investigator is not asked about the changes');
+});
+
+test('a fix request without an investigator does nothing', async () => {
+  const { object, calls } = controller();
+  object.investigator = undefined;
+  fake.commands.clear();
+  for (const action of ['again', 'show', 'changes', 'dismiss'] as const)
+    await runOverviewRequest(object, { type: 'fix', id: '4', action });
+  assert.deepEqual(calls, []);
+  assert.deepEqual(fake.commands.executed, []);
 });

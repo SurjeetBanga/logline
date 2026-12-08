@@ -92,6 +92,12 @@ export function canRerun(runnables: RunnableList, record: SessionSummary): boole
   );
 }
 
+/** Whether a source's newest run has ended and Logline can start it again, as a fix is checked. */
+export function endedAndRerunnable(host: RunHost, runnables: RunnableList, serverId: string): boolean {
+  const record = newestRun(host, serverId);
+  return record !== undefined && !live(record) && canRerun(runnables, record);
+}
+
 async function ended(host: RunHost, serverId: string, wait: (ms: number) => Promise<void>): Promise<boolean> {
   for (let waited = 0; waited < RESTART_WAIT_MS; waited += RESTART_POLL_MS) {
     if (![...host.registry.records.values()].some((record) => record.serverId === serverId && live(record)))

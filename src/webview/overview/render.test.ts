@@ -90,15 +90,15 @@ test('folding Capture & usage leaves the errors on screen', () => {
   assert.equal(key('section:errors').attributes['aria-expanded'], 'true');
 });
 
-test('each error group opens its logs, and its sparkle hands it to an agent', () => {
+test('each error group opens its logs, and its Fix hands it to an agent', () => {
   const { overview, key, click, posted } = setup();
   overview.render(view());
   const row = key('error:g1');
   assert.equal(row.title, 'TypeError: cannot read properties of undefined\nsrc/app.ts:4\n2 errors · new');
   assert.equal(key('error:g2').title, 'ECONNREFUSED 127.0.0.1:5432\n1 error');
-  const sparkle = key('investigate:g2');
-  assert.equal(sparkle.attributes['aria-label'], 'Investigate ECONNREFUSED 127.0.0.1:5432');
-  assert.equal(sparkle.title, 'Investigate with an agent');
+  const fix = key('investigate:g2');
+  assert.equal(fix.attributes['aria-label'], 'Fix ECONNREFUSED 127.0.0.1:5432');
+  assert.equal(fix.title, 'Fix with an agent, then check the error is gone');
   click('error:g1');
   click('investigate:g2');
   click('show-errors');

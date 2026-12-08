@@ -547,14 +547,24 @@ button.row:active,
   background: var(--vscode-progressBar-background);
 }
 
-/* An error group's sparkle, which hands it to an agent: always shown, quieter than the row. */
-.stop.investigate {
+/* An error group's Fix, which hands it to an agent: always shown, quieter than the row. */
+.fix-button {
   display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex: none;
+  height: 20px;
+  margin-right: 8px;
+  padding: 0 6px;
+  border-radius: 3px;
+  border: 1px solid var(--vscode-checkbox-border, var(--vscode-widget-border, transparent));
+  font-size: 12px;
   color: var(--vscode-descriptionForeground);
 }
-.stop.investigate:hover,
-.stop.investigate:focus-visible {
+.fix-button:hover,
+.fix-button:focus-visible {
   color: var(--vscode-foreground);
+  background: var(--vscode-toolbar-hoverBackground, var(--vscode-list-hoverBackground));
 }
 .tag {
   flex: none;
@@ -667,4 +677,111 @@ button.row:active,
 }
 .first-run-more {
   margin-top: 8px;
+}
+
+/* A fix handed to an agent: its steps while it runs, then what the run after the change showed. */
+.fix {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 4px 8px 8px;
+  padding: 6px 8px 8px;
+  border-radius: 4px;
+  border: 1px solid var(--vscode-focusBorder);
+}
+.fix.fixed {
+  border-color: var(--vscode-testing-iconPassed, var(--vscode-charts-green));
+}
+.fix.failing {
+  border-color: var(--vscode-editorWarning-foreground);
+}
+.fix-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.fix-title {
+  font-weight: 600;
+}
+.fix-icon {
+  flex: none;
+  color: var(--vscode-textLink-foreground);
+}
+.fix.fixed .fix-icon {
+  color: var(--vscode-testing-iconPassed, var(--vscode-charts-green));
+}
+.fix.failing .fix-icon {
+  color: var(--vscode-editorWarning-foreground);
+}
+.fix-message {
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.fix-where {
+  font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.fix-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.step {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  min-width: 0;
+}
+.step .grow {
+  white-space: normal;
+}
+.step.todo {
+  color: var(--vscode-descriptionForeground);
+}
+.step-mark {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  margin-top: 2px;
+}
+svg.step-mark {
+  color: var(--vscode-testing-iconPassed, var(--vscode-charts-green));
+}
+.step-mark.pending {
+  border-radius: 50%;
+  border: 1px solid var(--vscode-descriptionForeground);
+}
+.step-mark.spinner {
+  border-radius: 50%;
+  border: 2px solid color-mix(in srgb, var(--vscode-progressBar-background) 30%, transparent);
+  border-top-color: var(--vscode-progressBar-background);
+  animation: fix-spin 0.9s linear infinite;
+}
+@keyframes fix-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .step-mark.spinner {
+    animation: none;
+  }
+}
+.fix-result {
+  overflow-wrap: anywhere;
+}
+.fix-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 4px;
 }

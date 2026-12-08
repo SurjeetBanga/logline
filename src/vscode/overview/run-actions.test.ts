@@ -14,8 +14,17 @@ const fake = fakeVscode({
     },
   },
 } as any);
-const { overviewRuns, canRerun, runLabel, startRunnable, rerun, openRunUrl, pickRunnable, OVERVIEW_RUNS_MAX } =
-  withVscode(fake.vscode, () => require('./run-actions') as typeof import('./run-actions'));
+const {
+  overviewRuns,
+  canRerun,
+  endedAndRerunnable,
+  runLabel,
+  startRunnable,
+  rerun,
+  openRunUrl,
+  pickRunnable,
+  OVERVIEW_RUNS_MAX,
+} = withVscode(fake.vscode, () => require('./run-actions') as typeof import('./run-actions'));
 
 const record = (id: string, extra: Partial<SessionSummary> = {}): SessionSummary => ({
   id,
@@ -85,6 +94,21 @@ test('canRerun is true for a runnable, an owned command, and a debug run, and fa
   assert.equal(canRerun(runnables, record('x', { command: 'ls' })), false);
   assert.equal(canRerun(runnables, record('debug:Launch')), true);
   assert.equal(canRerun(runnables, record('other')), false);
+});
+
+test('endedAndRerunnable is true only for an ended run that Logline can start again', () => {
+  const runnables = list([dev]);
+  const ended = (item: SessionSummary) => host([item]);
+  assert.equal(endedAndRerunnable(ended(record(dev.id, { status: 'exited' })) as any, runnables, dev.id), true);
+  assert.equal(endedAndRerunnable(ended(record(dev.id, { status: 'failed' })) as any, runnables, dev.id), true);
+  assert.equal(endedAndRerunnable(ended(record(dev.id)) as any, runnables, dev.id), false, 'still running');
+  assert.equal(endedAndRerunnable(ended(record(dev.id, { status: 'stopping' })) as any, runnables, dev.id), false);
+  assert.equal(endedAndRerunnable(ended(record(dev.id, { status: 'exited' })) as any, runnables, 'unknown'), false);
+  assert.equal(
+    endedAndRerunnable(ended(record('other', { status: 'exited' })) as any, runnables, 'other'),
+    false,
+    'not something Logline can start',
+  );
 });
 
 test('overviewRuns lists only runs of commands, tasks, and debug sessions, running first and then newest ended', () => {

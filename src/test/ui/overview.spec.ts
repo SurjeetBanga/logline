@@ -81,6 +81,27 @@ const view: OverviewView = {
     runnables: [{ id: 'run:npm:app:dev', name: 'dev', origin: 'npm', file: 'package.json', command: 'npm run dev' }],
     preferred: 'run:npm:app:dev',
   },
+  fixes: [
+    {
+      id: '1',
+      message: "TypeError: Cannot read properties of undefined (reading 'coupon') at applyDiscount",
+      location: 'src/checkout/discount.ts:88',
+      agent: 'Claude Code',
+      phase: 'checking',
+      files: 2,
+      source: 'npm test',
+      rerun: true,
+    },
+    {
+      id: '2',
+      message: long,
+      agent: 'GitHub Copilot',
+      phase: 'failing',
+      files: 1,
+      source: long,
+      occurrences: 3,
+    },
+  ],
   ai: {
     sessionsEnabled: true,
     sessions: [
