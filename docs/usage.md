@@ -174,7 +174,7 @@ Search supports Datadog-style queries:
 - Field filters — `level:error`, `service:api`
 - Quoted phrases, negation, and OR — `"database timeout" -service:web`, `service:web OR service:api`
 - Wildcards and exact match — `service:check*`, `status:5xx`, `status:503`
-- Comparisons and ranges — `duration:>200`, `status:[500 TO 599]`
+- Comparisons and ranges — `duration:>200`, `status:[500 TO 599]`, and levels: `level:>=error` is errors and fatals, `level:<warn` the quieter ones
 - Field presence — `exists:requestId`
 - Regex — `message:/timeout/i`
 - Relative or absolute time — `last:15m`, `timestamp:[2026-01-01 TO 2026-01-02]`

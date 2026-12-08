@@ -60,7 +60,7 @@ test('each button runs its command or controller call', async () => {
     'toggleTerminalCapture:true',
     'setUpForAgent',
     // Show all opens Analyze on the app's errors, each group with its own Fix.
-    'showQuery:level:error -serverId:/^agent:/ OR level:fatal -serverId:/^agent:/:analysis',
+    'showQuery:level:>=error -serverId:agent:*:analysis',
   ]);
 });
 
