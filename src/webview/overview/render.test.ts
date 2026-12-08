@@ -65,13 +65,13 @@ test('Errors comes first, and capture shows memory and only what is not fine', (
     'Retained',
     '16%',
     '42 MB of 256 MB',
-    'Status',
+    'Needs attention',
     'Receiver',
     'Not running',
-    '2 fine',
   ])
     assert.ok(shown.includes(expected), `shows ${expected}`);
   assert.ok(!shown.includes('Terminals on'), 'a fine item is not listed');
+  assert.ok(!shown.some((value) => / fine| off/.test(value)), 'what works is not counted');
   assert.ok(shown.indexOf('Errors') < shown.indexOf('Capture & usage'), 'Errors is the first section');
   assert.equal(key('section:errors').children[2].textContent, '3');
   assert.equal(key('status:Receiver').title, 'Start the receiver');
@@ -123,7 +123,7 @@ test('with no errors it says so, with no badge or Show all; counts are red', () 
   assert.ok(key('show-errors'));
 });
 
-test('a part that is off is counted, not listed; with none, there is no Status part', () => {
+test('only parts that need attention are listed; with none, there is no heading', () => {
   const { overview, texts, key } = setup();
   overview.render(
     view({
@@ -134,17 +134,17 @@ test('a part that is off is counted, not listed; with none, there is no Status p
       ],
     }),
   );
-  assert.ok(texts().includes('2 fine · 1 off'));
+  assert.ok(!texts().includes('Needs attention'), 'nothing needs attention');
+  assert.ok(!texts().some((value) => / fine| off|^Status$/.test(value)), 'nothing is counted');
   assert.equal(key('status:C'), undefined, 'an off part is left to Show status');
   assert.ok(!texts().includes('Not running'));
-  overview.render(view({ status: [{ area: 'A', state: 'off', summary: 'a' }] }));
-  assert.ok(texts().includes('1 off'));
+  assert.ok(key('show-status'), 'Show status still lists every part');
   overview.render(view({ status: [{ area: 'P', state: 'problem', summary: 'p' }] }));
+  assert.ok(texts().includes('Needs attention'));
   assert.equal(key('status:P'), undefined, 'a status without an action is not a button');
   assert.ok(texts().includes('p'));
-  assert.ok(!texts().some((value) => / fine| off/.test(value)), 'nothing else to count');
   overview.render(view({ status: [] }));
-  assert.ok(!texts().includes('Status'));
+  assert.ok(!texts().includes('Needs attention'));
 });
 
 test('a collapsed section stays collapsed and is saved', () => {

@@ -144,26 +144,21 @@ export function createOverview(
       meter(percent, 'Memory used by retained logs', 90),
       el('div', 'note', `${shortBytes(v.bytes)} of ${shortBytes(v.maxBytes)}`),
     ];
-    if (v.status.length > 0) {
-      body.push(label('Status'));
-      // Only what needs attention is listed: a part that is off was turned off, and Show status lists it.
-      const fine = v.status.filter((item) => item.state === 'ok').length;
-      const off = v.status.filter((item) => item.state === 'off').length;
-      for (const item of v.status.filter((entry) => entry.state === 'problem')) {
-        const parts = [dot('problem'), text('area', item.area), text('muted grow', item.summary)];
-        if (!item.action) {
-          const row = el('div', 'row static', ...parts);
-          row.title = item.summary;
-          body.push(row);
-          continue;
-        }
-        const row = keyed(el('button', 'row', ...parts), `status:${item.area}`);
-        row.title = item.action;
-        row.addEventListener('click', () => host.post({ type: 'runStatus', area: item.area }));
+    // Only what needs attention is listed, each with its fix: what works or was turned off is left to Show status.
+    const problems = v.status.filter((entry) => entry.state === 'problem');
+    if (problems.length > 0) body.push(label('Needs attention'));
+    for (const item of problems) {
+      const parts = [dot('problem'), text('area', item.area), text('muted grow', item.summary)];
+      if (!item.action) {
+        const row = el('div', 'row static', ...parts);
+        row.title = item.summary;
         body.push(row);
+        continue;
       }
-      const rest = [fine > 0 && `${fine} fine`, off > 0 && `${off} off`].filter(Boolean).join(' · ');
-      if (rest) body.push(el('div', 'note', rest));
+      const row = keyed(el('button', 'row', ...parts), `status:${item.area}`);
+      row.title = item.action;
+      row.addEventListener('click', () => host.post({ type: 'runStatus', area: item.area }));
+      body.push(row);
     }
     return section(
       ctx,
