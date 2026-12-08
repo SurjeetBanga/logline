@@ -1,5 +1,5 @@
 import * as vscode from 'vscode';
-import { fromAgentSession } from '../../core/agents/agent-session';
+import { APP_ERRORS_QUERY, fromAgentSession } from '../../core/agents/agent-session';
 import { normalizeMessage } from '../../core/log-analysis';
 import type { LogStore } from '../../core/log-store';
 import type { LogEvent } from '../../core/types';
@@ -18,8 +18,8 @@ const SEEN_GROUPS_MAX = 2000;
 const DISMISSALS_MAX = 2;
 
 const SHOW_COMMAND = 'logline.showCaptured';
-/** The query that shows what `isError` counts. */
-export const ERRORS_QUERY = 'level:error OR level:fatal';
+/** The query that shows what the count counts: errors, not those of agent sessions, which the count leaves out too. */
+export const ERRORS_QUERY = APP_ERRORS_QUERY;
 
 export interface CaptureStatusSources {
   store: Pick<LogStore, 'eventsAfter' | 'stats'>;
