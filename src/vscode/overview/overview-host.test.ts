@@ -168,10 +168,13 @@ test('the overview groups the retained errors, again only when they change, and 
       message: 'Bash cat /missing',
       fields: { kind: 'agent' },
     });
-    ids = [1, 2, 3, 4, 5];
+    // An app's own error that carries `kind: agent` is still the app's.
+    real.store.add({ level: 'error', id: 6, serverId: 'cmd:1', message: 'payment failed', fields: { kind: 'agent' } });
+    ids = [1, 2, 3, 4, 5, 6];
     const withAgent = host.view();
-    assert.equal(withAgent.errors, 4);
+    assert.equal(withAgent.errors, 5);
     assert.ok(!withAgent.errorGroups.some((group) => group.message.startsWith('Bash')));
+    assert.ok(withAgent.errorGroups.some((group) => group.message === 'payment failed'));
     assert.deepEqual(first.ai.sessions, []);
     assert.equal(first.ai.sessionsEnabled, real.agentSessions.enabled);
     assert.equal('codex' in first.ai, false);

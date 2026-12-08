@@ -28,8 +28,12 @@ const CLOSES_PROPERTIES = /^\}\s*$/; // nested objects close indented
 const NODE_HINT = /^\(Use `node --trace-/;
 const NODE_VERSION = /^Node\.js v\d+\.\d+\.\d+/;
 const MAX_LINES = 1000;
-// How many lines a Node crash's message may run to before its first frame.
-const NODE_MESSAGE_LINES = 60;
+// How many lines a Node crash's message may run to before its first frame: an assert diff, which Node itself trims.
+const NODE_MESSAGE_LINES = 400;
+// A line that starts another program's log line, not more of a crash's message: a timestamp, a level, a
+// `[name]` prefix of a tool running several processes, or npm's `> script` header.
+const OTHER_LOG_LINE =
+  /^(?:\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}|\[?\d{2}:\d{2}:\d{2}(?:[.,]\d+)?\]?\s|\[?(?:TRACE|DEBUG|INFO|WARN|WARNING|ERROR|FATAL)\]?:?\s|\[[\w@./:-]+\]\s|> \S)/;
 
 const looksStructured = (line: string) => /^\s*[[{]/.test(line);
 // A crash's source line is printed as written and may itself start with a
@@ -191,7 +195,9 @@ function next<M>(held: Held<M>, line: string): Mode | undefined {
     case 'node-message':
       if (FRAME.test(line)) return OPENS_PROPERTIES.test(line) ? 'properties' : 'trace';
       if (NODE_VERSION.test(line)) return 'trace';
-      if (isJson(line) || held.lines >= NODE_MESSAGE_LINES) return undefined;
+      if (isJson(line) || OTHER_LOG_LINE.test(line) || held.lines >= NODE_MESSAGE_LINES) return undefined;
+      // A message has single blank lines; a second in a row is the end of the output, not more of it.
+      if (!line.trim() && /\n\s*$/.test(held.text)) return undefined;
       return 'node-message';
     // Blank lines after the frames, before the version.
     case 'node-tail':
