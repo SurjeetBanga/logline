@@ -7,6 +7,8 @@ import { EventEmitter, FakeMemento, fakeVscode, partial } from '../../test/vscod
 import { withVscode } from '../../test/vscode-mock';
 
 interface Options {
+  /** The workspace folder; `/w` unless given. */
+  folder?: string;
   canRerun?: boolean;
   withRerun?: boolean;
   rerunFails?: boolean;
@@ -27,7 +29,7 @@ function harness(options: Options = {}) {
       },
     },
   });
-  fake.workspace.folders = ['/w'];
+  fake.workspace.folders = [options.folder ?? '/w'];
   const queries: string[] = [];
   const reruns: string[] = [];
   const handoffs: string[] = [];
@@ -183,6 +185,15 @@ test('what a build, an install, a test run, or a log writes is not a change to t
   ])
     h.write(path);
   assert.equal(h.investigator.fixStates()[0].phase, 'handed');
+});
+
+test('a project under a folder named like a build folder still has its edits counted', async () => {
+  const h = harness({ folder: '/tmp/build/app' });
+  await handOver(h, { status: 'exited' });
+  h.write('/tmp/build/app/src/math.js');
+  assert.equal(h.investigator.fixStates()[0].phase, 'changed');
+  h.write('/tmp/build/app/dist/math.js');
+  assert.equal(h.investigator.fixStates()[0].files, 1, 'its own build folder is still skipped');
 });
 
 test('what the checking run writes while it runs does not start another check', async (t: TestContext) => {

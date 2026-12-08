@@ -127,7 +127,7 @@ const GENERATED = new Set([
   'test-results',
 ]);
 
-/** Whether a changed file is one a tool wrote, not an edit: in a generated folder, or a log. */
+/** Whether a changed file, by its path in the workspace, is one a tool wrote, not an edit: in a generated folder, or a log. */
 export function generatedPath(path: string): boolean {
   return path.endsWith('.log') || path.split(/[\\/]/).some((part) => GENERATED.has(part));
 }
@@ -177,7 +177,8 @@ export class Investigator implements vscode.Disposable {
    * dependency, or log folder, is not a change to the code.
    */
   private fileChanged(path: string): void {
-    if (!this.watches.length || generatedPath(path)) return;
+    // Only the part inside the workspace counts: a project may itself sit under a folder named `build` or `tmp`.
+    if (!this.watches.length || generatedPath(vscode.workspace.asRelativePath(path, false))) return;
     const runs = [...this.sources.runs()];
     const fixes = this.fixes.filter((fix) => !fix.outcome && !this.checking(fix, runs));
     if (!fixes.length) return;
