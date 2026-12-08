@@ -18,6 +18,7 @@ export interface PanelRequestHost {
 /** What the next snapshot carries to the Logs panel, each once. */
 export interface PanelRequest {
   applyQuery?: string;
+  openView?: 'analysis';
   applySearch?: string;
   openTrace?: string;
   applySource?: string;
@@ -54,9 +55,10 @@ export class PanelRequests {
   about(): AboutInfo | undefined {
     return this.aboutShown;
   }
-  /** Filter the Logs panel from the editor. */
-  showQuery(query: string): Promise<void> {
+  /** Filter the Logs panel from the editor, and open one of its views on the result, such as Analyze. */
+  showQuery(query: string, view?: 'analysis'): Promise<void> {
     this.pending.applyQuery = query;
+    if (view) this.pending.openView = view;
     return this.focus();
   }
   /** Restore a saved search, its source and levels included, in the Logs panel. */

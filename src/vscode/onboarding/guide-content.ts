@@ -88,7 +88,7 @@ export const GUIDE_CARDS: GuideCard[] = [
     section: 'capture',
     title: 'The Logline overview',
     where: ['Activity Bar', 'Logline'],
-    text: 'A summary of the window beside your code: the largest groups of errors, each one click from its logs or from Investigate; memory, and what needs attention; every source by kind, with whether it runs and a stop button; Add logs; and each agent session with its tokens. Choosing a source or a session shows it in the Logs panel.',
+    text: 'A summary of the window beside your code: the largest groups of errors, each one click from its logs or from Fix; memory, and what needs attention; every source by kind, with whether it runs and a stop button; Add logs; and each agent session with its tokens. Choosing a source or a session shows it in the Logs panel.',
     docs: 'where-the-logs-open',
   },
   {
@@ -518,11 +518,11 @@ export const GUIDE_CARDS: GuideCard[] = [
   },
   {
     section: 'share',
-    title: 'Investigate an error',
-    where: ['Analyze', 'Error group', 'Investigate'],
+    title: 'Fix an error',
+    where: ['Analyze', 'Error group', 'Fix'],
     text: 'Hands one error to Copilot, Claude Code, or Codex with the event to start from and the search for its other occurrences, shared first if it is not yet. Logline then watches the error’s source and says Fixed locally or Still failing.',
     command: 'logline.investigate',
-    docs: 'investigate-an-error-with-an-agent',
+    docs: 'fix-an-error-with-an-agent',
   },
   {
     section: 'share',

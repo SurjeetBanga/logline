@@ -24,6 +24,9 @@ export function fromAgentSession(event: { serverId?: string }): boolean {
 
 const AGENT_SOURCE_PREFIX = 'agent:';
 
+/** A search for the app's own errors: those logged at error or fatal, leaving out agent sessions' failed tool calls. */
+export const APP_ERRORS_QUERY = 'level:error -serverId:/^agent:/ OR level:fatal -serverId:/^agent:/';
+
 export function isAgentName(value: unknown): value is AgentName {
   return typeof value === 'string' && (AGENT_NAMES as string[]).includes(value);
 }

@@ -1,5 +1,5 @@
 import * as vscode from 'vscode';
-import { fromAgentSession } from '../../core/agents/agent-session';
+import { APP_ERRORS_QUERY, fromAgentSession } from '../../core/agents/agent-session';
 import { groupErrors, type ErrorGroup } from '../../core/log-analysis';
 import { statusItems } from '../../core/status';
 import type { OverviewCommand, OverviewRequest } from '../../protocol/overview';
@@ -7,7 +7,6 @@ import type { LogsController } from '../logs-controller';
 import { statusInput } from '../status/status';
 import type { OverviewHost } from './overview-provider';
 import { overviewRequests, overviewView } from './overview-view';
-import { ERRORS_QUERY } from '../status/capture-status';
 import { operationQuery } from '../../core/analysis-requests';
 import { RecentRequests, type RecentRequest } from '../../core/recent-requests';
 import { preferredRunnable, type RunnableOrigin } from '../../core/runnables';
@@ -57,7 +56,8 @@ function runCommand(controller: LogsController, command: OverviewCommand, runnab
     case 'showAgentSessions':
       return Promise.resolve(vscode.commands.executeCommand('logline.showAgentSessions'));
     case 'showErrors':
-      return controller.showQuery(ERRORS_QUERY);
+      // Every error group, each with its own Fix, in Analyze.
+      return controller.showQuery(APP_ERRORS_QUERY, 'analysis');
     case 'addLogs':
       return addLogs();
     case 'pickRunnable':

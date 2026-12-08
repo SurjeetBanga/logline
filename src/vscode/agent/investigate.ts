@@ -23,7 +23,7 @@ import { hasSessionExtension, openAgentSession } from './agent-session';
 import { DiskChanges, generatedPath, gitIgnored, packageRoot, workspaceFile } from './workspace-changes';
 
 export type InvestigateAgent = 'copilot' | Agent | 'copy';
-/** Where Investigate was started: Analyze, an open event, the editor, the Command Palette, or Investigate Again. */
+/** Where Investigate was started: Analyze, an open event, the editor, the Command Palette, or Send Back. */
 export type InvestigateFrom = 'analyze' | 'inspector' | 'editor' | 'palette' | 'again' | 'overview';
 
 export interface InvestigatorSources {
@@ -455,14 +455,15 @@ export class Investigator implements vscode.Disposable {
           .showWarningMessage(
             `Logline: Still failing. ${name} happened ${outcome.occurrences === 1 ? 'again' : `${outcome.occurrences.toLocaleString()} more times`} in ${outcome.run.server}.`,
             'Show Error',
-            'Investigate Again',
+            'Send Back',
           )
           .then((action) => {
             if (action === 'Show Error') void this.sources.showQuery(`id:${outcome.eventId}`);
-            if (action === 'Investigate Again')
+            // Back to the agent it went to, as the Overview's Send back does.
+            if (action === 'Send Back')
               void this.investigate(
                 { ...watch.target, eventId: outcome.eventId, count: outcome.occurrences },
-                undefined,
+                fix.agent,
                 'again',
               );
           });
@@ -521,7 +522,7 @@ export class Investigator implements vscode.Disposable {
                 : 'Starts it in a terminal',
         agent,
       })),
-      { title: 'Investigate with', placeHolder: 'Choose the agent to hand this error to' },
+      { title: 'Fix with', placeHolder: 'Choose the agent to hand this error to' },
     );
     return picked?.agent;
   }
@@ -530,7 +531,7 @@ export class Investigator implements vscode.Disposable {
   private async pickError(): Promise<InvestigateAgent | undefined> {
     const groups = groupErrors(this.sources.store.all().filter((event) => !fromAgentSession(event))).slice(0, 30);
     if (!groups.length) {
-      void vscode.window.showInformationMessage('Logline: No errors in the retained logs to investigate.');
+      void vscode.window.showInformationMessage('Logline: No errors in the retained logs to fix.');
       return undefined;
     }
     const picked = await vscode.window.showQuickPick(
@@ -539,7 +540,7 @@ export class Investigator implements vscode.Disposable {
         description: `${group.count.toLocaleString()}×${group.location ? ` · ${group.location}` : ''}`,
         group,
       })),
-      { title: 'Investigate an error', placeHolder: 'Choose the error to hand to an agent' },
+      { title: 'Fix an error', placeHolder: 'Choose the error to hand to an agent' },
     );
     if (!picked) return undefined;
     const { group } = picked;

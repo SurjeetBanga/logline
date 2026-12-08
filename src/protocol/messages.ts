@@ -260,6 +260,8 @@ export interface Snapshot extends Stats {
   };
   /** A filter requested from the editor, such as a log statement's CodeLens, applied once. */
   applyQuery?: string;
+  /** A view to open with applyQuery, such as Analyze for the Overview's Show all of its errors, applied once. */
+  openView?: 'analysis';
   /** A saved search to restore, by id, shown from its watch notification. */
   applySearch?: string;
   /** A trace requested from the editor, opened once. */
