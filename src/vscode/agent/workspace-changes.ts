@@ -72,7 +72,12 @@ export function gitIgnored(root: string, paths: readonly string[]): Promise<Set<
     let output = '';
     let child: ReturnType<typeof spawn>;
     try {
-      child = spawn('git', ['check-ignore', '-z', '--stdin'], { cwd: root, stdio: ['pipe', 'pipe', 'ignore'] });
+      // The folder is named with -C, not as the working directory: on Windows a bare `git` is looked for in the
+      // working directory first, and a repository could carry one. Nor does git run a monitor its config names.
+      child = spawn('git', ['-C', root, '-c', 'core.fsmonitor=false', 'check-ignore', '-z', '--stdin'], {
+        stdio: ['pipe', 'pipe', 'ignore'],
+        windowsHide: true,
+      });
     } catch {
       resolve(ignored);
       return;
