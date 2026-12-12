@@ -1934,7 +1934,7 @@
     "esbuild": "^0.28.2",
     "fast-check": "4.11.0",
     "mongodb": "7.10.0",
-    "mysql2": "3.26.1",
+    "mysql2": "3.26.4",
     "ovsx": "^1.4.0",
     "oxlint": "^1.97.0",
     "oxlint-tsgolint": "^7.0.2009",
