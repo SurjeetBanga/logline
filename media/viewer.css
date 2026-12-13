@@ -4337,7 +4337,7 @@ td[data-column]:focus-visible {
   width: auto;
 }
 .traces-table th:nth-child(3) {
-  width: 64px;
+  width: 76px;
 }
 .traces-table th:nth-child(4) {
   width: 180px;
