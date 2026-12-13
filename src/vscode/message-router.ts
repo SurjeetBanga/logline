@@ -4,6 +4,7 @@ import type { ProcessRunner } from '../capture/process-runner';
 import { extractExceptions } from '../core/errors/exceptions';
 import { formatDetails } from '../core/format-details';
 import type { LogStore } from '../core/log-store';
+import type { Markers } from '../core/markers';
 import { resolveRunTarget } from '../core/server-config';
 import type { Settings } from '../core/settings';
 import {
@@ -92,6 +93,7 @@ interface MessageServices {
   searches: SavedSearches;
   snapshot(request: Extract<ViewRequest, { type: 'snapshot' }>): Snapshot;
   clear(): void;
+  markers?: Pick<Markers, 'add' | 'remove'>;
   stop(serverId?: string, sessionId?: string): void;
   removeSource(serverId: string): Promise<number>;
   removeRun(sessionId: string): number;
@@ -314,6 +316,12 @@ async function route(services: MessageServices, send: (message: HostMessage) => 
       return;
     case 'connectAgent':
       await services.connectAgent(msg.agent);
+      return;
+    case 'addMarker':
+      services.markers?.add('Marker');
+      return;
+    case 'removeMarker':
+      services.markers?.remove(msg.id);
       return;
     case 'showStatus':
       await services.showStatus();

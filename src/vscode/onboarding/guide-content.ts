@@ -342,7 +342,7 @@ export const GUIDE_CARDS: GuideCard[] = [
     section: 'search',
     title: 'Highlight rows',
     where: ['Top row', 'View', 'Highlights'],
-    text: 'Color the rows that match a search, with a bar at their left edge, without hiding any. Add the applied search, type one, or right-click a cell and choose Highlight value; a row takes the color of the first rule it matches.',
+    text: 'Color the rows that match a search, with a bar at their left edge, without hiding any. Add the applied search, type one, or right-click a cell and choose Highlight value; a row takes the color of the first rule it matches. Color by this value follows one value, such as a requestId, through the logs, and Add marker draws a divider at the current time.',
     example: 'level:warn',
     target: 'viewButton',
     docs: 'highlights-and-pinned-rows',

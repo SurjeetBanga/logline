@@ -3415,6 +3415,23 @@ td.time {
 .event-row:hover {
   background: var(--vscode-list-hoverBackground, #292929);
 }
+/* A marker: a thin rule across the table with its time and note in the middle. */
+.marker-row td {
+  padding: 0;
+  text-align: center;
+  font-size: 11px;
+  color: var(--vscode-descriptionForeground, var(--fg));
+  background: linear-gradient(var(--vscode-editorWidget-border, var(--vscode-panel-border, #555)) 0 0) center / 100% 1px
+    no-repeat;
+}
+.marker-label {
+  padding: 0 8px;
+  background: var(--vscode-editor-background);
+}
+.marker-row:focus-visible {
+  outline: 1px solid var(--vscode-focusBorder);
+  outline-offset: -1px;
+}
 .virtual-spacer td {
   padding: 0;
   border: 0;

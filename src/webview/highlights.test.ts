@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { RowEvent } from '../protocol/messages';
 import { Element, eventRow, viewer } from '../test/webview-harness';
-import { parseHighlights } from './highlights';
+import { parseHighlights, ruleLabel, ruleSpec } from './highlights';
 
 const click = (target: Element, selector?: string) => {
   const hit = (wanted: string) => (wanted === selector ? target : undefined);
@@ -97,7 +97,7 @@ test('Highlight this search adds the applied search, and is off when it is empty
   assert.equal(get('highlightAddSearch').disabled, false);
   click(get('highlightAddSearch'));
   assert.deepEqual(
-    app.state.highlights.map((rule) => rule.query),
+    app.state.highlights.map((rule) => ruleLabel(rule)),
     ['timeout'],
   );
   assert.equal(get('highlightAddSearch').disabled, true, 'it is a rule now');
@@ -190,4 +190,28 @@ test('Highlight value is off for a cell with no value', () => {
   assert.equal(get('cellFilterHighlight').disabled, true);
   get('cellFilterHighlight').listeners.get('click')!();
   assert.equal(app.state.highlights.length, 0);
+});
+
+test('right-click Color by this value adds a value rule that takes the next color and removes with its button', () => {
+  const { get, app } = viewer({ query: 'timeout' });
+  const open = () => {
+    const cell = eventRow(get, 42).children.find((item) => item.dataset.column === 'base:level')!;
+    get('logs').listeners.get('contextmenu')!({ target: cell, clientX: 20, clientY: 20, preventDefault() {} });
+  };
+  open();
+  get('cellFilterHighlight').listeners.get('click')!();
+  open();
+  assert.equal(get('cellFilterColor').disabled, false);
+  get('cellFilterColor').listeners.get('click')!();
+  assert.deepEqual(app.state.highlights[1], { kind: 'value', field: 'level', value: 'error', color: 'blue' });
+  assert.deepEqual(app.state.highlights.map(ruleSpec), ['level:"error"', { field: 'level', value: 'error' }]);
+  assert.equal(get('highlightList').children[1].children[1].textContent, 'level = error');
+  assert.deepEqual(
+    parseHighlights(JSON.parse(JSON.stringify(app.state.highlights))),
+    app.state.highlights,
+    'kept with the panel',
+  );
+  open();
+  assert.equal(get('cellFilterColor').disabled, true);
+  assert.match(get('cellFilterReason').textContent, /already colored/);
 });

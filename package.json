@@ -1479,6 +1479,12 @@
             "default": true,
             "order": 7,
             "markdownDescription": "Show how many logs and errors Logline has captured in the status bar at the bottom of the window, once there are some. Click it to open the Logs panel."
+          },
+          "logline.markers.onSave": {
+            "type": "boolean",
+            "default": true,
+            "order": 8,
+            "markdownDescription": "Add a marker to the Logs panel when you save a file in the workspace while Logline is capturing, such as **Saved checkout.ts**, so what came after a change is easy to find. Files in `node_modules` and in folders that start with a dot are left out, and saves less than two seconds apart make one marker."
           }
         }
       },

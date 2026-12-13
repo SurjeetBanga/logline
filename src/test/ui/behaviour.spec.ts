@@ -531,3 +531,78 @@ test.describe('the Analyze charts', () => {
     await panel.fits('a window chosen on the volume chart');
   });
 });
+
+test.describe('markers and followed values', () => {
+  /** The first snapshot's rows with times, and a marker between the 10th and 11th of them. */
+  const timed = (markers: object[] = [{ id: 5, at: 1_000_000 + 10_500, label: 'Saved checkout.ts' }]) => ({
+    ...snapshot,
+    newestFirst: false,
+    markers,
+    events: snapshot.events.map((event, index) => ({ ...event, timestampMs: 1_000_000 + (index + 1) * 1000 })),
+  });
+  const rowsAndMarkers = (panel: Panel) =>
+    panel.page
+      .locator('#logs tr.event-row, #logs tr.marker-row')
+      .evaluateAll((rows) =>
+        rows.map((r) =>
+          (r as HTMLElement).dataset.marker ? `m${(r as HTMLElement).dataset.marker}` : (r as HTMLElement).dataset.id,
+        ),
+      );
+
+  test('a marker is a thin full-width divider between rows, and right-click removes it or filters to after it', async ({
+    openPanel,
+  }) => {
+    const panel = await openPanel({ first: timed() });
+    const { page } = panel;
+    const ids = await rowsAndMarkers(panel);
+    expect(ids.indexOf('m5'), 'between the 10th and 11th rows').toBe(10);
+    const marker = page.locator('#logs tr.marker-row');
+    await expect(marker.locator('.marker-label')).toContainText('Saved checkout.ts');
+    const [row, line, table] = await Promise.all([
+      page.locator('#logs tr.event-row').first().boundingBox(),
+      marker.boundingBox(),
+      page.locator('#eventsTable').boundingBox(),
+    ]);
+    expect(Math.abs(line!.height - row!.height), 'as tall as a row, so scrolling stays exact').toBeLessThan(1.5);
+    expect(line!.width, 'across the table').toBeGreaterThanOrEqual(table!.width - 2);
+
+    await marker.click({ button: 'right' });
+    await expect(page.getByRole('menuitem', { name: 'Remove marker' })).toBeVisible();
+    await page.getByRole('menuitem', { name: 'Show logs after this' }).click();
+    await expect
+      .poll(async () => (await panel.posted()).filter((message) => message.type === 'snapshot').at(-1)?.query)
+      .toBe('timestamp:[1970-01-01T00:16:50.500Z TO *]');
+    await marker.click({ button: 'right' });
+    await page.getByRole('menuitem', { name: 'Remove marker' }).click();
+    expect(await panel.posted()).toContainEqual({ type: 'removeMarker', id: 5 });
+    await panel.post(timed([]));
+    await expect(marker).toHaveCount(0);
+  });
+
+  test('m in the table and Add marker ask for a marker', async ({ openPanel }) => {
+    const panel = await openPanel({ first: timed([]) });
+    const { page } = panel;
+    await page.locator('#logs tr.event-row .message-button').first().focus();
+    await page.keyboard.press('m');
+    await page.locator('#viewButton').click();
+    await page.getByRole('button', { name: 'Add marker' }).click();
+    const added = (await panel.posted()).filter((message) => message.type === 'addMarker');
+    expect(added).toHaveLength(2);
+  });
+
+  test('Color by this value adds a value rule, listed by its value, that rows then show', async ({ openPanel }) => {
+    const panel = await openPanel({ first: timed([]) });
+    const { page } = panel;
+    await page.locator('#logs tr.event-row td[data-column="base:level"]').first().click({ button: 'right' });
+    await page.getByRole('menuitem', { name: 'Color by this value' }).click();
+    const requests = (await panel.posted()).filter((message) => message.type === 'snapshot');
+    expect(requests.at(-1)?.highlights).toEqual([{ field: 'level', value: 'error' }]);
+    await panel.post({
+      ...timed([]),
+      events: timed([]).events.map((event) => ({ ...event, highlight: 0 })),
+    });
+    await expect(page.locator('#logs tr.event-row[data-hl="yellow"]').first()).toBeVisible();
+    await page.locator('#viewButton').click();
+    await expect(page.locator('#highlightList .highlight-query')).toHaveText('level = error');
+  });
+});
