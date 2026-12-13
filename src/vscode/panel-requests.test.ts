@@ -109,3 +109,10 @@ test('the Connection form is shown in the Logs view that requests go to', async 
   assert.deepEqual(shown, ['editor'], 'without focus nothing is shown');
   assert.equal(requests.take('panel').openConnectionForm, open, 'nothing named a view');
 });
+
+test('the Share panel opens in the panel with the next snapshot, once', async (t) => {
+  const controller = setup(t);
+  await controller.requests.openShare();
+  assert.equal(controller.snapshot({ type: 'snapshot', limit: 50 } as any).openShare, true);
+  assert.equal(controller.snapshot({ type: 'snapshot', limit: 50 } as any).openShare, undefined);
+});

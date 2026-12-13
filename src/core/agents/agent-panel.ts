@@ -1,0 +1,212 @@
+import type { OverviewAgentSession, OverviewAi } from '../../protocol/overview';
+
+// What the Agents view shows, worked out the same way in the page and in the editor: which sessions the
+// filter and the search let through, grouped by agent with each agent's token use, and the summary its
+// header shows while folded. Nothing here reads the DOM or the editor.
+
+/** What the Agents view hides and how it sorts; kept for the workspace. */
+export interface AgentFilter {
+  hiddenAgents: string[];
+  /** Only sessions active in the last ten minutes. */
+  activeOnly: boolean;
+  sort: 'recent' | 'tokens';
+}
+export const NO_FILTER: AgentFilter = { hiddenAgents: [], activeOnly: false, sort: 'recent' };
+
+/** A session is active when it did something in the last 10 minutes. */
+export const ACTIVE_MS = 10 * 60_000;
+/** The sessions listed under an agent before **N more**. */
+export const SESSIONS_PER_AGENT = 5;
+/** A plan limit is drawn in the warning colour from this percent, and as full from `LIMIT_FULL`. */
+export const LIMIT_WARN = 75;
+export const LIMIT_FULL = 90;
+
+/** A filter read back from storage or a message, with anything unknown dropped. */
+export function readFilter(value: unknown): AgentFilter {
+  const saved = value && typeof value === 'object' ? (value as Partial<AgentFilter>) : {};
+  return {
+    hiddenAgents: Array.isArray(saved.hiddenAgents)
+      ? saved.hiddenAgents.filter((item): item is string => typeof item === 'string')
+      : [],
+    activeOnly: saved.activeOnly === true,
+    sort: saved.sort === 'tokens' ? 'tokens' : 'recent',
+  };
+}
+
+/** Whether the filter hides anything; the sort is not a filter. */
+export const filtering = (filter: AgentFilter) => filter.hiddenAgents.length > 0 || filter.activeOnly;
+
+/** `128`, `1.2k`, `48k`, `3.9M`. */
+export function shortCount(n: number): string {
+  if (n < 1000) return String(Math.round(n));
+  return n < 1_000_000 ? `${(n / 1000).toFixed(n < 10_000 ? 1 : 0)}k` : `${(n / 1e6).toFixed(1)}M`;
+}
+
+/** How long from `from` to `to`, coarsely: now, 5m, 2h, 3d. */
+export function ageText(from: number, to: number): string {
+  const ms = Math.max(0, to - from);
+  if (ms < 60_000) return 'now';
+  if (ms < 3_600_000) return `${Math.floor(ms / 60_000)}m`;
+  if (ms < 86_400_000) return `${Math.floor(ms / 3_600_000)}h`;
+  return `${Math.floor(ms / 86_400_000)}d`;
+}
+
+/** When a session was last active, as people say it: now, 5m ago, yesterday. */
+export function lastActive(at: number, now: number): string {
+  const age = ageText(at, now);
+  if (age === 'now') return 'now';
+  const days = Math.floor(Math.max(0, now - at) / 86_400_000);
+  return days === 1 ? 'yesterday' : `${age} ago`;
+}
+
+/** A model as people say it: `claude-opus-4-5-20251101` is Opus 4.5; `gpt-5.1-codex` stays as it is. */
+export function modelText(model: string | undefined): string {
+  if (!model) return 'Unknown model';
+  const name = model.replace(/^claude-/, '').replace(/-\d{8}$/, '');
+  const family = /^(opus|sonnet|haiku|fable)-(\d+)(?:-(\d+))?$/.exec(name);
+  if (!family) return name;
+  return `${family[1]!.charAt(0).toUpperCase()}${family[1]!.slice(1)} ${family[2]}${family[3] ? `.${family[3]}` : ''}`;
+}
+
+/** The colour an agent's bars are drawn in: one of the editor's chart colours. */
+export function agentColor(agent: string): 'orange' | 'blue' | 'purple' | 'green' {
+  if (agent === 'Claude Code') return 'orange';
+  if (agent === 'Codex') return 'blue';
+  if (agent === 'Copilot') return 'purple';
+  return 'green';
+}
+
+export const sessionTotal = (session: OverviewAgentSession) => session.tokens.input + session.tokens.output;
+export const isActive = (session: OverviewAgentSession, now: number) =>
+  session.lastAt !== undefined && now - session.lastAt < ACTIVE_MS;
+
+/** Whether every word of the search is in the session's title, model, or agent. */
+export function matches(session: OverviewAgentSession, query: string): boolean {
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  if (words.length === 0) return true;
+  const text = [session.title, session.model ?? '', modelText(session.model), session.agent].join(' ').toLowerCase();
+  return words.every((word) => text.includes(word));
+}
+
+/** The sessions the filter and the search let through, in the filter's order. */
+export function shownSessions(ai: OverviewAi, filter: AgentFilter, now: number, query = ''): OverviewAgentSession[] {
+  const shown = ai.sessions.filter(
+    (session) =>
+      !filter.hiddenAgents.includes(session.agent) &&
+      (!filter.activeOnly || isActive(session, now)) &&
+      matches(session, query),
+  );
+  if (filter.sort === 'tokens') shown.sort((a, b) => sessionTotal(b) - sessionTotal(a));
+  else shown.sort((a, b) => (b.lastAt ?? 0) - (a.lastAt ?? 0));
+  return shown;
+}
+
+/** Every agent the view knows of: those with sessions, then those whose usage alone is read. */
+export function agentNames(ai: OverviewAi): string[] {
+  const names = new Set(ai.sessions.map((session) => session.agent));
+  if (ai.usage?.claude) names.add('Claude Code');
+  if (ai.usage?.codex) names.add('Codex');
+  return [...names];
+}
+
+export interface PanelLimit {
+  window: string;
+  /** Used, 0 to 100, rounded down. */
+  percent: number;
+  resetsAt: number;
+  level: 'ok' | 'warn' | 'full';
+}
+
+export interface PanelAgent {
+  name: string;
+  color: ReturnType<typeof agentColor>;
+  /** Today's use beside its name, such as `44M today · 99% cache`. */
+  today?: string;
+  limits: PanelLimit[];
+  sessions: OverviewAgentSession[];
+}
+
+export interface AgentPanel {
+  /** Sessions in all, and those shown. */
+  total: number;
+  shown: number;
+  /** One chip for each agent the view knows, with its sessions and whether the filter hides it. */
+  chips: { name: string; count: number; hidden: boolean }[];
+  /** Sessions active now, for the Active chip. */
+  active: number;
+  /** What the chips hide, such as `active only` or `Codex hidden`; empty when they hide nothing. */
+  hidden: string[];
+  /** The agents with something to show, the one active most recently first. */
+  agents: PanelAgent[];
+  /** The tokens of the largest session shown, which the bars are drawn against. */
+  largest: number;
+}
+
+/** What the Agents view shows for a filter and a search. */
+export function agentPanel(ai: OverviewAi, filter: AgentFilter, now: number, query = ''): AgentPanel {
+  const names = agentNames(ai);
+  const shown = shownSessions(ai, filter, now, query);
+  // The search box shows what it matches, so the line names only what the chips hide.
+  const hidden = [
+    ...(filter.activeOnly ? ['active only'] : []),
+    ...filter.hiddenAgents.filter((name) => names.includes(name)).map((name) => `${name} hidden`),
+  ];
+  const latest = (name: string) => Math.max(0, ...shown.filter((s) => s.agent === name).map((s) => s.lastAt ?? 0));
+  const agents: PanelAgent[] = [];
+  for (const name of names.filter((name) => !filter.hiddenAgents.includes(name))) {
+    const sessions = shown.filter((session) => session.agent === name);
+    const usage = agentUsage(ai, name);
+    // A search shows only the agents it matched; otherwise an agent shows while it has sessions or usage.
+    if (sessions.length === 0 && (query.trim() || !usage.today)) continue;
+    agents.push({ name, color: agentColor(name), ...usage, sessions });
+  }
+  agents.sort((a, b) => latest(b.name) - latest(a.name) || a.name.localeCompare(b.name));
+  return {
+    total: ai.sessions.length,
+    shown: shown.length,
+    chips: names.map((name) => ({
+      name,
+      count: ai.sessions.filter((session) => session.agent === name).length,
+      hidden: filter.hiddenAgents.includes(name),
+    })),
+    active: ai.sessions.filter((session) => isActive(session, now)).length,
+    hidden,
+    agents,
+    largest: shown.reduce((most, session) => Math.max(most, sessionTotal(session)), 0),
+  };
+}
+
+/** An agent's use of today and its plan limits, as the status bar reads them. */
+function agentUsage(ai: OverviewAi, name: string): Pick<PanelAgent, 'today' | 'limits'> {
+  if (name === 'Codex' && ai.usage?.codex) {
+    const { tokens, limits } = ai.usage.codex;
+    return {
+      today: `${shortCount(tokens)} today`,
+      limits: limits.map(({ window, usedPercent, resetsAt }) => ({
+        window,
+        percent: Math.min(100, Math.max(0, Math.floor(usedPercent))),
+        resetsAt,
+        level: usedPercent >= LIMIT_FULL ? 'full' : usedPercent >= LIMIT_WARN ? 'warn' : 'ok',
+      })),
+    };
+  }
+  if (name === 'Claude Code' && ai.usage?.claude) {
+    const { tokens, cachedShare } = ai.usage.claude;
+    return { today: `${shortCount(tokens)} today · ${Math.round(cachedShare * 100)}% cache`, limits: [] };
+  }
+  return { limits: [] };
+}
+
+/** What the Agents view's header says beside its name, even while folded: `2 sessions · 256k · sharing on`. */
+export function agentSummary(ai: OverviewAi, filter: AgentFilter, now: number): string {
+  const sessions = ai.sessionsEnabled ? shownSessions(ai, filter, now) : [];
+  const parts: string[] = [];
+  if (sessions.length > 0) {
+    const count = filtering(filter)
+      ? `${sessions.length} of ${ai.sessions.length} sessions`
+      : `${sessions.length} ${sessions.length === 1 ? 'session' : 'sessions'}`;
+    parts.push(count, shortCount(sessions.reduce((sum, session) => sum + sessionTotal(session), 0)));
+  }
+  parts.push(ai.sharing.active ? 'sharing on' : 'not sharing');
+  return parts.join(' · ');
+}

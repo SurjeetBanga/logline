@@ -29,6 +29,7 @@ export interface PanelRequest {
   openConnectionForm?: FormOpen;
   openFeedback?: FeedbackOpen;
   openAbout?: AboutInfo;
+  openShare?: boolean;
   /** The Logs view the request is for: another one's snapshot leaves it waiting. */
   target?: SurfaceId;
 }
@@ -113,6 +114,11 @@ export class PanelRequests {
   /** Open the About dialog in the Logs panel. */
   openAbout(info: AboutInfo): Promise<void> {
     this.pending.openAbout = this.aboutShown = info;
+    return this.focus();
+  }
+  /** Open the Share panel in the Logs panel, where sharing with agents is chosen. */
+  openShare(): Promise<void> {
+    this.pending.openShare = true;
     return this.focus();
   }
   /** Open a trace in the Logs panel. */

@@ -168,13 +168,13 @@ export class LogsController {
   /** The open Logs views, which requests from the editor go to. */
   surfaces?: LogsSurfaces;
   /** What the next snapshot carries to the Logs panel. */
-  private readonly requests = new PanelRequests(this);
+  readonly requests = new PanelRequests(this);
   readonly transfer = new LogTransfer(this.store, this.config, this.ingestion, this.state);
   readonly searches: SavedSearches;
   private readonly configSubscription: vscode.Disposable;
   private readonly sharingSubscriptions: vscode.Disposable[];
   /** Sharing with agents, and connecting them. */
-  private readonly sharing: AgentSharing;
+  readonly sharing: AgentSharing;
   /** The guide, its Get started steps, and the first-run welcome. */
   private readonly onboarding: OnboardingProgress;
   /** Agent sessions offered in the rail, and the inspector's actions on an agent's tool call. */
@@ -203,7 +203,9 @@ export class LogsController {
 
   constructor(
     context: Pick<vscode.ExtensionContext, 'globalState'> &
-      Partial<Pick<vscode.ExtensionContext, 'environmentVariableCollection' | 'secrets' | 'storageUri'>>,
+      Partial<
+        Pick<vscode.ExtensionContext, 'environmentVariableCollection' | 'secrets' | 'storageUri' | 'workspaceState'>
+      >,
   ) {
     this.onboarding = new OnboardingProgress(this, context.globalState);
     this.agentActions = new AgentSessionActions(this, context.globalState);
@@ -217,6 +219,7 @@ export class LogsController {
       context.globalState,
       () => this.disposing !== undefined,
       (enabled) => this.setCapture(enabled),
+      context.workspaceState,
     );
     this.remoteMetrics = new RemoteMetrics(this.metrics, this.state);
     this.connections = new ConnectionManager(
@@ -264,19 +267,9 @@ export class LogsController {
     };
     this.sharingSubscriptions = [];
     if (workspaceApi.onDidChangeWorkspaceFolders)
-      this.sharingSubscriptions.push(
-        workspaceApi.onDidChangeWorkspaceFolders(() => {
-          this.agentAccess.revoke();
-          this.notifications.send({ type: 'update' });
-        }),
-      );
+      this.sharingSubscriptions.push(workspaceApi.onDidChangeWorkspaceFolders(() => this.revokeChosenRuns()));
     if (workspaceApi.onDidGrantWorkspaceTrust)
-      this.sharingSubscriptions.push(
-        workspaceApi.onDidGrantWorkspaceTrust(() => {
-          this.agentAccess.revoke();
-          this.notifications.send({ type: 'update' });
-        }),
-      );
+      this.sharingSubscriptions.push(workspaceApi.onDidGrantWorkspaceTrust(() => this.revokeChosenRuns()));
     this.configSubscription = vscode.workspace.onDidChangeConfiguration((event) => {
       if (!event.affectsConfiguration('logline')) return;
       this.config.refresh();
@@ -331,6 +324,7 @@ export class LogsController {
       openConnectionForm,
       openFeedback,
       openAbout,
+      openShare,
     } = this.requests.take(surface);
     // The guide's first steps tick off from what was done; a search is remembered once it happens.
     const query = request.query?.trim() ?? '';
@@ -361,6 +355,7 @@ export class LogsController {
       ...(update ? { update } : {}),
       ...(openFeedback ? { openFeedback } : {}),
       ...(openAbout ? { openAbout } : {}),
+      ...(openShare ? { openShare } : {}),
       ...snapshot,
       ...(applyQuery !== undefined ? { applyQuery } : {}),
       ...(openView ? { openView } : {}),
@@ -760,6 +755,16 @@ export class LogsController {
       const tests = fixed.length === 1 ? '1 test' : `${fixed.length.toLocaleString()} tests`;
       vscode.window.setStatusBarMessage?.(`$(check) ${tests} fixed since the last ${command}`, 10_000);
     }
+  }
+  /**
+   * A workspace that changed folders or became trusted stops sharing runs chosen before it. Sharing everything
+   * goes on: it covers what this window captures, whatever the folders.
+   */
+  private revokeChosenRuns(): void {
+    const status = this.agentAccess.status();
+    if (!status.active || status.scope === 'all') return;
+    this.agentAccess.revoke();
+    this.notifications.send({ type: 'update' });
   }
   private async shutdown(): Promise<void> {
     clearTimeout(this.searchSettle);

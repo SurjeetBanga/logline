@@ -60,13 +60,13 @@ test('sharing from an event that is gone, or choosing no runs, shares nothing', 
   assert.equal(controller.agentAccess.status().active, false);
 });
 
-test('without Copilot, the sharing notice offers no Ask Copilot button', async (t) => {
+test('sharing chosen runs says nothing: the Agents view shows it', async (t) => {
   const controller = setup(t);
   controller.store.add({ level: 'info', id: 1, serverId: 'api', sessionId: 'a', message: 'first' });
   fake.prompts.pick = (items) => items;
   await controller.shareWithAgent(undefined, undefined, undefined, true);
   assert.equal(controller.agentAccess.status().active, true);
-  assert.match(notices.at(-1)!, /^Logline: The selected command runs are now shared with agents/);
+  assert.ok(!notices.some((notice) => /now shared with agents/.test(notice)));
   assert.deepEqual(fake.messages.buttons, []);
 });
 

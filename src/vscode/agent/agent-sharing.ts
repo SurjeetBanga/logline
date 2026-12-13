@@ -26,6 +26,8 @@ const SHARE_ALL_CONFIRMED_KEY = 'logline.shareAllLogsConfirmed.v1';
  * workspace cannot turn it on.
  */
 export const SHARE_ON_START_KEY = 'logline.shareOnStart.v1';
+/** Set while this workspace shares everything, so a reloaded window shares again until Stop sharing. */
+export const WORKSPACE_SHARE_KEY = 'logline.workspaceSharesAll.v1';
 
 /** What sharing reads from the window when it is asked: the bridge and usage are attached after the window starts. */
 export interface SharingHost {
@@ -54,6 +56,8 @@ export class AgentSharing {
     private readonly disposing: () => boolean,
     /** Set this window's terminal capture apart from a setting that could not be saved. */
     private readonly setCapture: (enabled: boolean) => void,
+    /** Where this workspace remembers that it shares everything. */
+    private readonly workspaceState?: vscode.Memento,
   ) {}
 
   private agentSetupCache?: { at: number; connected: string[] };
@@ -100,12 +104,18 @@ export class AgentSharing {
     const status = this.host.agentAccess.status();
     return status.active && status.scope === 'all';
   }
-  /** Whether this profile agreed to share every window's logs from its start. */
+  /** Whether this profile agreed to share every window's logs from its start, or this workspace shared them last. */
   private sharesOnStart(): boolean {
     return (
-      this.globalState.get<boolean>(SHARE_ON_START_KEY, false) &&
+      (this.globalState.get<boolean>(SHARE_ON_START_KEY, false) ||
+        this.workspaceState?.get<boolean>(WORKSPACE_SHARE_KEY, false) === true) &&
       this.globalState.get<boolean>(SHARE_ALL_CONFIRMED_KEY, false)
     );
+  }
+  /** Remember, or forget, that this workspace shares everything. */
+  private rememberShareAll(on: boolean): void {
+    if (!this.workspaceState || this.workspaceState.get<boolean>(WORKSPACE_SHARE_KEY, false) === on) return;
+    void Promise.resolve(this.workspaceState.update(WORKSPACE_SHARE_KEY, on || undefined)).catch(() => undefined);
   }
   /**
    * The one-step setup: capture terminals, share everything captured, in this
@@ -138,6 +148,7 @@ export class AgentSharing {
         this.host.agentAccess.shareAll();
         this.countShare('all');
       }
+      this.rememberShareAll(true);
       await this.globalState.update(SHARE_ON_START_KEY, true);
     }
     this.host.notifications.send({ type: 'update' });
@@ -211,8 +222,8 @@ export class AgentSharing {
       if (!chooseRuns) {
         this.host.agentAccess.shareAll();
         this.countShare('all');
+        this.rememberShareAll(true);
         this.host.notifications.send({ type: 'update' });
-        this.notifySharing('all');
         return;
       }
     }
@@ -281,22 +292,8 @@ export class AgentSharing {
       );
       return;
     }
+    this.rememberShareAll(false);
     this.host.notifications.send({ type: 'update' });
-    this.notifySharing('selected');
-  }
-  private notifySharing(scope: 'all' | 'selected'): void {
-    const message =
-      scope === 'all'
-        ? 'Logline: Existing and new captured logs are now shared with agents in this window: Copilot, and Claude Code, Codex, or other MCP clients you connected.'
-        : 'Logline: The selected command runs are now shared with agents in this window: Copilot, and Claude Code, Codex, or other MCP clients you connected.';
-    // Without Copilot, the agent is in another chat; there is nothing to open here.
-    if (!copilotAvailable()) {
-      void vscode.window.showInformationMessage(message);
-      return;
-    }
-    void vscode.window.showInformationMessage(message, 'Ask Copilot').then((action) => {
-      if (action === 'Ask Copilot') void this.askCopilot();
-    });
   }
   private countShare(how: 'all' | 'runs' | 'event'): void {
     const sources = this.host.agentAccess.status().sources;
@@ -312,6 +309,7 @@ export class AgentSharing {
     // Stop sharing also ends sharing from the start of later windows.
     if (this.globalState.get<boolean>(SHARE_ON_START_KEY, false))
       void Promise.resolve(this.globalState.update(SHARE_ON_START_KEY, undefined)).catch(() => undefined);
+    this.rememberShareAll(false);
     this.host.agentAccess.revoke();
     this.host.notifications.send({ type: 'update' });
   }

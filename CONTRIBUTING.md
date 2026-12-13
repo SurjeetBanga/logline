@@ -21,7 +21,7 @@ Press **F5** and choose **Run Logline** to start an Extension Development Host w
 
 [ARCHITECTURE.md](ARCHITECTURE.md) describes the layers, who owns what state, and how the host and the webview talk. The layer rules are enforced: `src/architecture.test.ts` fails when, for example, code in `src/core` imports `vscode`. It also fails when a source file grows past 800 lines: split it into modules instead of raising the limit.
 
-The webview's source is `src/webview/`. `npm run compile` bundles the Logs panel into `media/viewer.js` and the side bar's Overview (`src/webview/overview/`) into `media/overview.js`, both committed: rebuild and commit it with your change. CI fails if it is out of date.
+The webview's source is `src/webview/`. `npm run compile` bundles the Logs panel into `media/viewer.js` and the side bar's **Agents** view into `media/agents.js`, which are committed: rebuild and commit them with your change. The side bar's **Run** and **Needs attention** views are native trees (`src/vscode/overview/`) with no webview page. CI fails if it is out of date.
 
 A failure in the panel's own script is reported in usage data with the line and column in `media/viewer.js` where it was thrown. To find its source, check out the version that reported it and run `node scripts/build.mjs --locate <line>:<column>`, which prints the file, line, and column in `src/` without writing anything.
 

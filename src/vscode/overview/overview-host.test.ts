@@ -23,6 +23,7 @@ function controller() {
     stopSharing: record('stopSharing'),
     toggleTerminalCapture: record('toggleTerminalCapture', Promise.resolve()),
     setUpForAgent: record('setUpForAgent', Promise.resolve()),
+    requests: { openShare: record('openShare', Promise.resolve()) },
     showSource: record('showSource', Promise.resolve()),
     showQuery: record('showQuery', Promise.resolve()),
     showTrace: record('showTrace', Promise.resolve()),
@@ -61,6 +62,7 @@ test('each button runs its command or controller call', async () => {
     'setUpForAgent',
     // Show all opens Analyze on the app's errors, each group with its own Fix.
     'showQuery:level:>=error -serverId:agent:*:analysis',
+    'openShare',
   ]);
 });
 
@@ -391,4 +393,26 @@ test('the overview lists the requests the store took, and showRequest opens a li
   } finally {
     await real.dispose();
   }
+});
+
+test('agentUsage carries only the agents whose usage is read, once they used something', () => {
+  const { agentUsage } = require('./overview-host') as typeof import('./overview-host');
+  const limit = { window: '5h', usedPercent: 40, resetsAt: 9, asOf: 1 };
+  const usage = (codexOn: boolean, claudeOn: boolean, tokens = 100) => ({
+    latest: () => ({
+      codex: { tokens, limits: tokens ? [limit] : [] },
+      claude: { tokens, cachedShare: 0.5 },
+      codexOn,
+      claudeOn,
+    }),
+    onDidRead: () => ({ dispose() {} }),
+  });
+  assert.equal(agentUsage(undefined), undefined);
+  assert.deepEqual(agentUsage(usage(true, true)), {
+    codex: { tokens: 100, limits: [{ window: '5h', usedPercent: 40, resetsAt: 9 }] },
+    claude: { tokens: 100, cachedShare: 0.5 },
+  });
+  assert.deepEqual(agentUsage(usage(false, true)), { claude: { tokens: 100, cachedShare: 0.5 } });
+  assert.equal(agentUsage(usage(true, true, 0)), undefined, 'nothing used yet');
+  assert.equal(agentUsage(usage(false, false)), undefined);
 });

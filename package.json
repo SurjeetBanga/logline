@@ -103,10 +103,23 @@
     "views": {
       "logline-overview": [
         {
-          "type": "webview",
-          "id": "logline.overview",
-          "name": "Overview",
+          "type": "tree",
+          "id": "logline.run",
+          "name": "Run",
           "icon": "media/logline.svg"
+        },
+        {
+          "type": "tree",
+          "id": "logline.attention",
+          "name": "Needs attention",
+          "icon": "media/logline.svg"
+        },
+        {
+          "type": "webview",
+          "id": "logline.agents",
+          "name": "Agents",
+          "icon": "media/logline.svg",
+          "visibility": "collapsed"
         }
       ],
       "logline": [
@@ -466,6 +479,89 @@
         "command": "logline.reloadAgentSessions",
         "title": "Reload Agent Sessions",
         "category": "Logline"
+      },
+      {
+        "command": "logline.overview.choose",
+        "title": "Show",
+        "category": "Logline"
+      },
+      {
+        "command": "logline.overview.openUrl",
+        "title": "Open in Browser",
+        "category": "Logline",
+        "icon": "$(link-external)"
+      },
+      {
+        "command": "logline.overview.restart",
+        "title": "Restart",
+        "category": "Logline",
+        "icon": "$(debug-restart)"
+      },
+      {
+        "command": "logline.overview.rerun",
+        "title": "Run Again",
+        "category": "Logline",
+        "icon": "$(debug-rerun)"
+      },
+      {
+        "command": "logline.overview.stop",
+        "title": "Stop",
+        "category": "Logline",
+        "icon": "$(debug-stop)"
+      },
+      {
+        "command": "logline.overview.fix",
+        "title": "Fix with an Agent",
+        "category": "Logline",
+        "icon": "$(sparkle)"
+      },
+      {
+        "command": "logline.overview.trace",
+        "title": "Show Trace",
+        "category": "Logline",
+        "icon": "$(debug-alt)"
+      },
+      {
+        "command": "logline.overview.review",
+        "title": "Review Changes",
+        "category": "Logline",
+        "icon": "$(git-compare)"
+      },
+      {
+        "command": "logline.overview.sendBack",
+        "title": "Send Back to the Agent",
+        "category": "Logline",
+        "icon": "$(reply)"
+      },
+      {
+        "command": "logline.overview.dismiss",
+        "title": "Dismiss",
+        "category": "Logline",
+        "icon": "$(close)"
+      },
+      {
+        "command": "logline.overview.share",
+        "title": "Share with Agent",
+        "category": "Logline",
+        "icon": "$(broadcast)"
+      },
+      {
+        "command": "logline.overview.stopSharing",
+        "title": "Stop Sharing",
+        "category": "Logline",
+        "icon": "$(circle-slash)"
+      },
+      {
+        "command": "logline.overview.run",
+        "title": "Run…",
+        "category": "Logline",
+        "icon": "$(play)"
+      },
+      {
+        "command": "logline.overview.showErrors",
+        "title": "Show All Errors in Analyze",
+        "category": "Logline",
+        "icon": "$(list-unordered)"
       }
     ],
     "keybindings": [
@@ -479,9 +575,24 @@
     "menus": {
       "view/title": [
         {
+          "command": "logline.overview.run",
+          "when": "view == logline.run",
+          "group": "navigation@1"
+        },
+        {
           "command": "logline.showLogs",
-          "when": "view == logline.overview",
-          "group": "navigation"
+          "when": "view == logline.run",
+          "group": "navigation@2"
+        },
+        {
+          "command": "logline.overview.showErrors",
+          "when": "view == logline.attention",
+          "group": "navigation@1"
+        },
+        {
+          "command": "logline.showStatus",
+          "when": "view == logline.attention",
+          "group": "more@1"
         }
       ],
       "scm/title": [
@@ -527,6 +638,62 @@
         {
           "command": "logline.breakOnRuntimeError",
           "when": "false"
+        },
+        {
+          "command": "logline.overview.choose",
+          "when": "false"
+        },
+        {
+          "command": "logline.overview.openUrl",
+          "when": "false"
+        },
+        {
+          "command": "logline.overview.restart",
+          "when": "false"
+        },
+        {
+          "command": "logline.overview.rerun",
+          "when": "false"
+        },
+        {
+          "command": "logline.overview.stop",
+          "when": "false"
+        },
+        {
+          "command": "logline.overview.fix",
+          "when": "false"
+        },
+        {
+          "command": "logline.overview.trace",
+          "when": "false"
+        },
+        {
+          "command": "logline.overview.review",
+          "when": "false"
+        },
+        {
+          "command": "logline.overview.sendBack",
+          "when": "false"
+        },
+        {
+          "command": "logline.overview.dismiss",
+          "when": "false"
+        },
+        {
+          "command": "logline.overview.share",
+          "when": "false"
+        },
+        {
+          "command": "logline.overview.stopSharing",
+          "when": "false"
+        },
+        {
+          "command": "logline.overview.run",
+          "when": "false"
+        },
+        {
+          "command": "logline.overview.showErrors",
+          "when": "false"
         }
       ],
       "explorer/context": [
@@ -560,6 +727,63 @@
         {
           "command": "logline.captureThisTerminal",
           "group": "navigation@90"
+        }
+      ],
+      "view/item/context": [
+        {
+          "command": "logline.overview.openUrl",
+          "when": "view =~ /^logline\\.(run|attention|agents)$/ && viewItem =~ /\\ba:openUrl\\b/",
+          "group": "inline@1"
+        },
+        {
+          "command": "logline.overview.fix",
+          "when": "view =~ /^logline\\.(run|attention|agents)$/ && viewItem =~ /\\ba:fix\\b/",
+          "group": "inline@2"
+        },
+        {
+          "command": "logline.overview.trace",
+          "when": "view =~ /^logline\\.(run|attention|agents)$/ && viewItem =~ /\\ba:trace\\b/",
+          "group": "inline@3"
+        },
+        {
+          "command": "logline.overview.review",
+          "when": "view =~ /^logline\\.(run|attention|agents)$/ && viewItem =~ /\\ba:review\\b/",
+          "group": "inline@4"
+        },
+        {
+          "command": "logline.overview.sendBack",
+          "when": "view =~ /^logline\\.(run|attention|agents)$/ && viewItem =~ /\\ba:sendBack\\b/",
+          "group": "inline@5"
+        },
+        {
+          "command": "logline.overview.share",
+          "when": "view =~ /^logline\\.(run|attention|agents)$/ && viewItem =~ /\\ba:share\\b/",
+          "group": "inline@6"
+        },
+        {
+          "command": "logline.overview.stopSharing",
+          "when": "view =~ /^logline\\.(run|attention|agents)$/ && viewItem =~ /\\ba:stopSharing\\b/",
+          "group": "inline@7"
+        },
+        {
+          "command": "logline.overview.restart",
+          "when": "view =~ /^logline\\.(run|attention|agents)$/ && viewItem =~ /\\ba:restart\\b/",
+          "group": "inline@8"
+        },
+        {
+          "command": "logline.overview.rerun",
+          "when": "view =~ /^logline\\.(run|attention|agents)$/ && viewItem =~ /\\ba:rerun\\b/",
+          "group": "inline@9"
+        },
+        {
+          "command": "logline.overview.stop",
+          "when": "view =~ /^logline\\.(run|attention|agents)$/ && viewItem =~ /\\ba:stop\\b/",
+          "group": "inline@10"
+        },
+        {
+          "command": "logline.overview.dismiss",
+          "when": "view =~ /^logline\\.(run|attention|agents)$/ && viewItem =~ /\\ba:dismiss\\b/",
+          "group": "inline@11"
         }
       ]
     },
@@ -1898,7 +2122,17 @@
           "fontCharacter": "\\E915"
         }
       }
-    }
+    },
+    "viewsWelcome": [
+      {
+        "view": "logline.run",
+        "contents": "Nothing captured yet. Logline gathers logs from terminals, files, and debug sessions in one place.\n[Capture my terminals](command:logline.enableTerminalCapture)\n[Open a log file…](command:logline.followFile)\n[Set up for my agent](command:logline.setUpForAgent)"
+      },
+      {
+        "view": "logline.attention",
+        "contents": "Errors, failing requests, and fixes handed to an agent show here."
+      }
+    ]
   },
   "scripts": {
     "vscode:uninstall": "node ./out/uninstall.js",

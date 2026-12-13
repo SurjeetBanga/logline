@@ -52,6 +52,15 @@ export interface OverviewAi {
   sharing: { active: boolean; sources: number };
   /** MCP clients, such as Claude Code, that read shared logs recently. */
   agents: string[];
+  /** Whether an agent such as Claude Code or Codex is set up to read shared logs; unknown when left out. */
+  connected?: boolean;
+  /** Today's usage the status bar reads, for each agent whose reading is on. */
+  usage?: {
+    /** Codex's tokens of today and its plan limits that have not reset, shortest first. */
+    codex?: { tokens: number; limits: { window: string; usedPercent: number; resetsAt: number }[] };
+    /** Claude Code's tokens of today, and the share of its input read from the prompt cache, 0 to 1. */
+    claude?: { tokens: number; cachedShare: number };
+  };
 }
 
 /** One group of retained errors, as Analyze groups them. */
@@ -196,6 +205,7 @@ export const OVERVIEW_COMMANDS = [
   'showAgentSessions',
   'showErrors',
   'pickRunnable',
+  'openShare',
 ] as const;
 export type OverviewCommand = (typeof OVERVIEW_COMMANDS)[number];
 

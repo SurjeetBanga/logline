@@ -480,6 +480,7 @@ export function createViewer(api: WebviewApi) {
     if (openFeedback) scope.frame(() => feedback.open(openFeedback));
     const openAbout = data.openAbout;
     if (openAbout) scope.frame(() => about.open(openAbout));
+    if (data.openShare) scope.frame(() => sharePanel.open());
     // The guide's Show me: point at the control once this snapshot is on screen.
     const reveal = data.reveal;
     if (reveal) scope.frame(() => viewUsage.via('guide', () => revealControl(reveal.target, reveal.fallback)));

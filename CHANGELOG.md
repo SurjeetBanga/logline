@@ -2,6 +2,15 @@
 
 All notable changes to Logline are documented in this file.
 
+## Unreleased
+
+### Changes
+
+- **The side bar is three views**: the Overview page is replaced by **Run** and **Needs attention**, native VS Code views, and **Agents**, in the Logline Activity Bar container, so each can be collapsed, resized, or moved like any VS Code view. **Run** has one line per run, with a dot while it runs, a cross when it failed, or a check when it is done, its local address or how it ended, and its error count, with **Open in Browser**, **Restart** or **Run Again**, and **Stop** on hover; before anything has run it offers what the workspace can run. **Needs attention** lists fixes handed to an agent (**Fixing**, **Fixed**, **Not fixed**), the three largest error groups with **Fix**, failing requests, parts of Logline that need attention, and memory once the logs use 80% of the limit, or says **Nothing needs you**. **Agents** is folded by default, with its summary in its header. The Sources list, Requests list, and Capture & usage are gone from the side bar: use the Logs panel's **Sources** rail and **Analyze** → **Requests**.
+
+- **Sharing with agents is quieter and lasts**: sharing no longer shows a notice; the **Agents** view shows it. Once you share everything in a workspace, a reloaded or reopened window of it shares again from its start until you choose **Stop sharing**. Adding or removing workspace folders, or trusting the workspace, no longer stops it (a share of chosen runs still ends).
+- **A fuller Agents view**: a search across the view matches session titles, models, and agents as you type, with the matches marked. Chips keep only **Active** sessions (those working in the last 10 minutes) or hide an agent, and **Recent** or **Most tokens** sorts them; the chips and sort are remembered for the workspace, and a line says what they hide, with **Clear**. Each agent shows today's tokens (Claude Code with the share read from cache) and, for Codex, a bar for each plan limit with the percent used and when it resets, yellow from 75% and red from 90%. Each session shows its title and tokens, then its model, such as `Opus 4.5`, when it was last active, and a bar of its tokens against the largest session in the agent's colour, with a green dot while active; up to five per agent, then **Show N more**. Choosing a session shows its run in the Logs panel. The sharing line opens the Logs panel's **Share** panel, **Set up** shows only while no agent is set up, and **All sessions in Logs** ends the list; the view's title has no buttons of its own.
+
 ## 1.26.1 — 2026-12-08
 
 ### Changes

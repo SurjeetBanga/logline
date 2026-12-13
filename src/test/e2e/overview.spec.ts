@@ -3,28 +3,27 @@ import { join } from 'node:path';
 import type { Frame, Page } from '@playwright/test';
 import { expect, test } from './vscode';
 
-// The Logline overview in the Activity Bar, in a real VS Code: it lists the source a command created with its
-// retained count, and clicking the source opens the Logs panel on that source's rows.
+// The Logline views in the Activity Bar, in a real VS Code: Run lists a run and opens its logs, Run starts a
+// package.json script, Needs attention lists a failing request and an error, and Fix follows the error to Fixed.
 
 const LINES = [
   { level: 'info', message: 'overview e2e started' },
   { level: 'warn', message: 'overview e2e slow query' },
 ];
 
-/** The webview page that has an element matching `selector`: both views are webviews with the same extension id. */
-async function pageWith(window: Page, selector: string): Promise<Frame> {
+/** The Logs panel's page, once it is open. */
+async function logsPage(window: Page): Promise<Frame> {
   let found: Frame | undefined;
   await expect
     .poll(
       async () => {
         for (const frame of window.frames()) {
           if (frame === window.mainFrame() || !frame.url().startsWith('vscode-webview://')) continue;
-          if (
-            (await frame
-              .locator(selector)
-              .count()
-              .catch(() => 0)) > 0
-          ) {
+          const count = await frame
+            .locator('dialog, [role="region"][aria-label="Log events"]')
+            .count()
+            .catch(() => 0);
+          if (count > 0) {
             found = frame;
             return true;
           }
@@ -37,18 +36,33 @@ async function pageWith(window: Page, selector: string): Promise<Frame> {
   return found as Frame;
 }
 
-test('clicking a source in the overview opens the Logs panel on its rows', async ({ vscode }) => {
+/** Dismiss the Logs panel's first-run welcome. */
+async function explore(logsFrame: Frame): Promise<void> {
+  const welcome = logsFrame.getByRole('dialog', { name: 'Welcome to Logline' });
+  await expect(welcome).toBeVisible({ timeout: 30_000 });
+  await welcome.getByRole('button', { name: /Explore on my own/ }).click();
+  await expect(welcome).toBeHidden();
+}
+
+/** A row of the Logline views, by the start of its label. */
+const row = (window: Page, label: RegExp) => window.getByRole('treeitem', { name: label });
+
+/** An action of a row, which shows where the pointer is. */
+async function action(window: Page, label: RegExp, name: string) {
+  const target = row(window, label);
+  await target.hover();
+  return target.getByRole('button', { name, exact: true });
+}
+
+test('a run in the Run view opens the Logs panel on its rows', async ({ vscode }) => {
   const { window } = vscode;
   await writeFile(
     join(vscode.workspace, 'emit.js'),
     LINES.map((line) => `console.log(${JSON.stringify(JSON.stringify(line))});`).join('\n'),
   );
   await vscode.runCommand('Logline: Show Logs');
-  const logsFrame = await pageWith(window, 'dialog, [role="region"][aria-label="Log events"]');
-  const welcome = logsFrame.getByRole('dialog', { name: 'Welcome to Logline' });
-  await expect(welcome).toBeVisible({ timeout: 30_000 });
-  await welcome.getByRole('button', { name: /Explore on my own/ }).click();
-  await expect(welcome).toBeHidden();
+  const logsFrame = await logsPage(window);
+  await explore(logsFrame);
 
   await vscode.runCommand('Logline: Run Command');
   const input = window.getByRole('textbox', { name: /Run server in Logs/ });
@@ -59,19 +73,16 @@ test('clicking a source in the overview opens the Logs panel on its rows', async
     await expect(events.getByRole('row').filter({ hasText: line.message })).toBeVisible({ timeout: 30_000 });
 
   await vscode.runCommand('View: Show Logline');
-  const overview = await pageWith(window, '[data-key^="source:"]');
-  const source = overview.locator('[data-key^="source:"]').first();
-  await expect(source).toBeVisible();
-  const count = source.locator('.count');
-  await expect(count).toHaveText(/^[1-9]\d*[kM]?$/);
-
-  await source.click();
-  // The Logs panel shows the source's rows.
+  const run = row(window, /emit\.js/);
+  await expect(run).toBeVisible({ timeout: 15_000 });
+  await expect(row(window, /^1 source in Logs/)).toBeVisible();
+  await run.click();
+  // The Logs panel shows the run's rows.
   for (const line of LINES)
     await expect(events.getByRole('row').filter({ hasText: line.message })).toBeVisible({ timeout: 15_000 });
 });
 
-test('Run in the overview starts a package.json script with its logs captured, and Requests lists what it served', async ({
+test('Run starts a package.json script with its logs captured, and Needs attention lists what failed', async ({
   vscode,
 }) => {
   const { window } = vscode;
@@ -79,7 +90,7 @@ test('Run in the overview starts a package.json script with its logs captured, a
     join(vscode.workspace, 'emit.js'),
     [
       ...LINES.map((line) => `console.log(${JSON.stringify(JSON.stringify(line))});`),
-      // An access line, as a dev server prints one, for the Requests section.
+      // An access line, as a dev server prints one: a failing request.
       `console.log('GET /orders/123 500 1.2s');`,
     ].join('\n'),
   );
@@ -88,38 +99,29 @@ test('Run in the overview starts a package.json script with its logs captured, a
     JSON.stringify({ name: 'e2e', private: true, scripts: { emit: 'node emit.js', build: 'node -e 0' } }),
   );
   await vscode.runCommand('View: Show Logline');
-  // Before anything is captured, the overview offers the workspace's scripts, the likeliest first.
-  const overview = await pageWith(window, '[data-key="first:run"]');
-  const primary = overview.locator('[data-key="first:run"]');
-  await expect(primary).toHaveText(/Run npm run (emit|build)/);
-  await expect(overview.getByText('node emit.js')).toBeVisible();
-  await overview.locator('[data-key$=":emit"][data-key^="runnable:"]').click();
+  // Before anything is captured, Run offers the workspace's scripts and ways to capture.
+  await expect(row(window, /^emit/)).toBeVisible({ timeout: 30_000 });
+  await expect(row(window, /^build/)).toBeVisible();
+  await expect(row(window, /^Capture my terminals/)).toBeVisible();
+  await row(window, /^emit/).click();
 
   // The script runs through Logline's runner, and the Logs panel opens on its rows.
-  const logsFrame = await pageWith(window, 'dialog, [role="region"][aria-label="Log events"]');
-  const welcome = logsFrame.getByRole('dialog', { name: 'Welcome to Logline' });
-  await expect(welcome).toBeVisible({ timeout: 30_000 });
-  await welcome.getByRole('button', { name: /Explore on my own/ }).click();
+  const logsFrame = await logsPage(window);
+  await explore(logsFrame);
   const events = logsFrame.getByRole('region', { name: 'Log events' });
   for (const line of LINES)
     await expect(events.getByRole('row').filter({ hasText: line.message })).toBeVisible({ timeout: 30_000 });
 
-  // The Run section lists the run once it ended, with a way to run it again.
+  // Run lists the run once it ended, with a way to run it again.
   await vscode.runCommand('View: Show Logline');
-  const run = overview.locator('#section-run');
-  await expect(run.getByText(/exited 0/)).toBeVisible({ timeout: 30_000 });
-  await expect(run.getByRole('button', { name: 'Rerun npm run emit' })).toBeVisible();
+  await expect(row(window, /^npm run emit.*done/)).toBeVisible({ timeout: 30_000 });
+  await expect(await action(window, /^npm run emit/, 'Run Again')).toBeVisible();
 
-  // The Requests section lists the request the script logged, grouped, with its status and duration.
-  const requests = overview.locator('#section-requests');
-  const request = requests.locator('[data-key="request:GET /orders/*"]');
-  await expect(request).toContainText('500');
-  await expect(request).toContainText('1.2s');
-  await requests.getByRole('button', { name: /^Failed/ }).click();
-  await expect(request).toBeVisible();
+  // Needs attention lists the failing request, grouped, with its status.
+  await expect(row(window, /^GET \/orders\/\* fails.*500/)).toBeVisible({ timeout: 15_000 });
 });
 
-test('Fix in the overview follows an error to Fixed once the code is changed on disk', async ({ vscode }) => {
+test('Fix in Needs attention follows an error to Fixed once the code is changed on disk', async ({ vscode }) => {
   const { window, workspace } = vscode;
   await writeFile(join(workspace, 'math.js'), 'module.exports = { add: (a, b) => a - b };\n');
   await writeFile(
@@ -137,39 +139,87 @@ test('Fix in the overview follows an error to Fixed once the code is changed on 
     JSON.stringify({ name: 'e2e-fix', private: true, scripts: { test: 'node test.js' } }),
   );
   await vscode.runCommand('View: Show Logline');
-  const overview = await pageWith(window, '[data-key$=":test"][data-key^="runnable:"]');
-  await overview.locator('[data-key$=":test"][data-key^="runnable:"]').click();
-  const logsFrame = await pageWith(window, 'dialog, [role="region"][aria-label="Log events"]');
-  const welcome = logsFrame.getByRole('dialog', { name: 'Welcome to Logline' });
-  await expect(welcome).toBeVisible({ timeout: 30_000 });
-  await welcome.getByRole('button', { name: /Explore on my own/ }).click();
+  await expect(row(window, /^test/)).toBeVisible({ timeout: 30_000 });
+  await row(window, /^test/).click();
+  const logsFrame = await logsPage(window);
+  await explore(logsFrame);
 
   // The failed test's error is listed, and Fix hands it over: with no agent connected, its prompt is copied.
   await vscode.runCommand('View: Show Logline');
-  const errors = overview.locator('#section-errors');
-  const fix = errors.getByRole('button', { name: /^Fix AssertionError/ });
-  await expect(fix).toBeVisible({ timeout: 30_000 });
+  const error = /^AssertionError/;
+  await expect(row(window, error)).toBeVisible({ timeout: 30_000 });
 
-  // Show all opens Analyze on every error group, each with its own Fix.
-  await overview.getByRole('button', { name: 'Show all', exact: true }).click();
+  // Show All Errors opens Analyze on every error group, each with its own Fix. A view's title buttons show while the
+  // pointer is over its header.
+  await window
+    .locator('.pane-header')
+    .filter({ hasText: /^Needs attention/i })
+    .hover();
+  await window.getByRole('button', { name: 'Show All Errors in Analyze' }).click();
   await expect(logsFrame.getByRole('tab', { name: 'Analyze' })).toHaveAttribute('aria-selected', 'true');
   await expect(logsFrame.getByRole('button', { name: /^Fix AssertionError.* with an agent$/ })).toBeVisible({
     timeout: 30_000,
   });
   await vscode.runCommand('View: Show Logline');
-  await fix.click();
+  await (await action(window, error, 'Fix with an Agent')).click();
   // Copilot may be offered too; the prompt is copied for another agent.
   const copy = window.getByRole('option', { name: /Copy prompt for another agent/ });
-  if (await copy.isVisible({ timeout: 5_000 }).catch(() => false)) await copy.click();
-  const row = errors.locator('.fix');
-  await expect(row).toContainText('waiting for changes', { timeout: 30_000 });
+  // The picker opens a moment after the click; without it, the prompt was copied straight away.
+  if (
+    await copy
+      .waitFor({ state: 'visible', timeout: 5_000 })
+      .then(() => true)
+      .catch(() => false)
+  )
+    await copy.click();
+  await expect(row(window, /^Fixing: AssertionError/)).toBeVisible({ timeout: 30_000 });
 
   // The agent writes its fix to disk, as Claude Code and Codex do, without the editor saving it. Logline runs the
-  // test again once the writes stop, and the row ends at Fixed rather than spinning.
+  // test again once the writes stop, and the row ends at Fixed.
   // An agent reads and thinks before it writes; the file is written a moment after the handoff.
   await window.waitForTimeout(2_000);
   await writeFile(join(workspace, 'math.js'), 'module.exports = { add: (a, b) => a + b };\n');
-  await expect(row).toContainText('1 file changed', { timeout: 20_000 });
-  await expect(row).toContainText(/Fixed · not seen in \d+ events?, no other errors/, { timeout: 45_000 });
-  await expect(row.locator('.spinner')).toHaveCount(0);
+  await expect(row(window, /^Fixed: AssertionError.*not seen in \d+ events?, no other errors/)).toBeVisible({
+    timeout: 45_000,
+  });
+});
+
+test('Agents is a page of its own: it says whether logs are shared, with its summary in the header', async ({
+  vscode,
+}) => {
+  const { window } = vscode;
+  await vscode.runCommand('View: Show Logline');
+  const header = window.locator('.pane-header').filter({ hasText: /^Agents/i });
+  await expect(header).toBeVisible({ timeout: 15_000 });
+  if ((await header.getAttribute('aria-expanded')) !== 'true') await header.click();
+  // The page is a webview: find its frame by what it says.
+  let page: Frame | undefined;
+  await expect
+    .poll(
+      async () => {
+        for (const frame of window.frames()) {
+          if (!frame.url().startsWith('vscode-webview://')) continue;
+          if (
+            (await frame
+              .getByText('Not sharing')
+              .count()
+              .catch(() => 0)) > 0
+          )
+            page = frame;
+        }
+        return page !== undefined;
+      },
+      { timeout: 30_000 },
+    )
+    .toBe(true);
+  await expect(page!.getByRole('button', { name: 'Share', exact: true })).toBeVisible();
+  await expect(header).toContainText('not sharing');
+
+  // The sharing line opens the Logs panel's Share panel, where sharing is chosen.
+  await page!.getByRole('button', { name: /Not sharing/ }).click();
+  const logsFrame = await logsPage(window);
+  await explore(logsFrame);
+  await page!.getByRole('button', { name: /Not sharing/ }).click();
+  await expect(logsFrame.locator('#sharePanel')).toBeVisible({ timeout: 15_000 });
+  await expect(logsFrame.getByRole('button', { name: 'Start sharing' })).toBeVisible();
 });

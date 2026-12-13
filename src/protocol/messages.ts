@@ -282,6 +282,8 @@ export interface Snapshot extends Stats {
   openFeedback?: FeedbackOpen;
   /** Open the About dialog, applied once. */
   openAbout?: AboutInfo;
+  /** Open the Share panel, applied once. */
+  openShare?: boolean;
   /** Open the Connection form as a tab, applied once; its messages carry `session`. */
   openConnectionForm?: { session: number; title: string; connectionId?: string };
   otlp?: ReceiverStatus;

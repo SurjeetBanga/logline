@@ -1,4 +1,4 @@
-/* VS Code's Dark Modern colours for every --vscode-* variable media/viewer.css and media/overview.css read, so the panel and the overview render as they do in the editor. */
+/* VS Code's Dark Modern colours for every --vscode-* variable media/viewer.css reads, so the panel renders as it does in the editor. */
 :root {
   color-scheme: dark;
   --vscode-font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, 'Helvetica Neue', sans-serif;

@@ -2,10 +2,12 @@ import * as vscode from 'vscode';
 import { APP_ERRORS_QUERY, fromAgentSession } from '../../core/agents/agent-session';
 import { groupErrors, type ErrorGroup } from '../../core/log-analysis';
 import { statusItems } from '../../core/status';
-import type { OverviewCommand, OverviewRequest } from '../../protocol/overview';
+import type { OverviewAi, OverviewCommand, OverviewRequest } from '../../protocol/overview';
+import type { ClaudeUsage } from '../../core/agents/claude-usage';
+import type { CodexUsage } from '../../core/agents/codex-usage';
 import type { LogsController } from '../logs-controller';
 import { statusInput } from '../status/status';
-import type { OverviewHost } from './overview-provider';
+import type { OverviewHost } from './overview-trees';
 import { overviewRequests, overviewView } from './overview-view';
 import { operationQuery } from '../../core/analysis-requests';
 import { RecentRequests, type RecentRequest } from '../../core/recent-requests';
@@ -53,6 +55,8 @@ function runCommand(controller: LogsController, command: OverviewCommand, runnab
       return controller.setUpForAgent();
     case 'showStatus':
       return Promise.resolve(vscode.commands.executeCommand('logline.showStatus'));
+    case 'openShare':
+      return controller.requests.openShare();
     case 'showAgentSessions':
       return Promise.resolve(vscode.commands.executeCommand('logline.showAgentSessions'));
     case 'showErrors':
@@ -186,10 +190,31 @@ export interface OverviewErrors {
 }
 
 /** The overview of this window's Logline. */
+/** Today's AI usage as the status bar item reads it, and hears when it was read again. */
+export interface OverviewAiUsage {
+  latest(): { codex: CodexUsage; claude: ClaudeUsage; codexOn: boolean; claudeOn: boolean };
+  onDidRead(listener: () => void): { dispose(): void };
+}
+
+/** The usage the Agents view shows: only an agent whose reading is on, and only once it read something. */
+export function agentUsage(usage: OverviewAiUsage | undefined): OverviewAi['usage'] {
+  if (!usage) return undefined;
+  const { codex, claude, codexOn, claudeOn } = usage.latest();
+  const read: NonNullable<OverviewAi['usage']> = {};
+  if (codexOn && (codex.tokens > 0 || codex.limits.length > 0))
+    read.codex = {
+      tokens: codex.tokens,
+      limits: codex.limits.map(({ window, usedPercent, resetsAt }) => ({ window, usedPercent, resetsAt })),
+    };
+  if (claudeOn && claude.tokens > 0) read.claude = { tokens: claude.tokens, cachedShare: claude.cachedShare };
+  return read.codex || read.claude ? read : undefined;
+}
+
 export function controllerOverview(
   controller: LogsController,
   errors: OverviewErrors,
   runnables: OverviewRunnables = NO_RUNNABLES,
+  aiUsage?: OverviewAiUsage,
 ): OverviewHost {
   // Grouping reads every retained error, so it is done again only when they change.
   let grouped: { mark: string; groups: ErrorGroup[]; perRun: Map<string, number>; count: number } | undefined;
@@ -245,6 +270,7 @@ export function controllerOverview(
       for (const id of urls.keys()) if (!controller.registry.records.has(id)) urls.delete(id);
       shownUrls = new Map(runs.flatMap((run) => (run.url ? [[run.id, run.url] as const] : [])));
       const preferred = preferredRunnable(listed);
+      const usage = agentUsage(aiUsage);
       return overviewView({
         status: statusItems(statusInput(controller)),
         retained: stats.retained,
@@ -274,6 +300,8 @@ export function controllerOverview(
           sessions: controller.agentSessions.sessionStats(),
           sharing: { active: sharing.active, sources: sharing.sources.length },
           agents: controller.agentBridge?.recentClients() ?? [],
+          connected: controller.sharing.agentSetup().connected.length > 0,
+          ...(usage ? { usage } : {}),
         },
       });
     },
@@ -281,11 +309,13 @@ export function controllerOverview(
       const subscription = controller.notifications.subscribe(() => listener());
       const listed = runnables.onChange(() => listener());
       const fixes = controller.investigator?.onChange(() => listener());
+      const read = aiUsage?.onDidRead(() => listener());
       return {
         dispose: () => {
           subscription.dispose();
           listed.dispose();
           fixes?.dispose();
+          read?.dispose();
         },
       };
     },
