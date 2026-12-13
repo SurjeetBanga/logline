@@ -43,12 +43,14 @@ test('picked rows carry their event ids, each once', () => {
   assert.equal(many?.type === 'sendEvents' && many.ids.length, 1000);
 });
 
-test('the fix banner acts on a fix by its id', () => {
+test('the fix banner and the AI tab act on a fix by its id', () => {
   assert.deepEqual(parseViewRequest({ type: 'fixAction', id: '2', action: 'again' }), {
     type: 'fixAction',
     id: '2',
     action: 'again',
   });
-  assert.equal(parseViewRequest({ type: 'fixAction', id: '2', action: 'changes' }), undefined);
+  assert.equal(parseViewRequest({ type: 'fixAction', id: '2', action: 'changes' })?.type, 'fixAction', 'Review');
+  assert.equal(parseViewRequest({ type: 'fixAction', id: '2', action: 'rerun' }), undefined);
+  assert.deepEqual(parseViewRequest({ type: 'agentSessions', extra: 1 }), { type: 'agentSessions' });
   assert.equal(parseViewRequest({ type: 'fixAction', id: 2, action: 'show' }), undefined);
 });

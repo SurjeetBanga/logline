@@ -66,6 +66,7 @@ const fix = (extra: Partial<OverviewFix> = {}): OverviewFix => ({
   phase: 'handed',
   files: 0,
   source: 'api',
+  at: 0,
   ...extra,
 });
 

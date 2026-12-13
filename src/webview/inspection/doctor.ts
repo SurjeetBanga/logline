@@ -2,7 +2,7 @@ import type { DoctorAction, DoctorFindingView, Snapshot } from '../../protocol/m
 import type { EventScope } from '../event-scope';
 import type { WebviewApi } from '../types';
 import { icon } from './details';
-import { create } from '../dom';
+import { create, emptyMessage } from '../dom';
 
 const GROUPS: { codes: string[]; title: string }[] = [
   { codes: ['secret'], title: 'Secrets in logs' },
@@ -91,6 +91,13 @@ export function createDoctor(
     button.hidden = !doctor?.total;
     stateChanged(Boolean(doctor), doctor?.total ?? 0);
     if (!doctor) {
+      // Its tab opens from More actions › Show even while log doctor is off, and then says so.
+      if (revision !== undefined || !list.children.length)
+        list.replaceChildren(
+          emptyMessage(
+            'Log doctor is off. Set logline.logDoctor to security or all to check what your log statements log.',
+          ),
+        );
       revision = undefined;
       return;
     }

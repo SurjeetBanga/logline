@@ -35,6 +35,8 @@ test('views are tabs: one shows at a time, arrow keys move between visible tabs,
   assert.equal(app.views.active(), 'traces');
   assert.equal(get('traces').focusCalls.length, 1);
   key('traces', 'ArrowRight');
+  assert.equal(app.views.active(), 'aiCalls', 'the AI tab is always there');
+  key('aiCalls', 'ArrowRight');
   assert.equal(app.views.active(), 'doctor', 'Metrics is skipped');
   key('doctor', 'ArrowRight');
   assert.equal(app.views.active(), 'logs', 'the last tab wraps to the first');
@@ -56,14 +58,15 @@ test('views are tabs: one shows at a time, arrow keys move between visible tabs,
   assert.equal(viewer({ view: 'trace' }).app.views.active(), 'logs', 'a single trace is not restored');
   // A tab that appears only with data reopens once the first snapshot shows it.
   const restored = viewer(
-    { view: 'aiCalls' },
-    { hidden: ['aiCalls'], snapshot: { aiCalls: { calls: 1, revision: 1 } } },
+    { view: 'metrics' },
+    { hidden: ['metrics'], snapshot: { metrics: { series: 1, revision: 1 } } },
   );
-  assert.equal(restored.app.views.active(), 'aiCalls');
-  assert.equal(restored.messages.at(-1)?.type, 'aiCalls', 'the list loads');
-  const empty = viewer({ view: 'aiCalls' }, { hidden: ['aiCalls'] });
+  assert.equal(restored.app.views.active(), 'metrics');
+  assert.equal(restored.messages.at(-1)?.type, 'metrics', 'the list loads');
+  const empty = viewer({ view: 'metrics' }, { hidden: ['metrics'] });
   assert.equal(empty.app.views.active(), 'logs', 'a tab without data falls back to Logs');
   assert.notEqual(empty.savedStates.at(-1)?.view, 'logs', 'and the remembered tab is kept for next time');
+  assert.equal(viewer({ view: 'aiCalls' }).app.views.active(), 'aiCalls', 'the AI tab reopens at once');
 });
 
 test('the views are one per tab: a trace or a conversation is not a view of its own', () => {

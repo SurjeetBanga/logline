@@ -11,7 +11,10 @@ function host(reads?: { sharedAt?: number; read: boolean }, fixes: unknown[] = [
       return undefined;
     };
   const value: AgentAskHost = {
-    ...(reads ? { agentBridge: { shareReads: () => reads } } : {}),
+    ...(reads
+      ? { agentBridge: { shareReads: () => reads, recentReads: () => [{ agent: 'Claude Code', at: 9 }] } }
+      : {}),
+    agentSessions: { enabled: true, sessionStats: () => [{ id: 'r1' }] as never },
     investigator: {
       ask: record('ask'),
       sendEvents: record('sendEvents'),
@@ -25,14 +28,42 @@ function host(reads?: { sharedAt?: number; read: boolean }, fixes: unknown[] = [
   return { value, calls };
 }
 
-test('the panel hears since when logs are shared, whether read, and the newest fix', () => {
+test('the panel hears since when logs are shared, who read them and when, and every fix', () => {
   assert.equal(agentAskView(host({ read: false }).value), undefined, 'nothing shared and no fix');
-  const fix = { id: '2', message: 'Error: boom', agent: 'Claude Code', phase: 'failing', files: 1, source: 'api' };
+  const fix = {
+    id: '2',
+    message: 'Error: boom',
+    agent: 'Claude Code',
+    phase: 'failing',
+    files: 1,
+    source: 'api',
+    at: 3,
+  };
   assert.deepEqual(agentAskView(host({ sharedAt: 5, read: true }, [fix]).value), {
     sharedAt: 5,
     read: true,
-    fix: { id: '2', message: 'Error: boom', agent: 'Claude Code', phase: 'failing' },
+    readers: [{ agent: 'Claude Code', at: 9 }],
+    fixes: [fix],
   });
+});
+
+test('the AI tab is answered with the agent sessions, or that they are off', async () => {
+  const { value } = host();
+  assert.deepEqual(await agentRequest(value, { type: 'agentSessions' }), {
+    type: 'agentSessions',
+    enabled: true,
+    sessions: [{ id: 'r1' }],
+  });
+  const off = { ...value, agentSessions: { enabled: false, sessionStats: () => assert.fail('not read while off') } };
+  assert.deepEqual(await agentRequest(off, { type: 'agentSessions' }), {
+    type: 'agentSessions',
+    enabled: false,
+    sessions: [],
+  });
+  assert.equal(
+    await agentRequest({ ...value, agentSessions: undefined }, { type: 'agentSessions' }).then((r) => r?.enabled),
+    false,
+  );
 });
 
 test('each request goes to the investigator or the clipboard', async () => {
@@ -43,6 +74,7 @@ test('each request goes to the investigator or the clipboard', async () => {
   await agentRequest(value, { type: 'copyEvents', ids: [2] });
   await agentRequest(value, { type: 'fixAction', id: '3', action: 'show' });
   await agentRequest(value, { type: 'fixAction', id: '3', action: 'again' });
+  await agentRequest(value, { type: 'fixAction', id: '3', action: 'changes' });
   await agentRequest(value, { type: 'fixAction', id: '3', action: 'dismiss' });
   assert.deepEqual(calls, [
     ['ask', 'verify', 'x', true, undefined],

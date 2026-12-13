@@ -128,7 +128,7 @@ export function createCompare(
       .filter((source) => local.has(source.id))
       .sort((a, b) => lastStart(b.id) - lastStart(a.id))
       .map((source) => ({ id: source.id, label: source.label }));
-    elements.compare.hidden = !baselines.length;
+    elements.compare.hidden = !baselines.length && !actions.visible();
     const next = JSON.stringify([baselines, locals]);
     if (next !== signature) {
       signature = next;

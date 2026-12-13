@@ -137,6 +137,11 @@ export class AgentBridge {
 
   /** Agents that called in the last ten minutes, by friendly name, the latest first. */
   recentClients(now = Date.now()): string[] {
+    return this.recentReads(now).map((read) => read.agent);
+  }
+
+  /** Agents that called in the last ten minutes, by friendly name, with when each last did, the latest first. */
+  recentReads(now = Date.now()): { agent: string; at: number }[] {
     const grant = this.options.grant?.();
     return [...this.clients]
       .filter(
@@ -144,7 +149,7 @@ export class AgentBridge {
           now - client.seen < RECENT_MS && (!this.options.grant || (grant !== undefined && client.grant === grant)),
       )
       .sort(([a, first], [b, second]) => second.seen - first.seen || a.localeCompare(b))
-      .map(([name]) => name);
+      .map(([agent, client]) => ({ agent, at: client.seen }));
   }
 
   /** An agent outside the bridge, such as Copilot, read shared logs. */

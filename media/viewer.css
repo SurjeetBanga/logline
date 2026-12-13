@@ -3869,8 +3869,14 @@ body[data-empty='true'] .empty-welcome:not([hidden]) + #empty {
 .status-chip[aria-expanded='true'] {
   background: var(--tool-hover);
 }
+/* What is shared, and who reads it, gives way on a narrow panel rather than widening it. */
 .share-chip {
+  display: block;
+  max-width: 35vw;
+  overflow: hidden;
   color: var(--link);
+  line-height: 20px;
+  text-overflow: ellipsis;
 }
 .status-icon {
   color: var(--ok-text);
@@ -4045,10 +4051,57 @@ td[data-column]:focus-visible {
   width: 240px;
 }
 .ai-scroll,
+.ai-section,
 .ai-transcript {
   flex: 1 1 auto;
   min-height: 0;
   overflow: auto;
+}
+/* The AI tab's Fixes, Sharing, and Agent sessions draw in place of the LLM calls. */
+#aiCallsView:not([data-section='calls']) :is(#aiCallsControls, .ai-scroll) {
+  display: none;
+}
+.ai-section,
+.ai-card-text {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.ai-card,
+.ai-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+}
+.ai-card {
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+}
+.ai-card-text {
+  flex: 1 1 240px;
+  gap: 2px;
+  min-width: 0;
+}
+.ai-card-title {
+  overflow: hidden;
+  font-family: var(--mono);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ai-card-meta,
+.ai-line,
+.ai-sources {
+  margin: 0;
+  color: var(--desc);
+  font-size: 12px;
+}
+.ai-sources {
+  padding-left: 16px;
+}
+.ai-empty .ai-actions {
+  margin-top: 8px;
 }
 .ai-tiles {
   margin-bottom: 4px;
@@ -4918,17 +4971,21 @@ td[data-column]:focus-visible {
 .fix-mark {
   color: var(--link);
 }
-.fix-phase {
+.fix-phase,
+.ai-pill {
   margin-right: auto;
   padding: 0 8px;
   border: 1px solid;
   border-radius: 9px;
   font-size: 11px;
 }
-.fix-banner[data-phase='failing'] .fix-phase {
+.ai-pill {
+  margin: 0;
+}
+:is(.fix-banner, .ai-card)[data-phase='failing'] :is(.fix-phase, .ai-pill) {
   color: var(--error-text);
 }
-.fix-banner[data-phase='fixed'] .fix-phase {
+:is(.fix-banner, .ai-card)[data-phase='fixed'] :is(.fix-phase, .ai-pill) {
   color: var(--ok-text);
 }
 .fix-dismiss,
@@ -5002,7 +5059,8 @@ td[data-column]:focus-visible {
   padding: 10px 12px;
   border-bottom: 1px solid var(--line);
 }
-.share-section h4 {
+.share-section h4,
+.ai-heading {
   margin: 0;
   color: var(--desc);
   font-size: 11px;

@@ -32,7 +32,7 @@ export function callLabel(call: GenAiCall): string {
 }
 
 /**
- * The AI calls tab: LLM calls, tool executions, and agent runs from
+ * The AI tab's LLM calls: LLM calls, tool executions, and agent runs from
  * OpenTelemetry GenAI spans. Its rail narrows the list to a model, a kind of
  * call, or the failures, and the totals above the list follow the model chosen.
  * Opening a call shows its conversation in the inspector, with each tool
@@ -145,16 +145,8 @@ export function createAiCalls(
   scope.click(elements.aiCallPrevious, () => step(-1));
   scope.click(elements.aiCallNext, () => step(1));
 
-  /**
-   * The snapshot's call count: keeps the shown list current, and shows the
-   * tab once calls arrive or while the receiver runs, so the view can be
-   * found before an app sends any.
-   */
-  function update(calls: Snapshot['aiCalls'], receiverRunning = false) {
-    elements.aiCalls.hidden = !calls && !receiverRunning;
-    elements.aiCalls.title = calls
-      ? `${whole.format(calls.calls)} LLM calls, tool executions, and agent runs from OpenTelemetry. Show their models, tokens, and conversations.`
-      : 'LLM calls, tool executions, and agent runs from apps that send OpenTelemetry GenAI spans.';
+  /** The snapshot's call count: keeps the shown list current. */
+  function update(calls: Snapshot['aiCalls']) {
     const changed = calls?.revision !== revision;
     revision = calls?.revision;
     if (changed && actions.listVisible()) refreshSoon();
@@ -262,7 +254,7 @@ export function createAiCalls(
     if (empty) {
       const { running, endpoint } = actions.receiver();
       elements.aiCallsStatus.textContent =
-        'No AI calls yet. ' +
+        'No LLM calls yet. ' +
         (running
           ? `Apps instrumented with the OpenTelemetry GenAI conventions, such as OpenLLMetry or the OpenAI and Anthropic instrumentations, send their LLM calls, tool executions, and agent runs to ${endpoint ?? 'the receiver'}.`
           : 'Start the OpenTelemetry receiver, then run an app instrumented with the GenAI conventions.');

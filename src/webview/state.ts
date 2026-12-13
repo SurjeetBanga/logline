@@ -33,6 +33,8 @@ export interface PersistedState {
   welcomeChosen?: boolean;
   /** The tab the panel was left on. */
   view?: string;
+  /** The AI tab's section chosen last. */
+  aiSection?: string;
   /** The time range searched on connections. */
   range?: string;
   /** A query typed in each kind of connection's own syntax, and whether Run and Tail send it. */
@@ -93,6 +95,8 @@ export class ViewerState {
   welcomeChosen: boolean;
   /** The selected tab, kept so the panel reopens on it. */
   view: string;
+  /** The AI tab's section chosen last; until one is, the tab chooses by what there is. */
+  aiSection?: string;
   /** The time range a connection search covers, such as `1h`. */
   connectionRange: string;
   /** A query in each kind of connection's own syntax, and whether Run and Tail send it as typed. */
@@ -123,6 +127,7 @@ export class ViewerState {
     this.pins = parsePins(saved.pins);
     this.pinsCollapsed = saved.pinsCollapsed === true;
     this.view = typeof saved.view === 'string' ? saved.view : 'logs';
+    if (typeof saved.aiSection === 'string') this.aiSection = saved.aiSection;
     this.connectionRange = typeof saved.range === 'string' && RANGE_CHOICES.includes(saved.range) ? saved.range : '1h';
     const native: Partial<Record<string, { query?: unknown; on?: unknown }>> = {
       datadog: { query: saved.datadogQuery, on: saved.datadogSyntax },
@@ -211,6 +216,7 @@ export class ViewerState {
       ...(this.welcome ? { welcome: this.welcome } : {}),
       ...(this.welcomeChosen ? { welcomeChosen: true } : {}),
       ...(this.view !== 'logs' ? { view: this.view } : {}),
+      ...(this.aiSection ? { aiSection: this.aiSection } : {}),
       ...(this.connectionRange !== '1h' ? { range: this.connectionRange } : {}),
       ...(Object.keys(this.native).length ? { native: this.persistedNative() } : {}),
       ...(this.railCollapsed !== undefined ? { rail: this.railCollapsed ? 'collapsed' : 'open' } : {}),

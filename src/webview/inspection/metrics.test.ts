@@ -135,8 +135,11 @@ test('the Metrics tab appears once metrics arrive and lists series with their la
   }
   assert.equal(refreshes(), 1, 'an open list refreshes once per export interval, however many points arrived');
   snapshot({});
-  assert.equal(get('metrics').hidden, true);
-  assert.equal(app.views.active(), 'logs', 'a view whose tab went away returns to the logs');
+  assert.equal(get('metrics').hidden, false, 'a shown tab stays, to say how metrics arrive');
+  assert.equal(app.views.active(), 'metrics');
+  get('logsTab').listeners.get('click')!();
+  snapshot({});
+  assert.equal(get('metrics').hidden, true, 'and goes once another tab is shown');
 });
 
 test('disposing the viewer stops a pending Metrics refresh', () => {

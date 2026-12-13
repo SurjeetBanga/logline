@@ -1,7 +1,7 @@
 import { isAgentName, type AgentName } from '../core/agents/agent-session';
 import type { ShellFamily } from '../core/shell-integration';
 import { parseUsageRequest, type UsageRequest } from './usage-messages';
-import { parseAgentRequest, type AgentAskView, type AgentRequest } from './agent-messages';
+import { parseAgentRequest, type AgentAskView, type AgentRequest, type AgentSessionsMessage } from './agent-messages';
 import type { ServerSummary, SessionRegistry } from '../capture/session-registry';
 import type { ConnectionCategory, FormUpdate } from '../core/connections/connection-form';
 import type { ExceptionBlock } from '../core/errors/exceptions';
@@ -368,6 +368,7 @@ export interface GuideStatus {
 }
 export type HostMessage =
   | Snapshot
+  | AgentSessionsMessage
   | ({ type: 'feedbackResult' } & FeedbackResult)
   | { type: 'feedbackPreview'; text: string; sent: string }
   | { type: 'snapshotError'; requestId?: number; message: string }
@@ -753,6 +754,7 @@ export function parseViewRequest(value: unknown): ViewRequest | undefined {
     case 'sendEvents':
     case 'copyEvents':
     case 'fixAction':
+    case 'agentSessions':
       return parseAgentRequest(msg);
     case 'addConnection': {
       const { category } = msg as { category?: ConnectionCategory };

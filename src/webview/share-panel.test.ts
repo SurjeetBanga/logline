@@ -99,12 +99,13 @@ test('the workflows hand the search to an agent, sharing the chosen scope first'
 test('the fix banner follows the newest fix, with Send back once it is still failing', () => {
   const { get, messages, receive } = viewer();
   const fix = { id: '4', message: 'TypeError: x', agent: 'Claude Code', phase: 'handed' };
-  receive({ ...snapshot, agentSharing: sharing, agentAsk: { fix } });
+  const older = { ...fix, id: '3', message: 'older' };
+  receive({ ...snapshot, agentSharing: sharing, agentAsk: { fixes: [fix, older] } });
   const banner = get('fixBanner');
   assert.equal(banner.hidden, false);
   const text = () => banner.children.map((child) => child.textContent);
   assert.deepEqual(text(), ['✦', 'Fixing ‘TypeError: x’ with Claude Code', 'Waiting for changes', 'Show error', '×']);
-  receive({ ...snapshot, agentSharing: sharing, agentAsk: { fix: { ...fix, phase: 'failing' } } });
+  receive({ ...snapshot, agentSharing: sharing, agentAsk: { fixes: [{ ...fix, phase: 'failing' }, older] } });
   assert.deepEqual(text().slice(2), ['Still failing', 'Show error', 'Send back', '×']);
   for (const [index, action] of [
     [3, 'show'],

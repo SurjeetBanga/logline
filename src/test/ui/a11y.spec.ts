@@ -1,6 +1,16 @@
 import AxeBuilder from '@axe-core/playwright';
 import type { Page } from '@playwright/test';
-import { aiCallDetail, aiCalls, snapshot, spanDetail, traceDetail, traces, withContrast } from './data';
+import {
+  agentSessions,
+  aiCallDetail,
+  aiCalls,
+  aiTab,
+  snapshot,
+  spanDetail,
+  traceDetail,
+  traces,
+  withContrast,
+} from './data';
 import { expect, test } from './panel';
 
 // The Logs panel's main states checked with axe, once in each of VS Code's default themes (the projects in
@@ -25,7 +35,7 @@ test('every tab', async ({ openPanel }) => {
   const panel = await openPanel({ first: { ...snapshot, aiCalls: { calls: 2, revision: 1 } } });
   const { page } = panel;
   await audit(page, 'Logs');
-  const data: Record<string, unknown> = { Requests: traces, 'AI calls': aiCalls, Analyze: withContrast };
+  const data: Record<string, unknown> = { Requests: traces, AI: aiCalls, Analyze: withContrast };
   for (const tab of await page.getByRole('tablist', { name: 'Views' }).getByRole('tab').all()) {
     const name = (await tab.textContent())?.trim() ?? '';
     await tab.click();
@@ -68,12 +78,34 @@ test('a trace in the inspector, with a span open', async ({ openPanel }) => {
 test('an AI call in the inspector', async ({ openPanel }) => {
   const panel = await openPanel({ first: { ...snapshot, aiCalls: { calls: 2, revision: 1 } } });
   const { page } = panel;
-  await page.getByRole('tab', { name: 'AI calls' }).click();
+  await page.getByRole('tab', { name: 'AI', exact: true }).click();
   await panel.post(aiCalls);
   await firstRow(page, 'AI calls').click();
   await panel.post(aiCallDetail);
   await expect(page.locator('#aiCallView')).toBeVisible();
   await audit(page, 'an AI call in the inspector');
+});
+
+test('the AI tab: Fixes, Sharing, and Agent sessions', async ({ openPanel }) => {
+  const panel = await openPanel({ first: { ...snapshot, ...aiTab } });
+  const { page } = panel;
+  await page.getByRole('tab', { name: 'AI', exact: true }).click();
+  const section = page.locator('#aiSection');
+  await expect(section).toContainText('Still failing');
+  await audit(page, 'Fixes');
+  // The pointer leaves each rail row it chose, so its tooltip does not cover the row being audited.
+  await page.locator('#tabRailList [data-rail-key="section:sharing"]').click();
+  await page.mouse.move(0, 0);
+  await expect(section).toContainText('Last read');
+  await audit(page, 'Sharing');
+  await page.locator('#tabRailList [data-rail-key="section:sessions"]').click();
+  await page.mouse.move(0, 0);
+  await panel.post(agentSessions);
+  await expect(page.getByRole('table', { name: 'Agent sessions' })).toBeVisible();
+  await audit(page, 'Agent sessions');
+  await panel.post({ ...agentSessions, enabled: false, sessions: [] });
+  await expect(section.getByRole('button', { name: 'Show agent sessions…' })).toBeVisible();
+  await audit(page, 'Agent sessions off');
 });
 
 test('the Connection form', async ({ openPanel }) => {
@@ -167,7 +199,17 @@ test('Ask agent, a fix in progress, and picked rows', async ({ openPanel }) => {
     agentAsk: {
       sharedAt: Date.now() - 10 * 60_000,
       read: false,
-      fix: { id: '1', message: 'TypeError: x', agent: 'Claude Code', phase: 'failing' },
+      fixes: [
+        {
+          id: '1',
+          message: 'TypeError: x',
+          agent: 'Claude Code',
+          phase: 'failing',
+          files: 1,
+          source: 'api',
+          at: Date.now() - 5 * 60_000,
+        },
+      ],
     },
   });
   await page.locator('#shareAgent').click();

@@ -85,6 +85,9 @@ export interface FixState {
   events?: number;
   errors?: number;
   occurrences?: number;
+  /** When it was handed over, and when it settled, in ms since the epoch. */
+  at: number;
+  settledAt?: number;
 }
 
 interface Fix {
@@ -93,6 +96,7 @@ interface Fix {
   agent: InvestigateAgent;
   files: Set<string>;
   outcome?: InvestigationOutcome;
+  settledAt?: number;
   /** When the first file was saved after the handoff. */
   changedAt?: number;
   rerunTimer?: ReturnType<typeof setTimeout>;
@@ -325,6 +329,8 @@ export class Investigator implements vscode.Disposable {
         ...(!outcome && serverId && this.sources.rerun && this.sources.canRerun?.(serverId) ? { rerun: true } : {}),
         ...(outcome?.state === 'fixed' ? { events: outcome.events, errors: outcome.errors } : {}),
         ...(outcome?.state === 'failing' ? { occurrences: outcome.occurrences } : {}),
+        at: fix.watch.startedAt,
+        ...(fix.settledAt !== undefined ? { settledAt: fix.settledAt } : {}),
       };
     });
   }
@@ -532,6 +538,7 @@ export class Investigator implements vscode.Disposable {
       const outcome = watch.check(runs, (afterId) => this.sources.store.eventsAfter(afterId));
       if (!outcome) continue;
       fix.outcome = outcome;
+      fix.settledAt = Date.now();
       clearTimeout(fix.rerunTimer);
       moved = true;
       const name = shortMessage(watch.target.message);

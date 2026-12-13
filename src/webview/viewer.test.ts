@@ -724,7 +724,40 @@ test('the Issues chip shows a count, opens the Issues view with its tab, and the
   receive(quietSnapshot);
   assert.equal(get('issuesChip').hidden, true);
   assert.equal(get('statusIssuesRow').hidden, true, 'no row when log doctor is off');
+  assert.equal(app.views.active(), 'doctor', 'the open view stays, and says log doctor is off');
+  assert.match(get('doctorList').children[0].textContent, /^Log doctor is off\./);
+  get('logsTab').listeners.get('click')!();
   assert.equal(get('doctor').hidden, true);
+});
+
+test('More actions › Show opens Metrics, Issues, and Compare before they have data, each with its empty state', () => {
+  const { get, receive, app, messages } = viewer({}, { hidden: ['metrics', 'compare'] });
+  receive(quietSnapshot);
+  for (const [item, tab] of [
+    ['showMetrics', 'metrics'],
+    ['showIssues', 'doctor'],
+    ['showCompare', 'compare'],
+  ] as const) {
+    get(item).listeners.get('click')!();
+    assert.equal(app.views.active(), tab, item);
+    assert.equal(get(tab).hidden, false, `${tab} shows its tab while it is open`);
+    receive(quietSnapshot);
+    assert.equal(app.views.active(), tab, `${tab} stays open without data`);
+    assert.equal(get(tab).hidden, false);
+  }
+  assert.ok(
+    messages.some((message) => message.type === 'metrics'),
+    'Metrics loads its list',
+  );
+  assert.match(get('doctorList').children[0].textContent, /^Log doctor is off\./);
+  assert.match(get('compareStatus').textContent, /^Fetch a run from a connection/);
+  get('logsTab').listeners.get('click')!();
+  receive(quietSnapshot);
+  assert.deepEqual(
+    ['metrics', 'doctor', 'compare'].map((tab) => get(tab).hidden),
+    [true, true, true],
+    'each goes again once left without data',
+  );
 });
 
 test('the Add logs menu offers each way to bring logs in, and hides the receiver item while it runs', () => {

@@ -116,7 +116,7 @@
             aria-selected="false"
             aria-controls="aiCallsView"
             tabindex="-1"
-            hidden
+            title="Fixes handed to agents, what agents read, their sessions, and your app's LLM calls"
           >
             <svg
               class="tb-icon"
@@ -132,7 +132,7 @@
             >
               <path d="M2.5 3.5h11v7h-6l-3 2.5v-2.5h-2z" />
               <path d="M5.5 7h.01M8 7h.01M10.5 7h.01" stroke-width="1.8" /></svg
-            ><span class="button-label">AI calls</span>
+            ><span class="button-label">AI</span>
           </button>
           <button
             id="metrics"
@@ -650,6 +650,11 @@
                 Clear logs
               </button>
               <div class="menu-separator" role="separator"></div>
+              <div class="menu-group-label" role="presentation">Show</div>
+              <button id="showMetrics" type="button" role="menuitem" tabindex="-1">Metrics</button>
+              <button id="showIssues" type="button" role="menuitem" tabindex="-1">Issues</button>
+              <button id="showCompare" type="button" role="menuitem" tabindex="-1">Compare</button>
+              <div class="menu-separator" role="separator"></div>
               <div class="menu-group-label" role="presentation">Logline</div>
               <button id="config" type="button" role="menuitem" tabindex="-1">Settings</button>
               <button id="help" type="button" role="menuitem" tabindex="-1" title="Open the Logline Guide">
@@ -1155,6 +1160,7 @@
                   <tbody id="aiCallRows"></tbody>
                 </table>
               </div>
+              <div id="aiSection" class="ai-section" hidden></div>
             </section>
             <section id="doctorView" class="view-panel doctor-view" role="tabpanel" aria-labelledby="doctor" hidden>
               <div class="view-header">

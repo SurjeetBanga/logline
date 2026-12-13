@@ -229,9 +229,22 @@ test.describe('menus', () => {
     await expect(menu).toBeVisible();
     // A hidden item has no role to be found by, so its id says it is there and hidden.
     await expect(menu.locator('#copyResults')).toBeHidden();
-    await expect(menu.locator('.menu-group-label')).toHaveText(['Logs', 'Logline']);
+    await expect(menu.locator('.menu-group-label')).toHaveText(['Logs', 'Show', 'Logline']);
     await expect(menu.locator('#breakOnLogs + #clear'), 'Clear logs ends the Logs group').toBeVisible();
     await page.keyboard.press('Escape');
+    await expect(more, 'Escape returns focus to the button').toBeFocused();
+    const compare = page.getByRole('tab', { name: 'Compare' });
+    await expect(compare, 'no production run to compare with yet').toBeHidden();
+    // Show opens a tab that has no data yet, with its empty state; the arrow keys reach it.
+    await page.keyboard.press('ArrowDown');
+    for (const name of ['Export logs…', 'Break on matching logs', 'Clear logs', 'Metrics', 'Issues', 'Compare']) {
+      await expect(menu.getByRole('menuitem', { name, exact: true })).toBeFocused();
+      if (name !== 'Compare') await page.keyboard.press('ArrowDown');
+    }
+    await page.keyboard.press('Enter');
+    await expect(compare).toHaveAttribute('aria-selected', 'true');
+    await expect(page.locator('#compareStatus')).toHaveText(/^Fetch a run from a connection/);
+    await page.getByRole('tab', { name: 'Logs' }).click();
 
     const search = page.getByRole('combobox', { name: 'Add a filter' });
     await search.fill('level:error');

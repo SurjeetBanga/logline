@@ -43,7 +43,12 @@ export const TOUR_STEPS: TourStep[] = [
   {
     target: 'viewTabs',
     title: 'Other angles on the same logs',
-    text: 'Analyze charts them, Compare lines production up with your runs, Requests lists the requests your app served and follows one across services, AI calls shows what your app asks the model, and Metrics charts numbers.',
+    text: 'Analyze charts them, Compare lines production up with your runs, Requests lists the requests your app served and follows one across services, and Metrics charts numbers. More actions → Show opens a tab before it has data.',
+  },
+  {
+    target: 'aiCalls',
+    title: 'One place for agents',
+    text: 'The AI tab follows each error you hand an agent, from Fixing to Fixed locally, with Send back while it still fails. It also shows what is shared and which agent reads it, your Claude Code, Codex, and Copilot sessions, and the LLM calls your app makes.',
   },
   {
     target: 'shareSplit',
