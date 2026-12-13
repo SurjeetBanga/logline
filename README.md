@@ -37,7 +37,7 @@ Run your app the way you already do: in a terminal, with F5, as a task, in Docke
 
 - **Analyze** shows error rate and latency over time, error groups, requests by route, status codes, and the patterns behind the noise. Drag across a spike to zoom into it or compare it with the rest, see which values set your errors apart, spot where the logs went silent, and chart any search or numeric field over time. Click anything to see its logs.
 - **Requests** lists each operation your app served, with its latency and errors, from plain logs or OpenTelemetry spans; a request opens as a waterfall across services, or as a timeline of its logs.
-- **AI calls** list every LLM call your app makes, from OpenTelemetry GenAI spans: model, tokens, cache share, latency, and the full conversation with each tool call.
+- **LLM calls**, in the **AI** tab, list every LLM call your app makes, from OpenTelemetry GenAI spans: model, tokens, cache share, latency, and the full conversation with each tool call.
 - **Log doctor** flags statements that log secrets or personal data, swallow exceptions, or are too noisy, with quick fixes.
 
 ## Debug production next to local
@@ -54,7 +54,7 @@ Run your app the way you already do: in a terminal, with F5, as a task, in Docke
 
 **Logline: Set Up for My Agent** turns on capture, shares, and connects the agent in your editor in one step. **Ask agent** hands Copilot, Claude Code, Codex, or the agent in Cursor, Windsurf, or Kiro a task, such as fixing the errors in view or verifying your last change, and gives it read-only access to what you choose: everything, or specific runs. It then says which agent is reading. Error rows have **Fix**, and Shift or Cmd click picks several rows to send together. Logs are always redacted, agents can't run anything, and **Stop sharing** cuts them off at once. Allow an agent to fetch from a connection, and it can pull production logs and compare them with your run, then verify its own fix.
 
-**Fix** hands one error to Copilot, Claude Code, or Codex, from an error group in Analyze, an open error, or the error's mark in the editor. The agent gets the event to start from and the search for its other occurrences, and is asked to find the cause, fix it, and confirm with fresh logs. Logline then watches the error's source and says **Fixed locally** or **Still failing**.
+**Fix** hands one error to Copilot, Claude Code, or Codex, from an error group in Analyze, an open error, or the error's mark in the editor. The agent gets the event to start from and the search for its other occurrences, and is asked to find the cause, fix it, and confirm with fresh logs. Logline then watches the error's source and says **Fixed locally** or **Still failing**. The Logs panel's **AI** tab keeps it all in one place: each fix and where it stands, with **Send back**, what is shared and which agent last read it, and your Claude Code, Codex, and Copilot sessions with their tokens and failed calls.
 
 
 ## The whole window at a glance
