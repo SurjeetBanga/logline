@@ -317,7 +317,11 @@ export function viewer(
     return element;
   };
   const get = (id: string) => {
-    if (!elements.has(id)) elements.set(id, Object.assign(makeElement(), { id }));
+    if (!elements.has(id)) {
+      // Elements the panel builds inside a container, such as the Add logs menu's items, are found by id too.
+      const built = elements.get('railAddMenu')?.children.find((child) => (child as { id?: string }).id === id);
+      elements.set(id, built ?? Object.assign(makeElement(), { id }));
+    }
     return elements.get(id)!;
   };
   const messages: Record<string, any>[] = [];

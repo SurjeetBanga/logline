@@ -528,19 +528,9 @@ body > header {
 }
 /* The x inside the tab closes it by pointer; the keyboard has Delete on the tab and the form's Cancel. */
 .view-tab-close {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  align-self: center;
-  flex: none;
-  width: 18px;
-  height: 18px;
   margin-left: 6px;
-  padding: 0;
-  border: 0;
+  padding: 0 4px;
   border-radius: 3px;
-  background: transparent;
-  color: var(--vscode-icon-foreground, var(--desc));
 }
 .view-tab-close[hidden] {
   display: none;
