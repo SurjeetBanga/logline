@@ -87,7 +87,7 @@ test('a fix in progress shows as a banner above the table', async ({ openPanel }
   const panel = await openPanel();
   const { page } = panel;
   const fix = { id: '1', message: 'TypeError: cannot read id', agent: 'Claude Code', phase: 'failing' };
-  await panel.post({ ...snapshot, agentAsk: { fix } });
+  await panel.post({ ...snapshot, agentAsk: { fixes: [{ ...fix, files: 1, source: 'api', at: Date.now() }] } });
   const banner = page.getByRole('region', { name: 'Fix in progress' });
   await expect(banner).toContainText('Fixing ‘TypeError: cannot read id’ with Claude Code');
   await expect(banner).toContainText('Still failing');

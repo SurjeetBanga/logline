@@ -1,6 +1,8 @@
 import {
+  agentSessions,
   aiCallDetail,
   aiCalls,
+  aiTab,
   analysis,
   emptySnapshot,
   snapshot,
@@ -575,10 +577,36 @@ test('a trace with a span’s details open fits', async ({ openPanel }) => {
   await panel.fits('the span closed again');
 });
 
+test('the AI tab fits on each section, and its rail and sessions work from the keyboard', async ({ openPanel }) => {
+  const panel = await openPanel({ first: { ...snapshot, ...aiTab } });
+  const { page } = panel;
+  await page.getByRole('tab', { name: 'AI', exact: true }).click();
+  const section = page.locator('#aiSection');
+  await expect(section).toContainText('Still failing');
+  await panel.fits('the AI tab on Fixes');
+  await page.locator('#tabRailList [data-rail-key="section:sharing"]').click();
+  await expect(section).toContainText('Last read');
+  await panel.fits('the AI tab on Sharing');
+  // The rail's arrow keys move between the sections; Enter chooses one.
+  await page.keyboard.press('ArrowDown');
+  await expect(page.locator('#tabRailList [data-rail-key="section:sessions"]')).toBeFocused();
+  await page.keyboard.press('Enter');
+  await panel.post(agentSessions);
+  const sessions = page.getByRole('table', { name: 'Agent sessions' });
+  await expect(sessions).toBeVisible();
+  await panel.fits('the AI tab on Agent sessions');
+  await firstRow(page, 'Agent sessions').focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('tab', { name: 'Logs' }), 'a session opens its run in Logs').toHaveAttribute(
+    'aria-selected',
+    'true',
+  );
+});
+
 test('an AI call open in the inspector fits', async ({ openPanel }) => {
   const panel = await openPanel({ first: { ...snapshot, aiCalls: { calls: 2, revision: 1 } } });
   const { page } = panel;
-  await page.getByRole('tab', { name: 'AI calls' }).click();
+  await page.getByRole('tab', { name: 'AI', exact: true }).click();
   await panel.post(aiCalls);
   await panel.fits('the AI calls list with its rail');
   await firstRow(page, 'AI calls').click();

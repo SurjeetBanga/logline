@@ -10,7 +10,7 @@ import { createEventPane } from './inspection/event-pane';
 import { createInspector } from './inspector';
 import { createRequestsTab } from './inspection/requests-tab';
 import { createMetricList } from './inspection/metrics';
-import { createAiCalls } from './inspection/ai-calls';
+import { createAiTab } from './inspection/ai-tab';
 import { createDoctor } from './inspection/doctor';
 import { createMenus } from './menus';
 import { createOnboarding } from './onboarding';
@@ -152,7 +152,7 @@ export function createViewer(api: WebviewApi) {
     inspector,
     showContext: (id) => inspection.showContext(id),
     applyQuery: showQuery,
-    openAiCall: (traceId, spanId) => aiCalls.open(traceId, spanId),
+    openAiCall: (traceId, spanId) => aiTab.aiCalls.open(traceId, spanId),
     formatTime,
     receiver: () => receiver(),
     rail: (title, items) => tabRail.set('traces', title, items),
@@ -188,21 +188,19 @@ export function createViewer(api: WebviewApi) {
     rail: (title, items) => tabRail.set('metrics', title, items),
     queryConnection: (id) => metricQuery.choose(id),
   });
-  const aiCalls = createAiCalls(elements, api, scope, {
+  const aiTab = createAiTab(elements, api, scope, state, {
+    views,
+    inspector,
+    rail: (title, items) => tabRail.set('aiCalls', title, items),
     showTrace: (traceId) => traceView.show(traceId),
     formatTime,
-    revealList: () => views.show('aiCalls'),
-    inspect: (title, tooltip) => {
-      if (views.active() !== 'aiCalls') aiCalls.show();
-      const content = { title, tooltip, nav: [elements.aiCallNavigation], body: [elements.aiCallView] };
-      // The same call's title arrives with its conversation; another call replaces the one shown.
-      if (inspector.kind() === 'aiCall') inspector.update('aiCall', content);
-      else inspector.open('aiCall', content, { closed: () => aiCalls.close() });
-    },
-    inspecting: () => inspector.kind() === 'aiCall',
-    rail: (title, items) => tabRail.set('aiCalls', title, items),
-    listVisible: () => views.active() === 'aiCalls',
     receiver: () => receiver(),
+    openShare: () => sharePanel.open(),
+    showSession: (serverId, runId) => {
+      views.show('logs');
+      selectSource(serverId, runId);
+    },
+    saveState,
   });
   // The Issues tab shows only while its view is open; the status bar's chip and the status panel open it.
   elements.doctor.hidden = true;
@@ -222,7 +220,7 @@ export function createViewer(api: WebviewApi) {
     (traceId) => traceView.show(traceId),
     (enabled, total) => {
       doctorEnabled = enabled;
-      if (!enabled) elements.doctor.hidden = true;
+      if (!enabled && views.active() !== 'doctor') elements.doctor.hidden = true;
       statusIssues(enabled, total);
     },
   );
@@ -410,14 +408,7 @@ export function createViewer(api: WebviewApi) {
       connectionBar.receiveServices(data);
       return;
     }
-    if (data.type === 'aiCalls') {
-      aiCalls.receive(data.aiCalls);
-      return;
-    }
-    if (data.type === 'aiCall') {
-      aiCalls.receiveCall(data);
-      return;
-    }
+    if (aiTab.receive(data)) return;
     if (data.type === 'details') {
       // A pinned event the logs no longer hold cannot be opened.
       if (data.missing && data.target !== 'context') pins.drop(data.id);
@@ -503,7 +494,7 @@ export function createViewer(api: WebviewApi) {
     metricList.update(data.metrics, otlpRunning || !!data.connections?.length);
     metricQuery.update(data.connections);
     metricList.setConnections(data.connections);
-    aiCalls.update(data.aiCalls, otlpRunning);
+    aiTab.update(data);
     // Analyze and Traces follow the retained logs and spans: a view left open catches up as they arrive.
     const logsBasis = `${data.generation}:${data.newest}`;
     const tracesBasis = `${logsBasis}:${data.tracesRevision ?? 0}`;
@@ -692,7 +683,7 @@ export function createViewer(api: WebviewApi) {
     } else if (tab === 'traces') traceList.show();
     else if (tab === 'metrics') metricList.show();
     else if (tab === 'compare') compareView.show();
-    else if (tab === 'aiCalls') aiCalls.show();
+    else if (tab === 'aiCalls') aiTab.show();
     else if (tab === 'doctor') openIssues();
     else views.show(tab);
   }
@@ -706,18 +697,28 @@ export function createViewer(api: WebviewApi) {
     return tab === 'doctor' ? doctorEnabled : views.available(tab);
   }
 
-  /** Shows log doctor's findings; their tab appears while they are open. */
+  /** Shows log doctor's findings, or that it is off; their tab appears while they are open. */
   function openIssues() {
-    if (!doctorEnabled) return;
     elements.doctor.hidden = false;
     views.show('doctor');
   }
+
+  // More actions › Show opens a tab even before it has data, which the tab then says how to get.
+  for (const [button, tab] of [
+    [elements.showMetrics, 'metrics'],
+    [elements.showIssues, 'doctor'],
+    [elements.showCompare, 'compare'],
+  ] as const)
+    scope.click(button, () => {
+      elements[tab].hidden = false;
+      openView(tab);
+    });
 
   function viewChanged(view: ViewName, previous: ViewName) {
     restoreTab = undefined;
     if (previous === 'metrics') metricList.hide();
     if (previous === 'compare') compareView.hide();
-    if (previous === 'aiCalls') aiCalls.hide();
+    if (previous === 'aiCalls') aiTab.hide();
     if (previous === 'traces') traceList.hide();
     if (previous === 'doctor') elements.doctor.hidden = true;
     // A selection belongs to its list; another tab has nothing to show beside it.

@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { analysis, emptySnapshot, snapshot, spanDetail, traceDetail, traces } from './data';
+import { aiTab, analysis, emptySnapshot, snapshot, spanDetail, traceDetail, traces } from './data';
 import { THEMES, expect, test, type Panel } from './panel';
 
 // Screenshots of the Logs panel's key states, compared with references committed in __screenshots__/linux.
@@ -106,7 +106,17 @@ test('a share no agent has read, a fix in progress, and picked rows', async ({ o
       agentAsk: {
         sharedAt: Date.now() - 4 * 60_000,
         read: false,
-        fix: { id: '1', message: 'GET /api/items/0 200', agent: 'Claude Code', phase: 'failing' },
+        fixes: [
+          {
+            id: '1',
+            message: 'GET /api/items/0 200',
+            agent: 'Claude Code',
+            phase: 'failing',
+            files: 1,
+            source: 'api',
+            at: Date.now() - 5 * 60_000,
+          },
+        ],
       },
     },
   });
@@ -115,6 +125,13 @@ test('a share no agent has read, a fix in progress, and picked rows', async ({ o
   await rows.nth(4).click({ modifiers: ['Shift'] });
   await expect(panel.page.getByRole('toolbar', { name: 'Picked rows' })).toContainText('3 selected');
   await compare(panel, 'ask-agent-sharing');
+});
+
+test('the AI tab on Fixes', async ({ openPanel }) => {
+  const panel = await openPanel({ first: { ...snapshot, ...aiTab } });
+  await panel.page.getByRole('tab', { name: 'AI', exact: true }).click();
+  await expect(panel.page.locator('#aiSection')).toContainText('Still failing');
+  await compare(panel, 'ai-tab');
 });
 
 test('the status panel', async ({ openPanel }) => {

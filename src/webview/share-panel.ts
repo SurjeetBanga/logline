@@ -53,7 +53,7 @@ export function askLabel(data: ShareData, now: number): { text: string; state: '
   return { text: 'Shared', state: 'on' };
 }
 
-interface AgentRow {
+export interface AgentRow {
   name: string;
   detail: string;
   state?: { text: string; tone: 'ready' | 'muted' };
@@ -101,6 +101,33 @@ export function agentRows(setup: AgentSetupView | undefined, readers: string[] =
 }
 
 /**
+ * Each agent as a row: its name with a line under it, its state, and Connect… while it is not set up, for the
+ * Ask agent panel and the AI tab's Sharing.
+ */
+export function agentElements(
+  rows: AgentRow[],
+  scope: EventScope,
+  connect: (agent: 'claude' | 'codex') => void,
+  connectText: (name: string) => string = () => 'Connect…',
+): HTMLElement[] {
+  return rows.map((row) => {
+    const item = create('div', 'share-agent');
+    const text = create('span', 'share-agent-text');
+    text.append(create('span', 'share-agent-name', row.name), create('span', 'share-hint', row.detail));
+    item.append(text);
+    if (row.state) item.append(create('span', `share-agent-state ${row.state.tone}`, row.state.text));
+    if (row.connect) {
+      const agent = row.connect;
+      const button = create('button', 'share-connect', connectText(row.name));
+      button.title = `Register Logline's MCP server and skills with ${row.name}`;
+      scope.click(button, () => connect(agent));
+      item.append(button);
+    }
+    return item;
+  });
+}
+
+/**
  * Ask agent as a split button: either part opens a panel of workflows to hand an agent, what agents can read with
  * Start and Stop sharing, which agents are set up, and which connections they may fetch from. While sharing, the
  * button says whether an agent reads what is shared.
@@ -129,32 +156,6 @@ export function createSharePanel(
     elements.shareMenuButton,
     elements.sharePanel,
   );
-
-  function agentList(rows: AgentRow[]): HTMLElement[] {
-    return rows.map((row) => {
-      const item = create('div', 'share-agent');
-      const text = create('span', 'share-agent-text');
-      const name = create('span', 'share-agent-name', row.name);
-      const detail = create('span', 'share-hint', row.detail);
-      text.append(name, detail);
-      item.append(text);
-      if (row.state) {
-        const state = create('span', `share-agent-state ${row.state.tone}`, row.state.text);
-        item.append(state);
-      }
-      if (row.connect) {
-        const agent = row.connect;
-        const connect = create('button', 'share-connect', 'Connect…');
-        connect.title = `Register Logline's MCP server and skills with ${row.name}`;
-        scope.click(connect, () => {
-          popover.close();
-          post({ type: 'connectAgent', agent });
-        });
-        item.append(connect);
-      }
-      return item;
-    });
-  }
 
   function connectionList(connections: ConnectionView[]): HTMLElement[] {
     return connections.map((connection) => {
@@ -298,7 +299,7 @@ export function createSharePanel(
       sharing = Boolean(status?.active);
       last = data;
       render(data);
-      fixBanner(data.agentAsk?.fix);
+      fixBanner(data.agentAsk?.fixes?.[0]);
       const runs = sharing
         ? status.sources.reduce((sum, source) => sum + (source.runs?.length ?? source.sessions), 0)
         : 0;
@@ -330,7 +331,12 @@ export function createSharePanel(
       ]);
       if (next === signature) return;
       signature = next;
-      elements.shareAgentList.replaceChildren(...agentList(agentRows(data.agentSetup, readers)));
+      elements.shareAgentList.replaceChildren(
+        ...agentElements(agentRows(data.agentSetup, readers), scope, (agent) => {
+          popover.close();
+          post({ type: 'connectAgent', agent });
+        }),
+      );
       elements.shareProduction.hidden = !connections.length;
       elements.shareConnectionList.replaceChildren(...connectionList(connections));
     },

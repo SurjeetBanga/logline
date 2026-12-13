@@ -3,7 +3,7 @@ import { create } from './dom';
 import type { EventScope } from './event-scope';
 import type { WebviewApi } from './types';
 
-type Fix = NonNullable<AgentAskView['fix']>;
+type Fix = NonNullable<AgentAskView['fixes']>[number];
 
 // Where a fix stands, as the banner's pill says it.
 const PHASES: Record<Fix['phase'], string> = {

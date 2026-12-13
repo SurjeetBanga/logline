@@ -80,13 +80,13 @@ test('a first run welcomes in the empty table, offers the tour once logs arrive,
   const title = () => card().children[1].textContent;
   const buttons = () => card().querySelectorAll('.tour-primary').concat(card().querySelectorAll('.tour-secondary'));
   assert.equal(title(), 'Your sources');
-  assert.equal(card().children[0].children[0].textContent, '1 of 7');
+  assert.equal(card().children[0].children[0].textContent, '1 of 8');
   assert.equal(layer.children[0].className, 'tour-spotlight', 'the stop spotlights its control');
   buttons()[0].listeners.get('click')!();
   assert.equal(title(), 'Production, next to local');
   card().querySelectorAll('.tour-secondary')[0].listeners.get('click')!();
   assert.equal(title(), 'Your sources', 'Back returns to the previous stop');
-  for (let step = 0; step < 7; step++) card().querySelectorAll('.tour-primary')[0].listeners.get('click')!();
+  for (let step = 0; step < 8; step++) card().querySelectorAll('.tour-primary')[0].listeners.get('click')!();
   assert.equal(card().children[0].textContent, 'You’re set');
   card().querySelectorAll('.tour-primary')[0].listeners.get('click')!();
   assert.equal(layer.children.length, 0, 'Done ends the tour');

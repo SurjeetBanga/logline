@@ -304,6 +304,85 @@ export const aiCalls = {
     tools: [{ tool: 'get_weather', calls: 1, errors: 0, p95Ms: 180 }],
   },
 };
+// The AI tab: three fixes, a share Claude Code reads, and two agent sessions. Times are fixed, so pictures repeat.
+const handedAt = Date.UTC(2026, 0, 5, 10, 44);
+export const aiTab = {
+  agentSharing: {
+    active: true,
+    scope: 'all',
+    revision: 1,
+    sources: [{ id: 'api', label: 'api', sessions: 2, events: 1240, runs: [{}, {}] }],
+  },
+  agentSetup: { external: true, copilot: true, connected: ['Claude Code'] },
+  agentClients: ['Claude Code'],
+  agentAsk: {
+    sharedAt: handedAt - 4 * 60_000,
+    read: true,
+    readers: [{ agent: 'Claude Code', at: handedAt }],
+    fixes: [
+      {
+        id: '3',
+        message: "TypeError: Cannot read properties of undefined (reading 'id')",
+        agent: 'Claude Code',
+        phase: 'changed',
+        files: 2,
+        source: 'api',
+        rerun: true,
+        at: handedAt,
+      },
+      {
+        id: '2',
+        message: 'Timeout calling inventory in GET /orders/*',
+        agent: 'GitHub Copilot',
+        phase: 'failing',
+        files: 1,
+        source: 'api',
+        occurrences: 3,
+        at: handedAt - 9 * 60_000,
+        settledAt: handedAt - 2 * 60_000,
+      },
+      {
+        id: '1',
+        message: 'Card declined is not handled in POST /checkout',
+        agent: 'Claude Code',
+        phase: 'fixed',
+        files: 1,
+        source: 'api',
+        events: 214,
+        errors: 0,
+        at: handedAt - 20 * 60_000,
+        settledAt: handedAt - 12 * 60_000,
+      },
+    ],
+  },
+};
+export const agentSessions = {
+  type: 'agentSessions',
+  enabled: true,
+  sessions: [
+    {
+      id: 'run-1',
+      serverId: 'agents',
+      agent: 'Claude Code',
+      title: 'Fix checkout TypeError',
+      model: 'claude-opus-4-5',
+      tokens: { input: 40_000, output: 8_200, cached: 12_000 },
+      toolCalls: 31,
+      failedCalls: 2,
+    },
+    {
+      id: 'run-2',
+      serverId: 'agents',
+      agent: 'Codex',
+      title: 'Triage payments errors',
+      model: 'gpt-5.1-codex',
+      tokens: { input: 7_000, output: 1_400, cached: 0 },
+      toolCalls: 6,
+      failedCalls: 0,
+    },
+  ],
+};
+
 export const aiCallDetail = {
   type: 'aiCall',
   traceId: 't1',

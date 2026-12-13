@@ -27,12 +27,15 @@ test('the AI calls tab lists calls with totals and opens a conversation with its
       ...extra,
     });
   snapshot({});
-  assert.equal(get('aiCalls').hidden, true, 'no tab before any GenAI span arrives');
-  // While the receiver runs, the tab is there to be found, and says how to send calls.
+  assert.equal(get('aiCalls').hidden, false, 'the AI tab is always there, before any GenAI span arrives');
+  // While the receiver runs, LLM calls say how to send calls.
   snapshot({ otlp: { running: true, endpoint: 'http://127.0.0.1:4318' } });
-  assert.equal(get('aiCalls').hidden, false);
-  assert.equal(get('metrics').hidden, false, 'Metrics too');
+  assert.equal(get('metrics').hidden, false, 'Metrics shows while the receiver runs');
   get('aiCalls').listeners.get('click')!();
+  assert.equal(get('aiCallsView').dataset.section, 'fixes', 'without calls, a fix, or a share, the tab opens on Fixes');
+  railButtonOf(get, 'section:calls').listeners.get('click')!();
+  assert.equal(get('aiCallsView').dataset.section, 'calls');
+  assert.equal(get('aiSection').hidden, true);
   receive({
     type: 'aiCalls',
     aiCalls: {
@@ -49,17 +52,16 @@ test('the AI calls tab lists calls with totals and opens a conversation with its
       tools: [],
     },
   });
-  assert.match(get('aiCallsStatus').textContent, /^No AI calls yet\. .* to http:\/\/127\.0\.0\.1:4318\.$/);
+  assert.match(get('aiCallsStatus').textContent, /^No LLM calls yet\. .* to http:\/\/127\.0\.0\.1:4318\.$/);
   assert.equal(get('aiCallsControls').hidden, true, 'filters wait for calls to filter');
   assert.equal(get('aiCallsTable').hidden, true);
   snapshot({});
-  assert.equal(app.views.active(), 'logs', 'stopping the receiver with no calls leaves the tab');
+  assert.equal(app.views.active(), 'aiCalls', 'stopping the receiver leaves the tab where it is');
   snapshot({ aiCalls: { calls: 3, revision: 1 } });
-  assert.equal(get('aiCalls').hidden, false);
-  assert.match(get('aiCalls').title, /3/);
+  assert.equal(railButtonOf(get, 'section:calls').querySelector('.rail-meta')?.textContent, '3');
   get('aiCalls').listeners.get('click')!();
   assert.equal(app.views.active(), 'aiCalls');
-  assert.deepEqual(JSON.parse(JSON.stringify(messages.at(-1))), { type: 'aiCalls' });
+  assert.deepEqual(JSON.parse(JSON.stringify(messages.at(-1))), { type: 'aiCalls' }, 'the section chosen is kept');
   const call = (extra: Record<string, unknown>) => ({
     traceId: 't1',
     kind: 'model',
@@ -124,10 +126,7 @@ test('the AI calls tab lists calls with totals and opens a conversation with its
   assert.equal(rows()[0].children[3].textContent, '40 → 4,096');
   assert.match(rows()[0].children[5].className, /ai-cut-short/, 'a response cut off by its limit stands out');
   assert.match(rows()[2].className, /trace-error/);
-  const railButton = (key: string) =>
-    get('tabRailList')
-      .children.map((child) => child.children[0])
-      .find((button) => button?.dataset.railKey === key)!;
+  const railButton = (key: string) => railButtonOf(get, key);
   railButton('kind:tool').listeners.get('click')!();
   assert.equal(rows().length, 1);
   railButton('kind:tool').listeners.get('click')!();
@@ -296,7 +295,7 @@ test('the AI calls tab lists calls with totals and opens a conversation with its
   get('inspectorClose').listeners.get('click')!();
   assert.equal(app.views.active(), 'aiCalls', 'closing the conversation leaves the list');
   snapshot({});
-  assert.equal(app.views.active(), 'logs', 'the tab leaves once its calls are gone');
+  assert.equal(app.views.active(), 'aiCalls', 'the AI tab stays once its calls are gone');
 });
 
 test('a tool call id named like an object property has no run', () => {
@@ -327,10 +326,11 @@ function aiCallsViewer() {
   return t;
 }
 
-const railButtonOf = (get: (id: string) => Element, key: string) =>
-  get('tabRailList')
+function railButtonOf(get: (id: string) => Element, key: string): Element {
+  return get('tabRailList')
     .children.map((child) => child.children[0])
     .find((button) => button?.dataset.railKey === key)!;
+}
 
 test('an AI call opens beside the list, steps with previous and next, and closes with the inspector', () => {
   const { get, app, dom, receive, messages } = aiCallsViewer();
@@ -393,18 +393,27 @@ test('an AI call closes with Escape or when its tab is left', () => {
 test('the AI calls rail narrows the list by model and kind, shows only errors, and All calls resets it', () => {
   const { get, receive } = aiCallsViewer();
   const rows = () => get('aiCallRows').children.map((row) => row.dataset.spanId);
-  assert.equal(get('tabRailTitle').textContent, 'AI calls');
+  assert.equal(get('tabRailTitle').textContent, 'AI');
   const items = get('tabRailList').children.map(
     (child) => child.children[0]?.dataset.railKey ?? child.children[0]?.textContent,
   );
   assert.deepEqual(
     items.filter((key) => key !== undefined && !displayText(key).includes(':')),
-    ['all', 'Models', 'Kind', 'Show', 'errors'],
+    ['Calls', 'all', 'Models', 'Kind', 'Show', 'errors'],
     'the items and their headings, with kinds that have no calls left out',
   );
   assert.deepEqual(
     items.filter((key) => displayText(key).includes(':')),
-    ['model:gpt-4o', 'model:claude-sonnet', 'kind:model', 'kind:tool'],
+    [
+      'section:fixes',
+      'section:sharing',
+      'section:sessions',
+      'section:calls',
+      'model:gpt-4o',
+      'model:claude-sonnet',
+      'kind:model',
+      'kind:tool',
+    ],
   );
   const parts = (key: string) =>
     ['.rail-name', '.rail-status', '.rail-meta'].map((name) => railButtonOf(get, key).querySelector(name)?.textContent);
@@ -486,7 +495,11 @@ test('the AI calls rail narrows the list by model and kind, shows only errors, a
       tools: [],
     },
   });
-  assert.equal(get('tabRailList').children.length, 0);
+  assert.deepEqual(
+    get('tabRailList').children.map((child) => child.children[0]?.dataset.railKey),
+    ['section:fixes', 'section:sharing', 'section:sessions', 'section:calls'],
+    'only the sections',
+  );
 });
 
 test('choosing a model in the AI calls rail replaces the totals with that model’s', () => {
