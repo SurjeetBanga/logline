@@ -1071,12 +1071,16 @@ body:not([data-view='compare']):not([data-view='traces']):not([data-view='aiCall
   display: none;
 }
 .more-actions {
-  width: 28px;
-  height: 28px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 26px;
+  height: 26px;
   padding: 0;
   border-color: transparent;
   background: transparent;
-  font-size: 20px;
+  font-size: 18px;
   line-height: 1;
 }
 .more-actions:hover,
@@ -1133,6 +1137,15 @@ body:not([data-view='compare']):not([data-view='traces']):not([data-view='aiCall
 /* Clear logs cannot be undone, so it sits apart, in the error color. */
 .actions-menu .menu-danger {
   color: var(--error-text);
+}
+.menu-group-label {
+  padding: 4px 12px 2px;
+  color: var(--desc);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  user-select: none;
 }
 .menu-separator {
   margin: 4px 6px;
@@ -6116,17 +6129,27 @@ body.vscode-high-contrast .about-author {
 .event-row[data-hl]:not(.selected):not(:hover) {
   background: color-mix(in srgb, var(--hl) 12%, transparent);
 }
-/* The rules scroll within the panel, so its heading and its field stay in reach. */
-#highlightsPanel > * {
+/* View: Columns, then Highlights. The panel scrolls as a whole when the window is short. */
+#viewPanel {
+  overflow-y: auto;
+  gap: 12px;
+}
+#viewPanel > .view-section {
   flex: none;
+}
+#viewPanel > .view-section + .view-section {
+  padding-top: 10px;
+  border-top: 1px solid var(--vscode-menu-separatorBackground, var(--line));
+}
+#viewPanel #fieldList {
+  max-height: min(220px, 28vh);
+}
+#viewPanel #highlightList {
+  max-height: min(160px, 22vh);
+  overflow-y: auto;
 }
 #highlightsPanel .popover-heading {
   flex-wrap: wrap;
-}
-#highlightsPanel > #highlightList {
-  flex: 0 1 auto;
-  min-height: 40px;
-  overflow-y: auto;
 }
 .highlight-row,
 .highlight-form,

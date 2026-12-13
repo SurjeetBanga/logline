@@ -93,7 +93,7 @@ test('Enter in the field adds the query', () => {
 
 test('Highlight this search adds the applied search, and is off when it is empty or already a rule', () => {
   const { get, app } = viewer();
-  click(get('highlightsButton'));
+  click(get('viewButton'));
   assert.equal(get('highlightAddSearch').disabled, false);
   click(get('highlightAddSearch'));
   assert.deepEqual(
@@ -103,14 +103,14 @@ test('Highlight this search adds the applied search, and is off when it is empty
   assert.equal(get('highlightAddSearch').disabled, true, 'it is a rule now');
   const empty = viewer({ query: '' });
   empty.get('search').value = '';
-  click(empty.get('highlightsButton'));
+  click(empty.get('viewButton'));
   assert.equal(empty.get('highlightAddSearch').disabled, true);
 });
 
 test('a rule is recolored through the palette without asking for rows, and removed with its button', () => {
   const { get, app, messages, savedStates } = viewer({ highlights: [{ query: 'a', color: 'orange' }] });
   const before = snapshotRequests(messages).length;
-  click(get('highlightsButton'));
+  click(get('viewButton'));
   clickList(get, '.hl-swatch', get('highlightList').children[0].querySelector('.hl-swatch')!);
   assert.equal(app.state.highlights[0].color, 'yellow', 'after the last color comes the first');
   assert.equal(savedStates.at(-1)?.highlights?.[0].color, 'yellow');

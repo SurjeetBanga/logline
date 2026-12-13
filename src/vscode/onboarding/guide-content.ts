@@ -115,7 +115,7 @@ export const GUIDE_CARDS: GuideCard[] = [
   {
     section: 'capture',
     title: 'Save server commands',
-    where: ['More actions', 'Manage servers…'],
+    where: ['Sources rail', 'Add logs', 'Manage servers…'],
     text: 'Save a label, command, working directory, and environment, with optional auto-start or JSON-only output.',
     example: 'jsonOnly: true',
     target: 'manage',
@@ -341,10 +341,10 @@ export const GUIDE_CARDS: GuideCard[] = [
   {
     section: 'search',
     title: 'Highlight rows',
-    where: ['Top row', 'Highlights'],
+    where: ['Top row', 'View', 'Highlights'],
     text: 'Color the rows that match a search, with a bar at their left edge, without hiding any. Add the applied search, type one, or right-click a cell and choose Highlight value; a row takes the color of the first rule it matches.',
     example: 'level:warn',
-    target: 'highlightsButton',
+    target: 'viewButton',
     docs: 'highlights-and-pinned-rows',
   },
   {
@@ -397,10 +397,10 @@ export const GUIDE_CARDS: GuideCard[] = [
   {
     section: 'inspect',
     title: 'Choose columns',
-    where: ['Top row', 'Columns'],
+    where: ['Top row', 'View', 'Columns'],
     text: 'Show detected or custom fields. Drag headers to reorder and dividers to resize; click a header to sort.',
     example: 'method · path · status',
-    target: 'fieldsButton',
+    target: 'viewButton',
   },
   {
     section: 'inspect',
