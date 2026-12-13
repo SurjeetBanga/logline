@@ -114,6 +114,7 @@ export const PANEL_ACTIONS = [
   'open_source',
   'export',
   'copy_filtered',
+  'copy_rows',
   'export_context',
   'import',
   'save_search',
@@ -265,7 +266,19 @@ export const INSERT_LANGUAGES = [
   'dart',
 ] as const;
 /** Where Investigate was started from. */
-export const INVESTIGATE_FROM = ['analyze', 'inspector', 'editor', 'palette', 'again', 'overview'] as const;
+export const INVESTIGATE_FROM = [
+  'analyze',
+  'inspector',
+  'editor',
+  'palette',
+  'again',
+  'overview',
+  'row',
+  'selection',
+  'workflow',
+] as const;
+/** The workflows Ask agent starts, by their MCP prompt names. */
+export const ASK_WORKFLOW_NAMES = ['triage', 'verify', 'slow-request', 'reproduce-prod'] as const;
 /** The agents connected to Logline in an editor: its own, Claude Code, Codex, or Copilot. */
 export const READY_AGENTS = ['host', 'claude', 'codex', 'copilot'] as const;
 /** Agents whose sessions Logline reads. */
@@ -369,7 +382,12 @@ export const USAGE_EVENTS: Record<string, Record<string, Rule>> = {
   sharing_stopped: { duration: DURATION, by: oneOf('user', 'closed') },
   exported_for_ai: {},
   ask_copilot: {},
-  investigate: { agent: oneOf('copilot', 'claude', 'codex', 'copy'), from: oneOf(...INVESTIGATE_FROM), ci: BOOL },
+  investigate: {
+    agent: oneOf('copilot', 'claude', 'codex', 'copy'),
+    from: oneOf(...INVESTIGATE_FROM),
+    ci: BOOL,
+    workflow: oneOf(...ASK_WORKFLOW_NAMES),
+  },
   investigate_outcome: { fixed: BOOL },
   investigate_read: { after: DURATION },
   agent_setup: {

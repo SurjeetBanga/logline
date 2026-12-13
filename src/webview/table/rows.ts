@@ -20,6 +20,16 @@ function rowIcon(className: string, iconName: IconName, label: string, id: numbe
   return button;
 }
 
+/**
+ * Whether a row is an error as Analyze counts them: logged at error or fatal, or with an HTTP status of 500 or more.
+ * Read from the row's own fields, as the panel has no query engine.
+ */
+export function errorRow(event: LogEvent): boolean {
+  if (/^(error|fatal)$/i.test(event.level)) return true;
+  const status = Number(event.fields?.statusCode ?? event.fields?.status);
+  return status >= 500;
+}
+
 export function createRows(
   state: ViewerState,
   columns: () => Column[],
@@ -41,6 +51,7 @@ export function createRows(
     button.ariaPressed = String(event.id === state.selected);
     button.setAttribute('aria-controls', 'inspector');
     if (event.id === state.selected) row.classList.add('selected');
+    if (state.picked.has(event.id)) row.classList.add('picked');
     if (state.pins.some((pin) => pin.id === event.id)) {
       const pin = create('span', 'row-pin');
       pin.role = 'img';
@@ -54,7 +65,8 @@ export function createRows(
     // message is cut off, and it sits before the link icons so those stay
     // aligned at the right edge. The buttons themselves are only built for
     // the row under the pointer (fillQuickActions).
-    const quick = create('span', event.site ? 'row-quick has-site' : 'row-quick');
+    // An error row also has room for Fix.
+    const quick = create('span', `row-quick${event.site ? ' has-site' : ''}${errorRow(event) ? ' has-fix' : ''}`);
     messageContent.append(quick);
     if (event.traceId) {
       // One click from any request's log to its waterfall across services.
@@ -129,6 +141,14 @@ export function createRows(
         ),
       );
     for (const item of quick) item.tabIndex = -1;
+    if (slot.classList.contains('has-fix')) {
+      // Hands the error to an agent, as Fix on the open event does; reachable with Tab from the row's message.
+      const fix = create('button', 'row-action row-fix-button', '✦ Fix');
+      fix.dataset.id = String(id);
+      fix.tabIndex = 0;
+      fix.title = 'Fix with an agent: hand this error to Copilot, Claude Code, or Codex';
+      quick.unshift(fix);
+    }
     slot.append(...quick);
   }
 

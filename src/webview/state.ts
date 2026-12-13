@@ -67,6 +67,8 @@ export class ViewerState {
   generation?: number;
   lastRows?: string;
   selected?: number;
+  /** Rows picked with Shift or Cmd/Ctrl click, to send to an agent or copy together. */
+  readonly picked = new Set<number>();
   selectedDetailText?: string;
   selectedExceptions: ExceptionBlock[] = [];
   selectedLinks: DetailLinks = {};

@@ -1,6 +1,7 @@
 import { isAgentName, type AgentName } from '../core/agents/agent-session';
 import type { ShellFamily } from '../core/shell-integration';
 import { parseUsageRequest, type UsageRequest } from './usage-messages';
+import { parseAgentRequest, type AgentAskView, type AgentRequest } from './agent-messages';
 import type { ServerSummary, SessionRegistry } from '../capture/session-registry';
 import type { ConnectionCategory, FormUpdate } from '../core/connections/connection-form';
 import type { ExceptionBlock } from '../core/errors/exceptions';
@@ -119,8 +120,7 @@ export type ViewRequest =
   | { type: 'shareWithAgent'; sourceIds?: string[]; sessionIds?: string[]; anchor?: number; chooseRuns?: boolean }
   | { type: 'stopSharing' }
   | { type: 'askCopilot'; anchor?: number }
-  /** Hand the error an event shows to an agent; `query` finds the error's other events. */
-  | { type: 'investigate'; id: number; query?: string; from?: 'analyze' | 'inspector' }
+  | AgentRequest
   /** An agent's tool call: show the app's logs while it ran, open the session's transcript, or paste its command in a terminal. */
   | { type: 'agentCall'; id: number; action: 'logs' | 'transcript' | 'terminal' }
   | { type: 'shareEvent'; id: number }
@@ -280,8 +280,9 @@ export interface Snapshot extends Stats {
    * left out when the view already has this revision.
    */
   doctor?: { revision: number; total: number; findings?: DoctorFindingView[] };
-  /** MCP clients such as Claude Code and Codex that read shared logs recently. */
+  /** MCP clients such as Claude Code and Codex that read shared logs recently, the latest first. */
   agentClients?: string[];
+  agentAsk?: AgentAskView;
   /** Which agents can read shared logs, for the Share panel. */
   agentSetup?: AgentSetupView;
   /** Files changed since the last commit, while the workspace is a git repository. */
@@ -626,13 +627,6 @@ export function parseViewRequest(value: unknown): ViewRequest | undefined {
         : undefined;
     case 'askCopilot':
       return { type: msg.type, anchor: index('anchor') };
-    case 'investigate': {
-      const id = index('id');
-      if (id === undefined) return undefined;
-      const query = typeof msg.query === 'string' && msg.query.length <= 2000 ? msg.query : undefined;
-      const from = msg.from === 'analyze' || msg.from === 'inspector' ? msg.from : undefined;
-      return { type: msg.type, id, ...(query ? { query } : {}), ...(from ? { from } : {}) };
-    }
     case 'agentCall': {
       const id = index('id');
       const action =
@@ -744,6 +738,12 @@ export function parseViewRequest(value: unknown): ViewRequest | undefined {
     case 'panelAction':
     case 'onboardingSeen':
       return parseUsageRequest(msg);
+    case 'investigate':
+    case 'askAgent':
+    case 'sendEvents':
+    case 'copyEvents':
+    case 'fixAction':
+      return parseAgentRequest(msg);
     case 'addConnection': {
       const { category } = msg as { category?: ConnectionCategory };
       return ['logs', 'ci', 'database'].includes(category!)

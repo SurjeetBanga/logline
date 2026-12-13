@@ -9,6 +9,7 @@ import type { WebviewApi } from '../types';
 import { agentCallActions, buildEventDetails, eventAction, eventFieldEntries, renderEventFields } from './details';
 import { create } from '../dom';
 import { PINS_MAX } from '../pins';
+import { createPicks } from '../table/picks';
 
 /**
  * An event of the table in the inspector: the row clicked to open it, the keys that move to the
@@ -35,12 +36,15 @@ export function createEventPane(
   /** Pins an event or unpins it, and whether it is pinned. */
   pins: { toggle(event: LogEvent | undefined, id: number): boolean; pinned(id: number): boolean },
 ) {
+  const picks = createPicks(elements.logs, elements.logsView, state, api, scope, table);
   scope.click(elements.logs, (event) => {
     const target = event.target as HTMLElement;
     const rowButton = target.closest<HTMLElement>('.row-icon, .row-action');
     const rowId = Number(rowButton?.dataset.id);
     if (rowButton && Number.isSafeInteger(rowId)) {
-      if (rowButton.classList.contains('row-site-button')) api.postMessage({ type: 'openLogSite', id: rowId });
+      if (rowButton.classList.contains('row-fix-button'))
+        api.postMessage({ type: 'investigate', id: rowId, from: 'row' });
+      else if (rowButton.classList.contains('row-site-button')) api.postMessage({ type: 'openLogSite', id: rowId });
       else if (rowButton.classList.contains('row-break-button')) api.postMessage({ type: 'breakOnEvent', id: rowId });
       else if (
         rowButton.classList.contains('row-context-button') ||
@@ -64,13 +68,13 @@ export function createEventPane(
       if (window.getSelection?.()?.isCollapsed === false) return;
       row = target.closest<HTMLElement>('tr.event-row');
     }
-    if (row) selectEvent(Number(row.dataset.id));
+    if (row && !picks.click(event, row)) selectEvent(Number(row.dataset.id));
   });
   // With an event open, Escape anywhere in a row closes it, and the arrow keys on a message move to
   // the one above or below. On a cell they move between cells instead.
   scope.listen(elements.logs, 'keydown', (event) => {
     const target = event.target as HTMLElement;
-    if (inspector.kind() !== 'event' || !target.closest?.('tr.event-row')) return;
+    if (picks.key(event) || inspector.kind() !== 'event' || !target.closest?.('tr.event-row')) return;
     if (event.key === 'Escape') {
       event.preventDefault();
       inspector.close('event');

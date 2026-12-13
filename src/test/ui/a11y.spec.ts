@@ -157,3 +157,35 @@ test('the status panel and the Issues view', async ({ openPanel }) => {
   await expect(page.locator('#doctorView')).toBeVisible();
   await audit(page, 'the Issues view');
 });
+
+test('Ask agent, a fix in progress, and picked rows', async ({ openPanel }) => {
+  const panel = await openPanel();
+  const { page } = panel;
+  await panel.post({
+    ...snapshot,
+    agentSharing: { active: true, scope: 'all', revision: 1, sources: [] },
+    agentAsk: {
+      sharedAt: Date.now() - 10 * 60_000,
+      read: false,
+      fix: { id: '1', message: 'TypeError: x', agent: 'Claude Code', phase: 'failing' },
+    },
+  });
+  await page.locator('#shareAgent').click();
+  await expect(page.getByRole('dialog', { name: 'Ask an agent' })).toBeVisible();
+  await audit(page, 'the Ask agent panel, with an unread share and a fix banner');
+  await page.keyboard.press('Escape');
+  await page
+    .locator('#logs tr.event-row')
+    .nth(1)
+    .click({ modifiers: ['ControlOrMeta'] });
+  await page
+    .locator('#logs tr.event-row')
+    .nth(2)
+    .click({ modifiers: ['ControlOrMeta'] });
+  await expect(page.getByRole('toolbar', { name: 'Picked rows' })).toBeVisible();
+  // An error row's Fix shows when it has focus too.
+  await page.mouse.move(0, 0);
+  await page.locator('#logs tr.event-row.level-error .message-button').first().focus();
+  await expect(page.getByRole('button', { name: '✦ Fix' })).toBeVisible();
+  await audit(page, 'picked rows and an error row with Fix');
+});

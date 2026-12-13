@@ -364,7 +364,7 @@ export async function connectAgent(
   if (!picked) return { agent: 'none', outcome: 'cancelled' };
   const after =
     next ??
-    'Restart the agent so it loads Logline, then choose Share with agent in the Logs panel. Agents read only what you share, always redacted.';
+    'Restart the agent so it loads Logline, then choose Ask agent in the Logs panel. Agents read only what you share, always redacted.';
   if (picked.agent === 'host') {
     return { agent: 'host', outcome: await connectHost(host!, launch, after) };
   }

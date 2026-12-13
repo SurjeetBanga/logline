@@ -559,11 +559,11 @@ export class Usage implements vscode.Disposable {
   }
 
   /** An error was handed to an agent; whether an agent then reads the shared logs is told once. */
-  investigated(agent: string, from: string, ci: boolean): void {
+  investigated(agent: string, from: string, ci: boolean, workflow?: string): void {
     this.touch();
     this.investigations++;
     this.investigatedAt = this.now();
-    this.record('investigate', { agent, from, ci });
+    this.record('investigate', { agent, from, ci, ...(workflow ? { workflow } : {}) });
     this.milestone('first_investigate');
   }
 

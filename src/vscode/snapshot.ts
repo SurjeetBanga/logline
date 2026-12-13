@@ -60,8 +60,9 @@ export interface SnapshotSources {
   /** What each row links to: its log statement and that statement's worst finding. */
   rowLinks?(event: LogEvent): Pick<RowEvent, 'site' | 'finding'>;
   doctor?: { revision: number; total: number; findings?: DoctorFindingView[] };
-  /** MCP clients such as Claude Code that called recently. */
+  /** MCP clients such as Claude Code that called recently, the latest first. */
   agentClients?: string[];
+  agentAsk?: Snapshot['agentAsk'];
   /** Which agents can read shared logs. */
   agentSetup?: AgentSetupView;
   /** Changes whenever `rowLinks` could answer differently for an event already sent. */
@@ -118,6 +119,7 @@ export function buildSnapshot(
     rowLinks,
     doctor,
     agentClients,
+    agentAsk,
     agentSetup,
     rowLinksVersion,
     changes,
@@ -238,6 +240,7 @@ export function buildSnapshot(
     ...(spans?.genAiCount ? { aiCalls: { calls: spans.genAiCount, revision: spans.genAiRevision ?? 0 } } : {}),
     ...(doctor ? { doctor } : {}),
     ...(agentClients?.length ? { agentClients } : {}),
+    ...(agentAsk ? { agentAsk } : {}),
     ...(agentSetup ? { agentSetup } : {}),
     ...(changes ? { changes } : {}),
     ...(agentHints?.length ? { agentHints } : {}),

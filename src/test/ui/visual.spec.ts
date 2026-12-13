@@ -91,6 +91,32 @@ test('the Add logs menu', async ({ openPanel }) => {
   await compare(panel, 'add-logs-menu');
 });
 
+test('the Ask agent panel', async ({ openPanel }) => {
+  const panel = await openPanel();
+  await panel.page.locator('#shareAgent').click();
+  await expect(panel.page.getByRole('dialog', { name: 'Ask an agent' })).toBeVisible();
+  await compare(panel, 'ask-agent');
+});
+
+test('a share no agent has read, a fix in progress, and picked rows', async ({ openPanel }) => {
+  const panel = await openPanel({
+    first: {
+      ...snapshot,
+      agentSharing: { active: true, scope: 'all', revision: 1, sources: [] },
+      agentAsk: {
+        sharedAt: Date.now() - 4 * 60_000,
+        read: false,
+        fix: { id: '1', message: 'GET /api/items/0 200', agent: 'Claude Code', phase: 'failing' },
+      },
+    },
+  });
+  const rows = panel.page.locator('#logs tr.event-row');
+  await rows.nth(2).click({ modifiers: ['ControlOrMeta'] });
+  await rows.nth(4).click({ modifiers: ['Shift'] });
+  await expect(panel.page.getByRole('toolbar', { name: 'Picked rows' })).toContainText('3 selected');
+  await compare(panel, 'ask-agent-sharing');
+});
+
 test('the status panel', async ({ openPanel }) => {
   const findings = [
     { siteId: 's1', code: 'secret', severity: 'error', message: 'Logged a bearer token', file: 'src/a.ts', line: 3 },

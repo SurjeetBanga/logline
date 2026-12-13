@@ -1041,14 +1041,16 @@ test('an investigation is told when an agent reads the shared logs after it, and
   usage.agentTool(call);
   usage.agentTool(call);
   usage.investigated('copy', 'editor', true);
+  usage.investigated('copilot', 'workflow', false, 'triage');
   usage.capture('agent');
   await usage.close();
   const of = (event: string) => sent.filter((item) => item.event === event).map((item) => item.properties);
   assert.deepEqual(
-    of('investigate').map(({ agent, from, ci }) => [agent, from, ci]),
+    of('investigate').map(({ agent, from, ci, workflow }) => [agent, from, ci, workflow]),
     [
-      ['claude', 'analyze', false],
-      ['copy', 'editor', true],
+      ['claude', 'analyze', false, undefined],
+      ['copy', 'editor', true, undefined],
+      ['copilot', 'workflow', false, 'triage'],
     ],
   );
   assert.deepEqual(

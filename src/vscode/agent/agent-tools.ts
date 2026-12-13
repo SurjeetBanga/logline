@@ -7,6 +7,7 @@ import type {
   ProductionFetchInput,
 } from './agent-access';
 import { AgentAccessError } from './agent-access';
+import { refused } from './agent-bridge';
 import { agentClient } from '../../core/usage-events';
 import type { Usage } from '../usage';
 import { displayText } from '../../core/display-text';
@@ -94,7 +95,7 @@ async function counted(
   return text;
 }
 
-function invoke(access: AgentLogAccess, callback: ToolCallback, name = '', usage?: Usage) {
+function invoke(access: AgentLogAccess, callback: ToolCallback, name = '', usage?: Usage, onRead?: () => void) {
   return {
     async prepareInvocation(options: unknown) {
       const MarkdownString = runtimeVscode.MarkdownString;
@@ -135,6 +136,7 @@ function invoke(access: AgentLogAccess, callback: ToolCallback, name = '', usage
       const text = await counted(usage, name, 'copilot', undefined, async () =>
         boundedText(await callTool(callback, inputOf(options), token)),
       );
+      if (!refused(text)) onRead?.();
       return textResult(text);
     },
   };
@@ -220,11 +222,13 @@ export function registerAgentTools(
   context: vscode.ExtensionContext,
   access: AgentLogAccess,
   usage?: Usage,
+  /** Copilot read shared logs with a tool. */
+  onRead?: () => void,
 ): vscode.Disposable[] {
   void context;
   const lm = runtimeVscode.lm;
   if (!lm?.registerTool) return [];
   return [...agentToolHandlers(access)].map(([name, callback]) =>
-    lm.registerTool(name, invoke(access, callback, name, usage)),
+    lm.registerTool(name, invoke(access, callback, name, usage, onRead)),
   );
 }

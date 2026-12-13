@@ -55,7 +55,10 @@ test('the bridge publishes a private discovery file and answers only calls with 
   );
   await callWindow(window, 'logline_list_shared_sources', {}, 'claude-code');
   await callWindow(window, 'logline_list_shared_sources', {}, 'codex-mcp-client');
-  assert.deepEqual(bridge.recentClients(), ['Claude Code', 'Codex']);
+  assert.deepEqual([...bridge.recentClients()].sort(), ['Claude Code', 'Codex']);
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  await callWindow(window, 'logline_list_shared_sources', {}, 'claude-code');
+  assert.deepEqual(bridge.recentClients(), ['Claude Code', 'Codex'], 'the latest reader first');
   assert.equal(clientCalls, 2, 'the panel hears about each agent once, not on every call');
   assert.deepEqual(bridge.recentClients(Date.now() + 11 * 60 * 1000), [], 'agents that stopped calling drop off');
 
@@ -246,7 +249,7 @@ test('the MCP server speaks the protocol and forwards tool calls', async () => {
     { name: 'logline_search_logs', modelDescription: 'Search.' },
     { name: 'logline_fetch_production', modelDescription: 'Fetch.' },
   ]);
-  assert.match(tools[0].description, /If nothing is shared, ask the user to choose Share with agent/);
+  assert.match(tools[0].description, /If nothing is shared, ask the user to choose Ask agent, then Start sharing/);
   assert.deepEqual(tools[1].inputSchema, { type: 'object', properties: {} });
   assert.deepEqual(tools[0].annotations, { readOnlyHint: true, destructiveHint: false, openWorldHint: false });
   // Fetching production reaches a store outside the editor.
@@ -586,10 +589,14 @@ test('stopping sharing cuts agents off at once, including a wait in progress', a
     'NOT_SHARED',
     'nothing is readable before sharing',
   );
+  assert.deepEqual(bridge.shareReads(), { read: false }, 'nothing shared, nothing to read');
   access.shareAll();
+  const unread = bridge.shareReads(1000);
+  assert.deepEqual(unread, { sharedAt: 1000, read: false }, 'a new share, not read yet');
   const shareId = (await call('logline_list_shared_sources')).body.shareId as string;
   assert.equal((await call('logline_search_logs', { shareId })).body.events.length, 3);
   assert.deepEqual(bridge.recentClients(), ['Claude Code']);
+  assert.deepEqual(bridge.shareReads(), { sharedAt: 1000, read: true }, 'read since it started');
 
   // A wait in progress ends as soon as sharing stops, not at its timeout.
   const started = Date.now();
@@ -619,6 +626,9 @@ test('stopping sharing cuts agents off at once, including a wait in progress', a
   access.shareAll();
   assert.equal((await call('logline_search_logs', { shareId })).body.error, 'SHARE_CHANGED');
   assert.deepEqual(bridge.recentClients(), [], 'calls under the old grant do not count as reading the new one');
+  assert.equal(bridge.shareReads().read, false, 'nor do they count as having read it');
+  bridge.read('GitHub Copilot');
+  assert.deepEqual(bridge.recentClients(), ['GitHub Copilot'], 'Copilot reads through its own tools');
   const renewed = (await call('logline_list_shared_sources')).body.shareId as string;
   assert.notEqual(renewed, shareId);
   assert.equal((await call('logline_search_logs', { shareId: renewed })).body.events.length, 3);

@@ -369,7 +369,7 @@
     },
     "surjeetbanga.logline/investigate": {
       "owner": "SurjeetBanga",
-      "comment": "An error was handed to an agent with Investigate.",
+      "comment": "An error, rows picked in the Logs panel, or an Ask agent workflow was handed to an agent.",
       "agent": {
         "classification": "SystemMetaData",
         "purpose": "FeatureInsight",
@@ -378,12 +378,17 @@
       "from": {
         "classification": "SystemMetaData",
         "purpose": "FeatureInsight",
-        "comment": "One of: analyze, inspector, editor, palette, again, or overview."
+        "comment": "One of: analyze, inspector, editor, palette, again, overview, row, selection, or workflow."
       },
       "ci": {
         "classification": "SystemMetaData",
         "purpose": "FeatureInsight",
         "comment": "true when the error is a test that failed in CI."
+      },
+      "workflow": {
+        "classification": "SystemMetaData",
+        "purpose": "FeatureInsight",
+        "comment": "For a workflow started from Ask agent, one of: triage, verify, slow-request, reproduce-prod."
       }
     },
     "surjeetbanga.logline/investigate_outcome": {

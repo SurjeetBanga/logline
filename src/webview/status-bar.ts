@@ -122,14 +122,7 @@ export function createStatusBar(
       ? data.agentSharing.sources.reduce((sum, source) => sum + (source.runs?.length ?? source.sessions), 0)
       : 0;
     const sharingAll = sharing && data.agentSharing.scope === 'all';
-    // While sharing, the button says what pressing it does; the status bar says what is shared.
-    setLabel(elements.shareAgent, sharing ? 'Stop sharing' : 'Share with agent');
-    elements.shareAgent.ariaPressed = String(Boolean(sharing));
-    elements.shareAgent.title = sharing
-      ? sharingAll
-        ? 'Existing and new captured logs are available to agents in this window: Copilot, and Claude Code or Codex if connected. Click to stop sharing.'
-        : `${sharedRuns} selected command run${sharedRuns === 1 ? '' : 's'} available to agents in this window. Click to stop sharing.`
-      : 'Share existing and new captured logs with Copilot, Claude Code, Codex, or other connected agents until stopped';
+    // The Ask agent button says whether an agent reads what is shared; the status bar says what is shared.
     elements.shareScope.hidden = !sharing;
     // Which MCP clients are reading, so sharing never happens unnoticed.
     const readers = sharing && data.agentClients?.length ? ` · read by ${data.agentClients.join(', ')}` : '';

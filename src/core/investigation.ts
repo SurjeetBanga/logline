@@ -35,7 +35,7 @@ const MAX_DETAIL = 300;
 const MAX_RUNS = 20;
 
 // One line, without control characters, cut short.
-function plain(text: string, limit: number): string {
+export function plain(text: string, limit: number): string {
   const line = text
     .replace(/[\u0000-\u001f\u007f]+/g, ' ')
     .replace(/\s+/g, ' ')
@@ -47,13 +47,13 @@ function plain(text: string, limit: number): string {
 // it reads as data and cannot pose as more of the prompt. Backticks quote it,
 // and double quotes inside become single ones: the prompt is passed on a
 // command line, where Windows PowerShell 5.1 splits arguments at embedded double quotes.
-function quoted(text: string): string {
+export function quoted(text: string): string {
   return `\`${plain(text, MAX_MESSAGE).replace(/["`]/g, "'")}\``;
 }
 
 // A search, without the double quotes that a term needs only when it has more than a word:
 // `message:"connection refused"` reads `message:connection message:refused`, which finds the same events and more.
-function searchText(query: string): string {
+export function searchText(query: string): string {
   return plain(query, MAX_DETAIL).replace(
     /(^|\s)(-?)([\w.@]+:)"([^"\\]*)"(?=\s|$)/g,
     (whole, space, negate, field, value) => {
@@ -94,7 +94,8 @@ export function investigationPrompt(target: InvestigationTarget, context: Prompt
     .join(' ');
 }
 
-function sharedRuns(runs: string[]): string {
+/** The shared runs, as a prompt lists them: at most twenty, then how many more. */
+export function sharedRuns(runs: string[]): string {
   if (!runs.length) return 'none';
   const listed = runs.slice(0, MAX_RUNS).map((run) => plain(run, 80));
   return runs.length > MAX_RUNS ? `${listed.join(', ')} and ${runs.length - MAX_RUNS} more` : listed.join(', ');

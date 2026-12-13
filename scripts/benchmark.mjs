@@ -1150,8 +1150,8 @@ timed('panel-rows', 'Build the 60 rows the Logs panel shows, with three field co
     { key: 'field:durationMs', label: 'durationMs' },
   ];
   const { buildRow } = createRows(
-    // No highlight rules or pins, as a panel starts; a build from before them reads neither.
-    { selected: 30, highlights: [], pins: [] },
+    // No highlight rules, pins, or picked rows, as a panel starts; a build from before them reads none.
+    { selected: 30, highlights: [], pins: [], picked: new Set() },
     () => columns,
     (event) => event.timestamp.slice(11, 19),
   );

@@ -312,3 +312,37 @@ test('captured events are checked once for a burst, not on every notification', 
   assert.equal(h.messages.filter((message) => message.includes('Still failing')).length, 1);
   h.investigator.dispose();
 });
+
+test('an Ask agent workflow shares everything when nothing is shared, then hands the agent its prompt', async () => {
+  const h = harness({ copilot: true, shared: false, pick: 'GitHub Copilot' });
+  assert.equal(await h.investigator.ask('triage', 'level:error'), 'copilot');
+  assert.deepEqual(h.shares, [[[], undefined, undefined]], 'shared with the usual confirmation, as the panel says');
+  assert.match(h.chats[0], /^With the Logline tools: Find the most important errors/);
+  assert.match(h.chats[0], /logline-triage skill or the Logline MCP prompt triage/);
+  assert.match(h.chats[0], /search is `level:error`/);
+  assert.equal(h.investigator.fixStates().length, 0, 'a workflow is not a fix to watch');
+
+  h.pick('Copy prompt for another agent');
+  await h.investigator.ask('verify');
+  assert.equal(h.shares.length, 1, 'already shared');
+  assert.match(h.clipboard(), /my last code change works at runtime/);
+  assert.match(h.messages.at(-1)!, /The prompt was copied/);
+});
+
+test('reproducing a production error needs a connection agents may fetch from', async () => {
+  const h = harness({ copilot: true });
+  assert.equal(await h.investigator.ask('reproduce-prod'), undefined);
+  assert.match(h.messages[0], /Allow agents to fetch from a connection first/);
+  assert.equal(h.chats.length, 0);
+});
+
+test('picked rows share their runs and go to the agent with their event ids', async () => {
+  const h = harness({ copilot: true, shared: false, pick: 'GitHub Copilot' });
+  h.error(1);
+  h.store.add({ id: 2, level: 'info', message: 'GET /orders', serverId: 'api', sessionId: 'run-2' });
+  assert.equal(await h.investigator.sendEvents([1, 2, 99]), 'copilot');
+  assert.deepEqual(h.shares, [[['api'], undefined, ['run-1', 'run-2']]]);
+  assert.match(h.chats[0], /^Look at these 2 log events with the Logline tools: event ids 1, 2 \(`Error: boom`\)\./);
+  assert.equal(await h.investigator.sendEvents([99]), undefined, 'rows no longer retained');
+  assert.match(h.messages.at(-1)!, /no longer in the retained logs/);
+});

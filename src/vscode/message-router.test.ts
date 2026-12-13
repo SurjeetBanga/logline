@@ -96,6 +96,9 @@ function services() {
     investigate: async (...args: unknown[]) => {
       calls.push({ name: 'investigate', value: args });
     },
+    agentRequest: async (msg: unknown) => {
+      calls.push({ name: 'agentRequest', value: msg });
+    },
     agentCall: async (...args: unknown[]) => {
       calls.push({ name: 'agentCall', value: args });
     },
@@ -146,6 +149,10 @@ test('message router dispatches every public action and preserves normalized inp
     { type: 'askCopilot', anchor: 1 },
     { type: 'shareEvent', id: 1 },
     { type: 'investigate', id: 1, query: 'message:"boom"', from: 'analyze' },
+    { type: 'askAgent', workflow: 'triage' },
+    { type: 'sendEvents', ids: [1] },
+    { type: 'copyEvents', ids: [1] },
+    { type: 'fixAction', id: '1', action: 'dismiss' },
     { type: 'agentCall', id: 2, action: 'terminal' },
     { type: 'toggleTerminalCapture', enabled: true },
     { type: 'showGuide', section: 'whatsNew' },
@@ -193,6 +200,10 @@ test('message router dispatches every public action and preserves normalized inp
   assert.deepEqual(
     calls.filter((call) => call.name === 'agentCall').map((call) => call.value),
     [[2, 'terminal']],
+  );
+  assert.deepEqual(
+    calls.filter((call) => call.name === 'agentRequest').map((call) => (call.value as { type: string }).type),
+    ['askAgent', 'sendEvents', 'copyEvents', 'fixAction'],
   );
   assert.deepEqual(
     calls.filter((call) => call.name === 'setWatch').map((call) => call.value),

@@ -140,3 +140,22 @@ test('the Requests tab lists the requests that plain logs name, and opens one as
   await expect(inspector.getByRole('button', { name: /Authorizing card/ })).toBeVisible();
   await expect(inspector.getByRole('button', { name: 'Waterfall' })).toBeDisabled();
 });
+
+test('Fix on an error row hands it to an agent, and the panel follows the fix in a banner', async ({ vscode }) => {
+  await showLogs(vscode);
+  const [, , failed] = LINES;
+  const shown = row(vscode, failed.message);
+  await shown.hover();
+  await shown.getByRole('button', { name: '✦ Fix' }).click();
+
+  // The error's run is shared first; then the agent is chosen, here the prompt copied for any agent.
+  await vscode.window.getByRole('option', { name: /Copy prompt for another agent/ }).click();
+  const banner = vscode.logs.getByRole('region', { name: 'Fix in progress' });
+  await expect(banner).toContainText(`Fixing ‘${failed.message}’ with your agent`, { timeout: 15_000 });
+  await expect(banner).toContainText('Waiting for changes');
+  await expect(vscode.logs.locator('#shareAgent')).toContainText('Shared');
+  await expect(vscode.logs.locator('#inspector'), 'Fix does not open the row').toBeHidden();
+
+  await banner.getByRole('button', { name: 'Dismiss' }).click();
+  await expect(banner).toBeHidden();
+});

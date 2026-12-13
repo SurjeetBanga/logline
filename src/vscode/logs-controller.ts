@@ -31,6 +31,7 @@ import { LogPersistence } from '../storage/log-persistence';
 import { SavedSearches } from '../storage/saved-searches';
 import { Configuration } from './configuration';
 import { LogTransfer } from './log-transfer';
+import { agentAskView, agentRequest } from './agent/agent-ask';
 import { handleMessage } from './message-router';
 import { buildSnapshot } from './snapshot';
 import { CaptureControl } from './capture-control';
@@ -387,6 +388,7 @@ export class LogsController {
       rowLinks: (event) => this.rowLinks(event),
       rowLinksVersion: `${this.lens?.enabled ?? false}:${this.logSites.version}:${this.siteTracker.generation}:${this.doctor?.revision ?? 0}`,
       agentClients: this.agentBridge?.recentClients() ?? [],
+      agentAsk: agentAskView(this),
       agentSetup: this.sharing.agentSetup(),
       changes: this.gitChanges?.status(),
       agentHints: this.agentHints(),
@@ -472,6 +474,7 @@ export class LogsController {
         stopSharing: () => this.stopSharing(),
         askCopilot: (anchor) => this.askCopilot(anchor),
         investigate: (id, query, from) => this.investigateEvent(id, query, from),
+        agentRequest: (msg) => agentRequest(this, msg),
         agentCall: (id, action) => this.agentCall(id, action),
         toggleTerminalCapture: async (enabled) => void (await this.toggleTerminalCapture(enabled)),
         detailLinks: (event) => this.detailLinks(event),

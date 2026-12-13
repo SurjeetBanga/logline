@@ -1,6 +1,7 @@
 import * as vscode from 'vscode';
 import type { AgentShareStatus } from '../../core/agents/agent-types';
 import {
+  errorLine,
   InvestigationWatch,
   investigationPrompt,
   type InvestigationOutcome,
@@ -19,12 +20,17 @@ import {
   type Agent,
 } from './agent-setup';
 import { counted, type Usage } from '../usage';
+import type { INVESTIGATE_FROM } from '../../core/usage-events';
+import { eventsPrompt, workflowPrompt, type AskWorkflow } from '../../core/agent-asks';
 import { hasSessionExtension, openAgentSession } from './agent-session';
 import { DiskChanges, generatedPath, gitIgnored, packageRoot, workspaceFile } from './workspace-changes';
 
 export type InvestigateAgent = 'copilot' | Agent | 'copy';
-/** Where Investigate was started: Analyze, an open event, the editor, the Command Palette, or Send Back. */
-export type InvestigateFrom = 'analyze' | 'inspector' | 'editor' | 'palette' | 'again' | 'overview';
+/**
+ * Where Investigate was started: Analyze, an open event, the editor, the Command Palette, Send Back, the Overview, a
+ * row's Fix, rows picked in the table, or an Ask agent workflow.
+ */
+export type InvestigateFrom = (typeof INVESTIGATE_FROM)[number];
 
 export interface InvestigatorSources {
   store: Pick<LogStore, 'find' | 'eventsAfter' | 'all' | 'newestFirst'>;
@@ -32,9 +38,9 @@ export interface InvestigatorSources {
   shareStatus(): AgentShareStatus;
   /**
    * Share with agents, with the usual warning; resolves when the user has answered. With an
-   * anchor, its run alone; with runs, those runs.
+   * anchor, its run alone; with runs, those runs; with none, everything, or the runs chosen.
    */
-  share(sourceIds: string[], anchor?: number, sessionIds?: string[]): Promise<void>;
+  share(sourceIds: string[], anchor?: number, sessionIds?: string[], chooseRuns?: boolean): Promise<void>;
   /** Open Copilot's chat with a prompt. */
   openChat(prompt: string): Promise<boolean>;
   showQuery(query: string): Promise<void>;
@@ -374,48 +380,125 @@ export class Investigator implements vscode.Disposable {
       return undefined;
     }
     target = { ...target, serverId: target.serverId ?? event.serverId };
+    const status = await this.shareRuns(
+      target.serverId ? [target.serverId] : [],
+      [event.sessionId ?? '*'],
+      target.eventId,
+    );
+    if (!status) return undefined;
+    const chosen = await this.handOff(
+      agent,
+      (skill) =>
+        investigationPrompt(target, { shareId: status.shareId!, runs: sharedRunIds(status), skill: skill('triage') }),
+      { from, ci: target.ci !== undefined, what: 'the error' },
+    );
+    if (chosen) this.watch(target, chosen);
+    return chosen;
+  }
+
+  /** Start an Ask agent workflow, sharing first when nothing is shared; resolves to the agent chosen. */
+  async ask(
+    workflow: AskWorkflow,
+    query?: string,
+    chooseRuns = false,
+    agent?: InvestigateAgent,
+  ): Promise<InvestigateAgent | undefined> {
     let status = this.sources.shareStatus();
-    const shared = () => !target.serverId || status.sources.some((source) => source.id === target.serverId);
-    if (target.serverId && !(status.active && shared())) {
-      if (!status.active) await this.sources.share([target.serverId], target.eventId);
+    const allowed = (status.connections ?? []).filter((connection) => connection.agents).map((item) => item.label);
+    if (workflow === 'reproduce-prod' && !allowed.length) {
+      void vscode.window.showInformationMessage(
+        'Logline: Allow agents to fetch from a connection first, under Production access in Ask agent.',
+      );
+      return undefined;
+    }
+    if (!status.active) {
+      await this.sources.share([], undefined, undefined, chooseRuns);
+      status = this.sources.shareStatus();
+    }
+    if (!status.active || !status.shareId) return undefined;
+    const context = { shareId: status.shareId, runs: sharedRunIds(status), query, connections: allowed };
+    return this.handOff(agent, (skill) => workflowPrompt(workflow, { ...context, skill: skill(workflow) }), {
+      from: 'workflow',
+      workflow,
+      what: 'the request',
+    });
+  }
+
+  /** Hand rows picked in the table to an agent, sharing their runs first; resolves to the agent chosen. */
+  async sendEvents(ids: readonly number[]): Promise<InvestigateAgent | undefined> {
+    const events = ids.map((id) => this.sources.store.find(id)).filter((event) => event !== undefined);
+    if (!events.length) {
+      void vscode.window.showInformationMessage('Logline: Those rows are no longer in the retained logs.');
+      return undefined;
+    }
+    const sourceIds = [...new Set(events.map((event) => event.serverId).filter((id) => id !== undefined))];
+    const runs = [...new Set(events.map((event) => event.sessionId ?? '*'))];
+    const status = await this.shareRuns(sourceIds, runs);
+    if (!status) return undefined;
+    const picked = events.map((event) => ({ id: event.id, level: String(event.level), message: errorLine(event) }));
+    return this.handOff(
+      undefined,
+      (skill) => eventsPrompt(picked, { shareId: status.shareId!, runs: sharedRunIds(status), skill: skill('triage') }),
+      { from: 'selection', what: 'the rows' },
+    );
+  }
+
+  /**
+   * Share what an agent needs to read, unless it is shared already: with an anchor, its run alone, otherwise the
+   * runs given; while only some runs are shared, these are added. Resolves to the share, or undefined without one.
+   */
+  private async shareRuns(
+    sourceIds: string[],
+    sessionIds: string[],
+    anchor?: number,
+  ): Promise<AgentShareStatus | undefined> {
+    let status = this.sources.shareStatus();
+    const shared = () => sourceIds.every((id) => status.sources.some((source) => source.id === id));
+    if (sourceIds.length && !(status.active && shared())) {
+      if (!status.active) await this.sources.share(sourceIds, anchor, anchor === undefined ? sessionIds : undefined);
       else if (status.scope !== 'all') {
-        // Add the error's run to what is shared already, so the agent can read the event it starts from.
-        const runs = status.sources.flatMap((source) => source.runs.map((run) => run.id));
-        await this.sources.share([...status.sources.map((source) => source.id), target.serverId], undefined, [
-          ...runs,
-          event.sessionId ?? '*',
-        ]);
+        // Add the runs to what is shared already, so the agent can read the events it starts from.
+        const ids = new Set([...status.sources.map((source) => source.id), ...sourceIds]);
+        await this.sources.share([...ids], undefined, [...sharedRunIds(status), ...sessionIds]);
       }
       status = this.sources.shareStatus();
     }
-    if (!status.active || !status.shareId || !shared()) return undefined;
-    agent ??= await this.chooseAgent();
+    return status.active && status.shareId && shared() ? status : undefined;
+  }
+
+  /**
+   * Hand a prompt to the agent given or chosen: Copilot's chat, a new Claude Code or Codex session, or the clipboard.
+   * `prompt` is told how the agent starts a skill. Resolves to the agent, or undefined when nothing was handed over.
+   */
+  private async handOff(
+    agent: InvestigateAgent | undefined,
+    prompt: (skill: (name: string) => string | undefined) => string,
+    how: { from: InvestigateFrom; ci?: boolean; workflow?: AskWorkflow; what: string },
+  ): Promise<InvestigateAgent | undefined> {
+    agent ??= await this.chooseAgent(how.what);
     if (!agent) return undefined;
     // An agent not yet connected could not read the shared logs or follow the skill: connect it first.
     if ((agent === 'claude' || agent === 'codex') && this.sources.connect && !this.isConnected(agent)) {
-      const after = `Logline then opens a new ${NAMES[agent]} session with the error; send it once the command has run.`;
+      const after = `Logline then opens a new ${NAMES[agent]} session with ${how.what}; send it once the command has run.`;
       if (!(await this.sources.connect(agent, after))) return undefined;
     }
     await this.sources.globalState.update(LAST_AGENT_KEY, agent);
-    const prompt = investigationPrompt(target, {
-      shareId: status.shareId,
-      runs: status.sources.flatMap((source) => source.runs.map((run) => run.id)),
-      skill: agent === 'claude' ? '/logline-triage' : agent === 'codex' ? '$logline-triage' : undefined,
-    });
-    this.sources.usage?.investigated(agent, from, target.ci !== undefined);
+    const text = prompt((name) =>
+      agent === 'claude' ? `/logline-${name}` : agent === 'codex' ? `$logline-${name}` : undefined,
+    );
+    this.sources.usage?.investigated(agent, how.from, how.ci === true, how.workflow);
     if (agent === 'copilot') {
-      if (!(await this.sources.openChat(prompt))) return undefined;
+      if (!(await this.sources.openChat(text))) return undefined;
     } else if (agent === 'claude' || agent === 'codex') {
       // A new session in the agent's own extension; its CLI in a terminal only without the extension.
-      if (!(await openAgentSession(agent, prompt))) this.startInTerminal(agent, prompt);
+      if (!(await openAgentSession(agent, text))) this.startInTerminal(agent, text);
     } else {
-      await vscode.env.clipboard.writeText(prompt);
+      await vscode.env.clipboard.writeText(text);
       const host = hostAgent();
       void vscode.window.showInformationMessage(
-        `Logline: The investigation prompt was copied. Paste it into ${host ? `${host.name}'s` : "your agent's"} chat; agents connected to Logline can read the shared logs.`,
+        `Logline: The ${how.from === 'workflow' || how.from === 'selection' ? '' : 'investigation '}prompt was copied. Paste it into ${host ? `${host.name}'s` : "your agent's"} chat; agents connected to Logline can read the shared logs.`,
       );
     }
-    this.watch(target, agent);
     return agent;
   }
 
@@ -521,7 +604,7 @@ export class Investigator implements vscode.Disposable {
     return (this.sources.connected ?? agentsWithSkills)().includes(NAMES[agent]);
   }
 
-  private async chooseAgent(): Promise<InvestigateAgent | undefined> {
+  private async chooseAgent(what: string): Promise<InvestigateAgent | undefined> {
     const agents = this.agents();
     if (agents.length === 1) return agents[0];
     const picked = await vscode.window.showQuickPick(
@@ -539,7 +622,9 @@ export class Investigator implements vscode.Disposable {
                   : 'Starts it in a terminal',
         agent,
       })),
-      { title: 'Fix with', placeHolder: 'Choose the agent to hand this error to' },
+      what === 'the error'
+        ? { title: 'Fix with', placeHolder: 'Choose the agent to hand this error to' }
+        : { title: 'Ask', placeHolder: `Choose the agent to hand ${what} to` },
     );
     return picked?.agent;
   }
@@ -573,6 +658,11 @@ export class Investigator implements vscode.Disposable {
       'palette',
     );
   }
+}
+
+/** The runs a share holds, by id. */
+function sharedRunIds(status: AgentShareStatus): string[] {
+  return status.sources.flatMap((source) => source.runs.map((run) => run.id));
 }
 
 function shortMessage(message: string, limit = 80): string {

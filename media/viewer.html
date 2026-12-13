@@ -511,8 +511,10 @@
             <button
               id="shareAgent"
               type="button"
-              aria-pressed="false"
-              title="Share existing and new captured logs in this window until stopped"
+              data-share="off"
+              aria-haspopup="dialog"
+              aria-controls="sharePanel"
+              title="Ask an agent to fix errors, verify a change, or explain slow requests"
             >
               <svg
                 class="tb-icon"
@@ -527,7 +529,7 @@
                 stroke-linejoin="round"
               >
                 <path d="M8 2l1.4 4.6L14 8l-4.6 1.4L8 14l-1.4-4.6L2 8l4.6-1.4z" /></svg
-              ><span class="button-label">Share with agent</span>
+              ><span class="button-label">Ask agent</span><span class="share-dot" aria-hidden="true"></span>
             </button>
             <button
               id="shareMenuButton"
@@ -536,8 +538,8 @@
               aria-haspopup="dialog"
               aria-expanded="false"
               aria-controls="sharePanel"
-              aria-label="Sharing scope, agents, and production access"
-              title="What agents can read, which agents are connected, and production access"
+              aria-label="Ask agent: workflows, sharing, agents, and production access"
+              title="Ask agent: workflows, what agents can read, which agents are connected, and production access"
             >
               <svg
                 aria-hidden="true"
@@ -555,9 +557,10 @@
             </button>
             <div id="sharePanel" class="popover share-panel" role="dialog" aria-labelledby="sharePanelTitle" hidden>
               <div class="share-panel-header">
-                <h3 id="sharePanelTitle">Share with agents</h3>
+                <h3 id="sharePanelTitle">Ask an agent</h3>
                 <span id="shareState" class="share-state">Off</span>
               </div>
+              <div id="shareAsk" class="share-section share-ask"></div>
               <section class="share-section" aria-labelledby="shareScopeTitle">
                 <h4 id="shareScopeTitle">What agents can read</h4>
                 <label class="share-choice"
@@ -888,6 +891,7 @@
         <div class="content-split">
           <main class="views">
             <section id="logsView" class="view-panel logs-view" role="tabpanel" aria-labelledby="logsTab">
+              <div id="fixBanner" class="fix-banner" role="region" aria-label="Fix in progress" hidden></div>
               <div id="pinStrip" class="pin-strip" hidden>
                 <button id="pinToggle" class="pin-heading" type="button" aria-controls="pinList" aria-expanded="true">
                   Pinned

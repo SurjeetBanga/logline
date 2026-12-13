@@ -77,6 +77,18 @@ test('log transfer covers provider export, markdown/context/copy actions, and no
   assert.doesNotMatch(writes[0], /secret/);
   await service.copyFiltered({ serverId: 'api' });
   assert.ok(writes.some((value) => value.includes('"id":1')));
+  writes.length = 0;
+  await service.copyEvents([2, 1, 99]);
+  assert.deepEqual(
+    writes
+      .at(-1)
+      ?.trim()
+      .split('\n')
+      .map((line) => (JSON.parse(line) as { id: number }).id),
+    [2, 1],
+    'picked rows, one per line, those still retained',
+  );
+  assert.doesNotMatch(writes.at(-1)!, /secret/, 'redacted');
   format = 'md';
   let saved = '';
   service.saveExport = async (content) => {
