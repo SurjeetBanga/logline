@@ -85,7 +85,7 @@ export function sharingSummary(data: AiData): HTMLElement[] {
     return [
       empty(
         'Nothing is shared. Share your logs, or hand an agent a task with Ask agent, and the agents below can read them, redacted and read-only.',
-        action('scope', 'Start sharing…', 'Choose what agents can read'),
+        action('share', 'Start sharing', 'Share everything captured in this window with agents'),
       ),
     ];
   const runs = sharing.sources.reduce((sum, source) => sum + (source.runs?.length ?? source.sessions), 0);

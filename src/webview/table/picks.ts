@@ -10,8 +10,9 @@ interface PickTable {
 
 /**
  * Rows picked together: Cmd or Ctrl click adds or removes a row, Shift click picks every row from the last one, and
- * Shift with the arrow keys extends the pick. A bar floats over the table to send the rows to an agent, copy them,
- * or clear them, as Escape does. A plain click clears the pick and opens the row as before.
+ * Shift with the arrow keys extends the pick. Picking closes the row open in the inspector. A bar floats over the
+ * table to send the rows to an agent, copy them, or clear them, as Escape does. A plain click clears the pick and
+ * opens the row as before.
  */
 export function createPicks(
   logs: HTMLElement,
@@ -20,9 +21,14 @@ export function createPicks(
   api: WebviewApi,
   scope: EventScope,
   table: PickTable,
+  /** Rows were picked: the row open in the inspector closes. */
+  onPick: () => void,
 ) {
   const picked = state.picked;
   let anchor: number | undefined;
+  // On macOS a Ctrl click is a right click: it opens the context menu and the row gets no click.
+  let ctrlDown: HTMLElement | undefined;
+  let ctrlPicked = false;
   const bar = create('div', 'pick-bar');
   bar.role = 'toolbar';
   bar.ariaLabel = 'Picked rows';
@@ -45,8 +51,41 @@ export function createPicks(
   });
   // Shift click would also select the text between the rows.
   scope.listen(logs, 'mousedown', (event) => {
-    if (event.shiftKey && (event.target as HTMLElement).closest?.('tr.event-row')) event.preventDefault();
+    const row = (event.target as HTMLElement).closest?.<HTMLElement>('tr.event-row') ?? undefined;
+    ctrlDown = event.button === 0 && event.ctrlKey && !event.metaKey && !event.shiftKey ? row : undefined;
+    ctrlPicked = false;
+    if (event.shiftKey && row) event.preventDefault();
   });
+  // Captured, so the row's context menu does not open instead.
+  scope.listen(
+    logs,
+    'contextmenu',
+    (event) => {
+      const row = ctrlDown;
+      ctrlDown = undefined;
+      if (!row || !event.ctrlKey) return;
+      event.preventDefault();
+      event.stopPropagation();
+      toggle(Number(row.dataset.id));
+      ctrlPicked = true;
+    },
+    { capture: true },
+  );
+
+  /** Cmd or Ctrl click: adds the row, or takes it out again. */
+  function toggle(id: number): void {
+    start(id);
+    if (!picked.delete(id)) picked.add(id);
+    anchor = id;
+    if (picked.size) pickChanged();
+    else changed();
+  }
+
+  /** The pick grew or changed: the open row closes, and the rows show it. */
+  function pickChanged(): void {
+    onPick();
+    changed();
+  }
 
   /** Mark the rows shown as picked or not, and show the bar while any is. */
   function changed(): void {
@@ -77,13 +116,16 @@ export function createPicks(
         reset();
         return false;
       }
-      if (event.shiftKey) for (const each of table.span(start(id), id)) picked.add(each);
-      else {
-        start(id);
-        if (!picked.delete(id)) picked.add(id);
-        anchor = id;
+      // Its context menu event already picked it.
+      if (ctrlPicked) {
+        ctrlPicked = false;
+        return true;
       }
-      changed();
+      if (event.shiftKey) {
+        anchor = start(id);
+        for (const each of table.span(anchor, id)) picked.add(each);
+        pickChanged();
+      } else toggle(id);
       return true;
     },
     /** A key on a row: Shift with an arrow extends the pick, Escape clears it. True when it was handled. */
@@ -101,7 +143,7 @@ export function createPicks(
       if (!next) return true;
       anchor ??= start(id);
       picked.add(id).add(next.id);
-      changed();
+      pickChanged();
       logs.querySelector<HTMLElement>(`tr.event-row[data-id="${next.id}"] .message-button`)?.focus();
       return true;
     },

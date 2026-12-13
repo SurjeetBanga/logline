@@ -154,8 +154,12 @@ test('Sharing says what is shared and since when, which agents read it, and chan
   assert.match(all()[0], /^Nothing is shared\./);
   assert.ok(all().includes('Connected'));
   assert.ok(!all().includes('Reading'));
-  press(get, 'Start sharing…');
-  assert.equal(get('sharePanel').hidden, false);
+  press(get, 'Start sharing');
+  assert.deepEqual(
+    sent(messages).at(-1),
+    { type: 'shareWithAgent' },
+    'everything is shared, without opening Ask agent',
+  );
 });
 
 test('Selected runs are said as runs, the rest staying private', () => {

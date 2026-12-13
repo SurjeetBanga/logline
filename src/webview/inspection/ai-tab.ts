@@ -207,7 +207,8 @@ export function createAiTab(
       // Ask agent is a popover, which a click that reached the document would close again.
       event.stopPropagation();
       panel.openShare();
-    } else if (name === 'stop') api.postMessage({ type: 'stopSharing' });
+    } else if (name === 'share') api.postMessage({ type: 'shareWithAgent' });
+    else if (name === 'stop') api.postMessage({ type: 'stopSharing' });
     else if (name === 'sessionsOn') api.postMessage({ type: 'showAgentSessions' });
     else if (name === 'session') {
       const session = sessions?.sessions.find((item) => item.id === value);

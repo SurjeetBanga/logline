@@ -118,3 +118,54 @@ test('Cmd and Shift click pick rows, a bar sends or copies them, and a plain cli
   bar.children[3].listeners.get('click')!();
   assert.deepEqual(picked(), [], 'the bar clears it too');
 });
+
+test('Picking rows closes the row open in the inspector', () => {
+  const { get, click, picked } = panel();
+  click(1);
+  assert.equal(get('inspector').hidden, false);
+  click(3, { metaKey: true });
+  assert.deepEqual(picked(), [1, 3], 'the open row is picked with it');
+  assert.equal(get('inspector').hidden, true, 'and its details close');
+  click(4, { shiftKey: true });
+  assert.deepEqual(picked(), [1, 3, 4], 'Shift click extends from the last row picked');
+});
+
+test('On macOS a Ctrl click picks a row instead of opening its context menu', () => {
+  const { get, click, picked } = panel();
+  const on = (id: number) => {
+    const row = eventRow(get, id);
+    return { closest: (wanted: string) => (wanted === 'tr.event-row' ? row : undefined) };
+  };
+  // macOS sends mousedown, then contextmenu, and no click.
+  const ctrlClick = (id: number) => {
+    const target = on(id);
+    get('logs').listeners.get('mousedown')!({ button: 0, ctrlKey: true, target, preventDefault() {} });
+    let prevented = false;
+    let stopped = false;
+    get('logs').listeners.get('contextmenu')!({
+      ctrlKey: true,
+      target,
+      clientX: 1,
+      clientY: 1,
+      preventDefault: () => (prevented = true),
+      stopPropagation: () => (stopped = true),
+    });
+    return { prevented, stopped };
+  };
+  assert.deepEqual(ctrlClick(2), { prevented: true, stopped: true }, 'the context menu does not open');
+  assert.deepEqual(picked(), [2]);
+  ctrlClick(4);
+  assert.deepEqual(picked(), [2, 4]);
+  ctrlClick(2);
+  assert.deepEqual(picked(), [4], 'a second Ctrl click takes it out');
+  // Elsewhere a Ctrl click is a click: picked once, not toggled back by the click after it.
+  get('logs').listeners.get('mousedown')!({ button: 0, ctrlKey: true, target: on(3), preventDefault() {} });
+  click(3, { ctrlKey: true });
+  assert.deepEqual(picked(), [3, 4]);
+  // A right click still opens the menu.
+  let prevented = false;
+  get('logs').listeners.get('mousedown')!({ button: 2, target: on(3), preventDefault() {} });
+  get('logs').listeners.get('contextmenu')!({ target: on(3), preventDefault: () => (prevented = true) });
+  assert.equal(prevented, false);
+  assert.deepEqual(picked(), [3, 4]);
+});
