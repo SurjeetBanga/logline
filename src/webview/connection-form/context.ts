@@ -1,5 +1,6 @@
 import {
   emptyDraft,
+  type ConnectionCategory,
   type DraftField,
   type FormDraft,
   type FormProfile,
@@ -33,6 +34,10 @@ export const TEST_SUMMARY: Record<TestState['state'], string> = {
 /** Everything the form remembers between events. */
 export interface FormState {
   mode: 'add' | 'edit';
+  /** The kind of store the type step shows first, from the Remote group of the Add logs menu. */
+  category: ConnectionCategory | undefined;
+  /** Show every type although a category was chosen. */
+  showAllTypes: boolean;
   draft: FormDraft;
   secretSaved: boolean;
   /** Where the saved secret is kept: it is used only while the draft would keep its own there too. */
@@ -74,6 +79,8 @@ export interface FormState {
 export function createState(): FormState {
   return {
     mode: 'add',
+    category: undefined,
+    showAllTypes: false,
     draft: emptyDraft(),
     secretSaved: false,
     secretFor: undefined,

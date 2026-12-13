@@ -20,7 +20,8 @@ test('every guide card points at something that exists, so the guide cannot go s
     .filter((name) => name.endsWith('.ts') && !name.endsWith('.test.ts'))
     .map((name) => readFileSync(`src/webview/${name}`, 'utf8'))
     .join('\n');
-  const controlExists = (id: string) => html.includes(`id="${id}"`) || scripts.includes(`.id = '${id}'`);
+  const controlExists = (id: string) =>
+    html.includes(`id="${id}"`) || scripts.includes(`.id = '${id}'`) || scripts.includes(`['${id}', '`); // a menu item built from a table
   const manifest = JSON.parse(readFileSync('package.json', 'utf8')) as {
     contributes: { commands: { command: string }[]; configuration: { properties: Record<string, unknown> }[] };
   };

@@ -526,6 +526,18 @@ body > header {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* The x inside the tab closes it by pointer; the keyboard has Delete on the tab and the form's Cancel. */
+.view-tab-close {
+  margin-left: 6px;
+  padding: 0 4px;
+  border-radius: 3px;
+}
+.view-tab-close[hidden] {
+  display: none;
+}
+.view-tab-close:hover {
+  background: var(--tool-hover);
+}
 .view-tab .tb-icon {
   flex: none;
 }
@@ -820,6 +832,26 @@ body > header {
 .rail-row.has-actions:hover .rail-dot,
 .rail-row.has-actions:focus-within .rail-dot,
 .rail-row.has-actions.selected .rail-dot {
+  display: none;
+}
+.rail-text-action {
+  flex: none;
+  margin-right: 2px;
+  padding: 1px 6px;
+  border: 1px solid var(--vscode-widget-border, var(--vscode-panel-border, #3c3c3c));
+  border-radius: 3px;
+  background: transparent;
+  color: var(--link);
+  font-size: 11px;
+}
+.rail-text-action:hover {
+  background: var(--tool-hover);
+}
+.rail-text-action:focus-visible {
+  outline: 1px solid var(--focus);
+  outline-offset: 1px;
+}
+.source-rail.collapsed .rail-text-action {
   display: none;
 }
 .rail-action {
@@ -1137,6 +1169,39 @@ body:not([data-view='compare']):not([data-view='traces']):not([data-view='aiCall
 /* Clear logs cannot be undone, so it sits apart, in the error color. */
 .actions-menu .menu-danger {
   color: var(--error-text);
+}
+.add-menu {
+  min-width: 300px;
+}
+.actions-menu .menu-item-described {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  height: auto;
+  padding-top: 5px;
+  padding-bottom: 5px;
+}
+.menu-item-icon {
+  flex: none;
+  margin-top: 1px;
+}
+.menu-item-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.menu-item-desc {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--desc);
+  font-size: 11px;
+}
+/* The selected row sits on a strong background, where the muted description would not read. */
+.actions-menu button:hover .menu-item-desc,
+.actions-menu button:focus-visible .menu-item-desc,
+.actions-menu:not(:hover) button:focus .menu-item-desc {
+  color: inherit;
 }
 .menu-group-label {
   padding: 4px 12px 2px;
@@ -5377,6 +5442,10 @@ body:not([data-view='logs']) .match-count {
 .connection-view .type-groups {
   display: grid;
   gap: 12px;
+}
+.connection-view .show-all-types {
+  justify-self: start;
+  font-size: 12px;
 }
 .connection-view .type-caption {
   margin-bottom: 6px;

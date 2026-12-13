@@ -14,10 +14,27 @@ export function createTypeStep(ctx: FormContext) {
         h('div', 'type-caption', caption),
         h('div', 'type-grid', ...cards(kind)),
       );
+    const captions = { logs: 'Log service', ci: 'CI system', database: 'Database to query' } as const;
+    const only = s.mode === 'add' && !s.showAllTypes ? s.category : undefined;
+    const shown = (['logs', 'ci', 'database'] as const).filter((kind) => !only || kind === only);
     types.replaceChildren(
-      group('logs', 'Log service'),
-      group('ci', 'CI system'),
-      group('database', 'Database to query'),
+      ...shown.map((kind) => group(kind, captions[kind])),
+      ...(only
+        ? [
+            h(
+              'button',
+              {
+                type: 'button',
+                class: 'link-button show-all-types',
+                onclick: () => {
+                  s.showAllTypes = true;
+                  renderTypes();
+                },
+              },
+              'Show all types',
+            ),
+          ]
+        : []),
     );
   }
 

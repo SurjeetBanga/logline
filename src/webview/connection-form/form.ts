@@ -1,5 +1,5 @@
 import { connectionKind } from '../../core/connections/connection-types';
-import { suggestedLabel, type FormUpdate } from '../../core/connections/connection-form';
+import { CONNECTION_TYPES, emptyDraft, suggestedLabel, type FormUpdate } from '../../core/connections/connection-form';
 import { MAPPED_FIELDS } from '../../core/connections/connections';
 import { createState, type FormActions, type FormApi, type FormContext } from './context';
 import { createDatabases } from './details-databases';
@@ -95,7 +95,16 @@ export function createConnectionForm(api: FormApi, root: HTMLElement) {
     switch (update.type) {
       case 'init':
         s.mode = update.mode;
+        s.category = update.mode === 'add' ? update.category : undefined;
+        s.showAllTypes = false;
         s.draft = update.draft;
+        // From a group of the Add logs menu, start on that kind of store; a draft already moved elsewhere shows all.
+        const wanted = s.category;
+        if (wanted && CONNECTION_TYPES.find((entry) => entry.type === s.draft.type)?.kind !== wanted) {
+          const first = CONNECTION_TYPES.find((entry) => entry.kind === wanted);
+          if (first && s.draft.type === emptyDraft().type) s.draft = emptyDraft(first.type);
+          else s.showAllTypes = true;
+        }
         s.secretSaved = update.secret;
         s.secretFor = update.secretKey;
         s.profiles = update.profiles;
@@ -106,7 +115,12 @@ export function createConnectionForm(api: FormApi, root: HTMLElement) {
         s.labelEdited = s.mode === 'edit' || (!!s.draft.label && s.draft.label !== suggestedLabel(s.draft));
         if (!s.labelEdited) s.draft.label = suggestedLabel(s.draft);
         labelInput.value = s.draft.label;
-        title.textContent = s.mode === 'edit' ? `Edit ${s.draft.label}` : 'Add connection';
+        title.textContent =
+          s.mode === 'edit'
+            ? `Edit ${s.draft.label}`
+            : s.category === 'database'
+              ? 'Query a database'
+              : 'Add connection';
         // The type of a saved connection cannot change, so editing starts at how it connects.
         s.current = s.mode === 'edit' ? 1 : 0;
         s.visited = s.current;

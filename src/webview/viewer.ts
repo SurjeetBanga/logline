@@ -1,6 +1,7 @@
 import type { HostMessage } from '../protocol/messages';
 import { createAnalysisView } from './analysis/requests';
 import { SnapshotBridge } from './bridge';
+import { buildAddMenu } from './add-menu';
 import { getElements } from './dom';
 import { createTooltips } from './tooltip';
 import { EventScope } from './event-scope';
@@ -45,6 +46,7 @@ import { createViewUsage } from './view-usage';
  */
 export function createViewer(api: WebviewApi) {
   const scope = new EventScope();
+  buildAddMenu();
   const elements = getElements();
   const scrollViewport = document.querySelector<HTMLElement>('.table-scroll')!;
   // One formatter for every count: toLocaleString builds a new one per call.

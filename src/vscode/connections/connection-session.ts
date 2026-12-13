@@ -9,6 +9,7 @@ import {
   readDraft,
   draftSecretKey,
   sampleText,
+  type ConnectionCategory,
   type DatadogSecret,
   type FormProfile,
   type FormDraft,
@@ -67,6 +68,8 @@ export interface FormOpen {
   title: string;
   /** The connection being edited; none while one is added. */
   connectionId?: string;
+  /** Only this kind of store is offered at first, when adding. */
+  category?: ConnectionCategory;
 }
 
 /**
@@ -81,6 +84,7 @@ export class ConnectionSession {
   private sessions = 0;
   private reply?: FormReply;
   private editing?: ConnectionConfig;
+  private category?: ConnectionCategory;
   private savedSecret?: FormSecret;
   /** The last draft tested, secrets left out, to fill the form again when the Logs view is made anew. */
   private lastDraft?: FormDraft;
@@ -101,12 +105,14 @@ export class ConnectionSession {
   ) {}
 
   /** Open the form to add a connection, or to edit `editing`. */
-  async open(editing?: ConnectionConfig): Promise<void> {
+  async open(editing?: ConnectionConfig, category?: ConnectionCategory): Promise<void> {
     // The form already open on this connection, or adding one, is shown again rather than started over.
-    if (this.session && this.editing?.id === editing?.id) return this.show(this.opening(), true);
+    if (this.session && this.editing?.id === editing?.id && this.category === category)
+      return this.show(this.opening(), true);
     this.close();
     const session = (this.session = ++this.sessions);
     this.editing = editing;
+    this.category = editing ? undefined : category;
     const saved = editing ? await this.host.savedSecret(editing) : undefined;
     // A form opened meanwhile owns the session now: this secret is not for it.
     if (this.session !== session) return;
@@ -122,7 +128,7 @@ export class ConnectionSession {
   private opening(): FormOpen {
     return this.editing
       ? { session: this.session, title: `Edit ${this.editing.label}`, connectionId: this.editing.id }
-      : { session: this.session, title: 'Add connection' };
+      : { session: this.session, title: 'New connection', ...(this.category ? { category: this.category } : {}) };
   }
 
   private post(session: number, update: FormUpdate): void {
@@ -143,6 +149,7 @@ export class ConnectionSession {
         this.post(session, {
           type: 'init',
           mode: this.editing ? 'edit' : 'add',
+          ...(this.category ? { category: this.category } : {}),
           draft: this.lastDraft ?? (this.editing ? draftFromConnection(this.editing) : emptyDraft()),
           ...(this.editing && !connectionKind(this.editing.type).service && this.editing.logs
             ? { mapping: this.editing.logs }

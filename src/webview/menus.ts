@@ -112,7 +112,9 @@ export function createMenus(elements: Elements, api: WebviewApi, scope: EventSco
     [elements.about, { type: 'showAbout' }],
     [elements.railAddRun, { type: 'run' }],
     [elements.railAddFile, { type: 'followFile' }],
-    [elements.railAddConnectionItem, { type: 'addConnection' }],
+    [elements.railAddService, { type: 'addConnection', category: 'logs' }],
+    [elements.railAddCi, { type: 'addConnection', category: 'ci' }],
+    [elements.railAddDatabase, { type: 'addConnection', category: 'database' }],
     [elements.railAddAgents, { type: 'showAgentSessions' }],
     [elements.railAddOtlp, { type: 'toggleOtlp', enabled: true }],
   ] as const)
@@ -125,10 +127,12 @@ export function createMenus(elements: Elements, api: WebviewApi, scope: EventSco
     elements.manage,
     elements.railAddFile,
     elements.openBrowser,
-    elements.import,
-    elements.railAddAgents,
-    elements.railAddConnectionItem,
     elements.railAddOtlp,
+    elements.railAddAgents,
+    elements.import,
+    elements.railAddService,
+    elements.railAddCi,
+    elements.railAddDatabase,
   ];
   menuKeys(addContainer, elements.railAdd, elements.railAddMenu, addMenu, () =>
     addItems.filter((item) => !item.hidden),

@@ -152,6 +152,11 @@ test('connection requests need a connection id, and bound their query and range'
     connectionId: 'app',
   });
   assert.deepEqual(parseViewRequest({ type: 'addConnection', extra: true }), { type: 'addConnection' });
+  assert.deepEqual(parseViewRequest({ type: 'addConnection', category: 'database' }), {
+    type: 'addConnection',
+    category: 'database',
+  });
+  assert.deepEqual(parseViewRequest({ type: 'addConnection', category: 'x' }), { type: 'addConnection' });
 });
 
 test('compare requests name a production source and a local source', () => {

@@ -167,6 +167,26 @@ function setup() {
   };
 }
 
+test('a category shows only its kind of store, titled for it, until Show all types', () => {
+  const form = setup();
+  form.init({ category: 'ci' });
+  assert.equal(form.$('h1').textContent, 'Add connection');
+  assert.deepEqual(
+    form
+      .root()
+      .querySelectorAll('.type-name')
+      .map((name) => name.textContent),
+    CONNECTION_TYPES.filter((entry) => entry.kind === 'ci').map((entry) => entry.label),
+  );
+  assert.ok(form.$('.type-card.selected').textContent.startsWith('GitHub Actions'), 'the first of its kind is chosen');
+  form.button(/Show all types/).fire('click');
+  assert.equal(form.root().querySelectorAll('.type-card').length, CONNECTION_TYPES.length);
+  form.init({ category: 'database' });
+  assert.equal(form.$('h1').textContent, 'Query a database');
+  assert.ok(form.$('.type-card.selected').textContent.startsWith('Postgres'));
+  assert.equal(form.root().querySelectorAll('.type-card').length, 5);
+});
+
 test('a Postgres URL fills the form, a test unlocks the tables, and Save waits for the time column', () => {
   const form = setup();
   assert.equal(form.steps()[0].hidden, true, 'nothing shows before the extension fills it in');

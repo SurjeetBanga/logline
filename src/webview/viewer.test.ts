@@ -735,9 +735,11 @@ test('the Add logs menu offers each way to bring logs in, and hides the receiver
     ['manage', { type: 'manageServers' }],
     ['railAddFile', { type: 'followFile' }],
     ['openBrowser', { type: 'openBrowser' }],
-    ['import', { type: 'import' }],
-    ['railAddConnectionItem', { type: 'addConnection' }],
     ['railAddOtlp', { type: 'toggleOtlp', enabled: true }],
+    ['import', { type: 'import' }],
+    ['railAddService', { type: 'addConnection', category: 'logs' }],
+    ['railAddCi', { type: 'addConnection', category: 'ci' }],
+    ['railAddDatabase', { type: 'addConnection', category: 'database' }],
   ];
   for (const [id, message] of expected) {
     get('railAdd').listeners.get('click')!({ stopPropagation() {} });
@@ -771,11 +773,11 @@ test('the Add logs menu moves between its shown items with the arrow, Home, and 
   assert.equal(dom.activeElement, get('railAddRun'));
   const key = (value: string) => get('railAddMenu').listeners.get('keydown')!({ key: value, preventDefault() {} });
   key('End');
-  assert.equal(dom.activeElement, get('railAddConnectionItem'), 'the hidden receiver item is skipped');
+  assert.equal(dom.activeElement, get('railAddDatabase'), 'the hidden receiver item is skipped');
   key('ArrowDown');
   assert.equal(dom.activeElement, get('railAddRun'));
   key('ArrowUp');
-  assert.equal(dom.activeElement, get('railAddConnectionItem'));
+  assert.equal(dom.activeElement, get('railAddDatabase'));
   key('Home');
   assert.equal(dom.activeElement, get('railAddRun'));
   key('Tab');

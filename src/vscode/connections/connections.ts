@@ -52,7 +52,7 @@ import {
   type FormReply,
   type FormSecret,
 } from './connection-session';
-import type { DatadogSecret } from '../../core/connections/connection-form';
+import type { ConnectionCategory, DatadogSecret } from '../../core/connections/connection-form';
 
 /** Where the connections agents may query are remembered, across workspaces. */
 const AGENT_ACCESS_KEY = 'logline.agentConnections.v1';
@@ -831,9 +831,9 @@ export class ConnectionManager implements vscode.Disposable {
   }
 
   /** Open the Connection form to add one: its database, a test, and which table and columns hold logs. */
-  async add(): Promise<void> {
+  async add(category?: ConnectionCategory): Promise<void> {
     if (!this.trusted('adding a connection')) return;
-    await this.form?.open();
+    await this.form?.open(undefined, category);
   }
 
   /** Open the Connection form on a saved connection, to rename it, sign in again, or map its table anew. */

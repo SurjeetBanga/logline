@@ -189,7 +189,7 @@
             aria-selected="false"
             aria-controls="connectionView"
             tabindex="-1"
-            title="Add or edit a connection; Save or Cancel closes this tab"
+            title="Add or edit a connection; Save or Cancel, or the x, closes this tab"
             hidden
           >
             <svg
@@ -207,7 +207,10 @@
               <path
                 d="M3 4c0-1 2.2-1.8 5-1.8s5 .8 5 1.8-2.2 1.8-5 1.8S3 5 3 4zM3 4v8c0 1 2.2 1.8 5 1.8M3 8c0 1 2.2 1.8 5 1.8M13 4v4M12 10.5v4M10 12.5h4"
               /></svg
-            ><span id="connectionTabLabel" class="button-label">Add connection</span>
+            ><span id="connectionTabLabel" class="button-label">New connection</span
+            ><span id="connectionTabClose" class="view-tab-close" title="Close without saving" aria-hidden="true" hidden
+              >×</span
+            >
           </button>
         </div>
         <div class="search-toolbar" role="group" aria-label="Search and filter logs">
@@ -691,76 +694,13 @@
                 <path d="M8 3v10M3 8h10" />
               </svg>
             </button>
-            <div id="railAddMenu" class="popover actions-menu" role="menu" aria-labelledby="railAdd" hidden>
-              <button
-                id="railAddRun"
-                type="button"
-                role="menuitem"
-                tabindex="-1"
-                title="Run a command and capture its output"
-              >
-                Run a command…
-              </button>
-              <button
-                id="manage"
-                type="button"
-                role="menuitem"
-                tabindex="-1"
-                title="Save, edit, and auto-start server commands"
-              >
-                Manage servers…
-              </button>
-              <button
-                id="railAddFile"
-                type="button"
-                role="menuitem"
-                tabindex="-1"
-                title="Follow a log file as it grows"
-              >
-                Follow a log file…
-              </button>
-              <button
-                id="openBrowser"
-                type="button"
-                role="menuitem"
-                tabindex="-1"
-                title="Open your app in a browser whose console, errors, and requests appear here"
-              >
-                Open a browser…
-              </button>
-              <button id="import" type="button" role="menuitem" tabindex="-1" title="Import a file of logs">
-                Import logs…
-              </button>
-              <button
-                id="railAddAgents"
-                type="button"
-                role="menuitem"
-                tabindex="-1"
-                title="See what Claude Code, Codex, and Copilot did in this workspace: each prompt, tool call, and reply as logs. Read on this machine only."
-                hidden
-              >
-                Show agent sessions…
-              </button>
-              <div class="menu-separator" role="separator"></div>
-              <button
-                id="railAddConnectionItem"
-                type="button"
-                role="menuitem"
-                tabindex="-1"
-                title="Search Datadog, CloudWatch, Loki, Elasticsearch, Cloud Logging, GitHub Actions, or a database"
-              >
-                Add a connection…
-              </button>
-              <button
-                id="railAddOtlp"
-                type="button"
-                role="menuitem"
-                tabindex="-1"
-                title="Receive OpenTelemetry logs, traces, and metrics from instrumented apps on this machine"
-              >
-                Receive OpenTelemetry
-              </button>
-            </div>
+            <div
+              id="railAddMenu"
+              class="popover actions-menu add-menu"
+              role="menu"
+              aria-labelledby="railAdd"
+              hidden
+            ></div>
           </div>
           <button
             id="railStopAll"

@@ -187,21 +187,25 @@ test.describe('menus', () => {
   test('Add logs offers every way in, and leaves out Receive OpenTelemetry while the receiver runs', async ({
     openPanel,
   }) => {
+    // Each item is its label and a one-line description, in two groups.
     const items = [
       'Run a command…',
       'Manage servers…',
       'Follow a log file…',
       'Open a browser…',
-      'Import logs…',
-      'Add a connection…',
       'Receive OpenTelemetry',
-    ];
+      'Import logs…',
+      'Log service…',
+      'CI system…',
+      'Query a database…',
+    ].map((label) => new RegExp(`^\\s*${label}`));
     const panel = await openPanel();
     const { page } = panel;
     const menu = page.getByRole('menu', { name: 'Add logs' });
     const add = page.getByRole('button', { name: 'Add logs', exact: true });
     await add.click();
     await expect(menu.getByRole('menuitem')).toHaveText(items);
+    await expect(menu.locator('.menu-group-label')).toHaveText(['On this machine', 'Remote']);
 
     await page.keyboard.press('Escape');
     await panel.post({
@@ -210,7 +214,9 @@ test.describe('menus', () => {
       status: 'OpenTelemetry receiver on localhost:4318',
     });
     await add.click();
-    await expect(menu.getByRole('menuitem').filter({ visible: true })).toHaveText(items.slice(0, -1));
+    await expect(menu.getByRole('menuitem').filter({ visible: true })).toHaveText(
+      items.filter((_, index) => index !== 4),
+    );
   });
 
   test('More actions offers Copy filtered results only while a filter is active', async ({ openPanel }) => {
