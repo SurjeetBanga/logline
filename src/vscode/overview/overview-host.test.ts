@@ -118,11 +118,20 @@ test('an error group is shown or investigated only when the overview lists it', 
   await runOverviewRequest(object, { type: 'investigateError', key: 'a' }, { errorGroups: groups });
   await runOverviewRequest(object, { type: 'investigateError', key: 'b' }, { errorGroups: groups });
   assert.deepEqual(calls, [
-    'showQuery:"boom a"',
-    'showQuery:id:9',
+    'showQuery:"boom a"::Error: boom a',
+    'showQuery:id:9::Error: boom b',
     `investigate:${JSON.stringify({ message: 'boom a', eventId: 9, query: '"boom a"', count: 3, location: 'src/a.ts:1' })}:undefined:overview`,
     `investigate:${JSON.stringify({ message: 'boom b', eventId: 9, count: 3 })}:undefined:overview`,
   ]);
+});
+
+test('an error group from one source selects it in the rail, and the search box names the group', async () => {
+  const { object, calls } = controller();
+  const groups = () => [
+    { key: 'a', message: 'Error: connect ECONNREFUSED 127.0.0.1:5432', count: 3, sampleIds: [4], query: 'q' },
+  ];
+  await runOverviewRequest(object, { type: 'showError', key: 'a' }, { errorGroups: groups, errorSource: () => 'dev' });
+  assert.deepEqual(calls, ['showSource:dev::q:Error: ECONNREFUSED 127.0.0.1:5432']);
 });
 
 test('the overview groups the retained errors, again only when they change, and leaves agent sources out', async () => {

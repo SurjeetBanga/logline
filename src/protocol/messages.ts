@@ -260,6 +260,8 @@ export interface Snapshot extends Stats {
   };
   /** A filter requested from the editor, such as a log statement's CodeLens, applied once. */
   applyQuery?: string;
+  /** What the search box calls applyQuery, such as `Error: ECONNREFUSED 127.0.0.1:5432`, as one chip. */
+  applyName?: string;
   /** A view to open with applyQuery, such as Analyze for the Overview's Show all of its errors, applied once. */
   openView?: 'analysis';
   /** A saved search to restore, by id, shown from its watch notification. */

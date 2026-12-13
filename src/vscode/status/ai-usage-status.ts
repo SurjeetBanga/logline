@@ -1,12 +1,10 @@
 import * as vscode from 'vscode';
 import {
-  AI_USAGE_DETAILS,
   NO_CODEX_USAGE,
   aiUsageSeverity,
   aiUsageText,
   aiUsageTooltip,
   appUsage,
-  type AiUsageDetail,
   type AppUsage,
   type CodexUsage,
 } from '../../core/agents/codex-usage';
@@ -19,14 +17,9 @@ import type { Settings } from '../../core/settings';
 export const AI_USAGE_POLL_MS = 5000;
 /** Low, so the item sits at the far right with the other assistants' items. */
 const PRIORITY = 1;
-const COMMANDS = [
-  'logline.setAiUsageDetail',
-  'logline.enableCodexUsage',
-  'logline.enableClaudeUsage',
-  'logline.showAgentSessions',
-  'logline.showLogs',
-  'workbench.action.openSettings',
-];
+const COMMANDS = ['logline.enableCodexUsage', 'logline.enableClaudeUsage'];
+/** The Agents view in the side bar, where each agent's sessions and tokens are. */
+const AGENTS_VIEW = 'logline.agents';
 
 export interface AiUsageSources {
   config: Settings;
@@ -43,8 +36,8 @@ export interface AiUsageSources {
 }
 
 /**
- * AI usage in the status bar: how much of Codex's plan limit is used, as a pie
- * and a percentage, with today's tokens and the app's own LLM calls behind a hover.
+ * AI usage in the status bar: today's tokens and Codex's fullest plan limit, with each agent's tokens and the app's own
+ * LLM calls behind a hover. Choosing it opens the Agents view.
  */
 export class AiUsageStatus implements vscode.Disposable {
   private readonly item: vscode.StatusBarItem | undefined;
@@ -68,8 +61,7 @@ export class AiUsageStatus implements vscode.Disposable {
     }
     const register = (id: string, handler: (...args: any[]) => unknown) =>
       this.disposables.push(vscode.commands.registerCommand(id, handler));
-    register('logline.showAiUsage', () => vscode.commands.executeCommand('logline.showLogs'));
-    register('logline.setAiUsageDetail', (detail?: unknown) => this.setDetail(detail));
+    register('logline.showAiUsage', () => vscode.commands.executeCommand(`${AGENTS_VIEW}.focus`));
     register('logline.enableCodexUsage', () => this.enableCodex());
     register('logline.enableClaudeUsage', () => this.enableClaude());
     register('logline.showAgentSessions', (agents?: unknown) =>
@@ -145,9 +137,8 @@ export class AiUsageStatus implements vscode.Disposable {
     if (!this.item) return;
     const calls = this.sources.calls();
     if (this.app?.calls !== calls) this.app = { calls, usage: appUsage(calls) };
-    const detail = this.sources.config.get<AiUsageDetail>('aiUsage.detail', 'medium');
     const text = this.sources.config.get('aiUsage.enabled', true)
-      ? aiUsageText(this.usage, this.app.usage, detail, this.claudeUsage)
+      ? aiUsageText(this.usage, this.app.usage, this.claudeUsage)
       : '';
     if (!text) {
       if (this.shown !== undefined) this.item.hide();
@@ -156,7 +147,6 @@ export class AiUsageStatus implements vscode.Disposable {
     }
     const copilot = this.sources.copilot?.();
     const tooltip = aiUsageTooltip(this.usage, this.app.usage, {
-      detail,
       codex: this.codex,
       ...(this.sources.claudeReader ? { claude: this.claude, claudeUsage: this.claudeUsage } : {}),
       ...(copilot ? { copilot } : {}),
@@ -177,23 +167,6 @@ export class AiUsageStatus implements vscode.Disposable {
 
   private async update(key: string, value: unknown): Promise<void> {
     await vscode.workspace.getConfiguration('logline').update(key, value, vscode.ConfigurationTarget.Global);
-  }
-
-  /** Choose how much the status bar says: from the hover's links, or from a list. */
-  async setDetail(detail?: unknown): Promise<void> {
-    let level = AI_USAGE_DETAILS.find((known) => known === detail);
-    if (!level) {
-      const picked = await vscode.window.showQuickPick(
-        [
-          { label: 'Min', description: 'The fullest limit', level: 'min' as const },
-          { label: 'Medium', description: 'The fullest limit, named', level: 'medium' as const },
-          { label: 'Max', description: "The fullest limit, and today's tokens", level: 'max' as const },
-        ],
-        { title: 'AI usage in the status bar' },
-      );
-      level = picked?.level;
-    }
-    if (level) await this.update('aiUsage.detail', level);
   }
 
   async enableCodex(): Promise<void> {

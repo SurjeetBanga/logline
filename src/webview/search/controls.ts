@@ -43,6 +43,8 @@ export function createSearch(
     .join(' ')
     .slice(0, MAX_QUERY_LENGTH);
   let editingIndex: number | undefined;
+  /** The name of the applied filter, while it is the one that was named. */
+  let named: { query: string; label: string } | undefined;
   // A checkbox per level (any combination, Kayak-filter style) rather than a
   // single "at least X" choice, so e.g. Info + Error but not Warn is possible.
 
@@ -109,11 +111,58 @@ export function createSearch(
     return cleaned;
   }
 
+  /** One chip that names the whole filter, such as an error group chosen in Needs attention. */
+  function namedChip(label: string): HTMLElement {
+    const chip = create('span', 'filter-chip named');
+    chip.title = appliedQuery;
+    const name = create('button', 'filter-chip-label', label);
+    name.title = `${appliedQuery}\nChoose to edit the filter`;
+    name.ariaLabel = `Filter: ${label}. Choose to edit it`;
+    scope.click(name, (event) => {
+      event.stopPropagation();
+      named = undefined;
+      renderChips();
+    });
+    const remove = removeButton('Remove filter: ' + label, () => setQuery('', true));
+    chip.append(name, remove);
+    return chip;
+  }
+
+  function removeButton(title: string, removed: () => void): HTMLElement {
+    const remove = create('button', 'filter-chip-remove');
+    // A drawn cross centres exactly; the × glyph sits on the text baseline and looks off-centre.
+    const cross = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    for (const [key, value] of Object.entries({
+      viewBox: '0 0 16 16',
+      width: '10',
+      height: '10',
+      'aria-hidden': 'true',
+      fill: 'none',
+      stroke: 'currentColor',
+      'stroke-width': '1.6',
+      'stroke-linecap': 'round',
+    }))
+      cross.setAttribute(key, value);
+    const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    path.setAttribute('d', 'M4 4l8 8M12 4l-8 8');
+    cross.append(path);
+    remove.append(cross);
+    remove.title = title;
+    remove.ariaLabel = title;
+    scope.click(remove, (event) => {
+      event.stopPropagation();
+      removed();
+    });
+    return remove;
+  }
+
   function renderChips() {
     const values = tokens(appliedQuery);
     let editingInput: HTMLInputElement | undefined;
+    const label = named?.query === appliedQuery && appliedQuery ? named.label : undefined;
     elements.searchChips.replaceChildren(
-      ...values.map((value, index) => {
+      ...(label ? [namedChip(label)] : []),
+      ...(label ? [] : values).map((value, index) => {
         if (value === 'OR') {
           const separator = create('span', 'search-or', 'OR');
           separator.ariaHidden = 'true';
@@ -154,31 +203,7 @@ export function createSearch(
           });
           chip.append(label);
         }
-        const remove = create('button', 'filter-chip-remove');
-        // A drawn cross centres exactly; the × glyph sits on the text baseline and looks off-centre.
-        const cross = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-        for (const [key, value] of Object.entries({
-          viewBox: '0 0 16 16',
-          width: '10',
-          height: '10',
-          'aria-hidden': 'true',
-          fill: 'none',
-          stroke: 'currentColor',
-          'stroke-width': '1.6',
-          'stroke-linecap': 'round',
-        }))
-          cross.setAttribute(key, value);
-        const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-        path.setAttribute('d', 'M4 4l8 8M12 4l-8 8');
-        cross.append(path);
-        remove.append(cross);
-        remove.title = `Remove filter: ${value}`;
-        remove.ariaLabel = `Remove filter: ${value}`;
-        scope.click(remove, (event) => {
-          event.stopPropagation();
-          removeAt(index);
-        });
-        chip.append(remove);
+        chip.append(removeButton(`Remove filter: ${value}`, () => removeAt(index)));
         return chip;
       }),
     );
@@ -200,8 +225,11 @@ export function createSearch(
     return appliedQuery;
   }
 
-  /** Replace the applied filter; with `keepDraft`, what is typed but not yet entered stays in the box. */
-  function setQuery(value: string, notify = false, keepDraft = false) {
+  /**
+   * Replace the applied filter; with `keepDraft`, what is typed but not yet entered stays in the box. With `name`, one
+   * chip names the whole filter until it changes.
+   */
+  function setQuery(value: string, notify = false, keepDraft = false, name?: string) {
     const normalized = tokens(value).join(' ').slice(0, MAX_QUERY_LENGTH);
     const regexError = queryError(normalized);
     if (regexError) {
@@ -209,6 +237,7 @@ export function createSearch(
       return false;
     }
     appliedQuery = normalized;
+    named = name ? { query: normalized, label: name } : named?.query === normalized ? named : undefined;
     editingIndex = undefined;
     // Keep the serialized value until focus moves into the editor. This makes
     // the state inspectable to assistive tooling and lets the native input

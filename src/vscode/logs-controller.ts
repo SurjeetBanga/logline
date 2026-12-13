@@ -313,6 +313,7 @@ export class LogsController {
     this.compare.check();
     const {
       applyQuery,
+      applyName,
       openView,
       applySearch,
       openTrace,
@@ -357,7 +358,7 @@ export class LogsController {
       ...(openAbout ? { openAbout } : {}),
       ...(openShare ? { openShare } : {}),
       ...snapshot,
-      ...(applyQuery !== undefined ? { applyQuery } : {}),
+      ...(applyQuery !== undefined ? { applyQuery, ...(applyName ? { applyName } : {}) } : {}),
       ...(openView ? { openView } : {}),
       ...(applySearch ? { applySearch } : {}),
       ...(openTrace ? { openTrace } : {}),
@@ -512,15 +513,12 @@ export class LogsController {
     );
   }
   /** Filter the Logs panel from the editor, and open a view such as Analyze on the result; a loading panel applies it too. */
-  showQuery(query: string, view?: 'analysis'): Promise<void> {
-    return this.requests.showQuery(query, view);
+  showQuery(query: string, view?: 'analysis', name?: string): Promise<void> {
+    return this.requests.showQuery(query, view, name);
   }
-  /**
-   * Select a source, and optionally one of its runs and a search, in the Logs
-   * panel, delivered with the next snapshot like showQuery.
-   */
-  showSource(sourceId: string, runId?: string, query?: string): Promise<void> {
-    return this.requests.showSource(sourceId, runId, query);
+  /** Select a source, and maybe one of its runs and a named search, in the Logs panel, delivered like showQuery. */
+  showSource(sourceId: string, runId?: string, query?: string, name?: string): Promise<void> {
+    return this.requests.showSource(sourceId, runId, query, name);
   }
   /** Restore a saved search in the Logs panel, delivered with the next snapshot like showQuery. */
   applySearch(id: string): Promise<void> {

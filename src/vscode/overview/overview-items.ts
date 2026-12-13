@@ -3,6 +3,7 @@ import type {
   OverviewFix,
   OverviewRequest,
   OverviewRun,
+  OverviewRunnable,
   OverviewView,
 } from '../../protocol/overview';
 
@@ -125,8 +126,10 @@ export function runDetail(run: OverviewRun, now: number): string {
   return `${how} · ${ago === 'now' ? 'just now' : `${ago} ago`}`;
 }
 
-function runRow(run: OverviewRun): OverviewRow {
+/** A run, under the name of the script it ran when there is one, so the row reads the same before and after. */
+function runRow(run: OverviewRun, runnable?: OverviewRunnable): OverviewRow {
   const live = !ended(run);
+  const label = runnable?.name ?? run.label;
   const icon =
     run.state === 'stopping'
       ? { id: 'loading~spin' }
@@ -135,22 +138,22 @@ function runRow(run: OverviewRun): OverviewRow {
         : failed(run)
           ? { id: 'error', color: RED }
           : { id: 'check' };
-  const parts = [run.url ? urlText(run.url) : live ? '' : endText(run)];
-  if (run.errors > 0) parts.push(plural(run.errors, 'error'));
   const actions: OverviewRow['actions'] = {};
   if (run.url) actions.openUrl = { type: 'openUrl', id: run.id };
   if (run.canRerun) actions[live ? 'restart' : 'rerun'] = { type: 'rerun', id: run.id };
   if (live && run.canStop) actions.stop = { type: 'stopSource', id: run.id };
+  const description = run.url ? urlText(run.url) : live ? '' : endText(run);
   return {
-    id: `run:${run.id}`,
-    label: run.label,
-    description: parts.filter(Boolean).join(' · '),
+    id: runnable ? `runnable:${runnable.id}` : `run:${run.id}`,
+    label,
+    ...(description ? { description } : {}),
     icon,
     request: { type: 'showSource', id: run.id },
     actions,
     tooltip: (now) =>
       [
-        `**${md(run.label)}**`,
+        `**${md(label)}**`,
+        runnable && label !== run.label ? `\`${run.label.replace(/`/g, "'")}\`` : '',
         md(runDetail(run, now)),
         run.errors > 0 ? md(plural(run.errors, 'error')) : '',
         run.url ? md(run.url) : '',
@@ -161,67 +164,76 @@ function runRow(run: OverviewRun): OverviewRow {
   };
 }
 
-/** The sources the window captured, as one row that opens the Logs panel, where they are listed. */
-function sourcesRow(view: OverviewView): OverviewRow | undefined {
-  const sources = [...view.local, ...view.connections];
-  if (sources.length === 0) return undefined;
-  const running = sources.filter((source) => source.running).length;
+/** Something the workspace can run that has not run in this window. */
+function runnableRow(item: OverviewRunnable, showFile: boolean): OverviewRow {
   return {
-    id: 'sources',
-    label: `${plural(sources.length, 'source')} in Logs`,
-    ...(running > 0 ? { description: `${running} running` } : {}),
-    icon: { id: 'list-flat' },
-    request: command('showLogs'),
-    tooltip: () => 'Show the Logs panel, which lists every source in its Sources rail.',
+    id: `runnable:${item.id}`,
+    label: item.name,
+    ...(showFile ? { description: item.file } : {}),
+    icon: { id: 'play' },
+    request: { type: 'runRunnable', id: item.id },
+    tooltip: () =>
+      [`Run **${md(item.name)}** with its logs captured`, item.detail ?? item.command ?? '']
+        .filter(Boolean)
+        .map((line, index) => (index === 0 ? line : `\`${line.replace(/`/g, "'")}\``))
+        .join('\n\n'),
   };
 }
 
-/** Run: the newest runs, with what they printed and their errors; before anything ran, what the workspace can run. */
+/** The newest run of a runnable: a script runs under its runnable's id, a launch configuration under its name. */
+function runOf(item: OverviewRunnable, runs: readonly OverviewRun[]): OverviewRun | undefined {
+  return (
+    runs.find((run) => run.id === item.id) ??
+    (item.origin === 'launch' ? runs.find((run) => run.kind === 'debug' && run.label === item.name) : undefined)
+  );
+}
+
+/**
+ * Run: what the workspace can run, as one list that stays put, each row showing its newest run in place: ▷ before it
+ * ran, a green dot while it runs, ✕ or ✓ once it ended. Runs started some other way follow.
+ */
 export function runRows(view: OverviewView): OverviewRow[] {
-  const rows: OverviewRow[] = view.run.runs.map(runRow);
-  if (rows.length === 0) {
-    const { runnables, preferred } = view.run;
-    const ordered = [
-      ...runnables.filter((item) => item.id === preferred),
-      ...runnables.filter((item) => item.id !== preferred),
-    ];
-    for (const item of ordered.slice(0, RUNNABLES_SHOWN))
-      rows.push({
-        id: `runnable:${item.id}`,
-        label: item.name,
-        description: item.file,
-        icon: { id: 'play' },
-        request: { type: 'runRunnable', id: item.id },
-        tooltip: () =>
-          [`Run **${md(item.name)}** with its logs captured`, item.detail ?? item.command ?? '']
-            .filter(Boolean)
-            .map((line, index) => (index === 0 ? line : `\`${line.replace(/`/g, "'")}\``))
-            .join('\n\n'),
-      });
-    if (ordered.length > RUNNABLES_SHOWN)
-      rows.push({
-        id: 'runnables:all',
-        label: 'Show all…',
-        icon: { id: 'ellipsis' },
-        request: command('pickRunnable'),
-      });
-    if (view.logs === 0 && ordered.length > 0) {
-      rows.push({
-        id: 'first:captureTerminals',
-        label: 'Capture my terminals',
-        icon: { id: 'terminal' },
-        request: command('captureTerminals'),
-      });
-      rows.push({
-        id: 'first:openFile',
-        label: 'Open a log file…',
-        icon: { id: 'file' },
-        request: command('openFile'),
-      });
+  const { runs, runnables, preferred } = view.run;
+  const ordered = [
+    ...runnables.filter((item) => item.id === preferred),
+    ...runnables.filter((item) => item.id !== preferred),
+  ];
+  const showFile = new Set(runnables.map((item) => item.file)).size > 1;
+  const rows: OverviewRow[] = [];
+  const matched = new Set<OverviewRun>();
+  let idle = 0;
+  for (const item of ordered) {
+    const run = runOf(item, runs);
+    if (run) {
+      matched.add(run);
+      rows.push(runRow(run, item));
+    } else if (idle < RUNNABLES_SHOWN) {
+      idle += 1;
+      rows.push(runnableRow(item, showFile));
     }
   }
-  const sources = sourcesRow(view);
-  if (sources) rows.push(sources);
+  rows.push(...runs.filter((run) => !matched.has(run)).map((run) => runRow(run)));
+  if (ordered.length - matched.size > RUNNABLES_SHOWN)
+    rows.push({
+      id: 'runnables:all',
+      label: 'Show all…',
+      icon: { id: 'ellipsis' },
+      request: command('pickRunnable'),
+    });
+  if (view.logs === 0 && runs.length === 0 && ordered.length > 0) {
+    rows.push({
+      id: 'first:captureTerminals',
+      label: 'Capture my terminals',
+      icon: { id: 'terminal' },
+      request: command('captureTerminals'),
+    });
+    rows.push({
+      id: 'first:openFile',
+      label: 'Open a log file…',
+      icon: { id: 'file' },
+      request: command('openFile'),
+    });
+  }
   return rows;
 }
 
@@ -269,11 +281,27 @@ function fixRow(fix: OverviewFix): OverviewRow {
   };
 }
 
+/**
+ * An error's message cut to what tells it apart, for a row: its first line, without a bare `Error:`, a system call's
+ * code first (`ECONNREFUSED 127.0.0.1:5432`), and a read of undefined said briefly. The tooltip keeps the message.
+ */
+export function errorTitle(message: string): string {
+  let text = (message.split('\n')[0] ?? '').trim();
+  text = text.replace(/^(?:Uncaught\s+)?Error:\s+/, '');
+  text = text.replace(/^(?:[a-z]+\s+)?(E[A-Z]{3,})\b:?\s*/, '$1 ');
+  text = text.replace(
+    /Cannot read propert(?:y|ies) of (undefined|null) \(reading '([^']*)'\)/,
+    "Cannot read '$2' of $1",
+  );
+  return text.trim() || message;
+}
+
 function errorRow(group: OverviewErrorGroup): OverviewRow {
+  const parts = [`×${shortCount(group.count)}`, group.source ?? '', group.isNew ? 'new' : ''];
   return {
     id: `error:${group.key}`,
-    label: group.message,
-    description: `${shortCount(group.count)}${group.isNew ? ' · new' : ''}`,
+    label: errorTitle(group.message),
+    description: parts.filter(Boolean).join(' · '),
     icon: { id: 'error', color: RED },
     request: { type: 'showError', key: group.key },
     actions: { fix: { type: 'investigateError', key: group.key } },
@@ -281,7 +309,7 @@ function errorRow(group: OverviewErrorGroup): OverviewRow {
       [
         md(group.message),
         group.location ? md(group.location) : '',
-        `${plural(group.count, 'error')}${group.isNew ? ' · new' : ''}`,
+        `${plural(group.count, 'error')}${group.source ? ` in ${md(group.source)}` : ''}${group.isNew ? ' · new' : ''}`,
         'Choose it to show its logs, or **Fix** to hand it to an agent.',
       ]
         .filter(Boolean)

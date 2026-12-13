@@ -75,7 +75,6 @@ test('a run in the Run view opens the Logs panel on its rows', async ({ vscode }
   await vscode.runCommand('View: Show Logline');
   const run = row(window, /emit\.js/);
   await expect(run).toBeVisible({ timeout: 15_000 });
-  await expect(row(window, /^1 source in Logs/)).toBeVisible();
   await run.click();
   // The Logs panel shows the run's rows.
   for (const line of LINES)
@@ -112,10 +111,11 @@ test('Run starts a package.json script with its logs captured, and Needs attenti
   for (const line of LINES)
     await expect(events.getByRole('row').filter({ hasText: line.message })).toBeVisible({ timeout: 30_000 });
 
-  // Run lists the run once it ended, with a way to run it again.
+  // The script's own row shows the run once it ended, with a way to run it again; the other scripts stay listed.
   await vscode.runCommand('View: Show Logline');
-  await expect(row(window, /^npm run emit.*done/)).toBeVisible({ timeout: 30_000 });
-  await expect(await action(window, /^npm run emit/, 'Run Again')).toBeVisible();
+  await expect(row(window, /^emit.*done/)).toBeVisible({ timeout: 30_000 });
+  await expect(await action(window, /^emit/, 'Run Again')).toBeVisible();
+  await expect(row(window, /^build/)).toBeVisible();
 
   // Needs attention lists the failing request, grouped, with its status.
   await expect(row(window, /^GET \/orders\/\* fails.*500/)).toBeVisible({ timeout: 15_000 });
@@ -148,6 +148,10 @@ test('Fix in Needs attention follows an error to Fixed once the code is changed 
   await vscode.runCommand('View: Show Logline');
   const error = /^AssertionError/;
   await expect(row(window, error)).toBeVisible({ timeout: 30_000 });
+  // Choosing it shows its events in the Logs panel, with the group named in the search box as one chip.
+  await row(window, error).click();
+  await expect(logsFrame.locator('.filter-chip.named')).toHaveText(/^Error: AssertionError/, { timeout: 15_000 });
+  await vscode.runCommand('View: Show Logline');
 
   // Show All Errors opens Analyze on every error group, each with its own Fix. A view's title buttons show while the
   // pointer is over its header.

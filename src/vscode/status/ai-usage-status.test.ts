@@ -86,14 +86,15 @@ test("the item sits on the right and shows Codex's limit, with the colours of th
   await status.refresh();
   assert.deepEqual(ui.created.slice(0, 2), ['logline.aiUsage', 2]);
   assert.equal(item.command, 'logline.showAiUsage');
-  assert.equal(item.text, '$(logline-mark) $(logline-pie-25) Codex 23%');
+  assert.equal(item.text, '$(logline-mark) 1.2k tok  $(logline-pie-25) Codex 23%');
   assert.equal(background(), undefined);
   assert.equal(item.shown, true);
-  assert.match(item.tooltip!.value, /Logline AI usage/);
+  assert.match(item.tooltip!.value, /AI usage today/);
   assert.equal(item.tooltip!.supportHtml, true);
-  assert.ok(
-    (item.tooltip!.isTrusted as { enabledCommands: string[] }).enabledCommands.includes('logline.setAiUsageDetail'),
-  );
+  assert.deepEqual((item.tooltip!.isTrusted as { enabledCommands: string[] }).enabledCommands, [
+    'logline.enableCodexUsage',
+    'logline.enableClaudeUsage',
+  ]);
   // A poll that changes nothing leaves the item alone.
   await status.refresh();
   assert.equal(item.shows, 1);
@@ -144,22 +145,11 @@ test('Codex is not read until that is turned on; until then the item shows the m
   status.dispose();
 });
 
-test('the level of detail is set from the hover or from a list, and a click opens the Logs panel', async () => {
+test('a click opens the Agents view', async () => {
   const { status, run } = setup({ tokens: 65_000, limits: [limit(38)] });
-  await run('logline.setAiUsageDetail', 'min');
-  assert.equal(settings.get('logline.aiUsage.detail'), 'min');
-  await status.refresh();
-  assert.equal(item.text, '$(logline-mark) $(logline-pie-40) 38%');
-  ui.picked = { level: 'max' };
-  await run('logline.setAiUsageDetail');
-  await status.refresh();
-  assert.equal(item.text, '$(logline-mark) $(logline-pie-40) Codex 38%  65k tok');
-  // A level that does not exist asks, and a list that is dismissed changes nothing.
-  ui.picked = undefined;
-  await run('logline.setAiUsageDetail', 'huge');
-  assert.equal(settings.get('logline.aiUsage.detail'), 'max');
   await run('logline.showAiUsage');
-  assert.deepEqual(ui.executed, ['logline.showLogs']);
+  assert.deepEqual(ui.executed, ['logline.agents.focus']);
+  assert.equal(registered.has('logline.setAiUsageDetail'), false);
   status.dispose();
 });
 
@@ -253,6 +243,6 @@ test("the hover shows Copilot's sessions of today, and a change to them is redra
   assert.doesNotMatch(item.tooltip!.value, /Copilot/);
   state.copilot = { tokens: 48_000, sessions: 2 };
   await status.refresh();
-  assert.match(item.tooltip!.value, /\| \| Copilot \| 2 sessions today \| 48k tok \|/);
+  assert.match(item.tooltip!.value, /\| Copilot \| 2 sessions \| 48k tok \|/);
   status.dispose();
 });

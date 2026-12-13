@@ -18,6 +18,7 @@ export interface PanelRequestHost {
 /** What the next snapshot carries to the Logs panel, each once. */
 export interface PanelRequest {
   applyQuery?: string;
+  applyName?: string;
   openView?: 'analysis';
   applySearch?: string;
   openTrace?: string;
@@ -56,9 +57,10 @@ export class PanelRequests {
   about(): AboutInfo | undefined {
     return this.aboutShown;
   }
-  /** Filter the Logs panel from the editor, and open one of its views on the result, such as Analyze. */
-  showQuery(query: string, view?: 'analysis'): Promise<void> {
+  /** Filter the Logs panel from the editor, and open one of its views on the result, such as Analyze; `name` names it. */
+  showQuery(query: string, view?: 'analysis', name?: string): Promise<void> {
     this.pending.applyQuery = query;
+    this.pending.applyName = name;
     if (view) this.pending.openView = view;
     return this.focus();
   }
@@ -83,10 +85,10 @@ export class PanelRequests {
     await this.focus();
   }
   /** Select a source, and optionally one of its runs and a search, in the Logs panel. */
-  showSource(sourceId: string, runId?: string, query?: string): Promise<void> {
+  showSource(sourceId: string, runId?: string, query?: string, name?: string): Promise<void> {
     this.pending.applySource = sourceId;
     this.pending.applyRun = runId;
-    if (query !== undefined) this.pending.applyQuery = query;
+    if (query !== undefined) Object.assign(this.pending, { applyQuery: query, applyName: name });
     return this.focus();
   }
   /** Show the Connection form as a tab of the Logs panel. */

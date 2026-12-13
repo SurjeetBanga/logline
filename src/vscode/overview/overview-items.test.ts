@@ -15,6 +15,7 @@ import {
   ageText,
   attentionRows,
   durationText,
+  errorTitle,
   md,
   runDetail,
   runRows,
@@ -117,7 +118,7 @@ test('md escapes the characters Markdown reads', () => {
   assert.equal(md('plain'), 'plain');
 });
 
-test('runRows shows a running run with its address, errors, and actions', () => {
+test('runRows shows a running run with its address and actions, and leaves its errors to Needs attention', () => {
   const [row] = runRows(
     view({
       run: {
@@ -128,7 +129,7 @@ test('runRows shows a running run with its address, errors, and actions', () => 
   );
   assert.equal(row.id, 'run:dev');
   assert.equal(row.label, 'npm run dev');
-  assert.equal(row.description, 'localhost:5173 · 3 errors');
+  assert.equal(row.description, 'localhost:5173');
   assert.deepEqual(row.icon, { id: 'circle-filled', color: 'testing.iconPassed' });
   assert.deepEqual(row.request, { type: 'showSource', id: 'dev' });
   assert.deepEqual(row.actions, {
@@ -155,7 +156,7 @@ test('runRows shows an ended failed run with rerun and no stop', () => {
 test('runRows spins while a run is stopping', () => {
   const [row] = runRows(view({ run: { runs: [run({ state: 'stopping', canStop: true })], runnables: [] } }));
   assert.deepEqual(row.icon, { id: 'loading~spin' });
-  assert.equal(row.description, '');
+  assert.equal(row.description, undefined);
 });
 
 test('runRows marks a run that exited 0 as done', () => {
@@ -179,22 +180,55 @@ test('a run row tooltip carries the run detail', () => {
   assert.equal(runDetail(run({ state: 'stopping' }), NOW), 'stopping…');
 });
 
-test('runRows ends with a sources row that opens the Logs panel', () => {
-  const rows = runRows(
-    view({
-      local: [
-        { id: 'a', label: 'a', running: true, events: 1 },
-        { id: 'b', label: 'b', running: false, events: 1 },
-      ],
-    }),
+test('runRows keeps each runnable in place and shows its newest run on its row, under its own name', () => {
+  const runs = [
+    run({ url: 'http://localhost:5173/', canStop: true, canRerun: true }),
+    run({ id: 'test', label: 'npm run test', state: 'exited', exitCode: 1, endedAt: NOW, canRerun: true }),
+  ];
+  const runnables = [runnable('build'), runnable('dev'), runnable('test')];
+  const rows = runRows(view({ logs: 5, run: { runs, runnables, preferred: 'dev' } }));
+  assert.deepEqual(
+    rows.map((row) => [row.id, row.label, row.description, row.icon?.id]),
+    [
+      ['runnable:dev', 'dev', 'localhost:5173', 'circle-filled'],
+      ['runnable:build', 'build', undefined, 'play'],
+      ['runnable:test', 'test', 'exited 1', 'error'],
+    ],
   );
-  assert.equal(rows.length, 1);
-  assert.equal(rows[0].label, '2 sources in Logs');
-  assert.equal(rows[0].description, '1 running');
-  assert.deepEqual(rows[0].request, { type: 'command', command: 'showLogs' });
-  const idle = runRows(view({ connections: [{ id: 'c', label: 'c', running: false, events: 0 }] }));
-  assert.equal(idle[0].label, '1 source in Logs');
-  assert.equal(idle[0].description, undefined);
+  assert.deepEqual(rows[0].request, { type: 'showSource', id: 'dev' });
+  assert.ok(rows[0].tooltip!(NOW).includes('`npm run dev`'));
+  assert.ok(!runRows(view({ run: { runs: [run()], runnables: [] } }))[0].tooltip!(NOW).includes('`'));
+});
+
+test('runRows lists a run of no runnable after them, and a launch configuration by its debug run', () => {
+  const launch: OverviewRunnable = { ...runnable('launch:Server'), name: 'Server', origin: 'launch' };
+  const runs = [run({ id: 'custom', label: 'make serve' }), run({ id: 'debug:1', label: 'Server', kind: 'debug' })];
+  const rows = runRows(view({ logs: 5, run: { runs, runnables: [runnable('lint'), launch] } }));
+  assert.deepEqual(
+    rows.map((row) => row.id),
+    ['runnable:lint', 'runnable:launch:Server', 'run:custom'],
+  );
+  assert.deepEqual(rows[1].request, { type: 'showSource', id: 'debug:1' });
+  assert.equal(
+    runRows(view({ logs: 5, run: { runs: [run({ kind: 'debug', label: 'Other' })], runnables: [launch] } }))[0].id,
+    'runnable:launch:Server',
+  );
+});
+
+test('runRows names the file of each runnable only when they come from more than one', () => {
+  const other: OverviewRunnable = { ...runnable('api'), file: 'api/package.json' };
+  const rows = runRows(view({ logs: 5, run: { runs: [], runnables: [runnable('dev'), other] } }));
+  assert.deepEqual(
+    rows.map((row) => row.description),
+    ['package.json', 'api/package.json'],
+  );
+});
+
+test('runRows caps the runnables that have not run, and a run runnable does not count toward it', () => {
+  const runnables = Array.from({ length: RUNNABLES_SHOWN + 1 }, (_, i) => runnable(`r${i}`));
+  const rows = runRows(view({ logs: 5, run: { runs: [run({ id: 'r0' })], runnables } }));
+  assert.equal(rows.length, RUNNABLES_SHOWN + 1);
+  assert.equal(rows.at(-1)!.id, 'runnable:r6');
 });
 
 test('runRows lists runnables with the preferred one first and caps them', () => {
@@ -205,7 +239,7 @@ test('runRows lists runnables with the preferred one first and caps them', () =>
   assert.equal(rows[1].id, 'runnable:r0');
   assert.deepEqual(rows[0].icon, { id: 'play' });
   assert.deepEqual(rows[0].request, { type: 'runRunnable', id: 'r3' });
-  assert.equal(rows[0].description, 'package.json');
+  assert.equal(rows[0].description, undefined);
   assert.deepEqual(rows[RUNNABLES_SHOWN], {
     id: 'runnables:all',
     label: 'Show all…',
@@ -224,6 +258,7 @@ test('runRows offers the first-run rows only while there are no logs', () => {
   assert.deepEqual(first[1].request, { type: 'command', command: 'captureTerminals' });
   assert.deepEqual(first[2].request, { type: 'command', command: 'openFile' });
   assert.equal(runRows(view({ logs: 1, run: { runs: [], runnables } })).length, 1);
+  assert.equal(runRows(view({ run: { runs: [run({ id: 'other' })], runnables } })).length, 2);
   assert.deepEqual(runRows(view()), []);
 });
 
@@ -301,16 +336,37 @@ test('attentionRows counts the overflow correctly when a group is shown as its f
   assert.equal(rows.at(-1)!.label, '1 more in Analyze');
 });
 
-test('an error row shows its count, new marker, and a fix action', () => {
-  const [row] = attentionRows(view({ errorGroups: [group('a', { count: 1200, isNew: true })], errorGroupCount: 1 }));
+test('an error row shows its count, source, new marker, and a fix action', () => {
+  const [row] = attentionRows(
+    view({ errorGroups: [group('a', { count: 1200, isNew: true, source: 'dev' })], errorGroupCount: 1 }),
+  );
   assert.equal(row.id, 'error:a');
   assert.equal(row.label, 'error a');
-  assert.equal(row.description, '1.2k · new');
+  assert.equal(row.description, '×1.2k · dev · new');
+  assert.ok(row.tooltip!(NOW).includes('1,200 errors in dev · new'));
   assert.deepEqual(row.icon, { id: 'error', color: 'errorForeground' });
   assert.deepEqual(row.request, { type: 'showError', key: 'a' });
   assert.deepEqual(row.actions, { fix: { type: 'investigateError', key: 'a' } });
   const [plain] = attentionRows(view({ errorGroups: [group('b')], errorGroupCount: 1 }));
-  assert.equal(plain.description, '5');
+  assert.equal(plain.description, '×5');
+});
+
+test('errorTitle keeps what tells an error apart, and the tooltip keeps the message', () => {
+  assert.equal(errorTitle('Error: connect ECONNREFUSED 127.0.0.1:5432'), 'ECONNREFUSED 127.0.0.1:5432');
+  assert.equal(errorTitle('getaddrinfo ENOTFOUND db.local'), 'ENOTFOUND db.local');
+  assert.equal(errorTitle('spawn npm ENOENT'), 'spawn npm ENOENT');
+  assert.equal(
+    errorTitle("TypeError: Cannot read properties of undefined (reading 'id')"),
+    "TypeError: Cannot read 'id' of undefined",
+  );
+  assert.equal(errorTitle("Cannot read property 'x' of null"), "Cannot read property 'x' of null");
+  assert.equal(errorTitle('Uncaught Error: boom\n    at main.js:1'), 'boom');
+  assert.equal(errorTitle('Error: '), 'Error:');
+  assert.equal(errorTitle('   '), '   ');
+  const message = 'Error: connect ECONNREFUSED 127.0.0.1:5432';
+  const [row] = attentionRows(view({ errorGroups: [group('a', { message })], errorGroupCount: 1 }));
+  assert.equal(row.label, 'ECONNREFUSED 127.0.0.1:5432');
+  assert.ok(row.tooltip!(NOW).startsWith(md(message)));
 });
 
 test('attentionRows lists failing requests with a trace action only when there is a trace', () => {

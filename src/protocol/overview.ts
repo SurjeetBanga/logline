@@ -73,6 +73,8 @@ export interface OverviewErrorGroup {
   location?: string;
   /** First seen in the last quarter of the retained range. */
   isNew?: boolean;
+  /** The source its errors came from, by the name the Run view gives it, such as `dev`. */
+  source?: string;
 }
 
 /** Something the workspace can run with its logs captured, such as a package.json script. */

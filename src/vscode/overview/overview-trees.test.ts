@@ -81,7 +81,7 @@ const baseView = (logs: number, sharing = false): OverviewView => ({
   errors: 0,
   errorGroups: [],
   errorGroupCount: 0,
-  run: { runs: [], runnables: [] },
+  run: { runs: [], runnables: [{ id: 'dev', name: 'dev', origin: 'npm' as never, file: 'package.json' }] },
   fixes: [],
   requests: { list: [], total: 0, failed: 0, slow: 0 },
   bytes: 0,
@@ -149,7 +149,7 @@ test('Run and Needs attention are trees, top to bottom, and filled when shown', 
   assert.equal(state.opened, 1);
   assert.deepEqual(
     run.provider.getChildren().map((row) => row.label),
-    ['1 source in Logs'],
+    ['dev'],
   );
   assert.deepEqual(
     attention.provider.getChildren().map((row) => row.label),
@@ -165,17 +165,17 @@ test('a row becomes a tree item with its icon, colour, actions, and the command 
     overview.dispose();
     mock.timers.reset();
   });
-  const sources = run.provider.getChildren()[0]!;
-  const item = run.provider.getTreeItem(sources);
-  assert.equal(item.id, 'sources');
-  assert.equal(item.label, '1 source in Logs');
-  assert.equal(item.description, '1 running');
-  assert.deepEqual(item.iconPath, new ThemeIcon('list-flat', undefined));
+  const dev = run.provider.getChildren()[0]!;
+  const item = run.provider.getTreeItem(dev);
+  assert.equal(item.id, 'runnable:dev');
+  assert.equal(item.label, 'dev');
+  assert.equal(item.description, undefined);
+  assert.deepEqual(item.iconPath, new ThemeIcon('play', undefined));
   assert.equal(item.contextValue, undefined, 'no actions');
-  assert.deepEqual(item.command, { command: CHOOSE_COMMAND, title: '1 source in Logs', arguments: [sources] });
+  assert.deepEqual(item.command, { command: CHOOSE_COMMAND, title: 'dev', arguments: [dev] });
   assert.equal(item.tooltip, undefined, 'the tooltip is made when shown');
-  const resolved = run.provider.resolveTreeItem(item, sources);
-  assert.match((resolved.tooltip as { value: string }).value, /Sources rail/);
+  const resolved = run.provider.resolveTreeItem(item, dev);
+  assert.match((resolved.tooltip as { value: string }).value, /Run \*\*dev\*\*/);
 });
 
 test('a row with no request has no command and a coloured icon keeps its colour', (t) => {
@@ -265,7 +265,7 @@ test('changes redraw at most once a second, and only the views whose rows change
   assert.deepEqual(redraws, before, 'held back until the interval passes');
   clock.now += OVERVIEW_REFRESH_MS;
   mock.timers.tick(1);
-  // Two sources' counts read the same, so the logs alone change nothing on screen.
+  // More logs alone change nothing on screen.
   assert.deepEqual(redraws, before);
   state.sharing = true;
   state.listener!();

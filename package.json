@@ -106,13 +106,15 @@
           "type": "tree",
           "id": "logline.run",
           "name": "Run",
-          "icon": "media/logline.svg"
+          "icon": "media/logline.svg",
+          "initialSize": 2
         },
         {
           "type": "tree",
           "id": "logline.attention",
           "name": "Needs attention",
-          "icon": "media/logline.svg"
+          "icon": "media/logline.svg",
+          "initialSize": 3
         },
         {
           "type": "webview",
@@ -453,11 +455,6 @@
       {
         "command": "logline.manageTerminalCapture",
         "title": "Manage Terminal Capture",
-        "category": "Logline"
-      },
-      {
-        "command": "logline.setAiUsageDetail",
-        "title": "Set AI Usage Detail in the Status Bar",
         "category": "Logline"
       },
       {
@@ -1928,40 +1925,24 @@
             "type": "boolean",
             "default": true,
             "order": 1,
-            "markdownDescription": "Show AI usage in the status bar: how much of Codex's plan limit is used, and how many LLM calls your app has made. Hover over it for each limit and today's tokens."
-          },
-          "logline.aiUsage.detail": {
-            "type": "string",
-            "enum": [
-              "min",
-              "medium",
-              "max"
-            ],
-            "enumDescriptions": [
-              "A pie and percentage for Codex's fullest limit.",
-              "The same, named Codex.",
-              "The same, and today's Codex tokens."
-            ],
-            "default": "medium",
-            "order": 2,
-            "markdownDescription": "How much the AI usage item in the status bar says. The hover has the same choice."
+            "markdownDescription": "Show AI usage in the status bar: today's tokens, and how much of Codex's plan limit is used. Hover over it for each agent's tokens and each limit; click it for the Agents view."
           },
           "logline.aiUsage.codex": {
             "type": "boolean",
             "default": false,
-            "order": 3,
+            "order": 2,
             "markdownDescription": "Read the session files Codex keeps under `~/.codex` (or `CODEX_HOME`), to show the plan limits it records and the tokens of today. Nothing that is read leaves this machine."
           },
           "logline.aiUsage.claude": {
             "type": "boolean",
             "default": false,
-            "order": 4,
+            "order": 3,
             "markdownDescription": "Read the session files Claude Code keeps under `~/.claude/projects`, to show today's tokens and how much of their input came from the prompt cache. Claude Code does not record its plan limits there. Nothing that is read leaves this machine."
           },
           "logline.agentSessions.enabled": {
             "type": "boolean",
             "default": false,
-            "order": 5,
+            "order": 4,
             "markdownDescription": "Show the sessions of Claude Code, Codex, and GitHub Copilot (Chat and CLI) that worked in this workspace as logs, under an **Agents** source: each prompt, tool call (with its command, file, outcome, and duration), and reply is a line, beside your app's logs. Logline reads the transcripts the agents keep on this machine, from the last day; nothing that is read leaves it unless you share it with an agent."
           }
         }

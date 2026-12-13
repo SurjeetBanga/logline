@@ -206,6 +206,32 @@ test('search drafts become removable include and exclude chips when applied', ()
   assert.match(get('searchChips').children[0].className, /exclude/);
 });
 
+test('a named filter is one chip until it changes: its name opens the filter, and its cross clears it', () => {
+  const { get, app } = viewer();
+  app.search.setQuery('level:error "connect ECONNREFUSED"', true, false, 'Error: ECONNREFUSED');
+  const chips = () => get('searchChips').children;
+  assert.equal(chips().length, 1);
+  assert.equal(chips()[0].className, 'filter-chip named');
+  assert.equal(chips()[0].title, 'level:error "connect ECONNREFUSED"');
+  assert.equal(chips()[0].children[0].textContent, 'Error: ECONNREFUSED');
+  // Choosing the name shows the filter's own chips, to edit.
+  chips()[0].children[0].listeners.get('click')!({ stopPropagation() {} });
+  assert.deepEqual(
+    chips().map((chip) => chip.className),
+    ['filter-chip', 'filter-chip'],
+  );
+  // Named again, a changed filter drops the name, and the cross clears the filter.
+  app.search.setQuery('level:error "connect ECONNREFUSED"', true, false, 'Error: ECONNREFUSED');
+  app.search.setQuery('level:error "connect ECONNREFUSED"', true);
+  assert.equal(chips()[0].className, 'filter-chip named', 'the same filter keeps its name');
+  app.search.setQuery('level:warn', true);
+  assert.equal(chips()[0].className, 'filter-chip');
+  app.search.setQuery('x', true, false, 'Named');
+  chips()[0].children[1].listeners.get('click')!({ stopPropagation() {} });
+  assert.equal(app.search.query(), '');
+  assert.equal(chips().length, 0);
+});
+
 test('clicking a chip edits its value inline', () => {
   const { get, app } = viewer();
   get('searchClear').listeners.get('click')!({ stopPropagation() {} });
