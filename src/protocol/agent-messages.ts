@@ -1,13 +1,13 @@
 // The Logs panel's requests that hand work to an agent, and what the panel is told about it: Fix on an event or a
 // row, the Ask agent workflows, rows picked to send or copy, and the fix being watched.
 import { ASK_WORKFLOWS, type AskWorkflow } from '../core/agent-asks';
-import type { OverviewFix } from './overview';
+import type { OverviewAgentSession, OverviewFix } from './overview';
 
 /** Where in the panel Investigate was started. */
 export const PANEL_INVESTIGATE_FROM = ['analyze', 'inspector', 'row'] as const;
 export type PanelInvestigateFrom = (typeof PANEL_INVESTIGATE_FROM)[number];
-/** What the fix banner can do: show the error, hand it back to the agent, or dismiss it. */
-export const BANNER_ACTIONS = ['show', 'again', 'dismiss'] as const;
+/** What the fix banner and the AI tab can do: show the error, hand it back, review the changes, or dismiss it. */
+export const BANNER_ACTIONS = ['show', 'again', 'changes', 'dismiss'] as const;
 // The most rows a pick sends; the panel lists at most a page.
 const MAX_PICKED = 1000;
 
@@ -22,16 +22,27 @@ export type AgentRequest =
   /** Rows picked in the table: share their runs and hand their ids to an agent, or copy them as redacted JSON Lines. */
   | { type: 'sendEvents'; ids: number[] }
   | { type: 'copyEvents'; ids: number[] }
-  /** Act on the fix the banner shows. */
-  | { type: 'fixAction'; id: string; action: (typeof BANNER_ACTIONS)[number] };
+  /** Act on a fix the banner or the AI tab shows. */
+  | { type: 'fixAction'; id: string; action: (typeof BANNER_ACTIONS)[number] }
+  /** The agent sessions in this workspace, for the AI tab. */
+  | { type: 'agentSessions' };
 
-/** Sharing and fixing with agents, for the Ask agent button and the fix banner. */
+/** The agent sessions in this workspace, as the side bar's Agents view lists them; off offers to show them. */
+export interface AgentSessionsMessage {
+  type: 'agentSessions';
+  enabled: boolean;
+  sessions: OverviewAgentSession[];
+}
+
+/** Sharing and fixing with agents, for the Ask agent button, the fix banner, and the AI tab. */
 export interface AgentAskView {
   /** While sharing: when the share started, and whether an agent has read it since. */
   sharedAt?: number;
   read?: boolean;
-  /** The newest error handed to an agent, until it is dismissed. */
-  fix?: Pick<OverviewFix, 'id' | 'message' | 'agent' | 'phase'>;
+  /** While sharing: the agents that read recently and when each last did, the latest first. */
+  readers?: { agent: string; at: number }[];
+  /** The errors handed to an agent, newest first, until each is dismissed; the banner shows the first. */
+  fixes?: OverviewFix[];
 }
 
 function ids(value: unknown): number[] | undefined {
@@ -67,6 +78,8 @@ export function parseAgentRequest(msg: Record<string, unknown>): AgentRequest | 
       const list = ids(msg.ids);
       return list ? { type: msg.type as 'sendEvents', ids: list } : undefined;
     }
+    case 'agentSessions':
+      return { type: msg.type };
     case 'fixAction': {
       const action = BANNER_ACTIONS.find((item) => item === msg.action);
       return action && typeof msg.id === 'string' && msg.id.length <= 20

@@ -26,7 +26,7 @@ import { runAboutAction } from './onboarding/about';
 import { manageServers } from './servers';
 import { openSource } from './editor/source-navigation';
 import type { AgentLogAccess } from './agent/agent-access';
-import type { AgentRequest, PanelInvestigateFrom } from '../protocol/agent-messages';
+import type { AgentRequest, AgentSessionsMessage, PanelInvestigateFrom } from '../protocol/agent-messages';
 import type { ConnectionManager } from './connections/connections';
 import type { AboutInfo, CompareRequest, CompareView, EmptyAction } from '../protocol/messages';
 import type { Usage } from './usage';
@@ -107,8 +107,8 @@ interface MessageServices {
   stopSharing(): void;
   askCopilot(anchor?: number): Promise<boolean>;
   investigate?(id: number, query?: string, from?: PanelInvestigateFrom): Promise<void>;
-  /** Start an Ask agent workflow, send or copy picked rows, or act on the fix banner. */
-  agentRequest?(msg: Exclude<AgentRequest, { type: 'investigate' }>): Promise<void>;
+  /** Start an Ask agent workflow, send or copy picked rows, act on a fix, or list the agent sessions. */
+  agentRequest?(msg: Exclude<AgentRequest, { type: 'investigate' }>): Promise<AgentSessionsMessage | undefined>;
   agentCall?(id: number, action: 'logs' | 'transcript' | 'terminal'): Promise<void>;
   toggleTerminalCapture(enabled: boolean): Promise<void>;
   detailLinks(event: LogEvent): DetailLinks;
@@ -346,8 +346,14 @@ async function route(services: MessageServices, send: (message: HostMessage) => 
     case 'sendEvents':
     case 'copyEvents':
     case 'fixAction':
-      await services.agentRequest?.(msg);
+    case 'agentSessions': {
+      // Review, on a fix, shows the changes in Source Control, as the Overview's does.
+      if (msg.type === 'fixAction' && msg.action === 'changes')
+        return void (await vscode.commands.executeCommand('workbench.view.scm'));
+      const reply = await services.agentRequest?.(msg);
+      if (reply) send(reply);
       return;
+    }
     case 'agentCall':
       services.usage?.panelAction(AGENT_CALL_ACTIONS[msg.action]);
       await services.agentCall?.(msg.id, msg.action);

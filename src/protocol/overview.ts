@@ -139,6 +139,9 @@ export interface OverviewFix {
   errors?: number;
   /** Failing: how often the error happened again. */
   occurrences?: number;
+  /** When it was handed over, and when it settled, in ms since the epoch. */
+  at: number;
+  settledAt?: number;
 }
 
 export const FIX_ACTIONS = ['again', 'show', 'changes', 'dismiss'] as const;

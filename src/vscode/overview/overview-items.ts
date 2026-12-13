@@ -6,6 +6,7 @@ import type {
   OverviewRunnable,
   OverviewView,
 } from '../../protocol/overview';
+import { fixLine } from '../../core/agents/fix-text';
 
 // The rows of the three Logline views in the side bar, built from the overview's view without the editor's API, so
 // they can be tested as data. Each row is one line: an icon, a label, a short description, and actions that show
@@ -235,24 +236,6 @@ export function runRows(view: OverviewView): OverviewRow[] {
     });
   }
   return rows;
-}
-
-/** What a fix is doing now, or what the run after the change showed, in one line. */
-export function fixLine(fix: OverviewFix): string {
-  switch (fix.phase) {
-    case 'handed':
-      return 'waiting for changes';
-    case 'changed':
-      return `${plural(fix.files, 'file')} changed · ${fix.rerun ? `rerunning ${fix.source} soon` : `waiting for ${fix.source} to run`}`;
-    case 'checking':
-      return `${plural(fix.files, 'file')} changed · checking ${fix.source}…`;
-    case 'fixed':
-      return `not seen in ${plural(fix.events ?? 0, 'event')}${fix.errors ? `, ${plural(fix.errors, 'other error')}` : ', no other errors'}`;
-    case 'failing':
-      return fix.occurrences === 1 || fix.occurrences === undefined
-        ? `happened again in ${fix.source}`
-        : `happened ${shortCount(fix.occurrences)} more times in ${fix.source}`;
-  }
 }
 
 function fixRow(fix: OverviewFix): OverviewRow {

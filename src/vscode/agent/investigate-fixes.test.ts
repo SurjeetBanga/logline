@@ -137,8 +137,9 @@ function fixIt(h: ReturnType<typeof harness>, count = 58) {
   h.investigator.check();
 }
 
-test('a handed error is listed as handed with its agent, message, location, and source', async () => {
+test('a handed error is listed as handed with its agent, message, location, source, and when', async () => {
   const h = harness();
+  const before = Date.now();
   await handOver(h);
   const [fix] = h.investigator.fixStates().filter((state) => state.message === 'Error: boom');
   assert.deepEqual(fix, {
@@ -150,7 +151,10 @@ test('a handed error is listed as handed with its agent, message, location, and 
     files: 0,
     source: 'npm test',
     rerun: true,
+    at: fix.at,
   });
+  assert.ok(fix.at >= before && fix.at <= Date.now(), 'when it was handed over');
+  assert.equal(fix.settledAt, undefined, 'not settled yet');
 });
 
 test('the agent is named as Claude Code, GitHub Copilot, or your agent', async () => {
@@ -327,6 +331,7 @@ test('a fix that settled as fixed carries the events and other errors of the run
   assert.equal(fix.errors, 1);
   assert.equal(fix.rerun, undefined);
   assert.equal(fix.occurrences, undefined);
+  assert.ok(fix.settledAt! >= fix.at, 'when it settled');
 });
 
 test('a fix that settled as failing carries how often the error happened again', async () => {
