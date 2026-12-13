@@ -43,7 +43,8 @@ test('only a fresh install is welcomed, once, and a tour request reaches the pan
   const first = make(fresh);
   assert.equal(first.firstRun(), true);
   first.welcomed();
-  assert.equal(first.firstRun(), false, 'answered once, never again');
+  assert.equal(first.firstRun(), true, 'a panel rebuilt in the window that welcomed carries the first run on');
+  assert.equal(make(fresh).firstRun(), false, 'a later window is not welcomed');
   assert.equal(
     make(new Map<string, unknown>([['logline.guide.lastSeenVersion', '1.15.0']])).firstRun(),
     false,

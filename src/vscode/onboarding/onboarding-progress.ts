@@ -34,6 +34,8 @@ export interface OnboardingHost {
  */
 export class OnboardingProgress {
   private guideOpener?: (section: 'guide' | 'whatsNew') => void;
+  /** This window showed the welcome, so each panel built in it carries the first run on. */
+  private welcoming = false;
 
   constructor(
     private readonly host: OnboardingHost,
@@ -83,8 +85,10 @@ export class OnboardingProgress {
    * Whether the Logs panel should welcome someone: only on a fresh install. A
    * profile with anything stored, such as saved searches or the guide's last
    * seen version, used Logline before the welcome existed and never sees it.
+   * It stays a first run for the rest of the window that showed the welcome, and for no later one.
    */
   firstRun(): boolean {
+    if (this.welcoming) return true;
     if (this.globalState.get<boolean>(WELCOME_KEY)) return false;
     const stored = this.globalState.keys?.() ?? [];
     if (stored.some((key) => key !== WELCOME_KEY && !AUTOMATIC_KEYS.test(key))) {
@@ -95,6 +99,7 @@ export class OnboardingProgress {
   }
   /** The welcome was shown: it does not show again, whether or not it was answered. */
   welcomed(): void {
+    this.welcoming = true;
     void Promise.resolve(this.globalState.update(WELCOME_KEY, true)).catch(() => undefined);
   }
 }

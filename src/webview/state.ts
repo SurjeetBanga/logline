@@ -5,6 +5,12 @@ import { CONNECTION_KINDS } from '../core/connections/connection-types';
 import { parseHighlights, type HighlightRule } from './highlights';
 import { parsePins, type Pin } from './pins';
 import { parseSeries, type SeriesSpec } from '../core/analysis-limits';
+/**
+ * The first run: `open` welcomes until the first logs arrive, `toured` too after the tour was taken from the menu,
+ * `offer` offers the tour for the first logs until it is answered, and `done` is past all of it.
+ */
+export type WelcomeStage = 'open' | 'toured' | 'offer' | 'done';
+const WELCOME_STAGES: readonly WelcomeStage[] = ['open', 'toured', 'offer', 'done'];
 export const LEVELS = ['trace', 'debug', 'info', 'warn', 'error', 'fatal', 'unclassified'];
 export interface PersistedState {
   query?: string;
@@ -21,8 +27,10 @@ export interface PersistedState {
   hiddenColumns?: string[];
   cellHintDismissed?: boolean;
   rowHintDismissed?: boolean;
-  /** The first-run welcome shows until the first logs arrive. */
-  welcomeOpen?: boolean;
+  /** How far the first run has got: see `WelcomeStage`. */
+  welcome?: WelcomeStage;
+  /** A way in was taken from the first-run welcome, and counted. */
+  welcomeChosen?: boolean;
   /** The tab the panel was left on. */
   view?: string;
   /** The time range searched on connections. */
@@ -78,8 +86,9 @@ export class ViewerState {
   newestFirst = true;
   cellHintDismissed: boolean;
   rowHintDismissed: boolean;
-  /** The first-run welcome shows until the first logs arrive, so a rebuilt panel keeps it. */
-  welcomeOpen: boolean;
+  /** How far the first run has got, so a panel rebuilt in its window carries on from there. */
+  welcome?: WelcomeStage;
+  welcomeChosen: boolean;
   /** The selected tab, kept so the panel reopens on it. */
   view: string;
   /** The time range a connection search covers, such as `1h`. */
@@ -126,7 +135,8 @@ export class ViewerState {
     this.following = !saved.sort;
     this.cellHintDismissed = saved.cellHintDismissed === true;
     this.rowHintDismissed = saved.rowHintDismissed === true;
-    this.welcomeOpen = saved.welcomeOpen === true;
+    this.welcome = WELCOME_STAGES.find((stage) => stage === saved.welcome);
+    this.welcomeChosen = saved.welcomeChosen === true;
     this.selectedServer = saved.server ?? '';
     this.selectedSession = saved.session ?? '';
     this.selectedSort = saved.sort ?? '';
@@ -196,7 +206,8 @@ export class ViewerState {
       extraColumns: this.extraColumns,
       ...(this.cellHintDismissed ? { cellHintDismissed: true } : {}),
       ...(this.rowHintDismissed ? { rowHintDismissed: true } : {}),
-      ...(this.welcomeOpen ? { welcomeOpen: true } : {}),
+      ...(this.welcome ? { welcome: this.welcome } : {}),
+      ...(this.welcomeChosen ? { welcomeChosen: true } : {}),
       ...(this.view !== 'logs' ? { view: this.view } : {}),
       ...(this.connectionRange !== '1h' ? { range: this.connectionRange } : {}),
       ...(Object.keys(this.native).length ? { native: this.persistedNative() } : {}),

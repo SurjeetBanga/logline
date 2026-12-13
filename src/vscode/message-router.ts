@@ -390,6 +390,7 @@ async function route(services: MessageServices, send: (message: HostMessage) => 
       return;
     case 'onboardingSeen':
       if (msg.choice) services.usage?.record('welcome', { choice: msg.choice });
+      if (msg.offer) services.usage?.record('tour_offer', { choice: msg.offer });
       services.welcomed?.();
       return;
     case 'panelSize':

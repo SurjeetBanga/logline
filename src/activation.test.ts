@@ -168,9 +168,13 @@ test('only a new local install in a real editor opens the Logs panel', () => {
   assert.equal(opensPanelOnInstall(true, undefined, undefined), false);
 });
 
-test('a new install lists the Get started walkthrough only after VS Code has stopped looking to open it', () => {
+test('an install that opens the Logs panel lists the Get started walkthrough only once VS Code stopped looking to open it', () => {
   assert.ok(walkthroughListDelay(true) > 5_000, 'VS Code opens an install’s walkthrough when it is listed within 5 s');
-  assert.equal(walkthroughListDelay(false), 0, 'any later start lists it at once');
+  assert.equal(
+    walkthroughListDelay(false),
+    0,
+    'listed at once on a later start, or where the panel does not open, such as on a remote host, so VS Code opens it',
+  );
 });
 
 test('the agent setup is offered in a settled local install, not the session that installs Logline', () => {

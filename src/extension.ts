@@ -410,11 +410,12 @@ function start(context: vscode.ExtensionContext): { provider: LogsProvider } {
     { extensionUri: context.extensionUri, state: context.workspaceState },
   );
   context.subscriptions.push(overview, watch);
-  if (opensPanelOnInstall(usage.newInstall, context.extensionMode, vscode.env?.remoteName))
-    void vscode.commands.executeCommand('logline.showLogs');
-  // The Get started walkthrough is listed on the Welcome page, but not opened over the panel's own welcome.
+  const opensPanel = opensPanelOnInstall(usage.newInstall, context.extensionMode, vscode.env?.remoteName);
+  if (opensPanel) void vscode.commands.executeCommand('logline.showLogs');
+  // The Get started walkthrough is listed on the Welcome page, but not opened over the panel's own welcome. Where
+  // the panel does not open, such as on a remote host, VS Code opens the walkthrough as the first-run screen.
   const listWalkthrough = () => void vscode.commands.executeCommand('setContext', WALKTHROUGH_CONTEXT, true);
-  const listDelay = walkthroughListDelay(usage.newInstall);
+  const listDelay = walkthroughListDelay(opensPanel);
   if (listDelay) {
     const timer = setTimeout(listWalkthrough, listDelay);
     timer.unref?.();
@@ -442,11 +443,11 @@ export const WALKTHROUGH_CONTEXT = 'logline.walkthroughListed';
 /**
  * How long a new install keeps the Get started walkthrough unlisted. VS Code opens an extension's walkthrough
  * when it is installed, if the walkthrough's `when` holds within five seconds of the extension's arrival, and
- * Logline is activated only after that arrival. The panel's welcome is the one first-run screen, so the
- * walkthrough is listed after that window; on any later start it is listed at once.
+ * Logline is activated only after that arrival. When the install opens the Logs panel, its welcome is the one
+ * first-run screen, so the walkthrough is listed after that window; otherwise it is listed at once.
  */
-export function walkthroughListDelay(newInstall: boolean): number {
-  return newInstall ? 15_000 : 0;
+export function walkthroughListDelay(opensPanel: boolean): number {
+  return opensPanel ? 15_000 : 0;
 }
 
 /**

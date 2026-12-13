@@ -293,9 +293,16 @@ test('the welcome reports it was seen', () => {
 });
 
 test('the welcome choice and panel width are read only when they are valid', () => {
-  assert.deepEqual(parseViewRequest({ type: 'onboardingSeen', choice: 'tour' }), {
+  assert.deepEqual(parseViewRequest({ type: 'onboardingSeen', choice: 'run' }), {
     type: 'onboardingSeen',
-    choice: 'tour',
+    choice: 'run',
+  });
+  assert.deepEqual(parseViewRequest({ type: 'onboardingSeen', offer: 'dismissed' }), {
+    type: 'onboardingSeen',
+    offer: 'dismissed',
+  });
+  assert.deepEqual(parseViewRequest({ type: 'onboardingSeen', choice: 'tour', offer: 'run' }), {
+    type: 'onboardingSeen',
   });
   assert.deepEqual(parseViewRequest({ type: 'onboardingSeen', choice: 'my secret' }), { type: 'onboardingSeen' });
   assert.deepEqual(parseViewRequest({ type: 'panelSize', width: 640 }), { type: 'panelSize', width: 640 });

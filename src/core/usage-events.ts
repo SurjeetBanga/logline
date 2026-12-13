@@ -139,12 +139,12 @@ export const PANEL_ACTIONS = [
   ...PANEL_ONLY_ACTIONS,
 ] as const;
 export type PanelAction = (typeof PANEL_ACTIONS)[number];
-/**
- * What the first run led to: a way in taken from the welcome (`run`, `capture`, `file`, `connection`, `agent`),
- * or, once the first logs arrived, the tour or `dismissed` for Not now.
- */
-export const WELCOME_CHOICES = ['run', 'capture', 'file', 'connection', 'agent', 'tour', 'dismissed'] as const;
+/** The way in a first run took from the welcome, once per install. */
+export const WELCOME_CHOICES = ['run', 'capture', 'file', 'connection', 'agent'] as const;
 export type WelcomeChoice = (typeof WELCOME_CHOICES)[number];
+/** The answer to the tour offered once a first run's logs arrive: the tour, or `dismissed` for Not now. */
+export const TOUR_OFFER_CHOICES = ['tour', 'dismissed'] as const;
+export type TourOfferChoice = (typeof TOUR_OFFER_CHOICES)[number];
 /** The agent the one-step setup found: the editor's own, Claude Code, Codex, or Copilot. */
 export const ONBOARDING_AGENTS = ['host', 'claude', 'codex', 'copilot'] as const;
 export type OnboardingAgent = (typeof ONBOARDING_AGENTS)[number];
@@ -352,6 +352,7 @@ export const USAGE_EVENTS: Record<string, Record<string, Rule>> = {
   panel_size: { width: oneOf('narrow', 'medium', 'wide') },
   panel_action: { action: oneOf(...PANEL_ACTIONS) },
   welcome: { choice: oneOf(...WELCOME_CHOICES) },
+  tour_offer: { choice: oneOf(...TOUR_OFFER_CHOICES) },
   view_opened: { view: oneOf(...USAGE_VIEWS), from: oneOf(...VIEW_SOURCES) },
   connection_added: { type: connection, auth: oneOf('password', 'iam', 'other') },
   connection_searched: { type: connection, ok: BOOL, ms: MS, rows: COUNT },

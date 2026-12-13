@@ -1020,11 +1020,20 @@
     },
     "surjeetbanga.logline/welcome": {
       "owner": "SurjeetBanga",
-      "comment": "What the first run led to: a way in chosen from the welcome, or the tour offered once the first logs arrived.",
+      "comment": "The way in a first run took from the welcome, once per install.",
       "choice": {
         "classification": "SystemMetaData",
         "purpose": "FeatureInsight",
-        "comment": "The choice, such as run, capture, or tour; dismissed for Not now on the tour offer."
+        "comment": "The way in: run, capture, file, connection, or agent."
+      }
+    },
+    "surjeetbanga.logline/tour_offer": {
+      "owner": "SurjeetBanga",
+      "comment": "The answer to the tour offered once a first run's logs arrive.",
+      "choice": {
+        "classification": "SystemMetaData",
+        "purpose": "FeatureInsight",
+        "comment": "tour, or dismissed for Not now."
       }
     },
     "surjeetbanga.logline/agent_setup": {

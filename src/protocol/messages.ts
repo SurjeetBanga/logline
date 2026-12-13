@@ -1,7 +1,6 @@
 import { isAgentName, type AgentName } from '../core/agents/agent-session';
 import type { ShellFamily } from '../core/shell-integration';
 import { parseUsageRequest, type UsageRequest } from './usage-messages';
-import { WELCOME_CHOICES, type WelcomeChoice } from '../core/usage-events';
 import type { ServerSummary, SessionRegistry } from '../capture/session-registry';
 import type { FormUpdate } from '../core/connections/connection-form';
 import type { ExceptionBlock } from '../core/errors/exceptions';
@@ -99,7 +98,6 @@ export type ViewRequest =
   | { type: 'agentHint'; action: 'show' | 'dismiss'; agent: AgentHintView['agent'] }
   | { type: 'showAgentSessions' }
   | UsageRequest
-  | { type: 'onboardingSeen'; choice?: WelcomeChoice }
   | { type: 'installUpdate' }
   | { type: 'panelSize'; width: number }
   | { type: 'showStatus' }
@@ -641,10 +639,6 @@ export function parseViewRequest(value: unknown): ViewRequest | undefined {
       return EMPTY_ACTIONS.includes(msg.action as EmptyAction)
         ? { type: msg.type, action: msg.action as EmptyAction }
         : undefined;
-    case 'onboardingSeen': {
-      const choice = WELCOME_CHOICES.find((item) => item === msg.choice);
-      return choice ? { type: msg.type, choice } : { type: msg.type };
-    }
     case 'panelSize':
       return typeof msg.width === 'number' && Number.isFinite(msg.width) && msg.width > 0
         ? { type: msg.type, width: msg.width }
@@ -767,6 +761,7 @@ export function parseViewRequest(value: unknown): ViewRequest | undefined {
     case 'panelError':
     case 'viewOpened':
     case 'panelAction':
+    case 'onboardingSeen':
       return parseUsageRequest(msg);
     case 'import':
     case 'showAgentSessions':
