@@ -1,3 +1,4 @@
+import { placeMarkers, type Marker, type RowItem } from '../../core/markers';
 import type { LogEvent } from '../../core/types';
 import type { HostMessage } from '../../protocol/messages';
 import type { Elements } from '../dom';
@@ -6,7 +7,7 @@ import { EventScope } from '../event-scope';
 import type { ViewerState } from '../state';
 import type { ViewerActions, WebviewApi } from '../types';
 import { layoutColumnWidths } from './layout';
-import { createRows } from './rows';
+import { createRows, markerRow } from './rows';
 
 export function createTable(
   elements: Elements,
@@ -24,6 +25,7 @@ export function createTable(
   }
 
   const { buildRow, fillQuickActions } = createRows(state, () => displayedColumns, formatTimestamp);
+  const formatTime = (ms: number) => formatTimestamp({ id: 0, level: '', timestampMs: ms }) ?? '';
   // Quick actions are built for the row under the pointer only. Remember
   // which one, so a re-render under a still pointer rebuilds them.
   let hoveredId: string | undefined;
@@ -47,6 +49,12 @@ export function createTable(
   // the page's up-to-1,000 events are retained.
   let virtualEvents: LogEvent[] = [];
 
+  // The same rows with the markers placed among them by time; what the window is cut from.
+  let items: RowItem<LogEvent>[] = [];
+
+  // Dividers the host keeps, drawn between the rows of a view that keeps time order.
+  let markers: Marker[] = [];
+
   // The page as received (chronological, or in the host's sort order);
   // `virtualEvents` is the same rows in display order.
   let sourceEvents: LogEvent[] = [];
@@ -69,7 +77,7 @@ export function createTable(
   // its event object and on state that bumps the revision, so scrolling, and
   // refreshes that keep the same row objects, build only the rows entering
   // the window instead of the whole window again.
-  let rowCache = new Map<number, { event: LogEvent; row: HTMLTableRowElement }>();
+  let rowCache = new Map<number | string, { event: object; row: HTMLTableRowElement }>();
 
   let rowCacheRevision = -1;
 
@@ -133,7 +141,7 @@ export function createTable(
   function renderWindow(atTail = false) {
     ensureSpacers();
     ensureRowHeight();
-    const total = virtualEvents.length;
+    const total = items.length;
     const overscan = 8;
     const top = viewportTop();
     const height = viewportHeight();
@@ -160,13 +168,20 @@ export function createTable(
       rowCache = new Map();
       rowCacheRevision = renderRevision;
     }
-    const builtRows = new Map<number, { event: LogEvent; row: HTMLTableRowElement }>();
+    const builtRows = new Map<number | string, { event: object; row: HTMLTableRowElement }>();
     const wanted: HTMLTableRowElement[] = [];
     for (let i = start; i < end; i++) {
-      const event = virtualEvents[i];
-      const cached = rowCache.get(event.id);
-      const row = cached?.event === event ? cached.row : buildRow(event);
-      builtRows.set(event.id, { event, row });
+      const item = items[i];
+      // A marker is cached by itself: the object is kept while its time and label are.
+      const [key, event] = 'marker' in item ? [`m${item.marker.id}`, item.marker] : [item.id, item];
+      const cached = rowCache.get(key);
+      const row =
+        cached?.event === event
+          ? cached.row
+          : 'marker' in item
+            ? markerRow(item.marker, formatTime, totalCols, rowHeight)
+            : buildRow(item);
+      builtRows.set(key, { event, row });
       wanted.push(row);
     }
     // Rebuilding replaces the focused button's element out from under it, which
@@ -257,17 +272,44 @@ export function createTable(
     return state.newestFirst && !state.selectedSort;
   }
 
+  /** Place the markers among the rows. A view sorted by a column has no time order to place them in. */
+  function placeItems() {
+    const newest = state.page === 0 && (state.following || state.before === undefined || state.before >= state.newest);
+    items = placeMarkers(virtualEvents, state.selectedSort ? [] : markers, liveAtTop(), newest);
+  }
+  /** The host's markers changed, or came again: draw them if they differ from the ones drawn. */
+  function setMarkers(next: readonly Marker[] = []) {
+    const same =
+      next.length === markers.length &&
+      next.every(
+        (marker, i) => marker.id === markers[i].id && marker.label === markers[i].label && marker.at === markers[i].at,
+      );
+    if (same) return;
+    markers = next.map(
+      (marker) =>
+        markers.find((old) => old.id === marker.id && old.at === marker.at && old.label === marker.label) ?? marker,
+    );
+    placeItems();
+    rowsVersion++;
+    renderWindow();
+  }
+
   function renderRows(events: LogEvent[]) {
     const followTail = state.following && !state.selectedSort;
     // Rows added above the reader would push what they are reading down, so
     // keep the row at the top of the viewport where it is.
     const anchorIndex = !followTail && liveAtTop() ? Math.floor(viewportTop() / rowHeight) : -1;
-    const anchor = anchorIndex > 0 ? virtualEvents[anchorIndex] : undefined;
+    const anchor = anchorIndex > 0 ? items[anchorIndex] : undefined;
     sourceEvents = events;
     virtualEvents = liveAtTop() ? [...events].reverse() : events;
+    placeItems();
     rowsVersion++;
     if (anchor) {
-      const index = virtualEvents.findIndex((event) => event.id === anchor.id);
+      const index = items.findIndex((item) =>
+        'marker' in item || 'marker' in anchor
+          ? 'marker' in item && 'marker' in anchor && item.marker === anchor.marker
+          : item.id === anchor.id,
+      );
       if (index >= 0 && index !== anchorIndex) scrollViewportTo(viewportTop() + (index - anchorIndex) * rowHeight);
     }
     if (followTail && liveAtTop()) {
@@ -663,6 +705,7 @@ export function createTable(
     span,
     receiveDetails,
     invalidateRows,
+    setMarkers,
     measureViewport,
     releaseViewport,
     get currentColumns() {

@@ -485,10 +485,13 @@
                 <div class="popover-heading">
                   <h3 id="highlightsTitle">Highlights</h3>
                   <button id="highlightAddSearch" type="button">Highlight this search</button>
+                  <button id="addMarker" type="button" title="Add a divider at the current time (m in the table)">
+                    Add marker
+                  </button>
                 </div>
                 <p class="popover-description">
-                  Rows that match a search get its color. Searches match as in the search box, and the first one that
-                  matches wins.
+                  Rows that match a search get its color, and the first one that matches wins. Right-click a cell and
+                  choose Color by this value to follow one value through the logs.
                 </p>
                 <div id="highlightList"></div>
                 <div class="highlight-form">
@@ -1326,7 +1329,12 @@
       <button id="cellFilterInclude" type="button" role="menuitem" tabindex="-1">Include value</button>
       <button id="cellFilterExclude" type="button" role="menuitem" tabindex="-1">Exclude value</button>
       <button id="cellFilterHighlight" type="button" role="menuitem" tabindex="-1">Highlight value</button>
+      <button id="cellFilterColor" type="button" role="menuitem" tabindex="-1">Color by this value</button>
       <p id="cellFilterReason" class="cell-filter-reason" hidden></p>
+    </div>
+    <div id="markerMenu" class="cell-filter-menu" role="menu" aria-label="Marker" tabindex="-1" hidden>
+      <button id="markerRemove" type="button" role="menuitem" tabindex="-1">Remove marker</button>
+      <button id="markerAfter" type="button" role="menuitem" tabindex="-1">Show logs after this</button>
     </div>
     <footer id="statusBar" class="status-bar">
       <div class="status-left">

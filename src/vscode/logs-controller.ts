@@ -65,13 +65,13 @@ import { queryFeatures } from '../core/usage-events';
 import type { Usage, UsageSummarySource } from './usage';
 import type { FeedbackOpen } from '../core/feedback';
 import type { UpdateCheck } from './onboarding/update-check';
+import type { PanelMarkers } from './markers';
 import { sendFeedback } from './onboarding/feedback';
 
 export { SHARE_ON_START_KEY } from './agent/agent-sharing';
 export { agentCallQuery } from './agent/agent-session-actions';
 
 /** Composition root for services used by commands, tasks and the Logs view. */
-
 export class LogsController {
   readonly config = new Configuration();
   readonly notifications = new ViewNotifications(this.config);
@@ -149,8 +149,9 @@ export class LogsController {
   readonly siteTracker = new LogSiteTracker(this.logSites);
   /** Lines changed since the last commit, for `changed:true`. */
   readonly changedLines = new ChangedLines();
-  /** Keeps `changedLines` up to date from git; attached at activation. */
+  /** Keeps `changedLines` up to date from git, and the dividers between rows; attached at activation. */
   gitChanges?: GitChanges;
+  markers?: PanelMarkers;
   /** Sensitive values in output that no indexed statement accounts for. */
   readonly sensitiveScanner = new SensitiveScanner();
   /** From captured events to the log statements that wrote them. */
@@ -389,6 +390,7 @@ export class LogsController {
       rowLinksVersion: `${this.lens?.enabled ?? false}:${this.logSites.version}:${this.siteTracker.generation}:${this.doctor?.revision ?? 0}`,
       agentClients: this.agentBridge?.recentClients() ?? [],
       agentAsk: agentAskView(this),
+      markers: this.markers?.list(),
       agentSetup: this.sharing.agentSetup(),
       changes: this.gitChanges?.status(),
       agentHints: this.agentHints(),
@@ -459,6 +461,7 @@ export class LogsController {
         searches: this.searches,
         snapshot: (request) => this.snapshot(request, surface),
         clear: () => this.clear(),
+        markers: this.markers,
         stop: (serverId, sessionId) => this.stop(serverId, sessionId),
         removeSource: (serverId) => this.removeSource(serverId),
         about: () => this.requests.about(),

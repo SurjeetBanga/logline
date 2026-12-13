@@ -10,13 +10,25 @@ export function createCellActions(
   apply: (query: string) => void,
   scope: EventScope,
   /** Highlight rules: why a query cannot be added, and adding one. */
-  highlights: { problem(query: string): string | undefined; add(query: string): unknown } = {
+  highlights: {
+    problem(query: string): string | undefined;
+    add(query: string): unknown;
+    valueProblem(field: string, value: CellValue['value']): string | undefined;
+    addValue(field: string, value: CellValue['value']): unknown;
+  } = {
     problem: () => 'Highlights are not available.',
     add() {},
+    valueProblem: () => 'Highlights are not available.',
+    addValue() {},
   },
 ) {
   const menu = elements.cellFilterMenu;
-  const buttons = [elements.cellFilterInclude, elements.cellFilterExclude, elements.cellFilterHighlight];
+  const buttons = [
+    elements.cellFilterInclude,
+    elements.cellFilterExclude,
+    elements.cellFilterHighlight,
+    elements.cellFilterColor,
+  ];
   let origin: HTMLTableCellElement | undefined;
   let selected: CellValue | undefined;
   let active: { id: string; column: string } | undefined;
@@ -79,8 +91,12 @@ export function createCellActions(
     const reason = term.reason ?? highlights.problem(term.query!);
     elements.cellFilterHighlight.disabled = Boolean(reason);
     elements.cellFilterHighlight.title = reason ?? '';
+    // Following a value works for any field with one, whatever the search holds.
+    const colorReason = highlights.valueProblem(selected.field, selected.value);
+    elements.cellFilterColor.disabled = Boolean(colorReason);
+    elements.cellFilterColor.title = colorReason ?? '';
     elements.cellFilterReason.textContent = [
-      ...new Set([...results.map((choice) => choice.reason), reason].filter(Boolean)),
+      ...new Set([...results.map((choice) => choice.reason), reason, colorReason].filter(Boolean)),
     ].join(' ');
     elements.cellFilterReason.hidden = !elements.cellFilterReason.textContent;
     return results;
@@ -109,6 +125,13 @@ export function createCellActions(
   function activate(index: number) {
     // Recheck against the current search rather than applying a stale query.
     const choice = choices()?.[index];
+    if (index === 3) {
+      if (buttons[3].disabled) return;
+      const { field, value } = selected!;
+      close();
+      highlights.addValue(field, value);
+      return;
+    }
     if (index === 2) {
       if (buttons[2].disabled) return;
       const term = cellFilterQuery('', selected!, false).query!;

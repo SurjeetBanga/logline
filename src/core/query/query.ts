@@ -240,7 +240,7 @@ export function parseToken(token: string): Token {
       ? value.match(/^\[([^\s]+)\s+to\s+([^\]]+)\]$/i)
       : null;
   const parsedTimestampRange = timestampRange
-    ? ([Date.parse(timestampRange[1]), Date.parse(timestampRange[2])] as [number, number])
+    ? ([timeBound(timestampRange[1], -Infinity), timeBound(timestampRange[2], Infinity)] as [number, number])
     : undefined;
   const last = canonical === 'last' ? value.match(/^(\d+)(s|m|h|d)$/) : null;
   const relativeMs = last
@@ -279,6 +279,11 @@ export function parseToken(token: string): Token {
     changed,
     ...(glob ? { glob } : {}),
   };
+}
+
+/** One end of a `timestamp:[… TO …]` range; `*` leaves that end open. */
+function timeBound(text: string, open: number): number {
+  return text.trim() === '*' ? open : Date.parse(text);
 }
 
 /** Return a user-facing parse error for a query before it reaches the store. */

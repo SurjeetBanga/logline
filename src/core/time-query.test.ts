@@ -21,3 +21,11 @@ test('supports relative and absolute time ranges', () => {
   const end = new Date(now).toISOString();
   assert.equal(matchesQuery(event, `@timestamp:[${start} TO ${end}]`), true);
 });
+
+test('an open end of a time range is written *', () => {
+  const start = new Date(now - 10 * 60000).toISOString();
+  assert.equal(matchesQuery(event, `timestamp:[${start} TO *]`), true);
+  assert.equal(matchesQuery({ ...event, timestampMs: now - 3600000 }, `timestamp:[${start} TO *]`), false);
+  assert.equal(matchesQuery(event, `timestamp:[* TO ${start}]`), false);
+  assert.equal(matchesQuery(event, `timestamp:[* TO *]`), true);
+});

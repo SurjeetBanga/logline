@@ -5,6 +5,7 @@ import type { LogStore } from '../core/log-store';
 import { highlighter, highlightsUseChanges } from '../core/highlights';
 import { getField, parseQuery, usesChangedScope } from '../core/query/query';
 import type { Settings } from '../core/settings';
+import type { Marker } from '../core/markers';
 import type { LogEvent } from '../core/types';
 import type {
   AgentHintView,
@@ -63,6 +64,8 @@ export interface SnapshotSources {
   /** MCP clients such as Claude Code that called recently, the latest first. */
   agentClients?: string[];
   agentAsk?: Snapshot['agentAsk'];
+  /** Dividers the panel draws between rows. */
+  markers?: readonly Marker[];
   /** Which agents can read shared logs. */
   agentSetup?: AgentSetupView;
   /** Changes whenever `rowLinks` could answer differently for an event already sent. */
@@ -120,6 +123,7 @@ export function buildSnapshot(
     doctor,
     agentClients,
     agentAsk,
+    markers,
     agentSetup,
     rowLinksVersion,
     changes,
@@ -241,6 +245,7 @@ export function buildSnapshot(
     ...(doctor ? { doctor } : {}),
     ...(agentClients?.length ? { agentClients } : {}),
     ...(agentAsk ? { agentAsk } : {}),
+    ...(markers?.length ? { markers: [...markers] } : {}),
     ...(agentSetup ? { agentSetup } : {}),
     ...(changes ? { changes } : {}),
     ...(agentHints?.length ? { agentHints } : {}),

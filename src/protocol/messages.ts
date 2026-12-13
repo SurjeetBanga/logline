@@ -8,7 +8,9 @@ import type { ExceptionBlock } from '../core/errors/exceptions';
 import type { GenAiCallDetail, GenAiSummary } from '../core/otel/gen-ai';
 import { ANALYSIS_CAPS, parseSeries, type AnalysisLimits, type SeriesSpec } from '../core/analysis-limits';
 import type { AnalysisResult } from '../core/log-analysis';
-import { HIGHLIGHT_QUERY_MAX, HIGHLIGHTS_MAX } from '../core/highlight-limits';
+import type { Marker } from '../core/markers';
+import type { HighlightSpec } from '../core/highlights';
+import { highlightSpecs } from './highlight-specs';
 import type { PageOptions, Stats, SuggestedValue } from '../core/log-store';
 import type { LogEvent } from '../core/types';
 import type { SavedSearch } from '../storage/saved-searches';
@@ -66,7 +68,7 @@ export type ViewRequest =
       doctorRevision?: number;
       have?: HeldRows;
       /** Highlight rules' queries: each row says which one it matches first. */
-      highlights?: string[];
+      highlights?: HighlightSpec[];
     } & PageOptions)
   | ({
       type: 'analysis';
@@ -103,6 +105,9 @@ export type ViewRequest =
   | { type: 'installUpdate' }
   | { type: 'panelSize'; width: number }
   | { type: 'showStatus' }
+  /** A divider at the current time, or taking one away. */
+  | { type: 'addMarker' }
+  | { type: 'removeMarker'; id: number }
   | { type: 'showAbout' }
   | { type: 'aboutAction'; action: AboutAction }
   | { type: 'emptyAction'; action: EmptyAction }
@@ -283,6 +288,8 @@ export interface Snapshot extends Stats {
   /** MCP clients such as Claude Code and Codex that read shared logs recently, the latest first. */
   agentClients?: string[];
   agentAsk?: AgentAskView;
+  /** Dividers to draw between rows by their time, oldest first; never events. */
+  markers?: Marker[];
   /** Which agents can read shared logs, for the Share panel. */
   agentSetup?: AgentSetupView;
   /** Files changed since the last commit, while the workspace is a git repository. */
@@ -487,9 +494,7 @@ export function parseViewRequest(value: unknown): ViewRequest | undefined {
         requestId: index('requestId'),
         doctorRevision: index('doctorRevision'),
         have: heldRows(msg.have),
-        highlights: strings('highlights')
-          ?.slice(0, HIGHLIGHTS_MAX)
-          .map((query) => query.slice(0, HIGHLIGHT_QUERY_MAX)),
+        highlights: highlightSpecs(msg.highlights),
       };
     case 'analysis':
       return {
@@ -533,6 +538,10 @@ export function parseViewRequest(value: unknown): ViewRequest | undefined {
         line = index('line');
       if (id === undefined || block === undefined || line === undefined) return;
       return { type: msg.type, id, block, line };
+    }
+    case 'removeMarker': {
+      const id = index('id');
+      return id === undefined ? undefined : { type: msg.type, id };
     }
     case 'openLogSite':
     case 'breakOnEvent': {
@@ -605,6 +614,7 @@ export function parseViewRequest(value: unknown): ViewRequest | undefined {
         ? { type: msg.type, agent: msg.agent }
         : { type: msg.type };
     case 'stopSharing':
+    case 'addMarker':
     case 'showStatus':
     case 'showAbout':
     case 'installUpdate':

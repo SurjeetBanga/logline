@@ -37,6 +37,7 @@ import { LogLens } from './vscode/editor/log-lens';
 import { RuntimeErrors } from './vscode/editor/runtime-errors';
 import { Investigator } from './vscode/agent/investigate';
 import { LogInserter } from './vscode/editor/log-insert';
+import { PanelMarkers } from './vscode/markers';
 import { GitChanges } from './vscode/editor/git-changes';
 import { RatingPrompt } from './vscode/onboarding/rating-prompt';
 import { Usage, usageEnvironment, usageVocabulary } from './vscode/usage';
@@ -208,6 +209,16 @@ function start(context: vscode.ExtensionContext): { provider: LogsProvider } {
     const logController = controller;
     controller.gitChanges = new GitChanges(logController.changedLines, () => logController.notifications.notify());
     context.subscriptions.push(controller.gitChanges);
+  }
+  {
+    const logController = controller;
+    controller.markers = new PanelMarkers(
+      controller.config,
+      controller.registry,
+      () => logController.terminalCapture.isEnabled,
+      () => logController.notifications.notify(),
+    );
+    context.subscriptions.push(controller.markers);
   }
   if (typeof vscode.debug?.addBreakpoints === 'function') {
     const logController = controller;
