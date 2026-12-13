@@ -187,5 +187,5 @@ test('the Share panel sets what agents read, starts and stops sharing, and links
   assert.deepEqual(plain(messages.at(-1)), { type: 'showStatus' });
   get('sharePanel').hidden = false;
   get('shareSettings').listeners.get('click')!();
-  assert.equal(get('sharePanel').hidden, true, 'Agents and production access closes the panel');
+  assert.equal(get('sharePanel').hidden, true, 'Agents and connections closes the panel');
 });

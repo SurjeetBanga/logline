@@ -114,7 +114,7 @@ export function sharingSummary(data: AiData): HTMLElement[] {
 }
 
 /**
- * Production access: each connection with a log table, with Allow for agents to fetch from it, or nothing while
+ * Connections: each connection with a log table, with Allow for agents to fetch from it, or nothing while
  * there is none. Agents fetch with a search, so a database without a mapped log table cannot be offered.
  */
 export function connectionRows(connections: NonNullable<AiData['connections']>): HTMLElement[] {
@@ -137,9 +137,13 @@ export function connectionRows(connections: NonNullable<AiData['connections']>):
     list.append(row);
   }
   return [
-    create('h4', 'ai-heading', 'Production access'),
+    create('h4', 'ai-heading', 'Connections'),
     list,
-    create('p', 'share-note', 'Allowed agents fetch up to 24 hours at a time, at most 10 times a minute.'),
+    create(
+      'p',
+      'share-note',
+      'Agents you share with may fetch logs from the ones you allow, up to 24 hours at a time, at most 10 times a minute.',
+    ),
   ];
 }
 
