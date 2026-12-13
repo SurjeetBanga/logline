@@ -3,8 +3,6 @@ import type { CopilotToday } from './copilot-usage';
 import { summarizeGenAiCalls, type GenAiCall } from '../otel/gen-ai';
 
 /** How much the status bar says: Codex's fullest limit, with its name, or with today's tokens too. */
-export type AiUsageDetail = 'min' | 'medium' | 'max';
-export const AI_USAGE_DETAILS: AiUsageDetail[] = ['min', 'medium', 'max'];
 
 /** One fact read from a Codex session file. Times are epoch milliseconds. */
 export type CodexRecord =
@@ -163,21 +161,16 @@ const NO_CLAUDE: ClaudeUsage = { tokens: 0, cachedShare: 0 };
  * fullest limit, and Claude Code's tokens, which have no limit to show. With
  * nothing to say it is the mark alone, which still opens the Logs panel.
  */
-export function aiUsageText(
-  usage: CodexUsage,
-  app: AppUsage,
-  detail: AiUsageDetail,
-  claude: ClaudeUsage = NO_CLAUDE,
-): string {
+/**
+ * The status bar item's text: today's tokens across the agents, then Codex's fullest plan limit when one is recorded,
+ * such as `64.2M tok  ◔ Codex 38%`. With neither, the app's own LLM calls; with nothing, the icon alone.
+ */
+export function aiUsageText(usage: CodexUsage, app: AppUsage, claude: ClaudeUsage = NO_CLAUDE): string {
   const limit = fullest(usage.limits);
+  const tokens = usage.tokens + claude.tokens;
   const parts: string[] = [];
-  if (limit)
-    parts.push(`${pieIcon(limit.usedPercent)} ${detail === 'min' ? '' : 'Codex '}${percentText(limit.usedPercent)}`);
-  // With no limit to show, the tokens stand in for it at every level.
-  const showClaude = claude.tokens > 0 && (detail === 'max' || !limit);
-  if (usage.tokens && (detail === 'max' || !limit))
-    parts.push(`${showClaude && detail !== 'min' ? 'Codex ' : ''}${shortCount(usage.tokens)} tok`);
-  if (showClaude) parts.push(`${detail === 'min' ? '' : 'Claude '}${shortCount(claude.tokens)} tok`);
+  if (tokens > 0) parts.push(`${shortCount(tokens)} tok`);
+  if (limit) parts.push(`${pieIcon(limit.usedPercent)} Codex ${percentText(limit.usedPercent)}`);
   if (!parts.length && app.calls) parts.push(callsText(app.calls));
   return parts.length ? `$(logline-mark) ${parts.join('  ')}` : '$(logline-mark)';
 }
@@ -189,7 +182,6 @@ export function aiUsageSeverity(usage: CodexUsage): 'warning' | 'error' | undefi
 }
 
 export interface AiUsageTooltipOptions {
-  detail: AiUsageDetail;
   /** Whether Codex's session files are read; when not, reading them is offered. */
   codex: boolean;
   /** Whether Claude Code's session files are read for its tokens; when not, reading them is offered. */
@@ -236,14 +228,9 @@ function colored(text: string, percent: number): string {
  * HTML: a row for Codex and for the app, the three levels of detail as links,
  * and Codex usage to turn on while it is off.
  */
+/** The item's hover: today's tokens of each agent, Codex's limits, the app's calls, and offers to read more. */
 export function aiUsageTooltip(usage: CodexUsage, app: AppUsage, options: AiUsageTooltipOptions): string {
-  const { detail, now } = options;
-  const levels = AI_USAGE_DETAILS.map((level) => {
-    const name = level[0].toUpperCase() + level.slice(1);
-    return level === detail
-      ? `**${name}**`
-      : `[${name}](command:logline.setAiUsageDetail?${encodeURIComponent(JSON.stringify(level))})`;
-  }).join(' · ');
+  const { now } = options;
   const rows: string[] = [];
   const top = fullest(usage.limits);
   if (top || usage.tokens) {
@@ -254,37 +241,24 @@ export function aiUsageTooltip(usage: CodexUsage, app: AppUsage, options: AiUsag
         limit.usedPercent,
       );
     });
-    rows.push(
-      `| ${top ? pieIcon(top.usedPercent) : ''} | Codex | ${windows.join(' · ')} | ${usage.tokens ? `${shortCount(usage.tokens)} tok` : ''} |`,
-    );
+    rows.push(`| Codex | ${windows.join(' · ')} | ${usage.tokens ? `${shortCount(usage.tokens)} tok` : ''} |`);
   }
   const claude = options.claudeUsage;
-  if (claude?.tokens)
-    rows.push(
-      `| | Claude Code | ${Math.round(claude.cachedShare * 100)}% from cache | ${shortCount(claude.tokens)} tok |`,
-    );
+  if (claude?.tokens) rows.push(`| Claude Code | | ${shortCount(claude.tokens)} tok |`);
   const copilot = options.copilot;
   if (copilot)
     rows.push(
-      `| | Copilot | ${copilot.sessions} ${copilot.sessions === 1 ? 'session' : 'sessions'} today | ${shortCount(copilot.tokens)} tok |`,
+      `| Copilot | ${copilot.sessions} ${copilot.sessions === 1 ? 'session' : 'sessions'} | ${shortCount(copilot.tokens)} tok |`,
     );
-  if (app.calls) rows.push(`| | This app | ${callsText(app.calls)} | ${shortCount(app.tokens)} tok |`);
-  const lines = [`$(logline-mark) **Logline AI usage** &nbsp;&nbsp; Show ${levels}`];
-  if (rows.length) lines.push(['| | | | |', '|:--|:--|:--|--:|', ...rows].join('\n'));
+  if (app.calls) rows.push(`| This app | ${callsText(app.calls)} | ${shortCount(app.tokens)} tok |`);
+  const lines = ['**AI usage today**'];
+  if (rows.length) lines.push(['| | | |', '|:--|:--|--:|', ...rows].join('\n'));
   const offers = [
     ...(options.codex ? [] : ['[Codex usage](command:logline.enableCodexUsage)']),
     ...(options.claude === false ? ['[Claude Code usage](command:logline.enableClaudeUsage)'] : []),
   ];
   if (offers.length) lines.push(`Turn on ${offers.join(' · ')}  \nRead on this machine only. Nothing is sent.`);
   const newest = Math.max(0, ...usage.limits.map((limit) => limit.asOf));
-  lines.push(
-    [
-      ...(usage.tokens ? ['Today'] : []),
-      ...(newest ? [`limits as of ${agoText(now - newest)}`] : []),
-      '[Open Logs](command:logline.showLogs)',
-      ...(options.claude === undefined ? [] : ['[Agent sessions](command:logline.showAgentSessions)']),
-      `[Settings](command:workbench.action.openSettings?${encodeURIComponent(JSON.stringify('logline.aiUsage'))})`,
-    ].join(' · '),
-  );
+  lines.push([...(newest ? [`Limits as of ${agoText(now - newest)}`] : []), 'Click for Agents'].join(' · '));
   return lines.join('\n\n');
 }

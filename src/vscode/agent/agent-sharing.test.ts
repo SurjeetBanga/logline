@@ -314,3 +314,48 @@ test('a refused warning stops the setup, and an agent that cannot be connected i
   assert.match(warnings.at(-1)!.message, /not accepting MCP clients/);
   assert.deepEqual(steps, ['failed_connect']);
 });
+
+test('sharing everything is kept for the workspace: a reload shares again, folder and trust changes keep it, Stop sharing ends it', async (t) => {
+  const controller = setup(t);
+  await controller.shareWithAgent();
+  assert.equal(controller.agentAccess.status().scope, 'all');
+  assert.ok(!notices.some((notice) => /now shared with agents/.test(notice)), 'no toast after sharing');
+
+  // Adding a folder or trusting the workspace keeps everything shared.
+  fake.events.onDidChangeWorkspaceFolders.fire({ added: [], removed: [] });
+  fake.events.onDidGrantWorkspaceTrust.fire();
+  assert.equal(controller.agentAccess.status().scope, 'all');
+
+  // A reloaded window of this workspace shares again without asking.
+  const workspace = new FakeMemento();
+  const first = new LogsController(
+    fakeContext({ globalState: new FakeMemento(preferences), workspaceState: workspace }),
+  );
+  t.after(() => first.dispose());
+  await first.shareWithAgent();
+  assert.equal(workspace.get('logline.workspaceSharesAll.v1'), true);
+  const reloaded = new LogsController(
+    fakeContext({ globalState: new FakeMemento(preferences), workspaceState: workspace }),
+  );
+  t.after(() => reloaded.dispose());
+  reloaded.restoreSharing();
+  assert.equal(reloaded.agentAccess.status().scope, 'all');
+
+  // Stop sharing forgets it.
+  reloaded.stopSharing();
+  assert.equal(workspace.get('logline.workspaceSharesAll.v1'), undefined);
+  const after = new LogsController(
+    fakeContext({ globalState: new FakeMemento(preferences), workspaceState: workspace }),
+  );
+  t.after(() => after.dispose());
+  after.restoreSharing();
+  assert.equal(after.agentAccess.status().active, false);
+});
+
+test('a folder change still stops sharing runs chosen before it', async (t) => {
+  const controller = setup(t);
+  controller.store.add({ level: 'info', id: 1, serverId: 'api', sessionId: 'a', message: 'first' });
+  controller.agentAccess.share(['api'], undefined, ['a']);
+  fake.events.onDidChangeWorkspaceFolders.fire({ added: [], removed: [] });
+  assert.equal(controller.agentAccess.status().active, false);
+});

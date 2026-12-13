@@ -11,7 +11,7 @@ import * as data from './screenshots/fixtures.mjs';
 // by hand. The panel runs in headless Chromium inside a hand-built VS Code window (scripts/screenshots/frame.html)
 // and is answered by the fixtures in scripts/screenshots/fixtures.mjs, as the extension host would answer it.
 //
-//   node scripts/screenshots.mjs [--only logs,analyze,compare,share,overview,demo,video,social] [--keep]
+//   node scripts/screenshots.mjs [--only logs,analyze,compare,share,demo,video,social] [--keep]
 //
 // Needs Chromium (`npx playwright install chromium` once) and cwebp and img2webp from the `webp` package
 // (`brew install webp`, or `apt install webp`). --keep leaves the PNG frames in a folder it names.
@@ -54,8 +54,8 @@ async function webviewPage(name) {
   if (!html.includes('/theme.css')) throw new Error(`media/${name}.html no longer links ${name}.css as expected.`);
   return html;
 }
-// The Logs panel, and the overview in the side bar.
-const pages = { 'panel.html': await webviewPage('viewer'), 'overview-page.html': await webviewPage('overview') };
+// The Logs panel.
+const pages = { 'panel.html': await webviewPage('viewer') };
 
 const scratch = await mkdtemp(path.join(tmpdir(), 'logline-shots-'));
 const run = (command, args) => {
@@ -73,18 +73,15 @@ const SIZES = {
   logs: [1280, 800],
   analyze: [1280, 800],
   share: [1280, 800],
-  // Taller, so the overview's agent sessions show under its sources.
-  overview: [1280, 922],
   compare: [1440, 860],
   demo: [1280, 800],
 };
 
 /**
  * A VS Code window holding the panel, with a stand-in for the extension host answering what the panel asks.
- * `host.snapshot(request)` builds the Logs view's snapshot; `host.share` answers a request to share. With `side`,
- * the side bar shows the Logline overview, which `host.overview()` fills.
+ * `host.snapshot(request)` builds the Logs view's snapshot; `host.share` answers a request to share.
  */
-async function openWindow({ width = WINDOW.width, height = WINDOW.height, title, editor, scroll, side, host }) {
+async function openWindow({ width = WINDOW.width, height = WINDOW.height, title, editor, scroll, host }) {
   const context = await browser.newContext({
     viewport: { width, height },
     deviceScaleFactor: 2,
@@ -109,10 +106,6 @@ async function openWindow({ width = WINDOW.width, height = WINDOW.height, title,
   const post = (frame, message) => frame.evaluate((payload) => window.postMessage(payload, '*'), message);
   const send = (message) => post(panel(), message);
   await page.exposeFunction('hostRequest', (from, request) => {
-    if (from === '/overview-page.html') {
-      if (request.type === 'ready') setTimeout(() => post(frameOf('overview-page.html'), host.overview()), 15);
-      return;
-    }
     const reply = answer(host, request);
     if (reply) setTimeout(() => send(reply).catch(() => {}), 15);
   });
@@ -124,11 +117,10 @@ async function openWindow({ width = WINDOW.width, height = WINDOW.height, title,
     });
   });
   const query = new URLSearchParams(
-    Object.entries({ title, editor, scroll, side }).filter(([, value]) => value !== undefined),
+    Object.entries({ title, editor, scroll }).filter(([, value]) => value !== undefined),
   );
   await page.goto(`${origin}/frame.html?${query}`);
   await panel().waitForSelector('#viewTabs');
-  if (side) await frameOf('overview-page.html').waitForSelector('#root section');
   const window = {
     page,
     host,
@@ -307,16 +299,6 @@ const scenes = {
     const png = await window.shoot('share');
     await window.close();
     return { png: await scaleTo(png, SIZES.share), size: SIZES.share };
-  },
-  async overview() {
-    const host = logsHost();
-    host.overview = data.overview;
-    const window = await openWindow({ host, side: true, height: 980 });
-    // The overview lists the sources, so the panel's own rail is folded away.
-    await window.click('#railToggle', 300);
-    const png = await window.shoot('overview');
-    await window.close();
-    return { png: await scaleTo(png, SIZES.overview), size: SIZES.overview };
   },
   async demo() {
     const host = logsHost();

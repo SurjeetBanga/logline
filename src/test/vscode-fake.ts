@@ -258,6 +258,42 @@ export class ThemeColor {
   constructor(readonly id: string) {}
 }
 
+export class ThemeIcon {
+  constructor(
+    readonly id: string,
+    readonly color?: ThemeColor,
+  ) {}
+}
+
+export enum TreeItemCollapsibleState {
+  None = 0,
+  Collapsed = 1,
+  Expanded = 2,
+}
+
+export class TreeItem {
+  id?: string;
+  description?: string | boolean;
+  iconPath?: ThemeIcon;
+  contextValue?: string;
+  tooltip?: string | MarkdownString;
+  command?: vscode.Command;
+  constructor(
+    public label: string,
+    public collapsibleState: TreeItemCollapsibleState = TreeItemCollapsibleState.None,
+  ) {}
+}
+
+/** A tree view that is never on screen, with what Logline sets on one. */
+export class FakeTreeView {
+  visible = false;
+  description?: string;
+  message?: string;
+  readonly onDidChangeVisibility = new EventEmitter<vscode.TreeViewVisibilityChangeEvent>().event;
+  constructor(readonly id: string) {}
+  dispose() {}
+}
+
 export class MarkdownString {
   isTrusted?: boolean | { readonly enabledCommands: readonly string[] };
   supportHtml?: boolean;
@@ -802,6 +838,9 @@ export function fakeVscode<O extends VscodeFake = {}>(overrides?: O) {
     Selection,
     Location,
     ThemeColor,
+    ThemeIcon,
+    TreeItem,
+    TreeItemCollapsibleState,
     MarkdownString,
     CodeActionKind,
     CodeAction,
@@ -906,6 +945,8 @@ export function fakeVscode<O extends VscodeFake = {}>(overrides?: O) {
       get createStatusBarItem() {
         return statusBar.available ? createStatusBarItem : undefined;
       },
+      createTreeView: <T>(id: string, _options: vscode.TreeViewOptions<T>) =>
+        partial<vscode.TreeView<T>>(new FakeTreeView(id)),
       createOutputChannel: (name: string, _languageIdOrOptions?: string | { log: true }) => {
         const channel = new FakeOutputChannel(name);
         outputs.set(name, channel);

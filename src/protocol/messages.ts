@@ -260,6 +260,8 @@ export interface Snapshot extends Stats {
   };
   /** A filter requested from the editor, such as a log statement's CodeLens, applied once. */
   applyQuery?: string;
+  /** What the search box calls applyQuery, such as `Error: ECONNREFUSED 127.0.0.1:5432`, as one chip. */
+  applyName?: string;
   /** A view to open with applyQuery, such as Analyze for the Overview's Show all of its errors, applied once. */
   openView?: 'analysis';
   /** A saved search to restore, by id, shown from its watch notification. */
@@ -282,6 +284,8 @@ export interface Snapshot extends Stats {
   openFeedback?: FeedbackOpen;
   /** Open the About dialog, applied once. */
   openAbout?: AboutInfo;
+  /** Open the Share panel, applied once. */
+  openShare?: boolean;
   /** Open the Connection form as a tab, applied once; its messages carry `session`. */
   openConnectionForm?: { session: number; title: string; connectionId?: string };
   otlp?: ReceiverStatus;

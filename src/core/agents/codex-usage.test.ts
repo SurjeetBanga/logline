@@ -156,19 +156,21 @@ const limit = (window: string, usedPercent: number, resetsAt = NOON + 3600_000) 
 });
 const USAGE: CodexUsage = { tokens: 65_000, limits: [limit('5h', 38), limit('7d', 12)] };
 
-test('the status text says as much as the level of detail asks for', () => {
-  assert.equal(aiUsageText(USAGE, NO_APP, 'min'), '$(logline-mark) $(logline-pie-40) 38%');
-  assert.equal(aiUsageText(USAGE, NO_APP, 'medium'), '$(logline-mark) $(logline-pie-40) Codex 38%');
-  assert.equal(aiUsageText(USAGE, NO_APP, 'max'), '$(logline-mark) $(logline-pie-40) Codex 38%  65k tok');
-  // With no limit known, the tokens stand in; with no Codex use at all, the app's calls do.
-  assert.equal(aiUsageText({ tokens: 65_000, limits: [] }, NO_APP, 'min'), '$(logline-mark) 65k tok');
+test("the status text is today's tokens, then Codex's fullest limit", () => {
+  assert.equal(aiUsageText(USAGE, NO_APP), '$(logline-mark) 65k tok  $(logline-pie-40) Codex 38%');
+  assert.equal(aiUsageText({ tokens: 65_000, limits: [] }, NO_APP), '$(logline-mark) 65k tok');
+  assert.equal(
+    aiUsageText({ tokens: 0, limits: [limit('5h', 38)] }, NO_APP),
+    '$(logline-mark) $(logline-pie-40) Codex 38%',
+  );
+  // With no agent tokens or limit, the app's calls stand in; with nothing, the icon alone.
   const app = { calls: 12, tokens: 48_000 };
-  assert.equal(aiUsageText({ tokens: 0, limits: [] }, app, 'medium'), '$(logline-mark) 12 calls');
-  assert.equal(aiUsageText({ tokens: 0, limits: [] }, { ...app, calls: 1 }, 'max'), '$(logline-mark) 1 call');
-  assert.equal(aiUsageText({ tokens: 0, limits: [] }, NO_APP, 'max'), '$(logline-mark)');
+  assert.equal(aiUsageText({ tokens: 0, limits: [] }, app), '$(logline-mark) 12 calls');
+  assert.equal(aiUsageText({ tokens: 0, limits: [] }, { ...app, calls: 1 }), '$(logline-mark) 1 call');
+  assert.equal(aiUsageText({ tokens: 0, limits: [] }, NO_APP), '$(logline-mark)');
   // A reached limit is never shown as more than all of it.
   assert.equal(
-    aiUsageText({ tokens: 0, limits: [limit('5h', 104)] }, NO_APP, 'medium'),
+    aiUsageText({ tokens: 0, limits: [limit('5h', 104)] }, NO_APP),
     '$(logline-mark) $(logline-pie-100) Codex 100%',
   );
 });
@@ -180,8 +182,8 @@ test('the item takes a warning colour from 80% and an error colour at the limit'
   assert.equal(aiUsageSeverity({ tokens: 0, limits: [] }), undefined);
 });
 
-test('the hover has a row for Codex and the app, the levels, and Codex usage while it is off', () => {
-  const options = { detail: 'medium' as const, codex: true, now: NOON, locale: 'en-US' };
+test('the hover has a row for Codex and the app, and Codex usage while it is off', () => {
+  const options = { codex: true, now: NOON, locale: 'en-US' };
   const usage: CodexUsage = {
     tokens: 65_000,
     limits: [
@@ -190,14 +192,14 @@ test('the hover has a row for Codex and the app, the levels, and Codex usage whi
     ],
   };
   const text = aiUsageTooltip(usage, { calls: 12, tokens: 48_000 }, options);
-  assert.match(text, /^\$\(logline-mark\) \*\*Logline AI usage\*\*/);
-  assert.match(text, /\[Min\]\(command:logline\.setAiUsageDetail\?%22min%22\) · \*\*Medium\*\* · \[Max\]/);
+  assert.match(text, /^\*\*AI usage today\*\*/);
+  assert.doesNotMatch(text, /Min|Medium|Max|Settings|Open Logs/);
   assert.match(
     text,
-    /\| \$\(logline-pie-85\) \| Codex \| <span style="color:var\(--vscode-editorWarning-foreground\);">█████████░ 5h 86% until 3:40 PM<\/span> · ████░░░░░░ 7d 41% \| 65k tok \|/,
+    /\| Codex \| <span style="color:var\(--vscode-editorWarning-foreground\);">█████████░ 5h 86% until 3:40 PM<\/span> · ████░░░░░░ 7d 41% \| 65k tok \|/,
   );
-  assert.match(text, /\| \| This app \| 12 calls \| 48k tok \|/);
-  assert.match(text, /Today · limits as of 1 min ago · \[Open Logs\]/);
+  assert.match(text, /\| This app \| 12 calls \| 48k tok \|/);
+  assert.match(text, /Limits as of 1 min ago · Click for Agents$/);
   assert.doesNotMatch(text, /Turn on/);
   // A reset later this week is named by its day, and a reached limit takes the error colour.
   assert.match(aiUsageTooltip({ tokens: 0, limits: [usage.limits[1]] }, NO_APP, options), /7d 41% until Thu/);
@@ -207,47 +209,34 @@ test('the hover has a row for Codex and the app, the levels, and Codex usage whi
   );
 
   const fresh = aiUsageTooltip({ tokens: 0, limits: [] }, { calls: 1, tokens: 900 }, { ...options, codex: false });
-  assert.match(fresh, /\| \| This app \| 1 call \| 900 tok \|/);
+  assert.match(fresh, /\| This app \| 1 call \| 900 tok \|/);
   assert.match(fresh, /Turn on \[Codex usage\]\(command:logline\.enableCodexUsage\)/);
   assert.match(fresh, /Nothing is sent\./);
-  assert.doesNotMatch(fresh, /Codex \||Today|limits as of/);
+  assert.doesNotMatch(fresh, /Codex \||Limits as of/);
   // How long ago the limits were read, at every scale.
   const aged = (ago: number) =>
     aiUsageTooltip({ tokens: 0, limits: [{ ...limit('5h', 5), asOf: NOON - ago }] }, NO_APP, options);
-  assert.match(aged(10_000), /limits as of just now/);
-  assert.match(aged(3 * 3600_000), /limits as of 3 h ago/);
-  assert.match(aged(50 * 3600_000), /limits as of 2 d ago/);
-  // Nothing at all still offers the levels and the settings.
-  assert.match(
-    aiUsageTooltip({ tokens: 0, limits: [] }, NO_APP, options),
-    /\[Settings\]\(command:workbench\.action\.openSettings/,
-  );
+  assert.match(aged(10_000), /Limits as of just now/);
+  assert.match(aged(3 * 3600_000), /Limits as of 3 h ago/);
+  assert.match(aged(50 * 3600_000), /Limits as of 2 d ago/);
+  // Nothing at all still says where the detail is.
+  assert.equal(aiUsageTooltip({ tokens: 0, limits: [] }, NO_APP, options), '**AI usage today**\n\nClick for Agents');
 });
 
 test('Claude Code tokens join the status text and the hover', () => {
   const claude = { tokens: 125_000, cachedShare: 0.8 };
-  const limits = [limit('5h', 38)];
-  // With no limit the tokens stand in at every level, named when both agents have some.
-  assert.equal(aiUsageText({ tokens: 0, limits: [] }, NO_APP, 'min', claude), '$(logline-mark) 125k tok');
-  assert.equal(aiUsageText({ tokens: 0, limits: [] }, NO_APP, 'medium', claude), '$(logline-mark) Claude 125k tok');
+  assert.equal(aiUsageText({ tokens: 0, limits: [] }, NO_APP, claude), '$(logline-mark) 125k tok');
+  // The agents' tokens are added up.
   assert.equal(
-    aiUsageText({ tokens: 65_000, limits: [] }, NO_APP, 'medium', claude),
-    '$(logline-mark) Codex 65k tok  Claude 125k tok',
+    aiUsageText({ tokens: 65_000, limits: [limit('5h', 38)] }, NO_APP, claude),
+    '$(logline-mark) 190k tok  $(logline-pie-40) Codex 38%',
   );
-  assert.equal(aiUsageText({ tokens: 65_000, limits: [] }, NO_APP, 'min', claude), '$(logline-mark) 65k tok  125k tok');
-  // With a limit, only the highest level adds tokens.
-  assert.doesNotMatch(aiUsageText({ tokens: 0, limits }, NO_APP, 'medium', claude), /tok/);
-  assert.match(aiUsageText({ tokens: 0, limits }, NO_APP, 'max', claude), /Codex 38%  Claude 125k tok$/);
-  assert.equal(aiUsageText({ tokens: 0, limits: [] }, NO_APP, 'max', { tokens: 0, cachedShare: 0 }), '$(logline-mark)');
+  assert.equal(aiUsageText({ tokens: 0, limits: [] }, NO_APP, { tokens: 0, cachedShare: 0 }), '$(logline-mark)');
 
-  const options = { detail: 'medium' as const, codex: true, now: NOON, locale: 'en-US' };
+  const options = { codex: true, now: NOON, locale: 'en-US' };
   const tip = aiUsageTooltip({ tokens: 0, limits: [] }, NO_APP, { ...options, claude: true, claudeUsage: claude });
-  assert.match(tip, /\| \| Claude Code \| 80% from cache \| 125k tok \|/);
-  assert.doesNotMatch(tip, /Turn on/);
-  assert.match(
-    tip,
-    /\[Open Logs\]\(command:logline\.showLogs\) · \[Agent sessions\]\(command:logline\.showAgentSessions\) · \[Settings\]/,
-  );
+  assert.match(tip, /\| Claude Code \| \| 125k tok \|/);
+  assert.doesNotMatch(tip, /Turn on|cache/);
   const offer = aiUsageTooltip({ tokens: 0, limits: [] }, NO_APP, { ...options, codex: false, claude: false });
   assert.match(
     offer,
@@ -256,18 +245,17 @@ test('Claude Code tokens join the status text and the hover', () => {
   const claudeOnly = aiUsageTooltip({ tokens: 0, limits: [] }, NO_APP, { ...options, claude: false });
   assert.match(claudeOnly, /Turn on \[Claude Code usage\]\(command:logline\.enableClaudeUsage\)  \n/);
   assert.doesNotMatch(claudeOnly, /Codex usage\]/);
-  // Without the claude option the hover is as it was.
-  assert.doesNotMatch(aiUsageTooltip({ tokens: 0, limits: [] }, NO_APP, options), /Agent sessions|Claude Code/);
+  assert.doesNotMatch(aiUsageTooltip({ tokens: 0, limits: [] }, NO_APP, options), /Claude Code/);
 });
 
 test('Copilot sessions of today join the hover', () => {
-  const options = { detail: 'medium' as const, codex: true, now: NOON, locale: 'en-US' };
+  const options = { codex: true, now: NOON, locale: 'en-US' };
   const one = aiUsageTooltip({ tokens: 0, limits: [] }, NO_APP, {
     ...options,
     copilot: { tokens: 48_000, sessions: 1 },
   });
-  assert.match(one, /\| \| Copilot \| 1 session today \| 48k tok \|/);
+  assert.match(one, /\| Copilot \| 1 session \| 48k tok \|/);
   const two = aiUsageTooltip({ tokens: 0, limits: [] }, NO_APP, { ...options, copilot: { tokens: 5, sessions: 2 } });
-  assert.match(two, /\| \| Copilot \| 2 sessions today \| 5 tok \|/);
+  assert.match(two, /\| Copilot \| 2 sessions \| 5 tok \|/);
   assert.doesNotMatch(aiUsageTooltip({ tokens: 0, limits: [] }, NO_APP, options), /Copilot/);
 });

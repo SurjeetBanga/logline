@@ -23,6 +23,7 @@ function controller() {
     stopSharing: record('stopSharing'),
     toggleTerminalCapture: record('toggleTerminalCapture', Promise.resolve()),
     setUpForAgent: record('setUpForAgent', Promise.resolve()),
+    requests: { openShare: record('openShare', Promise.resolve()) },
     showSource: record('showSource', Promise.resolve()),
     showQuery: record('showQuery', Promise.resolve()),
     showTrace: record('showTrace', Promise.resolve()),
@@ -61,6 +62,7 @@ test('each button runs its command or controller call', async () => {
     'setUpForAgent',
     // Show all opens Analyze on the app's errors, each group with its own Fix.
     'showQuery:level:>=error -serverId:agent:*:analysis',
+    'openShare',
   ]);
 });
 
@@ -116,11 +118,20 @@ test('an error group is shown or investigated only when the overview lists it', 
   await runOverviewRequest(object, { type: 'investigateError', key: 'a' }, { errorGroups: groups });
   await runOverviewRequest(object, { type: 'investigateError', key: 'b' }, { errorGroups: groups });
   assert.deepEqual(calls, [
-    'showQuery:"boom a"',
-    'showQuery:id:9',
+    'showQuery:"boom a"::Error: boom a',
+    'showQuery:id:9::Error: boom b',
     `investigate:${JSON.stringify({ message: 'boom a', eventId: 9, query: '"boom a"', count: 3, location: 'src/a.ts:1' })}:undefined:overview`,
     `investigate:${JSON.stringify({ message: 'boom b', eventId: 9, count: 3 })}:undefined:overview`,
   ]);
+});
+
+test('an error group from one source selects it in the rail, and the search box names the group', async () => {
+  const { object, calls } = controller();
+  const groups = () => [
+    { key: 'a', message: 'Error: connect ECONNREFUSED 127.0.0.1:5432', count: 3, sampleIds: [4], query: 'q' },
+  ];
+  await runOverviewRequest(object, { type: 'showError', key: 'a' }, { errorGroups: groups, errorSource: () => 'dev' });
+  assert.deepEqual(calls, ['showSource:dev::q:Error: ECONNREFUSED 127.0.0.1:5432']);
 });
 
 test('the overview groups the retained errors, again only when they change, and leaves agent sources out', async () => {
@@ -391,4 +402,26 @@ test('the overview lists the requests the store took, and showRequest opens a li
   } finally {
     await real.dispose();
   }
+});
+
+test('agentUsage carries only the agents whose usage is read, once they used something', () => {
+  const { agentUsage } = require('./overview-host') as typeof import('./overview-host');
+  const limit = { window: '5h', usedPercent: 40, resetsAt: 9, asOf: 1 };
+  const usage = (codexOn: boolean, claudeOn: boolean, tokens = 100) => ({
+    latest: () => ({
+      codex: { tokens, limits: tokens ? [limit] : [] },
+      claude: { tokens, cachedShare: 0.5 },
+      codexOn,
+      claudeOn,
+    }),
+    onDidRead: () => ({ dispose() {} }),
+  });
+  assert.equal(agentUsage(undefined), undefined);
+  assert.deepEqual(agentUsage(usage(true, true)), {
+    codex: { tokens: 100, limits: [{ window: '5h', usedPercent: 40, resetsAt: 9 }] },
+    claude: { tokens: 100, cachedShare: 0.5 },
+  });
+  assert.deepEqual(agentUsage(usage(false, true)), { claude: { tokens: 100, cachedShare: 0.5 } });
+  assert.equal(agentUsage(usage(true, true, 0)), undefined, 'nothing used yet');
+  assert.equal(agentUsage(usage(false, false)), undefined);
 });

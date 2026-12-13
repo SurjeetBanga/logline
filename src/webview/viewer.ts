@@ -105,9 +105,9 @@ export function createViewer(api: WebviewApi) {
   const formatTimestamp = createTimestampFormatter(state);
   const formatTime = (ms: number) => formatTimestamp({ id: 0, level: '', timestampMs: ms }) ?? '';
   /** The Logs tab, filtered by `query`. */
-  const showQuery = (query: string) => {
+  const showQuery = (query: string, name?: string) => {
     views.show('logs');
-    search.setQuery(query, true);
+    search.setQuery(query, true, false, name);
   };
   const inspection = createInspection(elements, scrollViewport, api, formatTimestamp, scope, (traceId) =>
     traceView.show(traceId),
@@ -469,7 +469,7 @@ export function createViewer(api: WebviewApi) {
     bridge.received(data.requestId);
     const rows = bridge.rows(data);
     // A filter requested from the editor (a log statement's CodeLens).
-    if (data.applyQuery !== undefined && data.applyQuery !== search.query()) showQuery(data.applyQuery);
+    if (data.applyQuery !== undefined && data.applyQuery !== search.query()) showQuery(data.applyQuery, data.applyName);
     if (data.openView) scope.frame(() => openView('analysis'));
     // A saved search shown from its watch notification.
     const saved = data.applySearch && data.searches?.saved.find((item) => item.id === data.applySearch);
@@ -480,6 +480,7 @@ export function createViewer(api: WebviewApi) {
     if (openFeedback) scope.frame(() => feedback.open(openFeedback));
     const openAbout = data.openAbout;
     if (openAbout) scope.frame(() => about.open(openAbout));
+    if (data.openShare) scope.frame(() => sharePanel.open());
     // The guide's Show me: point at the control once this snapshot is on screen.
     const reveal = data.reveal;
     if (reveal) scope.frame(() => viewUsage.via('guide', () => revealControl(reveal.target, reveal.fallback)));

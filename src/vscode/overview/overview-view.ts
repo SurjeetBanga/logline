@@ -27,6 +27,8 @@ export interface OverviewInput {
   errors: number;
   /** The retained errors, grouped as Analyze groups them, most errors first. */
   errorGroups: readonly ErrorGroup[];
+  /** The source a group's errors came from, by the name the Run view gives it. */
+  errorSource?(group: ErrorGroup): string | undefined;
   servers: ServerSummary[];
   /** Retained logs of a source. */
   events(serverId: string): number;
@@ -63,12 +65,13 @@ export function overviewRequests(list: readonly RecentRequest[]): OverviewReques
 
 const live = (status: string) => status === 'running' || status === 'stopping';
 
-const errorGroup = (group: ErrorGroup): OverviewErrorGroup => ({
+const errorGroup = (group: ErrorGroup, source: string | undefined): OverviewErrorGroup => ({
   key: group.key,
   message: group.message,
   count: group.count,
   ...(group.location ? { location: group.location } : {}),
   ...(group.isNew ? { isNew: true } : {}),
+  ...(source ? { source } : {}),
 });
 
 export function overviewView(input: OverviewInput): OverviewView {
@@ -102,7 +105,9 @@ export function overviewView(input: OverviewInput): OverviewView {
     type: 'overview',
     logs: input.retained,
     errors: input.errors,
-    errorGroups: input.errorGroups.slice(0, OVERVIEW_ERROR_GROUPS).map(errorGroup),
+    errorGroups: input.errorGroups
+      .slice(0, OVERVIEW_ERROR_GROUPS)
+      .map((group) => errorGroup(group, input.errorSource?.(group))),
     errorGroupCount: input.errorGroups.length,
     bytes: input.bytes,
     maxBytes: input.maxBytes,

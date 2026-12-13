@@ -1262,6 +1262,12 @@ select {
   background: var(--vscode-inputOption-activeBackground, rgba(0, 122, 204, 0.2));
   color: var(--fg);
 }
+.filter-chip.named {
+  max-width: min(380px, 100%, 80vw);
+}
+.filter-chip.named .filter-chip-label {
+  max-width: 340px;
+}
 .filter-chip.exclude {
   border-color: var(--vscode-testing-iconFailed, #f14c4c);
   background: color-mix(in srgb, var(--vscode-testing-iconFailed, #f14c4c) 16%, transparent);

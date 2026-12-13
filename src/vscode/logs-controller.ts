@@ -168,13 +168,13 @@ export class LogsController {
   /** The open Logs views, which requests from the editor go to. */
   surfaces?: LogsSurfaces;
   /** What the next snapshot carries to the Logs panel. */
-  private readonly requests = new PanelRequests(this);
+  readonly requests = new PanelRequests(this);
   readonly transfer = new LogTransfer(this.store, this.config, this.ingestion, this.state);
   readonly searches: SavedSearches;
   private readonly configSubscription: vscode.Disposable;
   private readonly sharingSubscriptions: vscode.Disposable[];
   /** Sharing with agents, and connecting them. */
-  private readonly sharing: AgentSharing;
+  readonly sharing: AgentSharing;
   /** The guide, its Get started steps, and the first-run welcome. */
   private readonly onboarding: OnboardingProgress;
   /** Agent sessions offered in the rail, and the inspector's actions on an agent's tool call. */
@@ -203,7 +203,9 @@ export class LogsController {
 
   constructor(
     context: Pick<vscode.ExtensionContext, 'globalState'> &
-      Partial<Pick<vscode.ExtensionContext, 'environmentVariableCollection' | 'secrets' | 'storageUri'>>,
+      Partial<
+        Pick<vscode.ExtensionContext, 'environmentVariableCollection' | 'secrets' | 'storageUri' | 'workspaceState'>
+      >,
   ) {
     this.onboarding = new OnboardingProgress(this, context.globalState);
     this.agentActions = new AgentSessionActions(this, context.globalState);
@@ -217,6 +219,7 @@ export class LogsController {
       context.globalState,
       () => this.disposing !== undefined,
       (enabled) => this.setCapture(enabled),
+      context.workspaceState,
     );
     this.remoteMetrics = new RemoteMetrics(this.metrics, this.state);
     this.connections = new ConnectionManager(
@@ -264,19 +267,9 @@ export class LogsController {
     };
     this.sharingSubscriptions = [];
     if (workspaceApi.onDidChangeWorkspaceFolders)
-      this.sharingSubscriptions.push(
-        workspaceApi.onDidChangeWorkspaceFolders(() => {
-          this.agentAccess.revoke();
-          this.notifications.send({ type: 'update' });
-        }),
-      );
+      this.sharingSubscriptions.push(workspaceApi.onDidChangeWorkspaceFolders(() => this.revokeChosenRuns()));
     if (workspaceApi.onDidGrantWorkspaceTrust)
-      this.sharingSubscriptions.push(
-        workspaceApi.onDidGrantWorkspaceTrust(() => {
-          this.agentAccess.revoke();
-          this.notifications.send({ type: 'update' });
-        }),
-      );
+      this.sharingSubscriptions.push(workspaceApi.onDidGrantWorkspaceTrust(() => this.revokeChosenRuns()));
     this.configSubscription = vscode.workspace.onDidChangeConfiguration((event) => {
       if (!event.affectsConfiguration('logline')) return;
       this.config.refresh();
@@ -320,6 +313,7 @@ export class LogsController {
     this.compare.check();
     const {
       applyQuery,
+      applyName,
       openView,
       applySearch,
       openTrace,
@@ -331,6 +325,7 @@ export class LogsController {
       openConnectionForm,
       openFeedback,
       openAbout,
+      openShare,
     } = this.requests.take(surface);
     // The guide's first steps tick off from what was done; a search is remembered once it happens.
     const query = request.query?.trim() ?? '';
@@ -361,8 +356,9 @@ export class LogsController {
       ...(update ? { update } : {}),
       ...(openFeedback ? { openFeedback } : {}),
       ...(openAbout ? { openAbout } : {}),
+      ...(openShare ? { openShare } : {}),
       ...snapshot,
-      ...(applyQuery !== undefined ? { applyQuery } : {}),
+      ...(applyQuery !== undefined ? { applyQuery, ...(applyName ? { applyName } : {}) } : {}),
       ...(openView ? { openView } : {}),
       ...(applySearch ? { applySearch } : {}),
       ...(openTrace ? { openTrace } : {}),
@@ -517,15 +513,12 @@ export class LogsController {
     );
   }
   /** Filter the Logs panel from the editor, and open a view such as Analyze on the result; a loading panel applies it too. */
-  showQuery(query: string, view?: 'analysis'): Promise<void> {
-    return this.requests.showQuery(query, view);
+  showQuery(query: string, view?: 'analysis', name?: string): Promise<void> {
+    return this.requests.showQuery(query, view, name);
   }
-  /**
-   * Select a source, and optionally one of its runs and a search, in the Logs
-   * panel, delivered with the next snapshot like showQuery.
-   */
-  showSource(sourceId: string, runId?: string, query?: string): Promise<void> {
-    return this.requests.showSource(sourceId, runId, query);
+  /** Select a source, and maybe one of its runs and a named search, in the Logs panel, delivered like showQuery. */
+  showSource(sourceId: string, runId?: string, query?: string, name?: string): Promise<void> {
+    return this.requests.showSource(sourceId, runId, query, name);
   }
   /** Restore a saved search in the Logs panel, delivered with the next snapshot like showQuery. */
   applySearch(id: string): Promise<void> {
@@ -760,6 +753,16 @@ export class LogsController {
       const tests = fixed.length === 1 ? '1 test' : `${fixed.length.toLocaleString()} tests`;
       vscode.window.setStatusBarMessage?.(`$(check) ${tests} fixed since the last ${command}`, 10_000);
     }
+  }
+  /**
+   * A workspace that changed folders or became trusted stops sharing runs chosen before it. Sharing everything
+   * goes on: it covers what this window captures, whatever the folders.
+   */
+  private revokeChosenRuns(): void {
+    const status = this.agentAccess.status();
+    if (!status.active || status.scope === 'all') return;
+    this.agentAccess.revoke();
+    this.notifications.send({ type: 'update' });
   }
   private async shutdown(): Promise<void> {
     clearTimeout(this.searchSettle);

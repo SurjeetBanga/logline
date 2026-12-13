@@ -1,0 +1,299 @@
+/* The Agents view in the side bar: drawn with the editor's own colours, so it matches every theme. */
+:root {
+  --muted: var(--vscode-descriptionForeground);
+  --track: color-mix(in srgb, var(--vscode-foreground) 12%, transparent);
+  --active: var(--vscode-testing-iconPassed, #73c991);
+}
+html,
+body {
+  margin: 0;
+  padding: 0;
+}
+body {
+  color: var(--vscode-foreground);
+  font-family: var(--vscode-font-family);
+  font-size: var(--vscode-font-size);
+  line-height: 1.35;
+  background: transparent;
+}
+button,
+select,
+input {
+  font: inherit;
+  color: inherit;
+}
+button {
+  background: none;
+  border: 0;
+  padding: 0;
+  text-align: left;
+  cursor: pointer;
+}
+:focus-visible {
+  outline: 1px solid var(--vscode-focusBorder);
+  outline-offset: -1px;
+}
+[hidden] {
+  display: none !important;
+}
+.grow {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.muted {
+  color: var(--muted);
+}
+.link {
+  color: var(--vscode-textLink-foreground);
+  font-size: 12px;
+}
+.link:hover {
+  color: var(--vscode-textLink-activeForeground);
+  text-decoration: underline;
+}
+
+/* The search spans the view, as the editor's own inputs do. */
+.search {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  margin: 6px 12px;
+  padding: 0 6px;
+  box-sizing: border-box;
+  background: var(--vscode-input-background);
+  border: 1px solid var(--vscode-input-border, transparent);
+  border-radius: 2px;
+}
+.search:focus-within {
+  border-color: var(--vscode-focusBorder);
+}
+.search-icon {
+  width: 10px;
+  height: 10px;
+  flex: none;
+  border: 1.5px solid var(--muted);
+  border-radius: 50%;
+  position: relative;
+  margin: -2px 2px 0 0;
+}
+.search-icon::after {
+  content: '';
+  position: absolute;
+  width: 5px;
+  height: 1.5px;
+  background: var(--muted);
+  right: -5px;
+  bottom: -2px;
+  transform: rotate(45deg);
+}
+.search-input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: none;
+  background: none;
+  color: var(--vscode-input-foreground);
+}
+.search-input::placeholder {
+  color: var(--vscode-input-placeholderForeground);
+}
+.search-input::-webkit-search-cancel-button {
+  display: none;
+}
+.search-clear {
+  color: var(--muted);
+  font-size: 11px;
+  padding: 0 2px;
+}
+
+/* Chips: on while their sessions show, as the editor's toggles look when on. */
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  padding: 0 12px 6px;
+}
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 20px;
+  padding: 0 8px;
+  border: 1px solid var(--vscode-input-border, var(--track));
+  border-radius: 10px;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.chip .count {
+  opacity: 0.8;
+}
+.chip.on {
+  color: var(--vscode-inputOption-activeForeground, var(--vscode-foreground));
+  background: var(--vscode-inputOption-activeBackground);
+  border-color: var(--vscode-inputOption-activeBorder, var(--vscode-focusBorder));
+}
+.sort {
+  margin-left: auto;
+  height: 20px;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 11.5px;
+  cursor: pointer;
+}
+.sort option {
+  background: var(--vscode-dropdown-background);
+  color: var(--vscode-dropdown-foreground);
+}
+
+.status,
+.line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 2px 12px;
+  min-height: 22px;
+  font-size: 12px;
+}
+.line {
+  font-size: 13px;
+}
+.line-button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 22px;
+}
+.line-button:hover .grow {
+  text-decoration: underline;
+}
+.footer {
+  display: block;
+  padding: 8px 12px;
+}
+.empty {
+  padding: 8px 12px;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.dot {
+  width: 7px;
+  height: 7px;
+  flex: none;
+  border-radius: 50%;
+}
+.dot.active {
+  background: var(--active);
+}
+.dot.off {
+  border: 1px solid var(--muted);
+  box-sizing: border-box;
+}
+
+/* Each agent: its name and today's use, its plan limits, then its sessions. */
+.agent {
+  --agent: var(--vscode-charts-green);
+  padding-bottom: 4px;
+}
+.agent.orange {
+  --agent: var(--vscode-charts-orange);
+}
+.agent.blue {
+  --agent: var(--vscode-charts-blue);
+}
+.agent.purple {
+  --agent: var(--vscode-charts-purple);
+}
+.agent-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 10px 12px 2px;
+  font-size: 12px;
+}
+.agent-name {
+  font-weight: 600;
+}
+.limit {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 2px 12px 2px 27px;
+  font-size: 11.5px;
+}
+.limit-name {
+  min-width: 56px;
+  flex: none;
+  white-space: nowrap;
+}
+.track {
+  display: block;
+  flex: 1 1 auto;
+  min-width: 40px;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--track);
+  overflow: hidden;
+}
+.fill,
+.limit-fill {
+  display: block;
+  height: 100%;
+  border-radius: 2px;
+  background: var(--agent);
+}
+.limit-fill.warn {
+  background: var(--vscode-charts-yellow);
+}
+.limit-fill.full {
+  background: var(--vscode-charts-red);
+}
+.session {
+  display: block;
+  width: 100%;
+  padding: 4px 12px 5px;
+  box-sizing: border-box;
+}
+.session:hover {
+  background: var(--vscode-list-hoverBackground);
+}
+.l1,
+.l2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.l1 {
+  height: 18px;
+}
+.l2 {
+  height: 16px;
+  padding-left: 15px;
+  font-size: 11.5px;
+}
+.meta {
+  flex: none;
+  max-width: 60%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tokens {
+  font-variant-numeric: tabular-nums;
+  flex: none;
+}
+.more {
+  display: block;
+  padding: 2px 12px 2px 27px;
+}
+mark {
+  background: var(--vscode-editor-findMatchHighlightBackground);
+  color: inherit;
+  border-radius: 2px;
+}

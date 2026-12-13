@@ -66,6 +66,21 @@ test('a search can open Analyze on its result, with the next snapshot, once', as
   assert.equal(controller.snapshot({ type: 'snapshot', limit: 50 } as any).openView, undefined, 'only when asked');
 });
 
+test('a search and a source can carry the name the search box shows them by', async (t) => {
+  const controller = setup(t);
+  const snapshot = () => controller.snapshot({ type: 'snapshot', limit: 50 } as any);
+  await controller.showQuery('id:9', undefined, 'Error: boom');
+  const first = snapshot();
+  assert.deepEqual([first.applyQuery, first.applyName], ['id:9', 'Error: boom']);
+  await controller.showQuery('id:9');
+  assert.equal(snapshot().applyName, undefined);
+  await controller.showSource('dev', undefined, 'id:9', 'Error: boom');
+  const named = snapshot();
+  assert.deepEqual([named.applySource, named.applyQuery, named.applyName], ['dev', 'id:9', 'Error: boom']);
+  await controller.showSource('dev');
+  assert.equal(snapshot().applyName, undefined);
+});
+
 test('a request for one Logs view is left for it, and one for none is taken by the first', async (t) => {
   const controller = setup(t);
   const shown: string[] = [];
@@ -108,4 +123,11 @@ test('the Connection form is shown in the Logs view that requests go to', async 
   await requests.showConnectionForm(open, false);
   assert.deepEqual(shown, ['editor'], 'without focus nothing is shown');
   assert.equal(requests.take('panel').openConnectionForm, open, 'nothing named a view');
+});
+
+test('the Share panel opens in the panel with the next snapshot, once', async (t) => {
+  const controller = setup(t);
+  await controller.requests.openShare();
+  assert.equal(controller.snapshot({ type: 'snapshot', limit: 50 } as any).openShare, true);
+  assert.equal(controller.snapshot({ type: 'snapshot', limit: 50 } as any).openShare, undefined);
 });
