@@ -1,5 +1,5 @@
 import type { AskWorkflow } from '../core/agent-asks';
-import type { AgentSetupView, ConnectionView, Snapshot } from '../protocol/messages';
+import type { AgentSetupView, Snapshot } from '../protocol/messages';
 import type { Elements } from './dom';
 import type { EventScope } from './event-scope';
 import type { WebviewApi } from './types';
@@ -16,11 +16,9 @@ type ShareElements = Pick<
   | 'shareScopeRuns'
   | 'shareRunsHint'
   | 'shareSpecificRuns'
-  | 'shareAgentList'
-  | 'shareProduction'
-  | 'shareConnectionList'
   | 'shareToggle'
   | 'statusAction'
+  | 'shareSettings'
   | 'shareAsk'
   | 'fixBanner'
   | 'search'
@@ -36,6 +34,9 @@ const WORKFLOWS: [AskWorkflow, string, string][] = [
   ['slow-request', 'Why is this slow?', 'Trace slow requests back to their cause'],
   ['reproduce-prod', 'Reproduce production error', 'Fetch it from a connection, reproduce it here, and fix it'],
 ];
+
+/** What each workflow's tooltip adds while nothing is shared. */
+const SHARES_FIRST = 'Shares what is chosen under Sharing first.';
 
 type ShareData = Pick<Snapshot, 'agentSharing' | 'agentSetup' | 'agentClients' | 'connections' | 'agentAsk'>;
 
@@ -100,10 +101,7 @@ export function agentRows(setup: AgentSetupView | undefined, readers: string[] =
   return rows;
 }
 
-/**
- * Each agent as a row: its name with a line under it, its state, and Connect… while it is not set up, for the
- * Ask agent panel and the AI tab's Sharing.
- */
+/** Each agent as a row: its name with a line under it, its state, and Connect… while it is not set up. */
 export function agentElements(
   rows: AgentRow[],
   scope: EventScope,
@@ -128,9 +126,9 @@ export function agentElements(
 }
 
 /**
- * Ask agent as a split button: either part opens a panel of workflows to hand an agent, what agents can read with
- * Start and Stop sharing, which agents are set up, and which connections they may fetch from. While sharing, the
- * button says whether an agent reads what is shared.
+ * Ask agent as a split button: either part opens a panel of workflows to hand an agent, then what agents can read
+ * with Start and Stop sharing. Which agents are set up, and which connections they may fetch from, are in the AI
+ * tab's Sharing, which the panel links to. While sharing, the button says whether an agent reads what is shared.
  */
 export function createSharePanel(
   elements: ShareElements,
@@ -141,12 +139,13 @@ export function createSharePanel(
     button: HTMLElement,
     panel: HTMLElement,
   ) => { open(): void; close(restore?: boolean): void },
+  /** Opens the AI tab on Sharing, with the agents and the connections they may fetch from. */
+  openSharing: () => void = () => {},
 ) {
   // Shorter than `api.postMessage` at each of this module's many requests, once minified.
   const post: WebviewApi['postMessage'] = (request) => api.postMessage(request);
   let sharing = false;
   let scopeAll = true;
-  let signature = '';
   let last: ShareData | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
   scope.track(() => clearTimeout(timer));
@@ -156,24 +155,6 @@ export function createSharePanel(
     elements.shareMenuButton,
     elements.sharePanel,
   );
-
-  function connectionList(connections: ConnectionView[]): HTMLElement[] {
-    return connections.map((connection) => {
-      const item = create('div', 'share-connection');
-      const name = create('span', 'share-agent-name', connection.label);
-      const toggle = create('button', 'share-allow');
-      toggle.ariaPressed = String(connection.agents);
-      toggle.textContent = connection.agents ? 'Allowed' : 'Allow';
-      toggle.title = connection.agents
-        ? `Agents may fetch logs from ${connection.label}. Click to stop them.`
-        : `Let agents you share with fetch logs from ${connection.label}`;
-      scope.click(toggle, () =>
-        post({ type: 'connectionAgents', connectionId: connection.id, enabled: !connection.agents }),
-      );
-      item.append(name, toggle);
-      return item;
-    });
-  }
 
   // Start sharing shares what the panel's scope says; the button opens the panel.
   scope.click(elements.shareToggle, () => {
@@ -199,20 +180,20 @@ export function createSharePanel(
     });
   }
 
-  /** The workflows, and above them, while a share goes unread, a way to get an agent reading it. */
+  /**
+   * The workflows, one line each with what it does as its tooltip; Reproduce production error only once agents may
+   * fetch from a connection. Above them, while a share goes unread, a way to get an agent reading it.
+   */
   function askSection(data: ShareData, unread: boolean): HTMLElement[] {
     const allowed = (data.connections ?? []).some((connection) => connection.agents && connection.mapped);
-    const items = WORKFLOWS.map(([workflow, title, hint]) => {
-      const disabled = workflow === 'reproduce-prod' && !allowed;
-      const item = create('button', 'share-workflow');
-      item.append(
-        create('span', 'share-agent-name', title),
-        create('span', 'share-hint', disabled ? 'Needs a connection you allowed agents to fetch from' : hint),
-      );
-      item.disabled = disabled;
-      scope.click(item, () => ask(workflow));
-      return item;
-    });
+    const items = WORKFLOWS.filter(([workflow]) => allowed || workflow !== 'reproduce-prod').map(
+      ([workflow, title, hint]) => {
+        const item = create('button', 'share-workflow', title);
+        item.title = sharing ? hint : `${hint}. ${SHARES_FIRST}`;
+        scope.click(item, () => ask(workflow));
+        return item;
+      },
+    );
     if (!unread) return items;
     const nudge = create('div', 'share-nudge');
     const minutes = Math.max(3, Math.floor((Date.now() - (data.agentAsk?.sharedAt ?? 0)) / 60_000));
@@ -256,7 +237,7 @@ export function createSharePanel(
         ? 'Ask an agent to fix errors, verify a change, or explain slow requests'
         : state === 'unread'
           ? 'Logs are shared, but no agent has read them yet. Click to connect an agent or copy a prompt.'
-          : `${text}. Click for workflows, agents, and Stop sharing.`;
+          : `${text}. Click for workflows and Stop sharing.`;
     const since = data.agentAsk?.sharedAt;
     if (state === 'on' && since !== undefined && !data.agentAsk?.read)
       timer = setTimeout(() => last && render(last), Math.max(0, since + UNREAD_MS - now) + 50);
@@ -267,6 +248,7 @@ export function createSharePanel(
     label(data);
     const unread = elements.shareAsk.dataset.unread === 'true';
     const next = JSON.stringify([
+      sharing,
       data.connections?.map((item) => item.agents && item.mapped),
       unread && data.agentSetup,
     ]);
@@ -291,6 +273,10 @@ export function createSharePanel(
     popover.close();
     post({ type: 'showStatus' });
   });
+  scope.click(elements.shareSettings, () => {
+    popover.close();
+    openSharing();
+  });
 
   return {
     open: () => popover.open(),
@@ -304,41 +290,17 @@ export function createSharePanel(
         ? status.sources.reduce((sum, source) => sum + (source.runs?.length ?? source.sessions), 0)
         : 0;
       if (sharing) scopeAll = status.scope !== 'selected';
-      elements.shareState.textContent = sharing
-        ? scopeAll
-          ? 'On · everything'
-          : `On · ${runs} run${runs === 1 ? '' : 's'}`
-        : 'Off';
+      elements.shareState.textContent = sharing ? 'On' : 'Off';
       elements.shareState.classList[sharing ? 'add' : 'remove']('on');
       elements.shareScopeAll.checked = scopeAll;
       elements.shareScopeRuns.checked = !scopeAll;
       elements.shareSpecificRuns.hidden = scopeAll;
-      elements.shareRunsHint.textContent =
-        sharing && !scopeAll
-          ? `${runs} run${runs === 1 ? '' : 's'} shared; later commands stay private`
-          : 'Choose runs; later commands stay private';
+      // Only a share of chosen runs says how many; choosing the scope says the rest.
+      elements.shareRunsHint.hidden = !(sharing && !scopeAll);
+      elements.shareRunsHint.textContent = `${runs} run${runs === 1 ? '' : 's'} shared; later commands stay private`;
       elements.shareToggle.textContent = sharing ? 'Stop sharing' : 'Start sharing';
       elements.shareToggle.classList[sharing ? 'remove' : 'add']('primary');
       elements.shareMenuButton.classList[sharing ? 'add' : 'remove']('sharing');
-      // An agent reads only while something is shared.
-      const readers = sharing ? data.agentClients : [];
-      // Agents fetch with a search, so a database without a mapped log table cannot be offered.
-      const connections = (data.connections ?? []).filter((connection) => connection.mapped);
-      const next = JSON.stringify([
-        data.agentSetup,
-        readers,
-        connections.map((connection) => [connection.id, connection.label, connection.agents]),
-      ]);
-      if (next === signature) return;
-      signature = next;
-      elements.shareAgentList.replaceChildren(
-        ...agentElements(agentRows(data.agentSetup, readers), scope, (agent) => {
-          popover.close();
-          post({ type: 'connectAgent', agent });
-        }),
-      );
-      elements.shareProduction.hidden = !connections.length;
-      elements.shareConnectionList.replaceChildren(...connectionList(connections));
     },
   };
 }

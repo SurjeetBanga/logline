@@ -4918,26 +4918,23 @@ td[data-column]:focus-visible {
   background: var(--warning-text);
 }
 .share-ask {
-  gap: 2px;
-}
-.share-workflow {
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
+  gap: 2px;
+  margin: 0 -8px;
+}
+/* Each workflow is one line, its row lit on hover; what it does is its tooltip. */
+.share-workflow {
   padding: 4px 8px;
   border: 0;
+  border-radius: 4px;
   background: transparent;
   color: var(--fg);
   text-align: left;
-  white-space: normal;
 }
 .share-workflow:focus-visible,
-.share-workflow:hover:not(:disabled) {
+.share-workflow:hover {
   background: var(--tool-hover);
-}
-.share-workflow:disabled {
-  opacity: 0.6;
-  cursor: default;
 }
 .share-nudge {
   display: flex;
@@ -5025,20 +5022,26 @@ td[data-column]:focus-visible {
   padding: 0;
   overflow-y: auto;
 }
-.share-panel-header,
 .share-footer {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
-  padding: 10px 12px;
+  gap: 4px 8px;
+  padding: 8px 12px;
 }
-.share-panel-header {
-  border-bottom: 1px solid var(--line);
-}
-.share-panel-header h3 {
+.share-tasks h3 {
   margin: 0;
   font-size: 13px;
+}
+/* Sharing, whether it is on, and Start or Stop sharing on one line. */
+.share-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.share-row .share-toggle {
+  margin-left: auto;
 }
 .share-state {
   padding: 0 8px;
@@ -5075,7 +5078,9 @@ td[data-column]:focus-visible {
   cursor: pointer;
 }
 .share-choice input {
+  height: auto;
   margin: 3px 0 0;
+  padding: 0;
 }
 .share-choice > span,
 .share-agent-text {

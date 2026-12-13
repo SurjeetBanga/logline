@@ -11,7 +11,7 @@ import { cell, create } from '../dom';
 export const AI_SECTIONS = ['fixes', 'sharing', 'sessions', 'calls'] as const;
 export type AiSection = (typeof AI_SECTIONS)[number];
 
-export type AiData = Pick<Snapshot, 'agentSharing' | 'agentSetup' | 'agentClients' | 'agentAsk'>;
+export type AiData = Pick<Snapshot, 'agentSharing' | 'agentSetup' | 'agentClients' | 'agentAsk' | 'connections'>;
 
 /** The section a tab opened afresh shows: a fix, else what is shared, else the LLM calls, else how to start a fix. */
 export function defaultSection(data: AiData | undefined, calls: number): AiSection {
@@ -111,6 +111,36 @@ export function sharingSummary(data: AiData): HTMLElement[] {
     action('stop', 'Stop sharing', 'Stop sharing logs with agents'),
   );
   return [create('p', 'ai-line', `${what}${since !== undefined ? ` · since ${clock(since)}` : ''}`), list, actions];
+}
+
+/**
+ * Production access: each connection with a log table, with Allow for agents to fetch from it, or nothing while
+ * there is none. Agents fetch with a search, so a database without a mapped log table cannot be offered.
+ */
+export function connectionRows(connections: NonNullable<AiData['connections']>): HTMLElement[] {
+  const mapped = connections.filter((connection) => connection.mapped);
+  if (!mapped.length) return [];
+  const list = create('div', 'share-agent-list');
+  for (const connection of mapped) {
+    const row = create('div', 'share-connection');
+    const allow = action(
+      'allow',
+      connection.agents ? 'Allowed' : 'Allow',
+      connection.agents
+        ? `Agents may fetch logs from ${connection.label}. Click to stop them.`
+        : `Let agents you share with fetch logs from ${connection.label}`,
+      connection.id,
+    );
+    allow.classList.add('share-allow');
+    allow.ariaPressed = String(connection.agents);
+    row.append(create('span', 'share-agent-name', connection.label), allow);
+    list.append(row);
+  }
+  return [
+    create('h4', 'ai-heading', 'Production access'),
+    list,
+    create('p', 'share-note', 'Allowed agents fetch up to 24 hours at a time, at most 10 times a minute.'),
+  ];
 }
 
 /** When an agent last read what is shared, as a line under its name. */

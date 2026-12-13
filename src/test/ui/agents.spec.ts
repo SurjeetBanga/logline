@@ -19,8 +19,8 @@ test('Ask agent opens its panel, leads with the workflows, and hands one to an a
   const dialog = page.getByRole('dialog', { name: 'Ask an agent' });
   await expect(dialog).toBeVisible();
   expect(await last(panel, 'shareWithAgent'), 'opening the panel shares nothing').toBeUndefined();
-  await expect(dialog.getByRole('button', { name: /Reproduce production error/ })).toBeDisabled();
-  await dialog.getByRole('button', { name: /Fix errors in view/ }).click();
+  await expect(dialog.getByRole('button', { name: 'Reproduce production error' })).toHaveCount(0);
+  await dialog.getByRole('button', { name: 'Fix errors in view' }).click();
   await expect(dialog).toBeHidden();
   expect(await last(panel, 'askAgent')).toMatchObject({ workflow: 'triage' });
 
@@ -35,6 +35,11 @@ test('Ask agent opens its panel, leads with the workflows, and hands one to an a
   await expect(dialog.getByRole('button', { name: 'Stop sharing' })).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(dialog).toBeHidden();
+
+  await button.click();
+  await dialog.getByRole('button', { name: 'Agents and production access…' }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.locator('#aiSection')).toContainText('Claude Code');
 });
 
 test('an error row shows Fix on hover and to the keyboard, and Fix hands the error over', async ({ openPanel }) => {
