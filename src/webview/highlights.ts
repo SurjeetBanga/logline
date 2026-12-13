@@ -1,17 +1,38 @@
 import { HIGHLIGHT_QUERY_MAX, HIGHLIGHTS_MAX } from '../core/highlight-limits';
+import type { HighlightSpec } from '../core/highlights';
 import { queryError } from '../core/query/query-validation';
 import type { Elements } from './dom';
 import { create } from './dom';
 import type { EventScope } from './event-scope';
 import type { ViewerState } from './state';
 
+type DistributiveOmit<T, K extends keyof never> = T extends unknown ? Omit<T, K> : never;
+
 /** The colors a highlight rule can take; each is the editor's chart color of the same name. */
 export const HIGHLIGHT_COLORS = ['yellow', 'blue', 'green', 'purple', 'red', 'orange'] as const;
 export type HighlightColor = (typeof HIGHLIGHT_COLORS)[number];
 /** Rows matching `query`, as the search box matches, are shown in `color`. */
-export interface HighlightRule {
+export interface SearchRule {
+  kind?: 'search';
   query: string;
   color: HighlightColor;
+}
+/** Rows whose `field` is exactly `value` are shown in `color`: one value followed through the logs. */
+export interface ValueRule {
+  kind: 'value';
+  field: string;
+  value: string;
+  color: HighlightColor;
+}
+export type HighlightRule = SearchRule | ValueRule;
+
+/** What the host matches rows against. */
+export function ruleSpec(rule: HighlightRule): HighlightSpec {
+  return rule.kind === 'value' ? { field: rule.field, value: rule.value } : rule.query;
+}
+/** How the rule reads in the Highlights list. */
+export function ruleLabel(rule: HighlightRule): string {
+  return rule.kind === 'value' ? `${rule.field} = ${rule.value}` : rule.query;
 }
 
 /** The rules of saved state; anything that is not a rule is dropped. */
@@ -19,14 +40,24 @@ export function parseHighlights(value: unknown): HighlightRule[] {
   const rules: HighlightRule[] = [];
   if (Array.isArray(value))
     for (const item of value) {
-      const { query, color } = (item ?? {}) as Partial<HighlightRule>;
-      if (
-        rules.length < HIGHLIGHTS_MAX &&
-        typeof query === 'string' &&
-        query.trim() &&
-        query.length <= HIGHLIGHT_QUERY_MAX &&
-        HIGHLIGHT_COLORS.includes(color as HighlightColor)
-      )
+      const { query, color, field, value, kind } = (item ?? {}) as Partial<Record<string, unknown>> as {
+        query?: string;
+        color?: string;
+        field?: string;
+        value?: string;
+        kind?: string;
+      };
+      if (rules.length >= HIGHLIGHTS_MAX || !HIGHLIGHT_COLORS.includes(color as HighlightColor)) continue;
+      if (kind === 'value') {
+        if (
+          typeof field === 'string' &&
+          field &&
+          typeof value === 'string' &&
+          value &&
+          value.length <= HIGHLIGHT_QUERY_MAX
+        )
+          rules.push({ kind: 'value', field, value, color: color as HighlightColor });
+      } else if (typeof query === 'string' && query.trim() && query.length <= HIGHLIGHT_QUERY_MAX)
         rules.push({ query, color: color as HighlightColor });
     }
   return rules;
@@ -54,20 +85,39 @@ export function createHighlights(
     const query = input.trim();
     if (!query) return 'Type a search to highlight.';
     if (state.highlights.length >= HIGHLIGHTS_MAX) return `At most ${HIGHLIGHTS_MAX} highlights. Remove one first.`;
-    if (state.highlights.some((rule) => rule.query === query)) return 'This search is already highlighted.';
+    if (state.highlights.some((rule) => 'query' in rule && rule.query === query))
+      return 'This search is already highlighted.';
     if (query.length > HIGHLIGHT_QUERY_MAX) return `A highlight can be at most ${HIGHLIGHT_QUERY_MAX} characters.`;
     return queryError(query);
+  }
+  /** Why a field's value cannot become a rule, or undefined when it can. */
+  function valueProblem(field: string, value: string | number | boolean | undefined): string | undefined {
+    if (value === undefined || String(value) === '') return 'This cell has no value to color by.';
+    if (String(value).length > HIGHLIGHT_QUERY_MAX) return `A value can be at most ${HIGHLIGHT_QUERY_MAX} characters.`;
+    if (state.highlights.length >= HIGHLIGHTS_MAX) return `At most ${HIGHLIGHTS_MAX} highlights. Remove one first.`;
+    if (state.highlights.some((rule) => rule.kind === 'value' && rule.field === field && rule.value === String(value)))
+      return 'Rows with this value are already colored.';
+    return undefined;
+  }
+  function push(rule: DistributiveOmit<HighlightRule, 'color'>) {
+    const color =
+      HIGHLIGHT_COLORS.find((color) => !state.highlights.some((rule) => rule.color === color)) ??
+      HIGHLIGHT_COLORS[state.highlights.length % HIGHLIGHT_COLORS.length];
+    state.highlights.push({ ...rule, color } as HighlightRule);
+    render();
+    changed();
+    added();
   }
   function add(input: string): string | undefined {
     const error = problem(input);
     if (error) return error;
-    const color =
-      HIGHLIGHT_COLORS.find((color) => !state.highlights.some((rule) => rule.color === color)) ??
-      HIGHLIGHT_COLORS[state.highlights.length % HIGHLIGHT_COLORS.length];
-    state.highlights.push({ query: input.trim(), color });
-    render();
-    changed();
-    added();
+    push({ query: input.trim() });
+    return undefined;
+  }
+  function addValue(field: string, value: string | number | boolean | undefined): string | undefined {
+    const error = valueProblem(field, value);
+    if (error) return error;
+    push({ kind: 'value', field, value: String(value) });
     return undefined;
   }
   function render() {
@@ -79,11 +129,12 @@ export function createHighlights(
         swatch.dataset.hl = rule.color;
         swatch.dataset.index = String(index);
         swatch.title = swatch.ariaLabel = `Color: ${rule.color}. Click for the next color.`;
-        const text = create('span', 'highlight-query', rule.query);
-        text.title = rule.query;
+        const label = ruleLabel(rule);
+        const text = create('span', 'highlight-query', label);
+        text.title = label;
         const remove = create('button', 'highlight-remove', '×');
         remove.dataset.index = String(index);
-        remove.title = remove.ariaLabel = `Remove highlight ${rule.query}`;
+        remove.title = remove.ariaLabel = `Remove highlight ${label}`;
         row.append(swatch, text, remove);
         return row;
       }),
@@ -129,5 +180,5 @@ export function createHighlights(
     }
   });
   render();
-  return { add, problem, render };
+  return { add, problem, addValue, valueProblem, render };
 }

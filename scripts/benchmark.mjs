@@ -117,7 +117,8 @@ const WEIGHTS = {
 const results = {};
 const cases = [];
 /** A timed case: `prepare` loads modules and builds fixtures, and returns the operation to time. */
-const timed = (name, label, prepare) => cases.push({ name, label, unit: 'ms', prepare, measure: time });
+const timed = (name, label, prepare, options = {}) =>
+  cases.push({ name, label, unit: 'ms', prepare, measure: time, ...options });
 /** A size case: `measure` returns a deterministic quantity, such as bytes sent or memory retained. */
 const sized = (name, label, unit, measure, options = {}) =>
   cases.push({ name, label, unit, prepare: async () => measure, measure: (value) => value(), ...options });
@@ -1185,6 +1186,55 @@ timed('panel-refresh', 'Place 50 new rows after the 950 the Logs panel holds, 20
     }
   };
 });
+
+timed(
+  'panel-markers',
+  'Place 50 markers among the 1,000 rows of a page, 20 refreshes',
+  async () => {
+    const { placeMarkers } = await load('core/markers.js');
+    const rows = Array.from({ length: 1000 }, (_, i) => ({ id: i + 1, timestampMs: 1_000_000 + i * 100 }));
+    const newestFirst = [...rows].reverse();
+    const markers = Array.from({ length: 50 }, (_, i) => ({
+      id: i + 1,
+      at: 1_000_050 + i * 1900,
+      label: `Saved f${i}.ts`,
+    }));
+    return () => {
+      for (let refresh = 0; refresh < 20; refresh++)
+        assert.equal(placeMarkers(refresh % 2 ? rows : newestFirst, markers, refresh % 2 === 0, true).length, 1050);
+    };
+  },
+  againstBaseline,
+);
+const highlightRows = Array.from({ length: 1000 }, (_, i) => ({
+  id: i + 1,
+  level: i % 50 ? 'info' : 'error',
+  message: `GET /api/orders/${i} 200`,
+  timestamp: '2026-09-14T12:00:00.000Z',
+  stream: 'stdout',
+  fields: { service: 'api', requestId: `req-${i % 40}` },
+}));
+const colored = (rules) => async () => {
+  const { highlighter } = await load('core/highlights.js');
+  const of = highlighter(rules);
+  return () => {
+    let count = 0;
+    for (const row of highlightRows) if (of(row) !== undefined) count++;
+    assert.ok(count > 0);
+  };
+};
+timed(
+  'highlight-rules',
+  'Tell which of 3 highlight searches each of 1,000 rows takes',
+  colored(['level:error', 'timeout', 'requestId:req-3']),
+);
+// A build from before field-value rules cannot take these, so they are held to the baseline alone.
+timed(
+  'highlight-values',
+  'Tell which of 4 followed field values each of 1,000 rows takes',
+  colored([1, 2, 3, 4].map((n) => ({ field: 'requestId', value: `req-${n}` }))),
+  againstBaseline,
+);
 
 // AI usage: what the status bar reads from Codex's session files every few seconds.
 timed('codex-usage', 'Read 10,000 Codex session lines', async () => {

@@ -1,3 +1,4 @@
+import type { Marker } from '../../core/markers';
 import type { LogEvent } from '../../core/types';
 import type { RowEvent } from '../../protocol/messages';
 import { create, cell } from '../dom';
@@ -28,6 +29,26 @@ export function errorRow(event: LogEvent): boolean {
   if (/^(error|fatal)$/i.test(event.level)) return true;
   const status = Number(event.fields?.statusCode ?? event.fields?.status);
   return status >= 500;
+}
+
+/** A thin divider across the table at a moment, such as a file save; not an event, so it has no actions. */
+export function markerRow(
+  marker: Marker,
+  time: (ms: number) => string,
+  columns: number,
+  height: number,
+): HTMLTableRowElement {
+  const row = create('tr', 'marker-row');
+  row.dataset.marker = String(marker.id);
+  const text = `${time(marker.at)} · ${marker.label}`;
+  row.ariaLabel = `Marker: ${text}`;
+  const divider = create('td');
+  row.tabIndex = -1;
+  divider.colSpan = columns;
+  divider.style.height = `${height}px`;
+  divider.append(create('span', 'marker-label', text));
+  row.append(divider);
+  return row;
 }
 
 export function createRows(

@@ -507,6 +507,14 @@ test('a watchSavedSearch request needs an id, and watches only when told to', ()
   assert.equal(parseViewRequest({ type: 'watchSavedSearch', id: 5, watch: true }), undefined);
 });
 
+test('a snapshot request carries value highlight rules, bounded, and drops malformed ones', () => {
+  const request = parseViewRequest({
+    type: 'snapshot',
+    highlights: [{ field: 'requestId', value: 'v'.repeat(300) }, { field: 1, value: 'x' }, null, 'q'],
+  }) as { highlights?: unknown[] };
+  assert.deepEqual(request.highlights, [{ field: 'requestId', value: 'v'.repeat(256) }, 'q']);
+});
+
 test('a snapshot request carries at most eight highlight queries of at most 256 characters', () => {
   const request = parseViewRequest({
     type: 'snapshot',
@@ -514,7 +522,7 @@ test('a snapshot request carries at most eight highlight queries of at most 256 
   });
   assert.ok(request?.type === 'snapshot');
   assert.equal(request.highlights?.length, 8);
-  assert.equal(request.highlights?.[7].length, 256);
+  assert.equal((request.highlights![7] as string).length, 256);
   assert.equal(
     (parseViewRequest({ type: 'snapshot', highlights: 'a' }) as { highlights?: unknown }).highlights,
     undefined,

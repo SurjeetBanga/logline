@@ -1,4 +1,5 @@
 import type { HeldRows, RowEvent, Snapshot } from '../protocol/messages';
+import { ruleSpec } from './highlights';
 import type { ViewerState } from './state';
 import type { WebviewApi } from './types';
 
@@ -50,7 +51,7 @@ export class SnapshotBridge {
       sort: state.selectedSort || undefined,
       sortDirection: state.selectedSortDirection,
       columns: this.columns(),
-      highlights: state.highlights.map((rule) => rule.query),
+      highlights: state.highlights.map(ruleSpec),
     };
     const key = JSON.stringify([
       params.query,

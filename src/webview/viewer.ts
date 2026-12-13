@@ -15,6 +15,7 @@ import { createDoctor } from './inspection/doctor';
 import { createMenus } from './menus';
 import { createOnboarding } from './onboarding';
 import { createHighlights } from './highlights';
+import { createMarkers } from './markers';
 import { createPins } from './pins';
 import { createPopovers } from './popovers';
 import { createReveal } from './reveal';
@@ -310,19 +311,24 @@ export function createViewer(api: WebviewApi) {
     },
     () => viewUsage.used('pin_event'),
   );
+  const applyQuery = (query: string) => {
+    cancelAutocomplete();
+    search.clearAutocomplete();
+    search.setQuery(query, true);
+    elements.search.focus();
+  };
   cellActions = createCellActions(
     elements,
     () => table.events,
     () => search.query(),
-    (query) => {
-      cancelAutocomplete();
-      search.clearAutocomplete();
-      search.setQuery(query, true);
-      elements.search.focus();
-    },
+    applyQuery,
     scope,
     highlights,
   );
+  const markers = createMarkers(elements, scope, api, table.setMarkers, {
+    query: () => search.query(),
+    apply: applyQuery,
+  });
   // The host increments its generation when logs are cleared. An older
   // snapshot can arrive afterwards, so keep it from restoring the old schema.
   let minimumSnapshotGeneration = 0;
@@ -545,6 +551,7 @@ export function createViewer(api: WebviewApi) {
       table.renderRows(table.events);
     }
     state.newest = data.newest;
+    markers.receive(data.markers);
     if (!state.following && state.before === undefined) state.before = state.newest;
     renderStatus(data);
     let selectionChanged = false;

@@ -42,3 +42,15 @@ test('a changed: rule follows the change scope and is told apart', () => {
   assert.equal(highlightsUseChanges(['error', '/(?<=a)b/']), false);
   assert.equal(highlightsUseChanges(undefined), false);
 });
+
+test('a value rule matches rows whose field equals the value exactly, beside search rules', () => {
+  const withFields = (fields: LogEvent['fields']): LogEvent => ({ ...event('x'), fields });
+  const of = highlighter([{ field: 'requestId', value: 'abc' }, 'level:error', { field: 'status', value: '200' }])!;
+  assert.equal(of(withFields({ requestId: 'abc' })), 0);
+  assert.equal(of(withFields({ requestId: 'abcd' })), undefined);
+  assert.equal(of(withFields({ requestId: 'ABC' })), undefined);
+  assert.equal(of({ ...withFields({ requestId: 'zzz' }), level: 'error' }), 1);
+  assert.equal(of(withFields({ status: 200 })), 2);
+  assert.equal(of(withFields({})), undefined);
+  assert.equal(highlightsUseChanges([{ field: 'a', value: 'b' }]), false);
+});

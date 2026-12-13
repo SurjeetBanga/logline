@@ -33,6 +33,7 @@ export interface CaptureHost {
   readonly agentSessions: AgentSessionCapture;
   readonly debug: DebugCapture;
   readonly remote: RemoteSource;
+  readonly markers?: { clear(): void };
 }
 
 /** Stopping what the window captures, and clearing or removing its sources and runs with their logs. */
@@ -49,6 +50,7 @@ export class CaptureControl {
     // A window sharing everything goes on with the same share; a share of chosen runs ends with its runs.
     this.host.agentAccess.cleared();
     this.host.store.clear();
+    this.host.markers?.clear();
     this.host.ingestion.crashes.clear();
     this.host.spans.clear();
     this.host.metrics.clear();
