@@ -162,6 +162,27 @@ test('Sharing says what is shared and since when, which agents read it, and chan
   );
 });
 
+test('Ask agent links to Sharing, which lists the connections agents may fetch from with Allow', () => {
+  const connection = { id: 'dd', label: 'Datadog · prod', type: 'datadog', mapped: true, agents: true };
+  const unmapped = { ...connection, id: 'pg', label: 'Postgres', mapped: false, agents: false };
+  const { get, messages, receive } = viewer({}, { snapshot: { ...railSnapshot, connections: [connection, unmapped] } });
+  get('sharePanel').hidden = false;
+  get('shareSettings').listeners.get('click')!();
+  assert.equal(get('sharePanel').hidden, true);
+  assert.equal(get('aiCallsView').dataset.section, 'sharing', 'opens the AI tab on Sharing');
+  const all = () => texts(get('aiSection'));
+  assert.ok(all().includes('Production access'));
+  assert.ok(all().includes('Datadog · prod'));
+  assert.ok(!all().includes('Postgres'), 'a database without a log table cannot be fetched from');
+  press(get, 'Allowed');
+  assert.deepEqual(sent(messages).at(-1), { type: 'connectionAgents', connectionId: 'dd', enabled: false });
+  receive({ ...railSnapshot, connections: [{ ...connection, agents: false }] });
+  press(get, 'Allow');
+  assert.deepEqual(sent(messages).at(-1), { type: 'connectionAgents', connectionId: 'dd', enabled: true });
+  receive({ ...railSnapshot, connections: [unmapped] });
+  assert.ok(!all().includes('Production access'), 'nothing to allow');
+});
+
 test('Selected runs are said as runs, the rest staying private', () => {
   const { get } = viewer(
     { aiSection: 'sharing' },

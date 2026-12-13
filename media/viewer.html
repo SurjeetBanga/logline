@@ -559,40 +559,31 @@
               </svg>
             </button>
             <div id="sharePanel" class="popover share-panel" role="dialog" aria-labelledby="sharePanelTitle" hidden>
-              <div class="share-panel-header">
+              <section class="share-section share-tasks" aria-labelledby="sharePanelTitle">
                 <h3 id="sharePanelTitle">Ask an agent</h3>
-                <span id="shareState" class="share-state">Off</span>
-              </div>
-              <div id="shareAsk" class="share-section share-ask"></div>
+                <div id="shareAsk" class="share-ask"></div>
+              </section>
               <section class="share-section" aria-labelledby="shareScopeTitle">
-                <h4 id="shareScopeTitle">What agents can read</h4>
+                <div class="share-row">
+                  <h4 id="shareScopeTitle">Sharing</h4>
+                  <span id="shareState" class="share-state">Off</span>
+                  <button id="shareToggle" class="share-toggle" type="button">Start sharing</button>
+                </div>
                 <label class="share-choice"
                   ><input id="shareScopeAll" type="radio" name="shareScope" value="all" checked /><span
-                    ><span>Everything captured in this window</span
-                    ><span class="share-hint">Existing and new logs, until you stop sharing</span></span
+                    >Everything captured in this window</span
                   ></label
                 >
                 <label class="share-choice"
                   ><input id="shareScopeRuns" type="radio" name="shareScope" value="runs" /><span
-                    ><span>Specific runs</span
-                    ><span id="shareRunsHint" class="share-hint">Choose runs; later commands stay private</span></span
-                  ></label
-                >
+                    ><span>Specific runs</span><span id="shareRunsHint" class="share-hint" hidden></span></span
+                ></label>
                 <button id="shareSpecificRuns" class="share-choose" type="button" hidden>Choose runs…</button>
-                <p class="share-note">Read-only and always redacted. Agents cannot run or stop commands.</p>
-              </section>
-              <section class="share-section" aria-labelledby="shareAgentsTitle">
-                <h4 id="shareAgentsTitle">Agents</h4>
-                <div id="shareAgentList" class="share-agent-list"></div>
-              </section>
-              <section id="shareProduction" class="share-section" aria-labelledby="shareProductionTitle" hidden>
-                <h4 id="shareProductionTitle">Production access</h4>
-                <div id="shareConnectionList" class="share-connection-list"></div>
-                <p class="share-note">Allowed agents fetch up to 24 hours at a time, at most 10 times a minute.</p>
+                <p class="share-note">Read-only and redacted. Agents cannot run or stop commands.</p>
               </section>
               <div class="share-footer">
+                <button id="shareSettings" class="link-button" type="button">Agents and production access…</button>
                 <button id="statusAction" class="link-button" type="button">Status and troubleshooting…</button>
-                <button id="shareToggle" class="share-toggle" type="button">Start sharing</button>
               </div>
             </div>
           </div>

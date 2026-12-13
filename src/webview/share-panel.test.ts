@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { Element, viewer } from '../test/webview-harness';
+import { viewer } from '../test/webview-harness';
 
 const snapshot = {
   type: 'snapshot',
@@ -62,7 +62,7 @@ test('Ask agent opens its panel while sharing or not, and says whether an agent 
 
   receive({ ...snapshot, agentSharing: sharing, agentAsk: { sharedAt: Date.now() - 4 * 60_000, read: true } });
   assert.equal(get('shareAgent').textContent, 'Shared', 'read a while ago is not unread');
-  assert.equal(get('shareAsk').children.length, 4, 'the workflows alone');
+  assert.equal(get('shareAsk').children.length, 3, 'the workflows alone');
 
   receive({ ...snapshot, agentSharing: { active: false, revision: 2, sources: [] } });
   assert.equal(get('shareAgent').textContent, 'Ask agent');
@@ -75,11 +75,14 @@ test('the workflows hand the search to an agent, sharing the chosen scope first'
   receive({ ...snapshot, agentSharing: { active: false, revision: 1, sources: [] } });
   const items = get('shareAsk').children;
   assert.deepEqual(
-    items.map((item) => item.children[0].textContent),
-    ['Fix errors in view', 'Verify my last change', 'Why is this slow?', 'Reproduce production error'],
+    items.map((item) => item.textContent),
+    ['Fix errors in view', 'Verify my last change', 'Why is this slow?'],
+    'no Reproduce production error without a connection agents may fetch from',
   );
-  assert.equal(items[3].disabled, true);
-  assert.equal(items[3].children[1].textContent, 'Needs a connection you allowed agents to fetch from');
+  assert.equal(
+    items[0].title,
+    'Group the errors in view and find the likeliest cause. Shares what is chosen under Sharing first.',
+  );
   get('search').value = ' level:error ';
   items[0].listeners.get('click')!();
   assert.deepEqual(plain(messages.at(-1)), { type: 'askAgent', workflow: 'triage', query: 'level:error' });
@@ -93,7 +96,9 @@ test('the workflows hand the search to an agent, sharing the chosen scope first'
     agentSharing: { active: false, revision: 1, sources: [] },
     connections: [{ id: 'dd', label: 'Datadog', type: 'datadog', mapped: true, agents: true }],
   });
-  assert.equal(get('shareAsk').children[3].disabled, false, 'a connection agents may fetch from');
+  assert.equal(get('shareAsk').children[3].textContent, 'Reproduce production error', 'once agents may fetch');
+  receive({ ...snapshot, agentSharing: sharing });
+  assert.equal(get('shareAsk').children[0].title, 'Group the errors in view and find the likeliest cause');
 });
 
 test('the fix banner follows the newest fix, with Send back once it is still failing', () => {
@@ -119,7 +124,7 @@ test('the fix banner follows the newest fix, with Send back once it is still fai
   assert.equal(banner.hidden, true, 'gone once dismissed');
 });
 
-test('the Share panel sets what agents read, connects an agent, and allows a connection', () => {
+test('the Share panel sets what agents read, starts and stops sharing, and links to the agents', () => {
   const { get, messages, receive } = viewer();
   const base = {
     type: 'snapshot',
@@ -161,24 +166,7 @@ test('the Share panel sets what agents read, connects an agent, and allows a con
   assert.equal(get('sharePanel').hidden, false);
   assert.equal(get('shareState').textContent, 'Off');
   assert.equal(get('shareToggle').textContent, 'Start sharing');
-  const agents = get('shareAgentList').children;
-  const text = (row: Element) =>
-    row.children.map((child) => child.textContent || child.children.map((part) => part.textContent).join(' | '));
-  assert.deepEqual(text(agents[0]), ['GitHub Copilot | Built in · reads shared logs from agent chat', 'Ready']);
-  assert.deepEqual(
-    text(agents[1]),
-    ['Claude Code | Set up · reads what you share', 'Connected'],
-    'Connected, not Reading, while nothing is shared',
-  );
-  assert.deepEqual(text(agents[2]), ['Codex | Not set up in this editor yet', 'Connect…']);
-  agents[2].children[1].listeners.get('click')!();
-  assert.deepEqual(plain(messages.at(-1)), { type: 'connectAgent', agent: 'codex' });
-
-  assert.equal(get('shareProduction').hidden, false);
-  const allow = get('shareConnectionList').children[0].children[1];
-  assert.equal(allow.textContent, 'Allowed');
-  allow.listeners.get('click')!();
-  assert.deepEqual(plain(messages.at(-1)), { type: 'connectionAgents', connectionId: 'dd', enabled: false });
+  assert.equal(get('shareRunsHint').hidden, true);
 
   get('shareToggle').listeners.get('click')!();
   assert.deepEqual(plain(messages.at(-1)), { type: 'shareWithAgent' });
@@ -203,20 +191,16 @@ test('the Share panel sets what agents read, connects an agent, and allows a con
     },
     agentSetup: { external: false, copilot: false, connected: [] },
   });
-  assert.equal(get('shareState').textContent, 'On · 2 runs');
+  assert.equal(get('shareState').textContent, 'On');
   assert.equal(get('shareToggle').textContent, 'Stop sharing');
   assert.equal(get('shareScopeRuns').checked, true);
-  assert.deepEqual(text(get('shareAgentList').children[0]), [
-    'GitHub Copilot | Install GitHub Copilot Chat to use it',
-    'Not installed',
-  ]);
-  assert.deepEqual(text(get('shareAgentList').children[1]), [
-    'Claude Code | Turn on logline.externalAgents to connect it',
-    'Off',
-  ]);
-  assert.equal(get('shareProduction').hidden, true, 'nothing to allow without a connection');
+  assert.equal(get('shareRunsHint').hidden, false);
+  assert.equal(get('shareRunsHint').textContent, '2 runs shared; later commands stay private');
   get('shareToggle').listeners.get('click')!();
   assert.deepEqual(plain(messages.at(-1)), { type: 'stopSharing' });
   get('statusAction').listeners.get('click')!();
   assert.deepEqual(plain(messages.at(-1)), { type: 'showStatus' });
+  get('sharePanel').hidden = false;
+  get('shareSettings').listeners.get('click')!();
+  assert.equal(get('sharePanel').hidden, true, 'Agents and production access closes the panel');
 });

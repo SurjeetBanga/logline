@@ -12,6 +12,7 @@ import type { ViewName } from '../views';
 import { createAiCalls } from './ai-calls';
 import {
   AI_SECTIONS,
+  connectionRows,
   defaultSection,
   fixCards,
   readLine,
@@ -26,7 +27,7 @@ const SESSIONS_MS = 5000;
 
 const SECTIONS: Record<AiSection, [label: string, icon: string, status: string]> = {
   fixes: ['Fixes', 'fix', 'Errors handed to an agent, newest first, and where each fix stands'],
-  sharing: ['Sharing', 'share', 'What agents can read, and which agents read it'],
+  sharing: ['Sharing', 'share', 'What agents can read, which agents read it, and where they may fetch from'],
   sessions: ['Agent sessions', 'agent', 'Claude Code, Codex, and Copilot sessions in this workspace'],
   calls: ['LLM calls', 'chat', ''],
 };
@@ -147,8 +148,16 @@ export function createAiTab(
   function basis(name: AiSection, now: number): unknown {
     if (name === 'sessions') return [sessions, Math.floor(now / 30_000)];
     if (name === 'fixes') return data?.agentAsk?.fixes;
-    const { agentSharing, agentSetup, agentClients, agentAsk } = data ?? {};
-    return [agentSharing, agentSetup, agentClients, agentAsk?.sharedAt, agentAsk?.readers, Math.floor(now / 30_000)];
+    const { agentSharing, agentSetup, agentClients, agentAsk, connections } = data ?? {};
+    return [
+      agentSharing,
+      agentSetup,
+      agentClients,
+      agentAsk?.sharedAt,
+      agentAsk?.readers,
+      connections?.map((item) => [item.id, item.label, item.mapped, item.agents]),
+      Math.floor(now / 30_000),
+    ];
   }
 
   /** Draws the shown section, only when what it shows changed, so focus and scroll stay put. */
@@ -194,7 +203,12 @@ export function createAiTab(
         (name) => `Connect ${name}`,
       ),
     );
-    return [...sharingSummary(data ?? ({} as AiData)), create('h4', 'ai-heading', 'Agents'), agents];
+    return [
+      ...sharingSummary(data ?? ({} as AiData)),
+      create('h4', 'ai-heading', 'Agents'),
+      agents,
+      ...connectionRows(data?.connections ?? []),
+    ];
   }
 
   function act(target: HTMLElement | null, event: Event): void {
@@ -209,6 +223,8 @@ export function createAiTab(
       panel.openShare();
     } else if (name === 'share') api.postMessage({ type: 'shareWithAgent' });
     else if (name === 'stop') api.postMessage({ type: 'stopSharing' });
+    else if (name === 'allow')
+      api.postMessage({ type: 'connectionAgents', connectionId: value, enabled: button!.ariaPressed !== 'true' });
     else if (name === 'sessionsOn') api.postMessage({ type: 'showAgentSessions' });
     else if (name === 'session') {
       const session = sessions?.sessions.find((item) => item.id === value);
@@ -227,22 +243,23 @@ export function createAiTab(
 
   return {
     aiCalls,
-    /** Opens the tab on its section, loading what it shows. */
-    show(): void {
+    /** Opens the tab on the section given, or else on its own choice, loading what it shows. */
+    show(name?: AiSection): void {
       loadSessions(true);
       current = undefined;
       current = section();
       signature = '';
       panel.views.show('aiCalls');
       render();
+      if (name) choose(name);
     },
     hide(): void {
       aiCalls.hide();
     },
     /** The snapshot: fixes, sharing, and the count of LLM calls, which keep the shown section current. */
     update(snapshot: Snapshot): void {
-      const { agentSharing, agentSetup, agentClients, agentAsk } = snapshot;
-      data = { agentSharing, agentSetup, agentClients, agentAsk };
+      const { agentSharing, agentSetup, agentClients, agentAsk, connections } = snapshot;
+      data = { agentSharing, agentSetup, agentClients, agentAsk, connections };
       calls = snapshot.aiCalls?.calls ?? 0;
       aiCalls.update(snapshot.aiCalls);
       if (shown()) render();

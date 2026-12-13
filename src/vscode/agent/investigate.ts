@@ -413,7 +413,7 @@ export class Investigator implements vscode.Disposable {
     const allowed = (status.connections ?? []).filter((connection) => connection.agents).map((item) => item.label);
     if (workflow === 'reproduce-prod' && !allowed.length) {
       void vscode.window.showInformationMessage(
-        'Logline: Allow agents to fetch from a connection first, under Production access in Ask agent.',
+        'Logline: Allow agents to fetch from a connection first, under Production access in the AI tab’s Sharing.',
       );
       return undefined;
     }
