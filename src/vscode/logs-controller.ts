@@ -7,7 +7,8 @@ import { localUrls } from '../core/browser-events';
 import { SHELL_INTEGRATION_DOCS } from '../core/shell-integration';
 import { MetricStore, type MetricSeriesView } from '../core/otel/metrics';
 import type { TelemetryFinding } from '../core/telemetry-findings';
-import { SpanStore, type SpanDetail, type TraceSummary, type TraceView } from '../core/otel/traces';
+import { SpanStore, type SpanDetail, type TraceView } from '../core/otel/traces';
+import type { RequestList } from '../core/request-list';
 import { OtelIntegration } from './otel-integration';
 import { TelemetryViews } from './telemetry-views';
 import { BrowserCapture } from '../capture/browser-capture';
@@ -475,9 +476,8 @@ export class LogsController {
         toggleTerminalCapture: async (enabled) => void (await this.toggleTerminalCapture(enabled)),
         detailLinks: (event) => this.detailLinks(event),
         openLogSite: (id) => this.openLogSite(id),
-        traceView: (traceId) => this.traceView(traceId),
-        traceList: () => this.traceList(),
-        traceTotal: () => this.traceTotal(),
+        traceView: (traceId, by) => this.traceView(traceId, by),
+        requestList: (operation) => this.telemetry.requestList(operation),
         metricList: () => this.metricList(),
         aiCallList: () => this.aiCallList(),
         aiCallDetail: (traceId, spanId) => this.aiCallDetail(traceId, spanId),
@@ -625,14 +625,11 @@ export class LogsController {
   toggleOtlp(enabled: boolean): Promise<void> {
     return this.otel.toggle(enabled);
   }
-  traceView(traceId: string): TraceView {
-    return this.telemetry.traceView(traceId);
+  traceView(traceId: string, by?: 'requestId'): TraceView {
+    return this.telemetry.traceView(traceId, by);
   }
-  traceList(): TraceSummary[] {
-    return this.telemetry.traceList();
-  }
-  traceTotal(): number {
-    return this.telemetry.traceTotal();
+  requestList(operation?: string): RequestList {
+    return this.telemetry.requestList(operation);
   }
   telemetryFindings(): { findings: TelemetryFinding[]; version: number } {
     return this.telemetry.telemetryFindings();

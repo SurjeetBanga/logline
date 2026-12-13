@@ -111,11 +111,11 @@ test('an opened rail fits, sliding over a narrow view rather than squeezing it',
     await sources.click();
   }
   expect(await view()).toBe(before);
-  await page.getByRole('tab', { name: 'Traces' }).click();
+  await page.getByRole('tab', { name: 'Requests' }).click();
   await panel.post(traces);
   await page.getByRole('button', { name: /^(Collapse|Expand) filters$/ }).click();
-  await panel.fits('Traces filters toggled');
-  if (width < 520) expect(await view(), 'the opened filters squeeze the traces').toBeGreaterThanOrEqual(width - 40);
+  await panel.fits('Requests filters toggled');
+  if (width < 520) expect(await view(), 'the opened filters squeeze the requests').toBeGreaterThanOrEqual(width - 40);
 });
 
 test('the Connection form fits, opened again and used, without scrolling the page', async ({ openPanel }) => {
@@ -380,11 +380,14 @@ test('the About dialog fits', async ({ openPanel }) => {
 test('a trace open in the inspector fits', async ({ openPanel }) => {
   const panel = await openPanel();
   const { page } = panel;
-  await page.getByRole('tab', { name: 'Traces' }).click();
+  await page.getByRole('tab', { name: 'Requests' }).click();
   await panel.post(traces);
-  await firstRow(page, 'Recent traces').click();
+  await firstRow(page, 'Recent requests').click();
   await panel.post(traceDetail);
-  await expect(page.getByRole('complementary', { name: 'Trace f1' }), 'the inspector opens for a trace').toBeVisible();
+  await expect(
+    page.getByRole('complementary', { name: 'POST /checkout · f1' }),
+    'the inspector opens for a trace',
+  ).toBeVisible();
   await expect(page.locator('#traceView')).toBeVisible();
   await panel.fits('a trace open in the inspector');
   await page.getByRole('button', { name: 'Close details' }).click();
@@ -546,9 +549,9 @@ test('a section expanded with Show more fits, scrolls inside itself, and stays e
 test('a trace with a span’s details open fits', async ({ openPanel }) => {
   const panel = await openPanel();
   const { page } = panel;
-  await page.getByRole('tab', { name: 'Traces' }).click();
+  await page.getByRole('tab', { name: 'Requests' }).click();
   await panel.post(traces);
-  await firstRow(page, 'Recent traces').click();
+  await firstRow(page, 'Recent requests').click();
   await panel.post(traceDetail);
   // The waterfall narrows with the inspector: it never scrolls sideways, with a span open or not.
   const overflow = () =>

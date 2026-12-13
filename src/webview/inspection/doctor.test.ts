@@ -300,7 +300,7 @@ test('an OpenTelemetry convention finding names its service and opens a trace th
   get('doctorView').listeners.get('click')!({
     target: { closest: (wanted: string) => (wanted === '[data-doctor-action]' ? trace : undefined) },
   });
-  assert.equal(app.views.active(), 'traces', 'the trace opens in the Traces tab');
+  assert.equal(app.views.active(), 'traces', 'the trace opens in the Requests tab');
   assert.equal(dom.body.dataset.inspector, 'trace');
   assert.equal(get('inspectorTitle').textContent, 'Trace abc123');
   assert.deepEqual(JSON.parse(JSON.stringify(messages.at(-1))), { type: 'trace', traceId: 'abc123' });

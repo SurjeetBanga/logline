@@ -36,6 +36,12 @@ test('Suggest a feature and Vote on what’s next are a dialog in the panel that
   get('feedbackArea').value = 'Search';
   get('feedbackText').value = `Group errors by route, my token ${token}`;
   get('feedbackText').listeners.get('input')!();
+  const text = `Group errors by route, my token ${token}`;
+  assert.deepEqual(messages.at(-1), { type: 'feedbackPreview', text }, 'the editor scrubs it');
+  assert.equal(get('feedbackPreview').hidden, true);
+  receive({ type: 'feedbackPreview', text: 'an older draft', sent: 'an older draft [REDACTED]' });
+  assert.equal(get('feedbackPreview').hidden, true, 'a reply to an older draft is ignored');
+  receive({ type: 'feedbackPreview', text, sent: 'Group errors by route, my token [REDACTED]' });
   assert.equal(get('feedbackPreview').hidden, false);
   assert.equal(get('feedbackPreview').textContent, 'Sent as: Group errors by route, my token [REDACTED]');
   assert.equal(get('feedbackSend').disabled, false);

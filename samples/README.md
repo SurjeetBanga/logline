@@ -20,7 +20,7 @@ A small Node.js app with no dependencies. It writes JSON logs like pino and, whi
 
 Then try:
 
-- **Traces** shows each checkout request; every seventh order is declined, so its trace is marked as failed. Its waterfall shows where the time went.
+- **Requests** shows each checkout request; every seventh order is declined, so its trace is marked as failed. Its waterfall shows where the time went.
 - **Metrics** shows orders per second by outcome and the p95 checkout duration.
 - **AI calls** totals the assistant's model calls, tokens, cache share, and p95 latency. Choose a call to read its conversation, with the `lookup_order` tool call and its result; every third reply runs into its token limit and is marked. In a declined order's trace, the agent run's chip opens it.
 - In a git repository, edit a log statement such as `payment failed for order` and run again: search `changed:true` to see only the logs from your edit.

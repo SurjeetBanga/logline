@@ -209,7 +209,7 @@ test('the inspector links the event to its log statement and the trace', () => {
   click(site, '.log-site-button');
   assert.deepEqual(JSON.parse(JSON.stringify(messages.at(-1))), { type: 'openLogSite', id: 42 });
   click(trace, '.trace-button');
-  assert.equal(app.views.active(), 'traces', 'the trace opens in the Traces tab');
+  assert.equal(app.views.active(), 'traces', 'the trace opens in the Requests tab');
   assert.equal(dom.body.dataset.inspector, 'trace', 'the trace replaces the event in the inspector');
   assert.equal(app.state.selected, undefined, 'the event is no longer selected');
   assert.deepEqual(JSON.parse(JSON.stringify(messages.at(-1))), { type: 'trace', traceId: 'abc123' });

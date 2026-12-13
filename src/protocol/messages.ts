@@ -13,7 +13,8 @@ import type { LogEvent } from '../core/types';
 import type { SavedSearch } from '../storage/saved-searches';
 import type { AgentShareStatus } from '../core/agents/agent-types';
 import type { MetricSeriesView } from '../core/otel/metrics';
-import type { SpanDetail, TraceSummary, TraceView } from '../core/otel/traces';
+import type { SpanDetail, TraceView } from '../core/otel/traces';
+import type { RequestList } from '../core/request-list';
 import type { ReceiverStatus } from '../capture/otlp-receiver';
 import type { RemoteRunInfo } from '../capture/remote-source';
 import { RANGE_CHOICES, type ConnectionType } from '../core/connections/connections';
@@ -105,8 +106,8 @@ export type ViewRequest =
   | { type: 'aboutAction'; action: AboutAction }
   | { type: 'emptyAction'; action: EmptyAction }
   | ({ type: 'breakOnQuery' } & Filter)
-  | { type: 'trace'; traceId: string }
-  | { type: 'traces' }
+  | { type: 'trace'; traceId: string; by?: 'requestId' }
+  | { type: 'traces'; operation?: string }
   | { type: 'metrics' }
   | { type: 'aiCalls' }
   | { type: 'aiCall' | 'copyAiCall'; traceId: string; spanId: string }
@@ -162,7 +163,8 @@ export type ViewRequest =
   /** Suggest a feature or vote on what's next, from the More actions menu. */
   | { type: 'suggestFeature' | 'voteOnNext' }
   /** What the feedback form submitted. */
-  | ({ type: 'feedbackSend' } & FeedbackRequest);
+  | ({ type: 'feedbackSend' } & FeedbackRequest)
+  | { type: 'feedbackPreview'; text: string };
 
 export type { CompareRequest, CompareSample, CompareView } from './compare-messages';
 
@@ -359,6 +361,7 @@ export interface GuideStatus {
 export type HostMessage =
   | Snapshot
   | ({ type: 'feedbackResult' } & FeedbackResult)
+  | { type: 'feedbackPreview'; text: string; sent: string }
   | { type: 'snapshotError'; requestId?: number; message: string }
   | { type: 'update' | 'serversChanged' }
   | ({ type: 'guideStatus' } & GuideStatus)
@@ -384,12 +387,8 @@ export type HostMessage =
       spanId?: string;
       message: string;
     }
-  | { type: 'trace'; trace: TraceView }
-  | {
-      type: 'traces';
-      traces: TraceSummary[];
-      /** Every trace there is to list, when `traces` is the newest of them. */ total?: number;
-    }
+  | { type: 'trace'; trace: TraceView; by?: 'requestId' }
+  | ({ type: 'traces'; operation?: string } & RequestList)
   | { type: 'span'; traceId: string; spanId: string; detail?: SpanDetail }
   | { type: 'aiCalls'; aiCalls: GenAiSummary }
   | { type: 'aiCall'; traceId: string; spanId: string; detail?: GenAiCallDetail }
@@ -423,8 +422,7 @@ export type HostMessage =
       local: string[];
       error?: string;
     };
-// Sharing status is also included in snapshots so the webview can render a
-// durable indicator after a notification-driven refresh.
+// Snapshots also carry sharing status, so the webview keeps its indicator after a notification-driven refresh.
 
 /** How many more rows of each long section to list, each a count no larger than its cap. */
 function analysisMore(value: unknown): AnalysisLimits | undefined {
@@ -557,12 +555,17 @@ export function parseViewRequest(value: unknown): ViewRequest | undefined {
     }
     case 'breakOnQuery':
       return { type: msg.type, query: filter.query, levels: filter.levels };
-    case 'traces':
+    case 'traces': {
+      const operation = string('operation')?.slice(0, 512);
+      return { type: msg.type, ...(operation ? { operation } : {}) };
+    }
     case 'metrics':
       return { type: msg.type };
     case 'trace': {
       const traceId = string('traceId');
-      return traceId && /^[A-Za-z0-9_-]{1,128}$/.test(traceId) ? { type: msg.type, traceId } : undefined;
+      const by = msg.by === 'requestId' ? ('requestId' as const) : undefined;
+      const valid = by ? /^[\w.:@/+=-]{1,128}$/ : /^[A-Za-z0-9_-]{1,128}$/;
+      return traceId && valid.test(traceId) ? { type: msg.type, traceId, ...(by ? { by } : {}) } : undefined;
     }
     case 'aiCalls':
       return { type: msg.type };
@@ -756,6 +759,8 @@ export function parseViewRequest(value: unknown): ViewRequest | undefined {
     case 'suggestFeature':
     case 'voteOnNext':
       return { type: msg.type };
+    case 'feedbackPreview':
+      return { type: msg.type, text: string('text')?.slice(0, FEEDBACK_TEXT_LIMIT * 2) ?? '' };
     case 'feedbackSend': {
       const github = msg.github === true;
       if (msg.mode === 'suggest') {

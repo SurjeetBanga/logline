@@ -29,7 +29,7 @@ test('traces, metrics, and telemetry findings read the window stores, and findin
   const traceId = '4bf92f3577b34da6a3ce929d0e0e4736';
   controller.store.add({ level: 'info', id: 1, serverId: 'api', message: 'GET /orders', fields: { traceId } });
   assert.deepEqual(
-    controller.traceList().map((trace) => trace.traceId),
+    controller.requestList().requests.map((request) => request.traceId),
     [traceId],
   );
   assert.equal(controller.traceView(traceId.toUpperCase()).traceId, traceId);
@@ -52,29 +52,59 @@ const spanOf = (spanId: string, extra: Record<string, unknown> = {}) => ({
   ...extra,
 });
 
-test('the trace list is answered from the last answer until a span or a log arrives', async (t) => {
+test('the request list is answered from the last answer until a span or a log arrives', async (t) => {
   const controller = setup(t);
   const traceId = '4bf92f3577b34da6a3ce929d0e0e4736';
-  const first = controller.traceList();
-  assert.equal(controller.traceList(), first, 'nothing new, the same list');
+  const first = controller.requestList();
+  assert.equal(controller.requestList(), first, 'nothing new, the same list');
   controller.spans.add(spanOf('1111111111111111'));
-  const withSpan = controller.traceList();
+  const withSpan = controller.requestList();
   assert.notEqual(withSpan, first);
   assert.deepEqual(
-    withSpan.map((trace) => [trace.traceId, trace.spans]),
+    withSpan.requests.map((request) => [request.traceId, request.spans]),
     [[traceId, 1]],
   );
-  assert.equal(controller.traceList(), withSpan);
+  assert.equal(controller.requestList(), withSpan);
   controller.ingestion.accept(`{"msg":"handled","trace_id":"${traceId}"}`, 'stdout', {
     serverId: 'web',
     server: 'web',
     sessionId: 'r',
   });
-  const withLog = controller.traceList();
+  const withLog = controller.requestList();
   assert.notEqual(withLog, withSpan, 'a log is new too');
-  assert.equal(withLog[0].logs, 1);
+  assert.equal(withLog.requests[0].logs, 1);
   controller.clear();
-  assert.deepEqual(controller.traceList(), [], 'clearing makes a new list');
+  assert.deepEqual(controller.requestList().requests, [], 'clearing makes a new list');
+});
+
+test('requests come from plain logs, by operation, and a request id opens its logs as a timeline', async (t) => {
+  const controller = setup(t);
+  const accept = (line: string) =>
+    controller.ingestion.accept(line, 'stdout', { serverId: 'web', server: 'web', sessionId: 'r' });
+  accept('{"msg":"POST /checkout started","requestId":"req_7c1a"}');
+  accept('{"msg":"Authorizing card","requestId":"req_7c1a"}');
+  accept('{"msg":"POST /checkout completed","requestId":"req_7c1a","statusCode":200,"durationMs":182}');
+  accept('GET /orders/12 200 4 ms');
+  const list = controller.requestList();
+  assert.deepEqual(
+    list.operations.map((stat) => [stat.operation, stat.count]),
+    [
+      ['POST /checkout', 1],
+      ['GET /orders/*', 1],
+    ],
+  );
+  const checkout = controller.requestList('POST /checkout');
+  assert.deepEqual(
+    checkout.requests.map((request) => [request.requestId, request.status, request.durationMs, request.logs]),
+    [['req_7c1a', 200, 182, 3]],
+  );
+  const timeline = controller.traceView('req_7c1a', 'requestId');
+  assert.equal(timeline.traceId, 'req_7c1a');
+  assert.deepEqual(
+    timeline.logs.map((log) => log.message),
+    ['POST /checkout started', 'Authorizing card', 'POST /checkout completed'],
+  );
+  assert.equal(timeline.spans.length, 0);
 });
 
 test('span rows shown in Logs do not use up the logs a trace or the trace list reads', async (t) => {
@@ -99,14 +129,15 @@ test('span rows shown in Logs do not use up the logs a trace or the trace list r
     'every log is read, and no span row stands in for one',
   );
   assert.equal(view.logsLimited, undefined);
+  const { requests } = controller.requestList();
   assert.ok(
-    controller.traceList().some((trace) => trace.traceId === logOnly),
+    requests.some((request) => request.traceId === logOnly),
     'a trace known from its logs is still listed',
   );
-  assert.equal(controller.traceList().find((trace) => trace.traceId === traceId)?.logs, 5);
+  assert.equal(requests.find((request) => request.traceId === traceId)?.logs, 5);
 });
 
-test('the trace list reads traces from more than a thousand logs, and counts those past the newest 200', async (t) => {
+test('the request list reads traces from more than a thousand logs, and counts those past the newest 200', async (t) => {
   const controller = setup(t);
   // Oldest first: the first trace is known only from a log 1,500 lines back.
   for (let index = 0; index < 1500; index++)
@@ -115,8 +146,9 @@ test('the trace list reads traces from more than a thousand logs, and counts tho
       'stdout',
       { serverId: 'web', server: 'web', sessionId: 'r' },
     );
-  assert.equal(controller.traceList().length, 200, 'the list holds the newest');
-  assert.equal(controller.traceTotal(), 1500, 'and every trace is counted, the oldest log included');
+  const list = controller.requestList();
+  assert.equal(list.requests.length, 200, 'the list holds the newest');
+  assert.equal(list.total, 1500, 'and every trace is counted, the oldest log included');
 });
 
 test('a trace with no retained spans still shows its span rows', async (t) => {

@@ -462,6 +462,22 @@ export function numberReader(fields: readonly string[]): (event: LogEvent) => nu
   };
 }
 
+/** Like `numberReader`, for a field whose value is an id: the first non-empty value, as text. */
+export function textReader(field: string): (event: LogEvent) => string | undefined {
+  const names = [field, ...(groupFor(field) ?? []).filter((name) => name !== field)];
+  return (event) => {
+    const values = event.fields;
+    if (!values) return undefined;
+    for (const name of names) {
+      if (!Object.hasOwn(values, name)) continue;
+      const value = values[name];
+      if ((typeof value === 'string' && value) || typeof value === 'number') return String(value);
+    }
+    const tag = values.tags === undefined ? undefined : tagValue(event, field);
+    return tag || undefined;
+  };
+}
+
 export function getField(event: LogEvent, field: string): FieldValue {
   const direct = readField(event, field);
   if (direct !== undefined) return direct;

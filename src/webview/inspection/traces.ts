@@ -1,4 +1,5 @@
-import type { TraceSummary } from '../../core/otel/traces';
+import type { RequestEntry, RequestList } from '../../core/request-list';
+import { operationCells, operationHead, sortOperations, type OperationSort } from '../analysis/operations';
 import type { Elements } from '../dom';
 import { create, cell } from '../dom';
 import type { EventScope } from '../event-scope';
@@ -11,16 +12,42 @@ import { formatDuration } from './trace';
 const SLOW_MS = 1000;
 const REFRESH_MS = 5000;
 
+/** What names a request in the list and in the inspector: its trace, its request id, or its log. */
+export function requestKey(request: RequestEntry): string {
+  return request.traceId ?? (request.requestId ? `request:${request.requestId}` : `event:${request.eventId}`);
+}
+
+const failed = (request: RequestEntry) => request.errors > 0 || (request.status ?? 0) >= 500;
+const slow = (request: RequestEntry) => (request.durationMs ?? 0) >= SLOW_MS;
+const plural = (count: number, word: string) => `${count.toLocaleString()} ${word}${count === 1 ? '' : 's'}`;
+
+/** Focuses the element of `selector` whose `data-<key>` is `value`, after a redraw replaced the one with focus. */
+function refocus(container: HTMLElement, selector: string, key: string, value: string | undefined) {
+  if (value !== undefined)
+    [...container.querySelectorAll<HTMLElement>(selector)].find((element) => element.dataset[key] === value)?.focus();
+}
+
+/** What a redraw of `container` should focus again: the `data-<key>` of the `selector` element holding focus. */
+function focused(container: HTMLElement, selector: string, key: string): string | undefined {
+  const element = (document.activeElement as HTMLElement | null)?.closest?.<HTMLElement>(selector);
+  return element && container.contains(element) ? element.dataset[key] : undefined;
+}
+
 /**
- * The Traces tab: recent requests across services, from OpenTelemetry
- * spans and from logs that carry a trace id. Choosing one opens its waterfall.
+ * The Requests tab: the operations an app served, such as `GET /orders/*`, with their latency and errors, and
+ * below them the newest requests of the operation chosen, or of every operation. Requests come from logs that
+ * name a method and path, share a request id, or carry a trace id, and from OpenTelemetry spans. Choosing one
+ * opens its waterfall, or its log timeline when it has no spans, in the inspector beside the list.
  */
 export function createTraceList(
   elements: Elements,
   api: WebviewApi,
   scope: EventScope,
   actions: {
-    showTrace(traceId: string): void;
+    showTrace(traceId: string, name?: string): void;
+    showRequest(requestId: string, name?: string): void;
+    /** Shows the logs around one, for a request with neither id. */
+    showContext(id: number): void;
     formatTime(ms: number): string;
     startReceiver(): void;
     receiver(): { running: boolean; endpoint?: string };
@@ -31,7 +58,10 @@ export function createTraceList(
     rail?(title: string, items: TabRailItem[]): void;
   },
 ) {
-  let traces: TraceSummary[] = [];
+  let list: RequestList = { operations: [], operationTotal: 0, requests: [], total: 0, withSpans: 0 };
+  /** The operation whose requests are listed; none lists every request. */
+  let operation: string | undefined;
+  let sort: OperationSort = ['share', true];
   // Services left out of the list; new services show by default.
   const hidden = new Set<string>();
   let errorsOnly = false;
@@ -40,31 +70,16 @@ export function createTraceList(
   /** What the retained spans and logs were when the host last described them; a change means the list is behind. */
   let basis: string | undefined;
   let pending = false;
-  let failed = false;
-  /** Whether the rows on screen were drawn from `traces`. */
+  let failedLoad = false;
+  /** Whether what is on screen was drawn from `list`. */
   let drawn = false;
   let loadedAt = -Infinity;
   let refresh: ReturnType<typeof setTimeout> | undefined;
-  /** Every trace the host had to list; more than the list holds means it is the newest of them. */
-  let total = 0;
 
   function load() {
-    if (pending) return;
     pending = true;
     loadedAt = Date.now();
-    api.postMessage({ type: 'traces' });
-  }
-
-  // Spans arrive in bursts, so a shown list refreshes at most once per interval.
-  function refreshSoon() {
-    if (refresh) return;
-    refresh = setTimeout(
-      () => {
-        refresh = undefined;
-        if (actions.visible()) load();
-      },
-      Math.max(0, loadedAt + REFRESH_MS - Date.now()),
-    );
+    api.postMessage({ type: 'traces', ...(operation ? { operation } : {}) });
   }
 
   function show() {
@@ -72,6 +87,17 @@ export function createTraceList(
     elements.tracesStatus.textContent = 'Loading…';
     elements.tracesRows.replaceChildren();
     actions.reveal();
+    load();
+  }
+
+  /** Shows an operation's requests, as Analyze's Requests button does; none shows every request. */
+  function select(next: string | undefined) {
+    operation = next;
+    if (!actions.visible()) return show();
+    drawn = false;
+    renderOperations();
+    elements.tracesRows.replaceChildren();
+    elements.requestsTitle.textContent = title();
     load();
   }
 
@@ -83,206 +109,255 @@ export function createTraceList(
 
   scope.track(hide);
 
-  /** Follows the retained spans and logs: a shown list loads again once they change. */
+  /** Follows the retained spans and logs: a shown list loads again, at most once per interval, once they change. */
   function update(next: string) {
     const changed = basis !== undefined && next !== basis;
     basis = next;
-    if (changed && actions.visible()) refreshSoon();
+    if (!changed || !actions.visible() || refresh) return;
+    refresh = setTimeout(
+      () => {
+        refresh = undefined;
+        if (actions.visible() && !pending) load();
+      },
+      Math.max(0, loadedAt + REFRESH_MS - Date.now()),
+    );
   }
 
-  /** The host could not list the traces: say so in place of a list that would never load. */
+  /** The host could not list the requests: say so in place of a list that would never load. */
   function fail(message: string) {
     pending = false;
-    failed = true;
-    if (actions.visible()) elements.tracesStatus.textContent = `Could not load traces: ${message}`;
+    failedLoad = true;
+    if (actions.visible()) elements.tracesStatus.textContent = `Could not load requests: ${message}`;
   }
 
-  scope.click(elements.tracesStartReceiver, () => actions.startReceiver());
+  scope.click(elements.tracesStartReceiver, actions.startReceiver);
+  scope.click(elements.requestsReceiver, actions.startReceiver);
+  scope.click(elements.requestsAll, () => select(undefined));
+  scope.click(elements.requestOperationTable, (event) => {
+    const chosen = (event.target as HTMLElement).closest<HTMLElement>('.op-row')?.dataset.operation;
+    if (chosen === undefined) return;
+    // The chosen operation again lists every request.
+    select(chosen === operation ? undefined : chosen);
+    refocus(elements.requestOperationTable, '.op-row', 'operation', chosen);
+  });
   scope.click(elements.tracesRows, (event) => {
-    const row = (event.target as HTMLElement).closest<HTMLElement>('[data-trace-id]');
-    if (!row?.dataset.traceId) return;
-    open(row.dataset.traceId);
+    const key = (event.target as HTMLElement).closest<HTMLElement>('[data-key]')?.dataset.key;
+    if (key) open(key);
   });
   scope.listen(elements.tracesRows, 'keydown', (event) => {
-    const key = (event as KeyboardEvent).key;
-    if (key !== 'Enter' && key !== ' ') return;
-    const row = (event.target as HTMLElement).closest<HTMLElement>('[data-trace-id]');
-    if (!row?.dataset.traceId) return;
+    const key = (event.target as HTMLElement).closest<HTMLElement>('[data-key]')?.dataset.key;
+    if (!key || ((event as KeyboardEvent).key !== 'Enter' && (event as KeyboardEvent).key !== ' ')) return;
     event.preventDefault();
-    open(row.dataset.traceId);
+    open(key);
   });
 
-  function open(traceId: string) {
-    mark(traceId);
-    actions.showTrace(traceId);
+  function open(key: string) {
+    const request = list.requests.find((candidate) => requestKey(candidate) === key);
+    if (!request) return;
+    const name = request.operation ?? request.name;
+    if (request.traceId) actions.showTrace(request.traceId, name);
+    else if (request.requestId) actions.showRequest(request.requestId, name);
+    // The logs around it open in their own dialog, not beside the list.
+    else if (request.eventId !== undefined) actions.showContext(request.eventId);
   }
 
-  /** Marks the trace whose waterfall is open, however it was opened; a list still loading marks it once it renders. */
-  function mark(traceId: string) {
-    opened = traceId;
+  /** Marks the request open in the inspector, however it was opened, or none once it closes. */
+  function mark(key?: string) {
+    opened = key;
     for (const row of elements.tracesRows.querySelectorAll<HTMLElement>('.traces-row'))
-      row.classList[row.dataset.traceId === traceId ? 'add' : 'remove']('selected');
+      row.classList.toggle('selected', row.dataset.key === key);
   }
 
-  /** The waterfall closed: no trace is marked in the list. */
-  function closed() {
-    opened = undefined;
-    for (const row of elements.tracesRows.querySelectorAll<HTMLElement>('.traces-row.selected'))
-      row.classList.remove('selected');
-  }
-
-  /** Services, with how many traces each is in, and the filters, for the rail. */
+  /** Services, with how many listed requests each is in, and the filters, for the rail. */
   function railItems(): TabRailItem[] {
     const counts = new Map<string, number>();
-    for (const trace of traces)
-      for (const service of trace.services) counts.set(service, (counts.get(service) ?? 0) + 1);
-    const toggle = (change: () => void) => () => {
-      change();
-      render();
-    };
+    for (const request of list.requests)
+      for (const service of request.services) counts.set(service, (counts.get(service) ?? 0) + 1);
+    const item = (key: string, label: string, count: number, checked: boolean, change: () => void): TabRailItem => ({
+      kind: 'item',
+      key,
+      label,
+      meta: count.toLocaleString(),
+      checked,
+      onSelect: () => {
+        change();
+        render();
+      },
+    });
     return [
       ...[...counts.entries()]
         .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
-        .map(([service, count]): TabRailItem => ({
-          kind: 'item',
-          key: `service:${service}`,
-          label: service,
-          meta: count.toLocaleString(),
+        .map(([service, count]) => ({
+          ...item(`service:${service}`, service, count, !hidden.has(service), () =>
+            hidden.has(service) ? hidden.delete(service) : hidden.add(service),
+          ),
           color: serviceColor(service),
-          checked: !hidden.has(service),
-          title: `${hidden.has(service) ? 'Show' : 'Hide'} traces through ${service}`,
-          onSelect: toggle(() => (hidden.has(service) ? hidden.delete(service) : hidden.add(service))),
         })),
       { kind: 'group', label: 'Show' },
-      {
-        kind: 'item',
-        key: 'errors',
-        label: 'Only traces with errors',
-        meta: traces.filter((trace) => trace.errors).length.toLocaleString(),
-        checked: errorsOnly,
-        onSelect: toggle(() => (errorsOnly = !errorsOnly)),
-      },
-      {
-        kind: 'item',
-        key: 'slow',
-        label: 'Slower than 1 s',
-        meta: traces.filter((trace) => trace.durationMs >= SLOW_MS).length.toLocaleString(),
-        checked: slowOnly,
-        onSelect: toggle(() => (slowOnly = !slowOnly)),
-      },
+      item('errors', 'Only requests with errors', list.requests.filter(failed).length, errorsOnly, () => {
+        errorsOnly = !errorsOnly;
+      }),
+      item('slow', 'Slower than 1 s', list.requests.filter(slow).length, slowOnly, () => {
+        slowOnly = !slowOnly;
+      }),
     ];
   }
 
   // The receiver can start or stop while the list is shown.
   function receiverChanged() {
-    if (actions.visible() && !failed) render();
+    if (actions.visible() && !failedLoad && drawn) render();
   }
 
-  function receive(list: TraceSummary[], count = list.length) {
+  function receive({ type: _type, operation: answered, ...next }: RequestList & { type?: string; operation?: string }) {
+    // An answer for an operation no longer chosen is followed by the one asked for since.
+    if (answered !== operation) return;
     pending = false;
     // Most refreshes find the list as it was; leaving the rows alone keeps focus and scroll steady.
-    const unchanged = !failed && drawn && count === total && JSON.stringify(list) === JSON.stringify(traces);
-    failed = false;
-    traces = list;
-    total = count;
+    const unchanged = !failedLoad && drawn && JSON.stringify(next) === JSON.stringify(list);
+    failedLoad = false;
+    list = next;
     if (actions.visible() && !unchanged) render();
+  }
+
+  const title = () => `Recent ${operation ? `${operation} ` : ''}requests`;
+
+  /** What the line above the tab says: what is listed, or what makes requests appear. */
+  function status(shown: number): string {
+    const { running, endpoint = 'http://127.0.0.1:4318' } = actions.receiver();
+    const listening = running && !list.withSpans ? `OpenTelemetry receiver listening on ${endpoint}` : '';
+    if (!list.operations.length && !list.total)
+      return `No requests yet. Requests appear from logs that name a method and path, such as GET /orders/1, or that have method and path fields, or a traceId or requestId.${listening && ` The ${listening}: run an app with OTEL_EXPORTER_OTLP_ENDPOINT=${endpoint} to add spans.`}`;
+    const requests = list.requests.length;
+    return [
+      plural(list.operationTotal, 'operation'),
+      list.total > requests
+        ? `Newest ${requests.toLocaleString()} of ${list.total.toLocaleString()} requests`
+        : plural(requests, 'request'),
+      `${list.requests.filter(failed).length.toLocaleString()} with errors`,
+      shown < requests && `${shown.toLocaleString()} shown`,
+      listening,
+      operation ? 'Choose a request to see its logs' : 'Choose an operation to see only its requests',
+    ]
+      .filter(Boolean)
+      .join(' · ');
   }
 
   function render() {
     drawn = true;
     actions.rail?.('Services', railItems());
-    const shown = traces.filter(
-      (trace) =>
-        (!errorsOnly || trace.errors) &&
-        (!slowOnly || trace.durationMs >= SLOW_MS) &&
-        // A trace through no listed service, such as one from logs alone, stays.
-        (!trace.services.length || trace.services.some((service) => !hidden.has(service))),
+    const shown = list.requests.filter(
+      (request) =>
+        (!errorsOnly || failed(request)) &&
+        (!slowOnly || slow(request)) &&
+        // A request through no listed service stays.
+        (!request.services.length || request.services.some((service) => !hidden.has(service))),
     );
-    const withSpans = traces.filter((trace) => trace.spans).length;
-    const receiver = actions.receiver();
-    // Offer to start the receiver only when it is not already running.
-    elements.tracesStartReceiver.hidden = receiver.running || withSpans > 0;
-    if (!traces.length) {
-      elements.tracesStatus.textContent = receiver.running
-        ? `No traces yet. The OpenTelemetry receiver is listening on ${receiver.endpoint ?? 'localhost'}: run an app with OTEL_EXPORTER_OTLP_ENDPOINT=${receiver.endpoint ?? 'http://127.0.0.1:4318'}, or log JSON with a traceId field.`
-        : 'No traces yet. Start the OpenTelemetry receiver and run an instrumented app, or log JSON with a traceId field.';
-      elements.tracesRows.replaceChildren();
-      return;
-    }
-    const failed = traces.filter((trace) => trace.errors).length;
-    elements.tracesStatus.textContent =
-      (total > traces.length
-        ? `Newest ${traces.length.toLocaleString()} of ${total.toLocaleString()} traces`
-        : `${traces.length.toLocaleString()} recent ${traces.length === 1 ? 'trace' : 'traces'}`) +
-      ` · ${failed.toLocaleString()} with errors` +
-      (withSpans < traces.length ? ` · ${(traces.length - withSpans).toLocaleString()} from logs only` : '') +
-      (shown.length < traces.length ? ` · ${shown.length.toLocaleString()} shown` : '') +
-      ' · Choose one to see its waterfall';
-    const longest = Math.max(1, ...shown.map((trace) => trace.durationMs));
+    const empty = !list.operations.length && !list.total;
+    const { running } = actions.receiver();
+    elements.tracesStatus.textContent = status(shown.length);
+    // Offer the receiver in an empty tab, and as a line under requests that have no spans to draw.
+    elements.tracesStartReceiver.hidden = !empty || running;
+    elements.requestsHint.hidden = empty || running || list.withSpans > 0;
+    elements.requestOperations.hidden = elements.requestRecent.hidden = empty;
+    renderOperations();
+    elements.requestsTitle.textContent = title();
+    elements.requestsAll.hidden = operation === undefined;
     // A refresh replaces the rows, so the one holding focus is found again afterwards.
-    const focused = (document.activeElement as HTMLElement | null)?.closest<HTMLElement>('.traces-row');
-    const focusedId = focused && elements.tracesRows.contains(focused) ? focused.dataset.traceId : undefined;
-    elements.tracesRows.replaceChildren(
-      ...shown.map((trace) => {
-        const row = create(
-          'tr',
-          `traces-row${trace.errors ? ' trace-error' : ''}${trace.traceId === opened ? ' selected' : ''}`,
-        );
-        row.dataset.traceId = trace.traceId;
-        row.tabIndex = 0;
-        row.setAttribute(
-          'aria-label',
-          `${trace.name}, ${formatDuration(trace.durationMs)}${trace.errors ? `, ${trace.errors} errors` : ''}`,
-        );
-        const name = cell('', 'trace-name');
-        // The operation is often long, such as a full request path: it wraps to two lines, and the tooltip has all of it.
-        const nameText = create('span', 'trace-name-text', `${trace.errors ? '⚠ ' : ''}${trace.name || trace.traceId}`);
-        name.append(nameText);
-        name.title = `${trace.name || trace.traceId}\nTrace ${trace.traceId}`;
-        // The service that starts the trace, and how many others it reaches; the title names them all.
-        const services = cell('', 'traces-services');
-        const [first, ...others] = trace.services;
-        if (first) {
-          const chip = create('span', 'service-chip');
-          const dot = create('span', 'service-dot');
-          dot.style.background = serviceColor(first);
-          chip.append(dot, document.createTextNode(first));
-          services.append(chip);
-          if (others.length) {
-            const more = create('span', 'traces-more-services', `+${others.length}`);
-            services.append(more);
-          }
-          services.title = trace.services.join(', ');
-        }
-        const duration = cell('', 'traces-duration');
-        // Flex layout goes inside the cell; a flex table cell stops lining up with its row.
-        const durationContent = create('div', 'traces-duration-content');
-        const track = create('div', 'trace-track');
-        const bar = create('div', 'trace-bar');
-        bar.style.left = '0';
-        bar.style.width = `${Math.max(1, (trace.durationMs / longest) * 100)}%`;
-        track.append(bar);
-        const label = create('span', 'traces-duration-label', formatDuration(trace.durationMs));
-        durationContent.append(track, label);
-        duration.append(durationContent);
-        const counts = [trace.spans ? `${trace.spans} spans` : '', trace.logs ? `${trace.logs} logs` : '']
-          .filter(Boolean)
-          .join(' · ');
-        row.append(
-          cell(trace.startMs === undefined ? '' : actions.formatTime(trace.startMs), 'time'),
-          name,
-          services,
-          duration,
-          cell(counts, 'traces-counts'),
-        );
-        return row;
-      }),
-    );
-    if (focusedId)
-      [...elements.tracesRows.querySelectorAll<HTMLElement>('.traces-row')]
-        .find((row) => row.dataset.traceId === focusedId)
-        ?.focus();
+    const focusedKey = focused(elements.tracesRows, '.traces-row', 'key');
+    const longest = Math.max(1, ...shown.map((request) => request.durationMs ?? 0));
+    elements.tracesRows.replaceChildren(...shown.map((request) => requestRow(request, longest)));
+    refocus(elements.tracesRows, '.traces-row', 'key', focusedKey);
   }
 
-  return { show, hide, update, fail, receive, receiverChanged, mark, closed };
+  function renderOperations() {
+    const table = elements.requestOperationTable;
+    const focusedName = focused(table, '.op-row', 'operation');
+    const head = operationHead(sort, (next) => {
+      sort = next;
+      renderOperations();
+      refocus(table, '.op-sort', 'sort', `operations|${next[0]}`);
+    });
+    table.replaceChildren(
+      head,
+      ...sortOperations(list.operations, sort).map((stat) => {
+        const item = create('div', 'group-item');
+        item.role = 'row';
+        const line = create('button', 'op-row op-grid');
+        line.dataset.operation = stat.operation;
+        line.ariaPressed = String(stat.operation === operation);
+        line.title = stat.operation;
+        line.append(...operationCells(stat));
+        const wrap = create('span');
+        wrap.role = 'cell';
+        wrap.append(line);
+        item.append(wrap);
+        return item;
+      }),
+    );
+    refocus(table, '.op-row', 'operation', focusedName);
+  }
+
+  function requestRow(request: RequestEntry, longest: number): HTMLTableRowElement {
+    const key = requestKey(request);
+    const error = failed(request);
+    const row = create('tr', `traces-row${error ? ' trace-error' : ''}${key === opened ? ' selected' : ''}`);
+    row.dataset.key = key;
+    row.tabIndex = 0;
+    const id = request.requestId ?? request.traceId;
+    const { status, durationMs } = request;
+    row.ariaLabel = [request.name, id, status, durationMs === undefined ? '' : formatDuration(durationMs)]
+      .filter(Boolean)
+      .join(', ');
+    const name = cell('', 'trace-name');
+    // The operation is often long, such as a full request path: it wraps to two lines, and the tooltip has all of it.
+    name.append(
+      create('span', 'trace-name-text', `${error ? '⚠ ' : ''}${operation ? (id ?? request.name) : request.name}`),
+    );
+    if (!operation && id) name.append(create('span', 'request-id', id));
+    name.title = id ? `${request.name}\n${id}` : request.name;
+    const counts = [request.spans && `${request.spans} spans`, request.logs && `${request.logs} logs`]
+      .filter(Boolean)
+      .join(' · ');
+    row.append(
+      cell(request.startMs === undefined ? '' : actions.formatTime(request.startMs), 'time'),
+      name,
+      cell(status ?? '', `request-status${status! >= 500 ? ' status-error' : status! >= 400 ? ' status-warning' : ''}`),
+      durationCell(durationMs, longest),
+      servicesCell(request.services),
+      cell(counts, 'traces-counts'),
+    );
+    return row;
+  }
+
+  return { show, select, hide, update, fail, receive, receiverChanged, mark, closed: () => mark() };
+}
+
+function durationCell(ms: number | undefined, longest: number): HTMLTableCellElement {
+  const duration = cell('', 'traces-duration');
+  // Flex layout goes inside the cell; a flex table cell stops lining up with its row.
+  const content = create('div', 'traces-duration-content');
+  const track = create('div', 'trace-track');
+  if (ms !== undefined) {
+    const bar = create('div', 'trace-bar');
+    bar.style.width = `${Math.max(1, (ms / longest) * 100)}%`;
+    track.append(bar);
+  }
+  content.append(track, create('span', 'traces-duration-label', ms === undefined ? '–' : formatDuration(ms)));
+  duration.append(content);
+  return duration;
+}
+
+/** The service a request starts in, and how many others it reaches; the title names them all. */
+function servicesCell(services: string[]): HTMLTableCellElement {
+  const element = cell('', 'traces-services');
+  const [first, ...others] = services;
+  if (!first) return element;
+  const chip = create('span', 'service-chip');
+  const dot = create('span', 'service-dot');
+  dot.style.background = serviceColor(first);
+  chip.append(dot, document.createTextNode(first));
+  element.append(chip);
+  if (others.length) element.append(create('span', 'traces-more-services', `+${others.length}`));
+  element.title = services.join(', ');
+  return element;
 }

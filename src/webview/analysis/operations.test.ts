@@ -90,17 +90,27 @@ test('a column heading sorts the rows, and the same heading again reverses them'
   assert.deepEqual(names(content), ['GET /orders/*', 'POST /pay', 'GET /health']);
 });
 
-test('a row with a trace offers its slowest, and more rows are asked for from the host', () => {
-  const { content, messages, get } = open();
+test('every row opens its requests in the Requests tab, with the slowest trace when it has one', () => {
+  const { content, messages, get, app } = open();
   const buttons = content.querySelectorAll('.op-trace');
-  assert.equal(buttons.length, 1);
-  assert.match(buttons[0].title, /slowest trace of GET \/orders\/\*/);
+  assert.equal(buttons.length, 3);
+  const orders = buttons.find((button) => button.dataset.operation === 'GET /orders/*')!;
+  assert.match(orders.title, /recent requests of GET \/orders\/\* in the Requests tab, with its slowest trace/);
   messages.length = 0;
-  get('analysisContent').listeners.get('click')!(clickOn('.op-trace', buttons[0]));
+  get('analysisContent').listeners.get('click')!(clickOn('.op-trace', orders));
+  assert.equal(app.views.active(), 'traces');
   assert.ok(
-    messages.some((message) => JSON.stringify(message).includes('abc123')),
-    'the trace is requested',
+    messages.some((message) => message.type === 'traces' && message.operation === 'GET /orders/*'),
+    'the Requests tab lists the operation',
   );
+  assert.ok(
+    messages.some((message) => message.type === 'trace' && message.traceId === 'abc123'),
+    'the slowest trace is requested',
+  );
+  messages.length = 0;
+  const pay = buttons.find((button) => button.dataset.operation === 'POST /pay')!;
+  get('analysisContent').listeners.get('click')!(clickOn('.op-trace', pay));
+  assert.ok(!messages.some((message) => message.type === 'trace'), 'no trace to open');
 });
 
 test('Show more asks for as many operations as the reader expanded to', () => {

@@ -510,7 +510,9 @@ export const railSnapshot = {
 
 export const tracesReply = (...ids: string[]) => ({
   type: 'traces',
-  traces: ids.map((traceId, index) => ({
+  operations: [],
+  operationTotal: 0,
+  requests: ids.map((traceId, index) => ({
     traceId,
     name: `GET /${traceId}`,
     service: 'api',
@@ -521,6 +523,8 @@ export const tracesReply = (...ids: string[]) => ({
     logs: 1,
     errors: 0,
   })),
+  total: ids.length,
+  withSpans: ids.length,
 });
 
 export const traceReply = (traceId: string) => ({

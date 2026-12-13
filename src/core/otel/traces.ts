@@ -278,12 +278,32 @@ export function traceLogs(
   hasSpans: boolean,
   message: (event: LogEvent) => string = (event) => event.message ?? '',
 ): TraceLogInput[] {
+  return correlatedLogs(
+    events,
+    'traceId',
+    traceId,
+    message,
+    (event) => !(hasSpans && getField(event, 'kind') === 'span'),
+  );
+}
+
+/**
+ * Log entries for a request's timeline, oldest first, from the events whose `field` is `id`: a trace id, compared
+ * without case, or a request id, compared exactly.
+ */
+export function correlatedLogs(
+  events: readonly LogEvent[],
+  field: 'traceId' | 'requestId',
+  id: string,
+  message: (event: LogEvent) => string = (event) => event.message ?? '',
+  keep: (event: LogEvent) => boolean = () => true,
+): TraceLogInput[] {
+  const matches =
+    field === 'traceId'
+      ? (event: LogEvent) => String(getField(event, field) ?? '').toLowerCase() === id
+      : (event: LogEvent) => String(getField(event, field) ?? '') === id;
   return events
-    .filter(
-      (event) =>
-        String(getField(event, 'traceId') ?? '').toLowerCase() === traceId &&
-        !(hasSpans && getField(event, 'kind') === 'span'),
-    )
+    .filter((event) => matches(event) && keep(event))
     .sort((a, b) => a.id - b.id)
     .map((event) => {
       const spanId = getField(event, 'spanId');

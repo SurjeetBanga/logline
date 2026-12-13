@@ -43,12 +43,26 @@ test('an event in the inspector', async ({ openPanel }) => {
   await compare(panel, 'inspector');
 });
 
+test('the Requests tab, with an operation chosen', async ({ openPanel }) => {
+  const panel = await openPanel();
+  const { page } = panel;
+  await page.getByRole('tab', { name: 'Requests' }).click();
+  await panel.post(traces);
+  await page
+    .getByRole('table', { name: 'Operations' })
+    .getByRole('button', { name: /^POST \/checkout/ })
+    .click();
+  await panel.post({ ...traces, operation: 'POST /checkout' });
+  await expect(page.getByRole('heading', { name: 'Recent POST /checkout requests' })).toBeVisible();
+  await compare(panel, 'requests');
+});
+
 test('a trace waterfall with a span open', async ({ openPanel }) => {
   const panel = await openPanel();
   const { page } = panel;
-  await page.getByRole('tab', { name: 'Traces' }).click();
+  await page.getByRole('tab', { name: 'Requests' }).click();
   await panel.post(traces);
-  await firstRow(page, 'Recent traces').click();
+  await firstRow(page, 'Recent requests').click();
   await panel.post(traceDetail);
   await page.locator('#traceRows tr.trace-span[data-span-id="b"]').click();
   await panel.post(spanDetail);

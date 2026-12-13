@@ -25,8 +25,8 @@ export function createAnalysisView(
   /** A source's name, by its id. */
   sourceLabel: (id: string) => string,
   save: () => void,
-  /** Shows a trace in the Traces tab. */
-  openTrace: (traceId: string) => void,
+  /** Shows an operation's requests in the Requests tab, with its slowest trace when it has one. */
+  openRequests: (operation: string, traceId?: string) => void,
 ) {
   /** What the line above Analyze says: a note, such as why a filter was not added, stays until the next request. */
   let status: 'loading' | 'ready' | 'note' | 'error' = 'loading';
@@ -79,9 +79,9 @@ export function createAnalysisView(
         if (window) used('analyze_contrast');
         zoom.compare(window);
       },
-      openTrace: (traceId) => {
+      openRequests: (operation, traceId) => {
         used('analyze_trace');
-        openTrace(traceId);
+        openRequests(operation, traceId);
       },
       query: search.query,
     },

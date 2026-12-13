@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { parseLogLine } from '../log-event';
-import { matchesQuery, numberReader, parseQuery, queryError } from './query';
+import { matchesQuery, numberReader, parseQuery, queryError, textReader } from './query';
 import { queryError as webviewQueryError } from './query-validation';
 import type { LogEvent } from '../types';
 
@@ -248,4 +248,16 @@ test('numberReader finds a number under a field or its aliases, as getField woul
   assert.equal(status(withFields({})), undefined);
   assert.equal(status({ id: 1, message: '' } as LogEvent), undefined);
   assert.equal(numberReader(['id'])(withFields({})), 1);
+});
+
+test('textReader finds an id under a field or its aliases, as text', () => {
+  const requestId = textReader('requestId');
+  const withFields = (fields: Record<string, unknown>) => ({ id: 1, message: '', fields }) as unknown as LogEvent;
+  assert.equal(requestId(withFields({ requestId: 'req_1' })), 'req_1');
+  assert.equal(requestId(withFields({ request_id: 42 })), '42');
+  assert.equal(requestId(withFields({ requestId: '', 'req.id': 'r2' })), 'r2');
+  assert.equal(requestId(withFields({ requestId: true })), undefined);
+  assert.equal(requestId(withFields({ tags: 'requestId:r3' })), 'r3');
+  assert.equal(requestId(withFields({ tags: 'env:prod' })), undefined);
+  assert.equal(requestId({ id: 1, message: '' } as LogEvent), undefined);
 });

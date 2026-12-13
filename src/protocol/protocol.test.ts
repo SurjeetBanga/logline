@@ -71,6 +71,17 @@ test('message boundary rejects invalid actions and source coordinates', () => {
     section: 'guide',
   });
   assert.deepEqual(parseViewRequest({ type: 'traces', limit: 5 }), { type: 'traces' });
+  assert.deepEqual(parseViewRequest({ type: 'traces', operation: 'GET /orders/*' }), {
+    type: 'traces',
+    operation: 'GET /orders/*',
+  });
+  assert.deepEqual(parseViewRequest({ type: 'trace', traceId: 'req:7c/1a', by: 'requestId' }), {
+    type: 'trace',
+    traceId: 'req:7c/1a',
+    by: 'requestId',
+  });
+  assert.equal(parseViewRequest({ type: 'trace', traceId: 'req:7c/1a' }), undefined, 'a trace id is plainer');
+  assert.equal(parseViewRequest({ type: 'trace', traceId: 'a b', by: 'requestId' }), undefined);
   assert.deepEqual(parseViewRequest({ type: 'breakOnEvent', id: 7 }), { type: 'breakOnEvent', id: 7 });
   assert.equal(parseViewRequest({ type: 'breakOnEvent', id: -1 }), undefined);
   assert.deepEqual(

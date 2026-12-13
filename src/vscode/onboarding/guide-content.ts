@@ -52,8 +52,8 @@ export const GUIDE_SECTIONS: GuideSection[] = [
   },
   {
     id: 'traces',
-    title: 'Traces and AI calls',
-    summary: 'Follow requests across services, and read what your app asks the model.',
+    title: 'Requests and AI calls',
+    summary: 'See the requests your app served and follow one across services, and read what it asks the model.',
   },
   {
     id: 'compare',
@@ -453,8 +453,8 @@ export const GUIDE_CARDS: GuideCard[] = [
   {
     section: 'traces',
     title: 'Follow a request',
-    where: ['Traces tab'],
-    text: 'Recent requests, then every span across services as a waterfall in the inspector beside the list, with the logs that share its trace id. Click a span for its attributes, events, and logs. Where the time went ranks the slowest work.',
+    where: ['Requests tab'],
+    text: 'Each operation your app served, such as GET /orders/*, with its count, errors, p50 and p95, from plain logs that name a method and path or share a request id. Choose one for its recent requests. A request opens beside the list: with spans, as a waterfall across services; without them, as a timeline of its logs. Click a span for its attributes, events, and logs.',
     target: 'traces',
     docs: 'opentelemetry-and-traces',
   },
