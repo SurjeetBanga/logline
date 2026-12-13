@@ -32,3 +32,27 @@ test('the Welcome page walkthrough links only commands and settings that exist, 
     }
   }
 });
+
+test('the walkthrough waits for Logline to list it, and the empty Run view offers capture only while it is off', () => {
+  const manifest = JSON.parse(readFileSync('package.json', 'utf8')) as {
+    contributes: {
+      commands: { command: string }[];
+      walkthroughs: { when?: string }[];
+      viewsWelcome: { view: string; contents: string; when?: string }[];
+    };
+  };
+  // Listed by the extension a moment after it starts, so a new install opens the panel's welcome, not this as well.
+  assert.equal(manifest.contributes.walkthroughs[0].when, 'logline.walkthroughListed');
+  const commands = new Set(manifest.contributes.commands.map((command) => command.command));
+  const run = manifest.contributes.viewsWelcome.filter((item) => item.view === 'logline.run');
+  assert.deepEqual(
+    run.map((item) => item.when),
+    ['logline.capturing', '!logline.capturing'],
+  );
+  for (const item of run) {
+    const links = [...item.contents.matchAll(/\(command:([\w.]+)\)/g)].map(([, command]) => command);
+    for (const command of links) assert.ok(commands.has(command), `links to unknown command ${command}`);
+    assert.equal(links[0], 'logline.runCommand', 'running a command leads');
+    assert.equal(links.includes('logline.enableTerminalCapture'), item.when === '!logline.capturing');
+  }
+});

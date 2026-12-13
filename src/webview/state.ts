@@ -21,7 +21,7 @@ export interface PersistedState {
   hiddenColumns?: string[];
   cellHintDismissed?: boolean;
   rowHintDismissed?: boolean;
-  /** The first-run welcome is open and not yet answered. */
+  /** The first-run welcome shows until the first logs arrive. */
   welcomeOpen?: boolean;
   /** The tab the panel was left on. */
   view?: string;
@@ -78,7 +78,7 @@ export class ViewerState {
   newestFirst = true;
   cellHintDismissed: boolean;
   rowHintDismissed: boolean;
-  /** The first-run welcome is open and not yet answered, so a rebuilt panel can point to the tour. */
+  /** The first-run welcome shows until the first logs arrive, so a rebuilt panel keeps it. */
   welcomeOpen: boolean;
   /** The selected tab, kept so the panel reopens on it. */
   view: string;

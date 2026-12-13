@@ -33,7 +33,7 @@ const BUTTONS = [
   'emptyRunCommand',
   'emptyShellDocs',
   'emptyOpenFile',
-  'emptyBrowser',
+  'emptyConnection',
   'emptyAgent',
   'logsTab',
   'searchClear',
@@ -75,12 +75,6 @@ const BUTTONS = [
   'takeTour',
   'suggestFeature',
   'about',
-  'welcomeTour',
-  'welcomeExplore',
-  'welcomeCapture',
-  'welcomeImport',
-  'welcomeConnection',
-  'welcomeOtel',
   'tourHintStart',
   'tourHintDismiss',
   'config',
@@ -149,6 +143,8 @@ const PLAIN = [
   'cellFilterReason',
   'empty',
   'emptyActions',
+  'emptyWelcome',
+  'welcomeNote',
   'emptyUnreadable',
   'emptyUnreadableTitle',
   'emptyUnreadableDetail',
@@ -279,7 +275,7 @@ const SELECTS = [
   'connectionRange',
   'feedbackArea',
 ] as const;
-const DIALOGS = ['welcomeDialog', 'contextDialog', 'saveSearchDialog', 'feedbackDialog', 'aboutDialog'] as const;
+const DIALOGS = ['contextDialog', 'saveSearchDialog', 'feedbackDialog', 'aboutDialog'] as const;
 const ULISTS = ['pinList', 'metricSuggestions', 'connectionServices', 'fieldSuggestions'] as const;
 const FORMS = ['feedbackForm', 'saveSearchForm'] as const;
 const TABLE_ROWS = ['compareHead'] as const;

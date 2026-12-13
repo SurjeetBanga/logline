@@ -39,6 +39,7 @@ const html = readFileSync(join(media, 'viewer.html'), 'utf8')
         NONCE: 'layout',
         STYLE_URI: `${origin}/viewer.css`,
         SCRIPT_URI: `${origin}/viewer.js`,
+        FIRST_RUN: '{{FIRST_RUN}}',
       })[key] ?? '',
   );
 
@@ -59,6 +60,8 @@ export interface OpenOptions {
   saved?: Record<string, unknown>;
   /** The first message the host sends, a snapshot by default. */
   first?: unknown;
+  /** A fresh install, which the host welcomes. */
+  firstRun?: boolean;
 }
 
 export const test = base.extend<{ theme: ThemeName; openPanel: (options?: OpenOptions) => Promise<Panel> }>({
@@ -71,9 +74,11 @@ export const test = base.extend<{ theme: ThemeName; openPanel: (options?: OpenOp
     page.on('console', (message) => {
       if (message.type() === 'error') errors.push(message.text());
     });
+    let firstRun = false;
     await page.route(`${origin}/**`, (route) => {
       const name = new URL(route.request().url()).pathname.slice(1);
-      if (name === '') return route.fulfill({ contentType: 'text/html', body: html });
+      if (name === '')
+        return route.fulfill({ contentType: 'text/html', body: html.replace('{{FIRST_RUN}}', String(firstRun)) });
       if (name === 'vscode-defaults.css') return route.fulfill({ contentType: 'text/css', body: VSCODE_DEFAULTS });
       return route.fulfill({ path: join(media, name) });
     });
@@ -112,7 +117,8 @@ export const test = base.extend<{ theme: ThemeName; openPanel: (options?: OpenOp
       });
       observer.observe(document, { childList: true, subtree: true });
     }, loadTheme(theme));
-    await use(async ({ saved, first = snapshot } = {}) => {
+    await use(async ({ saved, first = snapshot, firstRun: fresh = false } = {}) => {
+      firstRun = fresh;
       await page.addInitScript((state) => {
         const posted: unknown[] = [];
         Object.assign(window, {

@@ -585,6 +585,7 @@ export function createViewer(api: WebviewApi) {
     if (Array.isArray(data.fields)) state.allFields = data.fields;
     if (data.searches) search.renderSearchState(data.searches);
     if (rows && !bridge.refreshRequested) receiveRows(data, rows);
+    if (rows && !bridge.refreshRequested) welcomeReceived(data.total ?? 0);
     bridge.flush();
   }
 
@@ -682,7 +683,7 @@ export function createViewer(api: WebviewApi) {
   );
   const [statusPanel, receiveOtlp, renderStatus, renderMemory, statusIssues, updateUpdateButton, receiver] =
     createStatusBar(elements, api, scope, numberFormat, sharePanel, createPopover, openIssues);
-  const startTour = createOnboarding(elements, state, api, scope, views, popovers, saveState);
+  const [startTour, welcomeReceived] = createOnboarding(elements, state, api, scope, views, popovers, saveState);
   const revealControl = createReveal(
     elements,
     [

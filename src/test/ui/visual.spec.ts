@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { analysis, snapshot, spanDetail, traceDetail, traces } from './data';
+import { analysis, emptySnapshot, snapshot, spanDetail, traceDetail, traces } from './data';
 import { THEMES, expect, test, type Panel } from './panel';
 
 // Screenshots of the Logs panel's key states, compared with references committed in __screenshots__/linux.
@@ -22,6 +22,10 @@ const firstRow = (page: Page, table: string) => page.getByRole('table', { name: 
 
 test('the Logs tab', async ({ openPanel }) => {
   await compare(await openPanel(), 'logs');
+});
+
+test('the first-run welcome', async ({ openPanel }) => {
+  await compare(await openPanel({ first: emptySnapshot, firstRun: true }), 'welcome');
 });
 
 test('an event in the inspector', async ({ openPanel }) => {

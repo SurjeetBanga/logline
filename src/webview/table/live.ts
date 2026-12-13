@@ -191,8 +191,8 @@ export function createLive(
         ? 'No matching events in retained history.'
         : data.captureTerminals
           ? 'Capture is on. Run your app in a terminal, or press F5, and its logs appear here.'
-          : 'Nothing captured yet. Run your app with F5 and its logs appear here, or start with one of these:');
-    // Nothing captured at all: offer the ways in, not only a sentence about them.
+          : 'Nothing captured yet. Press F5 to debug your app, run a command through Logline, or capture your terminals.');
+    // Nothing captured at all: offer the ways in, not only a sentence about them, capture only while it is off.
     const nothing = !rows.length && !data.total && connectionEmpty === undefined;
     elements.emptyActions.hidden = !nothing;
     elements.emptyCapture.hidden = data.captureTerminals;
@@ -201,8 +201,8 @@ export function createLive(
     const blind = nothing && data.captureTerminals && Boolean(unreadable);
     elements.emptyUnreadable.hidden = !blind;
     elements.empty.hidden ||= blind;
-    elements.emptyRunCommand.hidden = elements.emptyShellDocs.hidden = !blind;
-    elements.emptyBrowser.hidden = blind;
+    // Running a command through Logline captures it whatever the capture setting, so it leads.
+    elements.emptyShellDocs.hidden = !blind;
     if (blind) {
       const text = unreadableTerminalText(unreadable!, data.captureStatus?.shell ?? 'posix');
       elements.emptyUnreadableTitle.textContent = text.title;

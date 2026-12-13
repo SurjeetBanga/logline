@@ -1,3 +1,4 @@
+import type { EmptyAction } from '../protocol/messages';
 import type { WelcomeChoice } from '../core/usage-events';
 import type { Elements } from './dom';
 import type { EventScope } from './event-scope';
@@ -7,9 +8,20 @@ import { createTour } from './tour';
 import type { WebviewApi } from './types';
 import type { createViews } from './views';
 
+/** The first-run choice each way in of the empty table counts as; How to fix it is not a way in. */
+const WELCOME_ACTIONS: Partial<Record<EmptyAction, WelcomeChoice>> = {
+  runCommand: 'run',
+  capture: 'capture',
+  openFile: 'file',
+  connection: 'connection',
+  agent: 'agent',
+};
+
 /**
- * The first run: the welcome, the tour and the hint that points to it, and the ways to get logs in
- * that an empty table offers.
+ * The first run: a welcome inside the empty table, beside the ways to get logs in, and, once the first logs
+ * arrive, an offer of the tour, which then has rows to point at. Also the tour itself, from the menu or the guide.
+ *
+ * Returns the tour's start, and what to call with each snapshot's count of retained logs.
  */
 export function createOnboarding(
   elements: Elements,
@@ -22,7 +34,6 @@ export function createOnboarding(
 ) {
   // Shorter than `api.postMessage` at each of this module's many requests, once minified.
   const post: WebviewApi['postMessage'] = (request) => api.postMessage(request);
-  // The tour: one stop per area of the panel, from the menu, the guide, or the first-run welcome.
   const tour = createTour(scope, {
     prepare: () => {
       if (views.active() !== 'logs') views.show('logs');
@@ -32,77 +43,57 @@ export function createOnboarding(
   });
   function startTour(): void {
     elements.tourHint.hidden = true;
-    if (elements.welcomeDialog.open) elements.welcomeDialog.close();
     tour.start();
   }
   scope.click(elements.takeTour, () => startTour());
-  scope.click(elements.tourHintStart, () => startTour());
-  scope.click(elements.tourHintDismiss, () => (elements.tourHint.hidden = true));
+  /** Leave the tour offer, counting what was chosen. */
+  const offerAnswered = (choice: WelcomeChoice) => () => {
+    elements.tourHint.hidden = true;
+    post({ type: 'onboardingSeen', choice });
+  };
+  scope.click(elements.tourHintStart, () => {
+    offerAnswered('tour')();
+    tour.start();
+  });
+  scope.click(elements.tourHintDismiss, offerAnswered('dismissed'));
+  let welcomeChosen = false;
   for (const [button, action] of [
     [elements.emptyCapture, 'capture'],
     [elements.emptyRunCommand, 'runCommand'],
     [elements.emptyShellDocs, 'shellDocs'],
     [elements.emptyOpenFile, 'openFile'],
-    [elements.emptyBrowser, 'browser'],
+    [elements.emptyConnection, 'connection'],
     [elements.emptyAgent, 'agent'],
   ] as const)
-    scope.click(button, () => post({ type: 'emptyAction', action }));
-  /** Leave the welcome, remembering it was seen, and do what was chosen. */
-  const welcomeChoice = (choice: WelcomeChoice, then: () => void) => () => {
-    elements.welcomeDialog.close();
-    welcomeAnswered();
-    post({ type: 'onboardingSeen', choice });
-    then();
-  };
-  scope.click(
-    elements.welcomeTour,
-    welcomeChoice('tour', () => tour.start()),
-  );
-  scope.click(
-    elements.welcomeExplore,
-    welcomeChoice('explore', () => (elements.tourHint.hidden = false)),
-  );
-  scope.click(
-    elements.welcomeCapture,
-    welcomeChoice('capture', () => post({ type: 'toggleTerminalCapture', enabled: true })),
-  );
-  scope.click(
-    elements.welcomeImport,
-    welcomeChoice('import', () => post({ type: 'import' })),
-  );
-  scope.click(
-    elements.welcomeConnection,
-    welcomeChoice('connection', () => post({ type: 'addConnection' })),
-  );
-  scope.click(
-    elements.welcomeOtel,
-    welcomeChoice('otel', () => post({ type: 'toggleOtlp', enabled: true })),
-  );
-  // Escape on the welcome counts as exploring: it never shows again.
-  scope.listen(elements.welcomeDialog, 'cancel', () => {
-    welcomeAnswered();
-    post({ type: 'onboardingSeen', choice: 'dismissed' });
-    elements.tourHint.hidden = false;
-  });
-  function welcomeAnswered(): void {
-    if (!state.welcomeOpen) return;
-    state.welcomeOpen = false;
-    saveState();
-  }
-  // The welcome counts as seen once it opens, not when it is answered: hiding the panel, such as by
-  // switching to the Terminal tab, rebuilds it, and an unanswered welcome would open again each time.
-  // A panel rebuilt while it was still open points to the tour instead, as closing it with Escape does.
-  if (document.body?.dataset.firstRun === 'true' && elements.welcomeDialog.showModal) {
-    elements.welcomeDialog.showModal();
+    scope.click(button, () => {
+      // The first way in taken from the welcome is what the first run led to.
+      const choice = WELCOME_ACTIONS[action];
+      if (state.welcomeOpen && choice && !welcomeChosen) {
+        welcomeChosen = true;
+        post({ type: 'onboardingSeen', choice });
+      }
+      post({ type: 'emptyAction', action });
+    });
+
+  // The host marks the welcome seen once it shows, so a later window does not welcome again. Until the first logs
+  // arrive, a panel rebuilt in this window, such as by switching to the Terminal tab and back, keeps welcoming.
+  if (document.body?.dataset.firstRun === 'true') {
     state.welcomeOpen = true;
     saveState();
     post({ type: 'onboardingSeen' });
-  } else if (state.welcomeOpen) {
-    // Left without an answer: counted as dismissed, like Escape.
-    elements.tourHint.hidden = false;
-    welcomeAnswered();
-    post({ type: 'onboardingSeen', choice: 'dismissed' });
   }
 
-  return startTour;
+  /** Each snapshot: the welcome shows while nothing is captured, and gives way to the tour offer when logs arrive. */
+  function received(total: number): void {
+    if (state.welcomeOpen && total > 0) {
+      state.welcomeOpen = false;
+      saveState();
+      elements.tourHint.hidden = false;
+    }
+    // Only beside the ways in: not over a connection's own empty message.
+    elements.emptyWelcome.hidden = elements.welcomeNote.hidden = !state.welcomeOpen || elements.emptyActions.hidden;
+  }
+
+  // A tuple, not an object: the minified panel script keeps property names, and the viewer names these.
+  return [startTour, received] as const;
 }

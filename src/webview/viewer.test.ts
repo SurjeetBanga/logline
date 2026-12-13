@@ -617,16 +617,20 @@ test('an empty panel offers the ways to get logs in, until something is captured
   assert.equal(get('emptyActions').hidden, false);
   assert.equal(get('emptyCapture').hidden, false);
   assert.match(get('empty').textContent, /Nothing captured yet/);
+  assert.equal(get('emptyRunCommand').hidden, false, 'running a command captures it whatever the setting');
+  assert.equal(get('emptyShellDocs').hidden, true);
+  assert.equal(get('emptyWelcome').hidden, true, 'only a first run is welcomed');
   for (const [button, action] of [
+    ['emptyRunCommand', 'runCommand'],
     ['emptyCapture', 'capture'],
     ['emptyOpenFile', 'openFile'],
-    ['emptyBrowser', 'browser'],
+    ['emptyConnection', 'connection'],
     ['emptyAgent', 'agent'],
   ]) {
     get(button).listeners.get('click')!();
     assert.deepEqual(JSON.parse(JSON.stringify(messages.at(-1))), { type: 'emptyAction', action });
   }
-  // More actions opens the browser too, once there are logs and the empty panel is gone.
+  // More actions opens a browser, with or without logs.
   get('openBrowser').listeners.get('click')!();
   assert.deepEqual(JSON.parse(JSON.stringify(messages.at(-1))), { type: 'openBrowser' });
   // With capture on, that button has nothing left to do.
@@ -669,7 +673,6 @@ test('an empty panel says when capture is on but a terminal cannot be read, and 
     "Capture is on, but Logline can't read your PowerShell terminal.",
   );
   assert.match(get('emptyUnreadableDetail').textContent, /execution policy.*Run Command/);
-  assert.equal(get('emptyBrowser').hidden, true);
   for (const [button, action] of [
     ['emptyRunCommand', 'runCommand'],
     ['emptyShellDocs', 'shellDocs'],
@@ -683,8 +686,7 @@ test('an empty panel says when capture is on but a terminal cannot be read, and 
   // Once something is captured, the panel is no longer empty, whatever the terminals.
   snapshot(5, { unreadable: 1, shell: 'powershell' });
   assert.equal(get('emptyUnreadable').hidden, true);
-  assert.equal(get('emptyRunCommand').hidden, true);
-  assert.equal(get('emptyBrowser').hidden, false);
+  assert.equal(get('emptyActions').hidden, true);
 });
 
 const quietSnapshot = {

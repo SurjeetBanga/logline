@@ -25,7 +25,7 @@ const fake = fakeVscode({
   extensions: { getExtension: undefined },
 });
 fake.statusBar.available = false;
-const { activate, deactivate, opensPanelOnInstall, offersAgentSetup } = withVscode(
+const { activate, deactivate, opensPanelOnInstall, offersAgentSetup, walkthroughListDelay } = withVscode(
   fake.vscode,
   () => require('./extension') as typeof import('./extension'),
 );
@@ -166,6 +166,11 @@ test('only a new local install in a real editor opens the Logs panel', () => {
   assert.equal(opensPanelOnInstall(true, production, 'codespaces'), false, 'not on a remote host');
   assert.equal(opensPanelOnInstall(true, development, undefined), false, 'not in development or tests');
   assert.equal(opensPanelOnInstall(true, undefined, undefined), false);
+});
+
+test('a new install lists the Get started walkthrough only after VS Code has stopped looking to open it', () => {
+  assert.ok(walkthroughListDelay(true) > 5_000, 'VS Code opens an install’s walkthrough when it is listed within 5 s');
+  assert.equal(walkthroughListDelay(false), 0, 'any later start lists it at once');
 });
 
 test('the agent setup is offered in a settled local install, not the session that installs Logline', () => {

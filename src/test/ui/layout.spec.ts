@@ -2,6 +2,7 @@ import {
   aiCallDetail,
   aiCalls,
   analysis,
+  emptySnapshot,
   snapshot,
   spanDetail,
   traceDetail,
@@ -295,6 +296,22 @@ test('the status panel fits', async ({ openPanel }) => {
   await panel.fits('the status panel');
   await page.keyboard.press('Escape');
   await expect(status).toBeHidden();
+});
+
+test('a first run welcomes in the empty table with its leading way in in view, then offers the tour', async ({
+  openPanel,
+}) => {
+  const panel = await openPanel({ first: emptySnapshot, firstRun: true });
+  const { page } = panel;
+  await expect(page.getByRole('heading', { name: 'Welcome to Logline' })).toBeVisible();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  // Not only reachable by scrolling: the way in that leads shows without it, in the shortest panel too.
+  await expect(page.getByRole('button', { name: 'Run a command…' })).toBeInViewport();
+  await panel.fits('the welcome');
+  await panel.post(snapshot);
+  await expect(page.getByRole('heading', { name: 'Welcome to Logline' })).toBeHidden();
+  await expect(page.getByRole('button', { name: 'Take the tour' })).toBeVisible();
+  await panel.fits('the tour offer');
 });
 
 test('an empty panel that cannot read a terminal fits, with its reason and its buttons in reach', async ({

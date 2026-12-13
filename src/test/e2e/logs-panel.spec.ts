@@ -12,7 +12,7 @@ const LINES = [
   { level: 'error', message: 'e2e payment failed', orderId: 'A-1001', reason: 'card declined' },
 ];
 
-/** Opens the Logs panel, leaves the first-run welcome, and runs a command that logs LINES. */
+/** Opens the Logs panel, sees the first-run welcome, runs a command that logs LINES, and puts away the tour offer. */
 async function showLogs(vscode: VsCode) {
   const { window, logs } = vscode;
   await writeFile(
@@ -20,11 +20,9 @@ async function showLogs(vscode: VsCode) {
     LINES.map((line) => `console.log(${JSON.stringify(JSON.stringify(line))});`).join('\n'),
   );
   await vscode.runCommand('Logline: Show Logs');
-  // A fresh profile is welcomed once; the first paint of the panel can take a while.
-  const welcome = logs.getByRole('dialog', { name: 'Welcome to Logline' });
+  // A fresh profile is welcomed once, in the empty table; the first paint of the panel can take a while.
+  const welcome = logs.getByRole('heading', { name: 'Welcome to Logline' });
   await expect(welcome).toBeVisible({ timeout: 30_000 });
-  await welcome.getByRole('button', { name: /Explore on my own/ }).click();
-  await expect(welcome).toBeHidden();
 
   await vscode.runCommand('Logline: Run Command');
   const input = window.getByRole('textbox', { name: /Run server in Logs/ });
@@ -33,6 +31,10 @@ async function showLogs(vscode: VsCode) {
 
   // The process starts, and its first lines reach the panel, in the time a first paint can take.
   for (const line of LINES) await expect(row(vscode, line.message)).toBeVisible({ timeout: 30_000 });
+  // The first logs end the welcome and bring the offer of the tour, which Not now puts away.
+  await expect(welcome).toBeHidden();
+  await expect(logs.getByText('Your first logs are here.')).toBeVisible();
+  await logs.getByRole('button', { name: 'Not now' }).click();
 }
 
 const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');

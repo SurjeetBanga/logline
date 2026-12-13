@@ -1005,6 +1005,41 @@
                   </thead>
                   <tbody id="logs"></tbody>
                 </table>
+                <div id="emptyWelcome" class="empty-welcome" hidden>
+                  <span class="welcome-mark" aria-hidden="true"
+                    ><svg width="100%" height="100%" viewBox="0 0 128 128" xmlns="http://www.w3.org/2000/svg">
+                      <defs>
+                        <linearGradient id="welcome-c" x1="0" y1="0" x2="1" y2="1">
+                          <stop offset="0" stop-color="#0f172a" />
+                          <stop offset="1" stop-color="#020617" />
+                        </linearGradient>
+                        <linearGradient id="welcome-cs" x1="0" y1="0" x2="0" y2="1">
+                          <stop offset="0" stop-color="#ffffff26" />
+                          <stop offset="0.55" stop-color="#ffffff00" />
+                        </linearGradient>
+                        <linearGradient id="welcome-cg" x1="0" y1="0" x2="0" y2="1">
+                          <stop offset="0" stop-color="#22d3ee" />
+                          <stop offset="1" stop-color="#a78bfa" />
+                        </linearGradient>
+                      </defs>
+                      <rect width="128" height="128" rx="30" fill="url(#welcome-c)" />
+                      <rect width="128" height="128" rx="30" fill="url(#welcome-cs)" />
+                      <g
+                        fill="none"
+                        stroke="url(#welcome-cg)"
+                        stroke-width="10"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                      >
+                        <path d="M44 30c-9 0-11 5-11 12v10c0 7-3 12-11 12 8 0 11 5 11 12v10c0 7 2 12 11 12" />
+                        <path d="M84 30c9 0 11 5 11 12v10c0 7 3 12 11 12-8 0-11 5-11 12v10c0 7-2 12-11 12" />
+                      </g>
+                      <circle cx="48" cy="64" r="6.5" fill="#e0f2fe" />
+                      <circle cx="64" cy="64" r="6.5" fill="#e0f2fe" />
+                      <circle cx="80" cy="64" r="6.5" fill="#f472b6" /></svg
+                  ></span>
+                  <h2 id="welcomeTitle">Welcome to Logline</h2>
+                </div>
                 <p id="empty">
                   Make your terminal output searchable. Turn on Capture in the status bar, then run commands normally in
                   a supported VS Code terminal.
@@ -1028,13 +1063,16 @@
                   <p id="emptyUnreadableDetail" class="empty-unreadable-detail"></p>
                 </div>
                 <div id="emptyActions" class="empty-actions" hidden>
-                  <button id="emptyRunCommand" type="button" hidden>Run a command…</button>
+                  <button id="emptyRunCommand" class="empty-primary" type="button">Run a command…</button>
                   <button id="emptyShellDocs" type="button" hidden>How to fix it</button>
                   <button id="emptyCapture" type="button">Capture my terminals</button>
                   <button id="emptyOpenFile" type="button">Open a log file…</button>
-                  <button id="emptyBrowser" type="button">Open a browser…</button>
+                  <button id="emptyConnection" type="button">Add a connection</button>
                   <button id="emptyAgent" type="button">Set up for my agent</button>
                 </div>
+                <p id="welcomeNote" class="welcome-note" hidden>
+                  Everything Logline captures stays on this machine unless you share it.
+                </p>
               </section>
             </section>
             <section id="analysisView" class="view-panel" role="tabpanel" aria-labelledby="analyze" hidden>
@@ -1517,62 +1555,6 @@
       </div>
       <div id="contextDetails" aria-live="polite"></div>
     </dialog>
-    <dialog id="welcomeDialog" class="welcome-dialog" aria-labelledby="welcomeTitle" aria-describedby="welcomeText">
-      <div class="welcome-head">
-        <span class="welcome-mark" aria-hidden="true"
-          ><svg width="100%" height="100%" viewBox="0 0 128 128" xmlns="http://www.w3.org/2000/svg">
-            <defs>
-              <linearGradient id="welcome-c" x1="0" y1="0" x2="1" y2="1">
-                <stop offset="0" stop-color="#0f172a" />
-                <stop offset="1" stop-color="#020617" />
-              </linearGradient>
-              <linearGradient id="welcome-cs" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0" stop-color="#ffffff26" />
-                <stop offset="0.55" stop-color="#ffffff00" />
-              </linearGradient>
-              <linearGradient id="welcome-cg" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0" stop-color="#22d3ee" />
-                <stop offset="1" stop-color="#a78bfa" />
-              </linearGradient>
-            </defs>
-            <rect width="128" height="128" rx="30" fill="url(#welcome-c)" />
-            <rect width="128" height="128" rx="30" fill="url(#welcome-cs)" />
-            <g fill="none" stroke="url(#welcome-cg)" stroke-width="10" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M44 30c-9 0-11 5-11 12v10c0 7-3 12-11 12 8 0 11 5 11 12v10c0 7 2 12 11 12" />
-              <path d="M84 30c9 0 11 5 11 12v10c0 7 3 12 11 12-8 0-11 5-11 12v10c0 7-2 12-11 12" />
-            </g>
-            <circle cx="48" cy="64" r="6.5" fill="#e0f2fe" />
-            <circle cx="64" cy="64" r="6.5" fill="#e0f2fe" />
-            <circle cx="80" cy="64" r="6.5" fill="#f472b6" /></svg
-        ></span>
-        <div>
-          <h2 id="welcomeTitle">Welcome to Logline</h2>
-          <p id="welcomeText">
-            Logs from terminals, debug sessions, tasks, OpenTelemetry, and production, searchable in one place and
-            shareable with your AI agent.
-          </p>
-        </div>
-      </div>
-      <div class="welcome-choices">
-        <button id="welcomeTour" class="welcome-choice primary" type="button">
-          <strong>Take the 1-minute tour</strong
-          ><span>Seven quick stops around the panel. Skip whenever you like.</span>
-        </button>
-        <button id="welcomeExplore" class="welcome-choice" type="button">
-          <strong>Explore on my own</strong><span>Jump straight in. The tour stays in More actions.</span>
-        </button>
-      </div>
-      <p class="welcome-label">Or start with</p>
-      <div class="welcome-starts">
-        <button id="welcomeCapture" type="button">Capture my terminal</button>
-        <button id="welcomeImport" type="button">Import logs…</button>
-        <button id="welcomeConnection" type="button">Add a connection</button>
-        <button id="welcomeOtel" type="button">Receive OpenTelemetry</button>
-      </div>
-      <p class="welcome-note">
-        This shows once. Logline keeps everything on this machine; nothing is sent anywhere unless you share it.
-      </p>
-    </dialog>
     <dialog id="aboutDialog" class="about-dialog" aria-labelledby="aboutTitle" aria-describedby="aboutTagline">
       <button id="aboutClose" class="about-close" type="button" aria-label="Close" title="Close">×</button>
       <div class="about-hero">
@@ -1652,9 +1634,9 @@
       </div>
     </dialog>
     <div id="tourHint" class="tour-hint" role="status" hidden>
-      <span>Take the tour any time from <strong>More actions → Take the tour</strong>.</span>
-      <button id="tourHintStart" class="link-button" type="button">Start it now</button>
-      <button id="tourHintDismiss" type="button">Got it</button>
+      <span><strong>Your first logs are here.</strong> Take a 1-minute tour of what you can do with them?</span>
+      <button id="tourHintStart" class="tour-primary" type="button">Take the tour</button>
+      <button id="tourHintDismiss" type="button">Not now</button>
     </div>
     <dialog id="feedbackDialog" class="feedback-dialog" aria-labelledby="feedbackTitle">
       <form id="feedbackForm">

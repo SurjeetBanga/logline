@@ -36,12 +36,11 @@ async function logsPage(window: Page): Promise<Frame> {
   return found as Frame;
 }
 
-/** Dismiss the Logs panel's first-run welcome. */
+/** Sees the Logs panel's first-run welcome, which sits in the empty table and needs no answer. */
 async function explore(logsFrame: Frame): Promise<void> {
-  const welcome = logsFrame.getByRole('dialog', { name: 'Welcome to Logline' });
+  const welcome = logsFrame.getByRole('heading', { name: 'Welcome to Logline' });
   await expect(welcome).toBeVisible({ timeout: 30_000 });
-  await welcome.getByRole('button', { name: /Explore on my own/ }).click();
-  await expect(welcome).toBeHidden();
+  await expect(logsFrame.getByRole('button', { name: 'Run a command…' })).toBeVisible();
 }
 
 /** A row of the Logline views, by the start of its label. */

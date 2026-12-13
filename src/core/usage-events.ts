@@ -139,8 +139,11 @@ export const PANEL_ACTIONS = [
   ...PANEL_ONLY_ACTIONS,
 ] as const;
 export type PanelAction = (typeof PANEL_ACTIONS)[number];
-/** Which first step the welcome led to; `dismissed` is Escape. */
-export const WELCOME_CHOICES = ['tour', 'explore', 'capture', 'import', 'connection', 'otel', 'dismissed'] as const;
+/**
+ * What the first run led to: a way in taken from the welcome (`run`, `capture`, `file`, `connection`, `agent`),
+ * or, once the first logs arrived, the tour or `dismissed` for Not now.
+ */
+export const WELCOME_CHOICES = ['run', 'capture', 'file', 'connection', 'agent', 'tour', 'dismissed'] as const;
 export type WelcomeChoice = (typeof WELCOME_CHOICES)[number];
 /** The agent the one-step setup found: the editor's own, Claude Code, Codex, or Copilot. */
 export const ONBOARDING_AGENTS = ['host', 'claude', 'codex', 'copilot'] as const;

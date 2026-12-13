@@ -1200,6 +1200,7 @@
       {
         "id": "getStarted",
         "title": "Get started with Logline",
+        "when": "logline.walkthroughListed",
         "description": "Capture a run, search it, and share it with an agent.",
         "steps": [
           {
@@ -2107,7 +2108,13 @@
     "viewsWelcome": [
       {
         "view": "logline.run",
-        "contents": "Nothing captured yet. Logline gathers logs from terminals, files, and debug sessions in one place.\n[Capture my terminals](command:logline.enableTerminalCapture)\n[Open a log file…](command:logline.followFile)\n[Set up for my agent](command:logline.setUpForAgent)"
+        "contents": "Nothing captured yet. Capture is on: run your app in a terminal, or press F5, and its logs show here.\n[Run a command…](command:logline.runCommand)\n[Open a log file…](command:logline.followFile)\n[Set up for my agent](command:logline.setUpForAgent)",
+        "when": "logline.capturing"
+      },
+      {
+        "view": "logline.run",
+        "contents": "Nothing captured yet. Logline gathers logs from terminals, files, and debug sessions in one place.\n[Run a command…](command:logline.runCommand)\n[Capture my terminals](command:logline.enableTerminalCapture)\n[Open a log file…](command:logline.followFile)\n[Set up for my agent](command:logline.setUpForAgent)",
+        "when": "!logline.capturing"
       },
       {
         "view": "logline.attention",
