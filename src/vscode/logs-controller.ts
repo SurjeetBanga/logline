@@ -493,7 +493,7 @@ export class LogsController {
         emptyAction: async (action) => {
           if (action === 'capture') await this.toggleTerminalCapture(true);
           else if (action === 'agent') await this.setUpForAgent();
-          else if (action === 'browser') await vscode.commands.executeCommand('logline.openBrowser');
+          else if (action === 'connection') await vscode.commands.executeCommand('logline.addConnection');
           else if (action === 'runCommand') await vscode.commands.executeCommand('logline.runCommand');
           else if (action === 'shellDocs') await vscode.env.openExternal(vscode.Uri.parse(SHELL_INTEGRATION_DOCS));
           else await vscode.commands.executeCommand('logline.followFile');

@@ -68,7 +68,7 @@ The **Logline** icon in the Activity Bar opens three views beside your code. **R
 2. Open the **Logs** panel. Run your app in a terminal as usual, or press F5, and its output appears: terminal capture is on by default. On a remote host such as a Codespace, click **Capture off** in the panel's status bar first.
 3. Type `level:error` in the search box and press **Enter**. Click an event to open it beside the list, with everything about it.
 
-New to it? Logline offers a one-minute tour the first time, which **More actions → Take the tour** replays, and **More actions → Help** opens the guide. To try it without your own app, import [samples/demo-logs.jsonl](samples/demo-logs.jsonl) with **Logline: Import Logs**, or run the [checkout sample](samples/README.md#checkout-demo).
+New to it? The Logs panel welcomes you with ways to get logs in, and offers a one-minute tour once your first logs arrive, which **More actions → Take the tour** replays, and **More actions → Help** opens the guide. To try it without your own app, import [samples/demo-logs.jsonl](samples/demo-logs.jsonl) with **Logline: Import Logs**, or run the [checkout sample](samples/README.md#checkout-demo).
 
 ## Everything else
 

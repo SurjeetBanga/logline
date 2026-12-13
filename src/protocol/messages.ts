@@ -54,7 +54,7 @@ export type AboutAction = 'whatsNew' | 'sponsor' | 'author' | 'github' | 'issue'
 const ABOUT_ACTIONS: readonly AboutAction[] = ['whatsNew', 'sponsor', 'author', 'github', 'issue', 'copy'];
 
 /** The buttons of an empty Logs panel: ways to get logs in, and for a terminal that cannot be read, what to do. */
-export const EMPTY_ACTIONS = ['capture', 'openFile', 'browser', 'agent', 'runCommand', 'shellDocs'] as const;
+export const EMPTY_ACTIONS = ['capture', 'openFile', 'connection', 'agent', 'runCommand', 'shellDocs'] as const;
 export type EmptyAction = (typeof EMPTY_ACTIONS)[number];
 
 export type ViewRequest =

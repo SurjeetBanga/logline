@@ -200,7 +200,7 @@ test('the newest local address a run printed is found for the browser, and each 
   assert.equal(controller.browser.active, undefined);
 });
 
-test('the empty panel’s buttons capture terminals, open a log file, and start the agent setup', async (t) => {
+test('the empty panel’s buttons capture terminals, open a log file, add a connection, run a command, and start the agent setup', async (t) => {
   const controller = setup(t);
   const entries: unknown[] = [];
   controller.usage = {
@@ -216,14 +216,15 @@ test('the empty panel’s buttons capture terminals, open a log file, and start 
   assert.equal(controller.terminalCapture.isEnabled, true);
   await controller.handleMessage(() => {}, { type: 'emptyAction', action: 'openFile' });
   assert.ok(commands.includes('logline.followFile'));
-  await controller.handleMessage(() => {}, { type: 'emptyAction', action: 'browser' });
-  await controller.handleMessage(() => {}, { type: 'openBrowser' });
-  assert.equal(commands.filter((command) => command === 'logline.openBrowser').length, 2);
+  await controller.handleMessage(() => {}, { type: 'emptyAction', action: 'connection' });
+  assert.ok(commands.includes('logline.addConnection'));
+  await controller.handleMessage(() => {}, { type: 'emptyAction', action: 'runCommand' });
+  assert.ok(commands.includes('logline.runCommand'));
   // No agent is found here and the share warning is refused, so the setup stops after capture.
   fake.messages.answer = undefined;
   await controller.handleMessage(() => {}, { type: 'emptyAction', action: 'agent' });
   assert.equal(controller.agentAccess.status().active, false);
-  assert.equal(entries.filter(([event]: any) => event === 'entry').length, 4);
+  assert.equal(entries.filter(([event]: any) => event === 'entry').length, 5);
   assert.deepEqual(entries[0], ['entry', { from: 'empty_state' }]);
   // Capture Everywhere saves the setting for every workspace.
   fake.settings.updates.length = 0;

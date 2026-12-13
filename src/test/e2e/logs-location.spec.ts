@@ -4,12 +4,9 @@ import { expect, test } from './vscode';
 // Where the Logs can live, in a real VS Code: an editor tab, the secondary side bar, and back in the panel. Each
 // test starts from a fresh profile, so the location setting the commands save does not carry over.
 
-/** Leaves the first-run welcome, which a fresh profile shows once wherever the Logs are, and sees the log table. */
+/** Sees the first-run welcome, which a fresh profile shows in the empty table wherever the Logs are, and the table. */
 async function seeLogs(logs: FrameLocator) {
-  const welcome = logs.getByRole('dialog', { name: 'Welcome to Logline' });
-  await expect(welcome).toBeVisible({ timeout: 30_000 });
-  await welcome.getByRole('button', { name: /Explore on my own/ }).click();
-  await expect(welcome).toBeHidden();
+  await expect(logs.getByRole('heading', { name: 'Welcome to Logline' })).toBeVisible({ timeout: 30_000 });
   await expect(logs.getByRole('region', { name: 'Log events' })).toBeVisible();
 }
 

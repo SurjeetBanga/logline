@@ -1020,11 +1020,11 @@
     },
     "surjeetbanga.logline/welcome": {
       "owner": "SurjeetBanga",
-      "comment": "Which option was chosen in the first-run welcome.",
+      "comment": "What the first run led to: a way in chosen from the welcome, or the tour offered once the first logs arrived.",
       "choice": {
         "classification": "SystemMetaData",
         "purpose": "FeatureInsight",
-        "comment": "The option, such as tour or capture; dismissed for Escape."
+        "comment": "The choice, such as run, capture, or tour; dismissed for Not now on the tour offer."
       }
     },
     "surjeetbanga.logline/agent_setup": {

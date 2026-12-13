@@ -355,3 +355,18 @@ export const withContrast = {
     },
   },
 };
+
+/** A panel with nothing captured yet, capture on, as a fresh local install sees it. */
+export const emptySnapshot = {
+  ...snapshot,
+  newest: 0,
+  total: 0,
+  retained: 0,
+  matched: 0,
+  pages: 1,
+  events: [],
+  servers: [],
+  sessions: [],
+  captureTerminals: true,
+  captureStatus: { state: 'waiting', detail: '', active: 0, failed: 0 },
+};

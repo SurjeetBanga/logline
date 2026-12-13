@@ -56,6 +56,8 @@ export class TerminalCapture {
   streamFailed?: () => void;
   /** Told when a terminal did not bring up shell integration, so the user can learn why nothing is captured. */
   noIntegration?: (shell: string | undefined) => void;
+  /** Capture was turned on or off, by a toggle or the setting. */
+  enabledChanged?: (enabled: boolean) => void;
   /**
    * For usage counts: commands captured, run while capture was off, and with no stream to read; and terminals
    * that never brought up shell integration, whose commands capture cannot see at all, and of those, how many brought
@@ -205,6 +207,7 @@ export class TerminalCapture {
     }
     if (value) for (const terminal of vscode.window.terminals ?? []) this.checkIntegration(terminal as TerminalLike);
     this.state.status = value ? 'Ready for the next supported terminal command' : 'Terminal capture is off';
+    this.enabledChanged?.(value);
     this.state.notify();
   }
   ignoreTerminal(terminal: object): void {
