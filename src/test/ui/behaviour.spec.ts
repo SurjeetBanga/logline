@@ -189,6 +189,7 @@ test.describe('menus', () => {
   }) => {
     const items = [
       'Run a command…',
+      'Manage servers…',
       'Follow a log file…',
       'Open a browser…',
       'Import logs…',
@@ -222,7 +223,8 @@ test.describe('menus', () => {
     await expect(menu).toBeVisible();
     // A hidden item has no role to be found by, so its id says it is there and hidden.
     await expect(menu.locator('#copyResults')).toBeHidden();
-    await expect(menu.getByRole('menuitem').filter({ visible: true }).last(), 'Clear logs is last').toHaveId('clear');
+    await expect(menu.locator('.menu-group-label')).toHaveText(['Logs', 'Logline']);
+    await expect(menu.locator('#breakOnLogs + #clear'), 'Clear logs ends the Logs group').toBeVisible();
     await page.keyboard.press('Escape');
 
     const search = page.getByRole('combobox', { name: 'Add a filter' });

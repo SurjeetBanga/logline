@@ -35,9 +35,9 @@ export function createMenus(elements: Elements, api: WebviewApi, scope: EventSco
   );
 
   createPopover(
-    elements.fieldsButton.closest<HTMLElement>('.popover-container')!,
-    elements.fieldsButton,
-    elements.fieldsPanel,
+    elements.viewButton.closest<HTMLElement>('.popover-container')!,
+    elements.viewButton,
+    elements.viewPanel,
   );
 
   const actionsContainer = elements.moreActions.closest<HTMLElement>('.popover-container')!;
@@ -46,13 +46,12 @@ export function createMenus(elements: Elements, api: WebviewApi, scope: EventSco
     elements.copyResults,
     elements.export,
     elements.breakOnLogs,
-    elements.manage,
+    elements.clear,
     elements.config,
     elements.help,
     elements.takeTour,
     elements.suggestFeature,
     elements.about,
-    elements.clear,
   ];
   // Copy filtered results is hidden without a filter; keyboard navigation skips it.
   const shownActions = () => actionItems.filter((item) => !item.hidden);
@@ -123,6 +122,7 @@ export function createMenus(elements: Elements, api: WebviewApi, scope: EventSco
   const addMenu = createPopover(addContainer, elements.railAdd, elements.railAddMenu);
   const addItems = [
     elements.railAddRun,
+    elements.manage,
     elements.railAddFile,
     elements.openBrowser,
     elements.import,

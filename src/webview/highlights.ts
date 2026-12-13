@@ -3,7 +3,6 @@ import { queryError } from '../core/query/query-validation';
 import type { Elements } from './dom';
 import { create } from './dom';
 import type { EventScope } from './event-scope';
-import type { createPopovers } from './popovers';
 import type { ViewerState } from './state';
 
 /** The colors a highlight rule can take; each is the editor's chart color of the same name. */
@@ -41,7 +40,6 @@ export function createHighlights(
   elements: Elements,
   state: ViewerState,
   scope: EventScope,
-  createPopover: ReturnType<typeof createPopovers>['createPopover'],
   /** The search applied now. */
   search: () => string,
   /** A rule was added or removed, so rows are asked for again. */
@@ -51,11 +49,6 @@ export function createHighlights(
   /** A rule was added, for usage counts. */
   added: () => void,
 ) {
-  createPopover(
-    elements.highlightsButton.closest<HTMLElement>('.popover-container')!,
-    elements.highlightsButton,
-    elements.highlightsPanel,
-  );
   /** Why a query cannot become a rule, or undefined when it can. */
   function problem(input: string): string | undefined {
     const query = input.trim();
@@ -106,7 +99,7 @@ export function createHighlights(
     if (error) elements.highlightMessage.textContent = error;
     else elements.highlightInput.value = '';
   }
-  scope.click(elements.highlightsButton, render);
+  scope.click(elements.viewButton, render);
   scope.click(elements.highlightAddSearch, () => add(search()));
   scope.click(elements.highlightAdd, addTyped);
   scope.listen(elements.highlightInput, 'keydown', (event) => {
