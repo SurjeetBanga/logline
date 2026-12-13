@@ -37,7 +37,7 @@ test('Ask agent opens its panel, leads with the workflows, and hands one to an a
   await expect(dialog).toBeHidden();
 
   await button.click();
-  await dialog.getByRole('button', { name: 'Agents and production access…' }).click();
+  await dialog.getByRole('button', { name: 'Agents and connections…' }).click();
   await expect(dialog).toBeHidden();
   await expect(page.locator('#aiSection')).toContainText('Claude Code');
 });

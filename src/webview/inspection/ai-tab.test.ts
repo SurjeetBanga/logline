@@ -177,7 +177,7 @@ test('Ask agent links to Sharing, which lists the connections agents may fetch f
   assert.equal(dom.activeElement, button(get, 'Start sharing'), 'with focus on its first action');
   assert.notEqual(savedStates.at(-1)?.aiSection, 'sharing', 'a link is not a choice the tab remembers');
   const all = () => texts(get('aiSection'));
-  assert.ok(all().includes('Production access'));
+  assert.ok(all().includes('Connections'));
   assert.ok(all().includes('Datadog · prod'));
   assert.ok(!all().includes('Postgres'), 'a database without a log table cannot be fetched from');
   press(get, 'Allowed');
@@ -186,7 +186,7 @@ test('Ask agent links to Sharing, which lists the connections agents may fetch f
   press(get, 'Allow');
   assert.deepEqual(sent(messages).at(-1), { type: 'connectionAgents', connectionId: 'dd', enabled: true });
   receive({ ...railSnapshot, connections: [unmapped] });
-  assert.ok(!all().includes('Production access'), 'nothing to allow');
+  assert.ok(!all().includes('Connections'), 'nothing to allow');
   get('aiCalls').listeners.get('click')!();
   assert.equal(get('aiCallsView').dataset.section, 'calls', 'the tab opens on its own choice again');
 });
