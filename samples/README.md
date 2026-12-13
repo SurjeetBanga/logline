@@ -23,7 +23,7 @@ Then try:
 - **Traces** shows each checkout request; every seventh order is declined, so its trace is marked as failed. Its waterfall shows where the time went.
 - **Metrics** shows orders per second by outcome and the p95 checkout duration.
 - **AI calls** totals the assistant's model calls, tokens, cache share, and p95 latency. Choose a call to read its conversation, with the `lookup_order` tool call and its result; every third reply runs into its token limit and is marked. In a declined order's trace, the agent run's chip opens it.
-- In a git repository, edit a log statement such as `payment failed for order` and run again: **My changes** shows only the logs from your edit.
+- In a git repository, edit a log statement such as `payment failed for order` and run again: search `changed:true` to see only the logs from your edit.
 - Open `src/checkout.js`. Log lenses count each statement's hits, and log doctor marks `auth ok` (it logs a bearer token) and `payment failed for order` (it drops the caught `err`). Press Ctrl+. on either line for fixes.
 - Expand a `payment failed for order` event and choose **Break when this logs again**, then debug the app with F5.
 

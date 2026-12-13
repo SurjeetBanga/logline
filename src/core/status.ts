@@ -265,7 +265,7 @@ export function statusItems(input: StatusInput): StatusItem[] {
           state: 'off',
           summary: 'Lenses off',
           detail:
-            'Without lenses, events are not matched to the statements that logged them: no hit counts, Break here, statement checks, or My changes from log statements.',
+            'Without lenses, events are not matched to the statements that logged them: no hit counts, Break here, statement checks, or changed:true from log statements.',
           action: setting('Turn on log lenses', 'logline.logLenses'),
         },
   );
@@ -273,13 +273,13 @@ export function statusItems(input: StatusInput): StatusItem[] {
   items.push(
     editor.changedFiles === undefined
       ? {
-          area: 'My changes',
+          area: 'Changed-code search',
           state: 'off',
           summary: 'Not a git repository, or the Git extension is off',
-          detail: 'My changes and changed:true need the built-in Git extension and a repository.',
+          detail: 'changed:true needs the built-in Git extension and a repository.',
         }
       : {
-          area: 'My changes',
+          area: 'Changed-code search',
           state: 'ok',
           summary: `${plural(editor.changedFiles, 'file')} changed since the last commit`,
         },

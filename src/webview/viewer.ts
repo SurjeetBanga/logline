@@ -112,6 +112,8 @@ export function createViewer(api: WebviewApi) {
   const inspection = createInspection(elements, scrollViewport, api, formatTimestamp, scope, (traceId) =>
     traceView.show(traceId),
   );
+  // Whether the workspace is a git repository, so `changed:true` has something to compare with.
+  let changesAvailable = false;
   const search = createSearch(
     elements,
     state,
@@ -121,6 +123,7 @@ export function createViewer(api: WebviewApi) {
       filterChanged,
       updateScopeSelection: () => updateScopeSelection(),
       suggest: () => requestAutocomplete(),
+      changesAvailable: () => changesAvailable,
     },
     scope,
   );
@@ -502,7 +505,7 @@ export function createViewer(api: WebviewApi) {
     if (receiveOtlp(data)) traceList.receiverChanged();
     const otlpRunning = receiver().running;
     doctor.receive(data.doctor);
-    changesReceived(data.changes?.files);
+    changesAvailable = data.changes !== undefined;
     // A connection can be queried for metrics, so the tab shows with one too.
     metricList.update(data.metrics, otlpRunning || !!data.connections?.length);
     metricQuery.update(data.connections);
@@ -626,7 +629,6 @@ export function createViewer(api: WebviewApi) {
   function filterChanged() {
     state.filterChanged();
     updateCopyResultsControl();
-    updateChangesControl();
     connectionBar.queryChanged();
     saveState();
     requestInteraction();
@@ -671,16 +673,7 @@ export function createViewer(api: WebviewApi) {
   updateCopyResultsControl();
 
   const [actionsMenu, addMenu, feedback, about, updateGuideStatus] = createMenus(elements, api, scope, createPopover);
-  const [updateChangesControl, changesReceived] = createFilterActions(
-    elements,
-    state,
-    api,
-    scope,
-    numberFormat,
-    popovers,
-    search,
-    hasActiveFilter,
-  );
+  createFilterActions(elements, state, api, scope, popovers, search, hasActiveFilter);
   const [statusPanel, receiveOtlp, renderStatus, renderMemory, statusIssues, updateUpdateButton, receiver] =
     createStatusBar(elements, api, scope, numberFormat, sharePanel, createPopover, openIssues);
   const [startTour, welcomeReceived] = createOnboarding(elements, state, api, scope, views, popovers, saveState);

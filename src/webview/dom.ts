@@ -64,7 +64,6 @@ const BUTTONS = [
   'fieldsNone',
   'analyze',
   'levelButton',
-  'changedOnly',
   'railToggle',
   'railStopAll',
   'tabRailToggle',

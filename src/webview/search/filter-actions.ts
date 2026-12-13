@@ -1,4 +1,3 @@
-import { hasChangedScope, withChangedScope } from '../../core/query/changed-query';
 import type { Elements } from '../dom';
 import type { EventScope } from '../event-scope';
 import type { Popover } from '../popovers';
@@ -6,38 +5,18 @@ import type { ViewerState } from '../state';
 import type { WebviewApi } from '../types';
 
 /**
- * What can be done with the current filter: copy or export its results, save it, break on it, and
- * narrow it to code changed since the last commit.
+ * What can be done with the current filter: copy or export its results, save it, and break on it.
  */
 export function createFilterActions(
   elements: Elements,
   state: ViewerState,
   api: WebviewApi,
   scope: EventScope,
-  numberFormat: Intl.NumberFormat,
   popovers: Popover[],
-  search: { query(): string; setQuery(query: string, notify?: boolean): void },
+  search: { query(): string },
   /** Whether a filter, level, source, or run narrows the logs. */
   hasActiveFilter: () => boolean,
 ) {
-  // Files changed since the last commit; undefined outside a git repository.
-  let changedFiles: number | undefined;
-
-  // Shown in a git repository, and whenever the filter already uses it so it can be turned off.
-  function updateChangesControl() {
-    const on = hasChangedScope(search.query());
-    const button = elements.changedOnly;
-    button.hidden = changedFiles === undefined && !on;
-    button.ariaPressed = String(on);
-    const tooLong = !on && withChangedScope(search.query(), true).length > 256;
-    button.disabled = tooLong;
-    button.title = tooLong
-      ? 'The filter is too long to add changed:true. Remove a filter first.'
-      : changedFiles === undefined
-        ? 'Not in a git repository, so no code counts as changed. Click to remove the filter.'
-        : `${on ? 'Showing' : 'Show'} only logs from code changed since the last commit (${numberFormat.format(changedFiles)} ${changedFiles === 1 ? 'file' : 'files'}): the statement that logged them, or a stack frame in their exception, is on a changed line`;
-  }
-
   scope.click(elements.copyResults, () => {
     if (!hasActiveFilter()) return;
     api.postMessage({
@@ -71,10 +50,6 @@ export function createFilterActions(
     });
   });
 
-  scope.click(elements.changedOnly, () => {
-    search.setQuery(withChangedScope(search.query(), !hasChangedScope(search.query())), true);
-  });
-
   function exportRequest(type: 'export' | 'exportForAI') {
     api.postMessage({
       type,
@@ -90,12 +65,4 @@ export function createFilterActions(
   scope.click(elements.breakOnLogs, () =>
     api.postMessage({ type: 'breakOnQuery', query: search.query(), levels: state.currentLevels() }),
   );
-
-  /** How many files changed since the last commit, from a snapshot; undefined outside a git repository. */
-  function changesReceived(files: number | undefined): void {
-    changedFiles = files;
-    updateChangesControl();
-  }
-  // A tuple, not an object: the minified panel script keeps property names, and the viewer names these.
-  return [updateChangesControl, changesReceived] as const;
 }

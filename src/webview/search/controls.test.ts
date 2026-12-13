@@ -76,6 +76,49 @@ test('autocomplete suggestions list known field names alongside matching values'
   assert.equal(get('search').attributes['aria-expanded'], 'true');
 });
 
+test('changed:true is suggested while typing its start, in a git repository only', () => {
+  const { get, receive } = viewer();
+  const snapshot = (extra: Record<string, unknown>) =>
+    receive({
+      type: 'snapshot',
+      generation: 1,
+      newest: 100,
+      status: 'Running',
+      command: '',
+      running: false,
+      total: 0,
+      retained: 0,
+      discarded: 0,
+      bytes: 0,
+      maxBytes: 1,
+      truncated: 0,
+      events: [],
+      columns: [],
+      page: 0,
+      pages: 1,
+      matched: 0,
+      ...extra,
+    });
+  const suggest = (input: string, fields: string[] = []) => {
+    get('search').value = input;
+    receive({ type: 'autocomplete', input, serverId: 'api', fields, values: [] });
+    return suggested(get('fieldSuggestions'));
+  };
+  get('search').focus();
+  snapshot({});
+  assert.deepEqual(
+    suggest('ch', ['channel']),
+    ['channel:'],
+    'outside a git repository there is nothing to compare with',
+  );
+  snapshot({ changes: { files: 3 } });
+  assert.deepEqual(suggest('ch', ['channel']), ['changed:true', 'channel:']);
+  assert.deepEqual(suggest('level:error chan', ['channel']), ['level:error changed:true', 'level:error channel:']);
+  assert.deepEqual(suggest('changed:'), ['changed:true']);
+  assert.deepEqual(suggest('service', ['service']), ['service:']);
+  assert.deepEqual(suggest('-ch', ['channel']), ['-channel:']);
+});
+
 test('Clear removes stale autocomplete suggestions', () => {
   const { get, receive } = viewer();
   receive({
