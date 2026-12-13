@@ -36,11 +36,15 @@ async function logsPage(window: Page): Promise<Frame> {
   return found as Frame;
 }
 
-/** Sees the Logs panel's first-run welcome, which sits in the empty table and needs no answer. */
+/**
+ * Sees the Logs panel's first run: its welcome in the empty table, which needs no answer, or, when something was
+ * captured before the panel opened, the tour offered for the first logs, which Not now puts away.
+ */
 async function explore(logsFrame: Frame): Promise<void> {
   const welcome = logsFrame.getByRole('heading', { name: 'Welcome to Logline' });
-  await expect(welcome).toBeVisible({ timeout: 30_000 });
-  await expect(logsFrame.getByRole('button', { name: 'Run a command…' })).toBeVisible();
+  const notNow = logsFrame.getByRole('button', { name: 'Not now' });
+  await expect(welcome.or(notNow)).toBeVisible({ timeout: 30_000 });
+  if (await notNow.isVisible()) await notNow.click();
 }
 
 /** A row of the Logline views, by the start of its label. */
