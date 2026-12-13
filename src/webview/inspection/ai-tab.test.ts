@@ -131,7 +131,7 @@ test('Sharing says what is shared and since when, which agents read it, and chan
     agentSharing: sharing,
     agentSetup: { external: true, copilot: true, connected: ['Claude Code'] },
     agentClients: ['Claude Code'],
-    agentAsk: { sharedAt: now - 600_000, read: true, readers: [{ agent: 'Claude Code', at: now - 120_000 }] },
+    agentAsk: { sharedAt: now - 600_000, readers: [{ agent: 'Claude Code', at: now - 120_000 }] },
   };
   const { get, messages, receive } = viewer({ aiSection: 'sharing' }, { snapshot: shared });
   get('aiCalls').listeners.get('click')!();

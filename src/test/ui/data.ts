@@ -317,7 +317,6 @@ export const aiTab = {
   agentClients: ['Claude Code'],
   agentAsk: {
     sharedAt: handedAt - 4 * 60_000,
-    read: true,
     readers: [{ agent: 'Claude Code', at: handedAt }],
     fixes: [
       {

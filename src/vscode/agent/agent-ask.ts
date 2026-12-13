@@ -5,7 +5,7 @@ import type { Investigator } from './investigate';
 export interface AgentAskHost {
   investigator?: Pick<Investigator, 'ask' | 'sendEvents' | 'fixStates' | 'showFix' | 'fixAgain' | 'dismissFix'>;
   agentBridge?: {
-    shareReads(): { sharedAt?: number; read: boolean };
+    sharedSince(): number | undefined;
     recentReads(): { agent: string; at: number }[];
   };
   agentSessions?: { readonly enabled: boolean; sessionStats(): OverviewAgentSession[] };
@@ -13,15 +13,15 @@ export interface AgentAskHost {
 }
 
 /**
- * For the Ask agent button, the fix banner, and the AI tab: since when logs are shared, whether and when agents read
+ * For the Ask agent button, the fix banner, and the AI tab: since when logs are shared, which agents read
  * them, and the errors handed to an agent.
  */
 export function agentAskView(host: AgentAskHost): AgentAskView | undefined {
-  const reads = host.agentBridge?.shareReads();
+  const sharedAt = host.agentBridge?.sharedSince();
   const fixes = host.investigator?.fixStates() ?? [];
-  const readers = reads?.sharedAt !== undefined ? host.agentBridge!.recentReads() : [];
+  const readers = sharedAt !== undefined ? host.agentBridge!.recentReads() : [];
   const view: AgentAskView = {
-    ...(reads?.sharedAt !== undefined ? { sharedAt: reads.sharedAt, read: reads.read } : {}),
+    ...(sharedAt !== undefined ? { sharedAt } : {}),
     ...(readers.length ? { readers } : {}),
     ...(fixes.length ? { fixes } : {}),
   };

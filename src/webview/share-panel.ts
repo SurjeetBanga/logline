@@ -24,9 +24,6 @@ type ShareElements = Pick<
   | 'search'
 >;
 
-/** A share no agent has read for this long turns the button amber, with a way to get an agent reading. */
-export const UNREAD_MS = 3 * 60_000;
-
 // The workflows Ask agent offers: what each does, by its MCP prompt name.
 const WORKFLOWS: [AskWorkflow, string, string][] = [
   ['triage', 'Fix errors in view', 'Group the errors in view and find the likeliest cause'],
@@ -38,19 +35,13 @@ const WORKFLOWS: [AskWorkflow, string, string][] = [
 /** What each workflow's tooltip adds while nothing is shared. */
 const SHARES_FIRST = 'Shares what is chosen under Sharing first.';
 
-type ShareData = Pick<Snapshot, 'agentSharing' | 'agentSetup' | 'agentClients' | 'connections' | 'agentAsk'>;
+type ShareData = Pick<Snapshot, 'agentSharing' | 'agentClients' | 'connections' | 'agentAsk'>;
 
-/**
- * What the Ask agent button says: Ask agent while nothing is shared; while sharing, which agent reads it, or, once a
- * share has gone unread for a few minutes, that no agent has read it yet.
- */
-export function askLabel(data: ShareData, now: number): { text: string; state: 'off' | 'on' | 'read' | 'unread' } {
+/** What the Ask agent button says: Ask agent while nothing is shared; while sharing, which agent reads it. */
+export function askLabel(data: ShareData): { text: string; state: 'off' | 'on' | 'read' } {
   if (!data.agentSharing?.active) return { text: 'Ask agent', state: 'off' };
   const reader = data.agentClients?.[0];
   if (reader) return { text: `Shared · ${reader} reading`, state: 'read' };
-  const since = data.agentAsk?.sharedAt;
-  if (since !== undefined && !data.agentAsk?.read && now - since >= UNREAD_MS)
-    return { text: 'Shared · no agent has read yet', state: 'unread' };
   return { text: 'Shared', state: 'on' };
 }
 
@@ -146,9 +137,6 @@ export function createSharePanel(
   const post: WebviewApi['postMessage'] = (request) => api.postMessage(request);
   let sharing = false;
   let scopeAll = true;
-  let last: ShareData | undefined;
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  scope.track(() => clearTimeout(timer));
   const fixBanner = createFixBanner(elements.fixBanner, api, scope);
   const popover = createPopover(
     elements.shareMenuButton.closest<HTMLElement>('.popover-container')!,
@@ -182,79 +170,30 @@ export function createSharePanel(
 
   /**
    * The workflows, one line each with what it does as its tooltip; Reproduce production error only once agents may
-   * fetch from a connection. Above them, while a share goes unread, a way to get an agent reading it.
+   * fetch from a connection.
    */
-  function askSection(data: ShareData, unread: boolean): HTMLElement[] {
+  function askSection(data: ShareData): HTMLElement[] {
     const allowed = (data.connections ?? []).some((connection) => connection.agents && connection.mapped);
-    const items = WORKFLOWS.filter(([workflow]) => allowed || workflow !== 'reproduce-prod').map(
-      ([workflow, title, hint]) => {
-        const item = create('button', 'share-workflow', title);
-        item.title = sharing ? hint : `${hint}. ${SHARES_FIRST}`;
-        scope.click(item, () => ask(workflow));
-        return item;
-      },
-    );
-    if (!unread) return items;
-    const nudge = create('div', 'share-nudge');
-    const minutes = Math.max(3, Math.floor((Date.now() - (data.agentAsk?.sharedAt ?? 0)) / 60_000));
-    nudge.append(create('span', 'share-hint', `No agent has read this share in ${minutes} minutes`));
-    const setup = data.agentSetup;
-    const agent = !setup?.external
-      ? undefined
-      : !setup.connected.includes('Claude Code')
-        ? 'claude'
-        : !setup.connected.includes('Codex')
-          ? 'codex'
-          : undefined;
-    if (agent) {
-      const connect = create(
-        'button',
-        'share-toggle primary',
-        `Connect ${agent === 'claude' ? 'Claude Code' : 'Codex'}`,
-      );
-      scope.click(connect, () => {
-        popover.close();
-        post({ type: 'connectAgent', agent });
-      });
-      nudge.append(connect);
-    }
-    const copy = create('button', agent ? 'share-toggle' : 'share-toggle primary', 'Copy prompt');
-    copy.title = 'Copy a prompt that has your agent read the shared logs and fix the errors in view';
-    scope.click(copy, () => ask('triage', true));
-    nudge.append(copy);
-    return [nudge, ...items];
+    return WORKFLOWS.filter(([workflow]) => allowed || workflow !== 'reproduce-prod').map(([workflow, title, hint]) => {
+      const item = create('button', 'share-workflow', title);
+      item.title = sharing ? hint : `${hint}. ${SHARES_FIRST}`;
+      scope.click(item, () => ask(workflow));
+      return item;
+    });
   }
 
-  /** The button: Ask agent, or while sharing, whether an agent reads it; checked again when the share would go stale. */
-  function label(data: ShareData): void {
-    clearTimeout(timer);
-    const now = Date.now();
-    const { text, state } = askLabel(data, now);
+  function render(data: ShareData): void {
+    const { text, state } = askLabel(data);
     setLabel(elements.shareAgent, text);
     elements.shareAgent.dataset.share = state;
     elements.shareAgent.title =
       state === 'off'
         ? 'Ask an agent to fix errors, verify a change, or explain slow requests'
-        : state === 'unread'
-          ? 'Logs are shared, but no agent has read them yet. Click to connect an agent or copy a prompt.'
-          : `${text}. Click for workflows and Stop sharing.`;
-    const since = data.agentAsk?.sharedAt;
-    if (state === 'on' && since !== undefined && !data.agentAsk?.read)
-      timer = setTimeout(() => last && render(last), Math.max(0, since + UNREAD_MS - now) + 50);
-    return void (elements.shareAsk.dataset.unread = String(state === 'unread'));
-  }
-
-  function render(data: ShareData): void {
-    label(data);
-    const unread = elements.shareAsk.dataset.unread === 'true';
-    const next = JSON.stringify([
-      sharing,
-      data.connections?.map((item) => item.agents && item.mapped),
-      unread && data.agentSetup,
-    ]);
+        : `${text}. Click for workflows and Stop sharing.`;
+    const next = JSON.stringify([sharing, data.connections?.map((item) => item.agents && item.mapped)]);
     if (next !== elements.shareAsk.dataset.signature) {
       elements.shareAsk.dataset.signature = next;
-      elements.shareAsk.replaceChildren(...askSection(data, unread));
+      elements.shareAsk.replaceChildren(...askSection(data));
     }
   }
   // Everything takes effect at once while sharing; otherwise it is what Start sharing shares.
@@ -283,7 +222,6 @@ export function createSharePanel(
     update(data: ShareData): void {
       const status = data.agentSharing;
       sharing = Boolean(status?.active);
-      last = data;
       render(data);
       fixBanner(data.agentAsk?.fixes?.[0]);
       const runs = sharing

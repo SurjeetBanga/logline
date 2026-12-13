@@ -36,9 +36,8 @@ export interface AgentSessionsMessage {
 
 /** Sharing and fixing with agents, for the Ask agent button, the fix banner, and the AI tab. */
 export interface AgentAskView {
-  /** While sharing: when the share started, and whether an agent has read it since. */
+  /** While sharing: when the share started. */
   sharedAt?: number;
-  read?: boolean;
   /** While sharing: the agents that read recently and when each last did, the latest first. */
   readers?: { agent: string; at: number }[];
   /** The errors handed to an agent, newest first, until each is dismissed; the banner shows the first. */
