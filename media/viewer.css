@@ -3379,8 +3379,8 @@ td {
   box-shadow: inset 3px 0 0 var(--vscode-errorForeground, #f48771);
 }
 /* A faint tint lets errors stand out from the list at a glance; hover and selection still show over it. */
-.event-row.level-error:not(.selected):not(:hover),
-.event-row.level-fatal:not(.selected):not(:hover) {
+.event-row.level-error:not(.selected):not(:hover):not(.picked),
+.event-row.level-fatal:not(.selected):not(:hover):not(.picked) {
   background: color-mix(in srgb, var(--vscode-errorForeground, #f48771) 7%, transparent);
 }
 .event-row.level-warn > td:first-child {
@@ -4613,8 +4613,23 @@ td[data-column]:focus-visible {
 .row-quick.has-site {
   width: 44px;
 }
-/* Only the hovered row shows them; keyboard users get the same actions on the expanded event. */
-.event-row:hover .row-quick {
+.row-quick.has-fix {
+  width: 66px;
+}
+.row-quick.has-site.has-fix {
+  width: 90px;
+}
+.row-fix-button {
+  height: 18px;
+  padding: 0 6px;
+  border-color: var(--line);
+  background: transparent;
+  color: var(--link);
+  font-size: 11px;
+}
+/* Only the hovered or focused row shows them; keyboard users also get them on the expanded event. */
+.event-row:hover .row-quick,
+.event-row:focus-within .row-quick {
   visibility: visible;
 }
 .row-break-button {
@@ -4779,7 +4794,7 @@ td[data-column]:focus-visible {
 #follow[data-mode='live'] .tb-icon {
   color: var(--ok-text);
 }
-/* Share with agent and its arrow read as one control. */
+/* Ask agent and its arrow read as one control. */
 .share-split {
   display: inline-flex;
   align-items: stretch;
@@ -4808,9 +4823,127 @@ td[data-column]:focus-visible {
 .share-chevron[aria-expanded='true'] {
   background: var(--tool-hover);
 }
-.view-bar-actions .share-split > #shareAgent[aria-pressed='true'],
+.view-bar-actions .share-split > #shareAgent:not([data-share='off']),
 .share-chevron.sharing {
   border-color: var(--focus);
+}
+/* While sharing, a dot: green while an agent reads, amber once none has for a few minutes. */
+.share-dot {
+  display: none;
+  width: 7px;
+  height: 7px;
+  margin-left: 6px;
+  border-radius: 50%;
+  background: var(--ok-text);
+}
+#shareAgent[data-share='read'] .share-dot,
+#shareAgent[data-share='unread'] .share-dot {
+  display: inline-block;
+}
+.view-bar-actions .share-split > #shareAgent[data-share='unread'],
+#shareAgent[data-share='unread'] + .share-chevron {
+  border-color: var(--warning-text);
+}
+#shareAgent[data-share='unread'] .share-dot {
+  background: var(--warning-text);
+}
+.share-ask {
+  gap: 2px;
+}
+.share-workflow {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  padding: 4px 8px;
+  border: 0;
+  background: transparent;
+  color: var(--fg);
+  text-align: left;
+  white-space: normal;
+}
+.share-workflow:focus-visible,
+.share-workflow:hover:not(:disabled) {
+  background: var(--tool-hover);
+}
+.share-workflow:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+.share-nudge {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--line);
+}
+.share-nudge .share-hint {
+  flex-basis: 100%;
+  color: var(--warning-text);
+}
+/* The fix handed to an agent, above the table while it is open. */
+.fix-banner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 10px;
+  border-bottom: 1px solid var(--line);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.fix-banner > button {
+  padding: 0 4px;
+}
+.fix-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.fix-mark {
+  color: var(--link);
+}
+.fix-phase {
+  margin-right: auto;
+  padding: 0 8px;
+  border: 1px solid;
+  border-radius: 9px;
+  font-size: 11px;
+}
+.fix-banner[data-phase='failing'] .fix-phase {
+  color: var(--error-text);
+}
+.fix-banner[data-phase='fixed'] .fix-phase {
+  color: var(--ok-text);
+}
+.fix-dismiss,
+.pick-clear {
+  border: 0;
+  background: transparent;
+  color: var(--desc);
+}
+/* Rows picked together, and the bar that sends or copies them. */
+.event-row.picked {
+  background: var(--vscode-list-inactiveSelectionBackground, #37373d);
+}
+.event-row.picked .source {
+  color: inherit;
+}
+.pick-bar {
+  position: absolute;
+  bottom: 12px;
+  left: 50%;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 4px 4px 12px;
+  border: 1px solid var(--vscode-widget-border, #454545);
+  border-radius: 6px;
+  background: var(--vscode-editorWidget-background, #252526);
+  box-shadow: 0 4px 16px var(--vscode-widget-shadow, rgba(0, 0, 0, 0.4));
+  transform: translateX(-50%);
+}
+.pick-bar > button {
+  padding: 2px 10px;
 }
 .popover.share-panel {
   width: 360px;
@@ -4947,7 +5080,7 @@ td[data-column]:focus-visible {
 .share-toggle.primary:hover {
   background: var(--vscode-button-hoverBackground, #1177bb);
 }
-#shareAgent[aria-pressed='true'] .tb-icon {
+#shareAgent:not([data-share='off']) .tb-icon {
   color: var(--link);
 }
 #captureToggle[aria-pressed='true'] .tb-icon {

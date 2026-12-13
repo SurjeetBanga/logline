@@ -194,6 +194,8 @@ const PLAIN = [
   'tourHint',
   'helpBadge',
   'sharePanel',
+  'shareAsk',
+  'fixBanner',
   'shareState',
   'shareRunsHint',
   'shareAgentList',

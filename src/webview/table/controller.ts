@@ -32,6 +32,11 @@ export function createTable(
     hoveredId = row?.dataset.id;
     if (row) fillQuickActions(row);
   });
+  // A row with focus shows them too, so an error row's Fix can be reached with the keyboard.
+  scope.listen(elements.logs, 'focusin', (event) => {
+    const row = (event.target as HTMLElement).closest?.<HTMLElement>('tr.event-row');
+    if (row) fillQuickActions(row);
+  });
   scope.listen(elements.logs, 'pointerleave', () => {
     hoveredId = undefined;
   });
@@ -612,10 +617,16 @@ export function createTable(
       row.querySelector('.message-button')?.setAttribute('aria-pressed', String(selected));
     }
   }
-  /** The event shown above or below the selected one, for the arrow keys. */
-  function neighbor(offset: number): LogEvent | undefined {
-    const index = virtualEvents.findIndex((event) => event.id === state.selected);
+  /** The event shown above or below the selected one, or another given, for the arrow keys. */
+  function neighbor(offset: number, from = state.selected): LogEvent | undefined {
+    const index = virtualEvents.findIndex((event) => event.id === from);
     return index < 0 ? undefined : virtualEvents[index + offset];
+  }
+  /** The ids of the rows shown from one to another, both included, in the order shown. */
+  function span(from: number, to: number): number[] {
+    const ids = virtualEvents.map((event) => event.id);
+    const [start, end] = [ids.indexOf(from), ids.indexOf(to)].sort((a, b) => a - b);
+    return start < 0 ? [to] : ids.slice(start, end + 1);
   }
   /** Rebuild rows whose content depends on display settings, such as the timezone. */
   function invalidateRows() {
@@ -649,6 +660,7 @@ export function createTable(
     clearSelection,
     selectedEvent: () => selectedEvent,
     neighbor,
+    span,
     receiveDetails,
     invalidateRows,
     measureViewport,

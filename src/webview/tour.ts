@@ -48,7 +48,7 @@ export const TOUR_STEPS: TourStep[] = [
   {
     target: 'shareSplit',
     title: 'Bring your agent in',
-    text: 'Share with agent lets Copilot, Claude Code, or Codex read what you choose, redacted and read-only. The arrow sets what they read and connects them.',
+    text: 'Ask agent hands Copilot, Claude Code, or Codex a task, such as fixing the errors in view, and shares what you choose with them, redacted and read-only. While sharing, it says which agent reads.',
   },
   {
     target: 'statusBar',
