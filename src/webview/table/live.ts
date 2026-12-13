@@ -23,9 +23,12 @@ export function createLive(
   saveState: () => void,
   /** What the empty table says for a connection, if it says something of its own. */
   connectionBar: { emptyText(): string | undefined },
+  /** Each snapshot's count of retained logs, once its rows are on screen rather than held. */
+  shown: (total: number) => void,
 ) {
   let pointerOverRows = false;
   let heldEvents: RowEvent[] | undefined;
+  let heldTotal = 0;
   let lastPointerMove = 0;
   let holdTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -68,6 +71,7 @@ export function createLive(
       elements.empty.hidden = events.length > 0;
       if (events.length) elements.emptyActions.hidden = elements.emptyUnreadable.hidden = true;
       table.scheduleRenderWindow(true);
+      shown(heldTotal);
     }
     updateModeLabel();
   }
@@ -155,6 +159,7 @@ export function createLive(
     if (state.lastRows !== undefined && holdingLive()) {
       // New rows of the same filter would move under the pointer; show them when it leaves the table.
       heldEvents = rows;
+      heldTotal = data.total ?? 0;
       updateModeLabel();
       return;
     }
@@ -209,6 +214,7 @@ export function createLive(
       elements.emptyUnreadableDetail.textContent = text.detail;
     }
     if (state.following && !state.selectedSort) table.scheduleRenderWindow(true);
+    shown(data.total ?? 0);
   }
 
   // A tuple, not an object: the minified panel script keeps property names, and the viewer names these.

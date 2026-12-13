@@ -1,9 +1,9 @@
 import type { EmptyAction } from '../protocol/messages';
-import type { WelcomeChoice } from '../core/usage-events';
+import type { TourOfferChoice, WelcomeChoice } from '../core/usage-events';
 import type { Elements } from './dom';
 import type { EventScope } from './event-scope';
 import type { Popover } from './popovers';
-import type { ViewerState } from './state';
+import type { ViewerState, WelcomeStage } from './state';
 import { createTour } from './tour';
 import type { WebviewApi } from './types';
 import type { createViews } from './views';
@@ -41,22 +41,30 @@ export function createOnboarding(
     },
     ended: (finished) => post({ type: 'tourEnded', finished }),
   });
+  // The host says so for each panel it builds in the window that first welcomed, and in no later one, so a stage
+  // saved with the panel's state does not welcome again in a later window.
+  const welcoming = document.body?.dataset.firstRun === 'true';
+  const stage = (next: WelcomeStage) => {
+    state.welcome = next;
+    saveState();
+  };
+  const welcomeShown = () => welcoming && (state.welcome === 'open' || state.welcome === 'toured');
+  /** Leave the tour offer, counting the answer. */
+  function offerAnswered(offer: TourOfferChoice): void {
+    stage('done');
+    elements.tourHint.hidden = true;
+    post({ type: 'onboardingSeen', offer });
+  }
   function startTour(): void {
+    // Taken while it is offered, the tour answers the offer; taken before, it is not offered for the first logs.
+    if (welcoming && state.welcome === 'offer') offerAnswered('tour');
+    else if (welcoming && state.welcome === 'open') stage('toured');
     elements.tourHint.hidden = true;
     tour.start();
   }
   scope.click(elements.takeTour, () => startTour());
-  /** Leave the tour offer, counting what was chosen. */
-  const offerAnswered = (choice: WelcomeChoice) => () => {
-    elements.tourHint.hidden = true;
-    post({ type: 'onboardingSeen', choice });
-  };
-  scope.click(elements.tourHintStart, () => {
-    offerAnswered('tour')();
-    tour.start();
-  });
-  scope.click(elements.tourHintDismiss, offerAnswered('dismissed'));
-  let welcomeChosen = false;
+  scope.click(elements.tourHintStart, () => startTour());
+  scope.click(elements.tourHintDismiss, () => offerAnswered('dismissed'));
   for (const [button, action] of [
     [elements.emptyCapture, 'capture'],
     [elements.emptyRunCommand, 'runCommand'],
@@ -66,10 +74,11 @@ export function createOnboarding(
     [elements.emptyAgent, 'agent'],
   ] as const)
     scope.click(button, () => {
-      // The first way in taken from the welcome is what the first run led to.
+      // The first way in taken from the welcome is what the first run led to, counted once, in a rebuilt panel too.
       const choice = WELCOME_ACTIONS[action];
-      if (state.welcomeOpen && choice && !welcomeChosen) {
-        welcomeChosen = true;
+      if (welcomeShown() && choice && !state.welcomeChosen) {
+        state.welcomeChosen = true;
+        saveState();
         post({ type: 'onboardingSeen', choice });
       }
       post({ type: 'emptyAction', action });
@@ -77,21 +86,20 @@ export function createOnboarding(
 
   // The host marks the welcome seen once it shows, so a later window does not welcome again. Until the first logs
   // arrive, a panel rebuilt in this window, such as by switching to the Terminal tab and back, keeps welcoming.
-  if (document.body?.dataset.firstRun === 'true') {
-    state.welcomeOpen = true;
-    saveState();
+  if (welcoming && !state.welcome) {
+    stage('open');
     post({ type: 'onboardingSeen' });
   }
 
-  /** Each snapshot: the welcome shows while nothing is captured, and gives way to the tour offer when logs arrive. */
+  /**
+   * Each snapshot's count of retained logs, once its rows are on screen: the welcome shows while nothing is
+   * captured, and gives way to the tour offer when logs arrive, which stays until it is answered.
+   */
   function received(total: number): void {
-    if (state.welcomeOpen && total > 0) {
-      state.welcomeOpen = false;
-      saveState();
-      elements.tourHint.hidden = false;
-    }
+    if (welcomeShown() && total > 0) stage(state.welcome === 'open' ? 'offer' : 'done');
+    elements.tourHint.hidden = !welcoming || state.welcome !== 'offer' || !total;
     // Only beside the ways in: not over a connection's own empty message.
-    elements.emptyWelcome.hidden = elements.welcomeNote.hidden = !state.welcomeOpen || elements.emptyActions.hidden;
+    elements.emptyWelcome.hidden = elements.welcomeNote.hidden = !welcomeShown() || elements.emptyActions.hidden;
   }
 
   // A tuple, not an object: the minified panel script keeps property names, and the viewer names these.

@@ -437,7 +437,7 @@ export class LogsController {
   guideProgress(): GuideProgress {
     return this.onboarding.guideProgress();
   }
-  /** Whether the Logs panel should welcome someone: only on a fresh install. */
+  /** Whether the Logs panel should welcome someone: only on a fresh install, in the window that welcomed. */
   firstRun(): boolean {
     return this.onboarding.firstRun();
   }

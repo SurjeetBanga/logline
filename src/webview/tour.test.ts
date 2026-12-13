@@ -74,7 +74,7 @@ test('a first run welcomes in the empty table, offers the tour once logs arrive,
   assert.equal(get('tourHint').hidden, false, 'the first logs bring the offer of the tour');
   get('tourHintStart').listeners.get('click')!();
   assert.equal(get('tourHint').hidden, true);
-  assert.ok(messages.some((message) => message.type === 'onboardingSeen' && message.choice === 'tour'));
+  assert.ok(messages.some((message) => message.type === 'onboardingSeen' && message.offer === 'tour'));
   const layer = dom.body.children.at(-1)!;
   const card = () => layer.children.at(-1)!;
   const title = () => card().children[1].textContent;
@@ -107,27 +107,36 @@ test('a first run welcomes in the empty table, offers the tour once logs arrive,
   assert.equal(dom.body.children.at(-1)!.children.at(-1)!.children[1].textContent, 'Your sources');
 });
 
-test('the welcome lasts until the first logs, in a rebuilt panel too, and only then is it done', () => {
+test('the welcome and the tour offer last in a panel rebuilt in their window, and in no later window', () => {
   const first = viewer({}, fresh);
-  assert.equal(first.savedStates.at(-1)?.welcomeOpen, true);
-  // Switching panel tabs rebuilds the view; the host no longer says it is a first run.
-  const rebuilt = viewer(first.savedStates.at(-1)!, { snapshot: logs(0), hidden: ['tourHint'] });
+  assert.equal(first.savedStates.at(-1)?.welcome, 'open');
+  // Switching panel tabs rebuilds the view; the host still says this window is the first run.
+  const rebuilt = viewer(first.savedStates.at(-1)!, fresh);
   assert.equal(rebuilt.get('emptyWelcome').hidden, false, 'still welcoming, with nothing captured');
   assert.equal(rebuilt.get('tourHint').hidden, true);
   assert.ok(!rebuilt.messages.some((message) => message.type === 'onboardingSeen'), 'seen once, by the first');
   rebuilt.receive(logs(3));
   assert.equal(rebuilt.get('tourHint').hidden, false);
-  assert.equal(rebuilt.savedStates.at(-1)?.welcomeOpen, undefined, 'and only once');
-  const later = viewer(rebuilt.savedStates.at(-1)!, { snapshot: logs(0) });
+  assert.equal(rebuilt.savedStates.at(-1)?.welcome, 'offer');
+  // Rebuilt before the offer is answered, the panel offers the tour again.
+  const offered = viewer(rebuilt.savedStates.at(-1)!, { firstRun: true, snapshot: logs(3), hidden: ['tourHint'] });
+  assert.equal(offered.get('emptyWelcome').hidden, true);
+  assert.equal(offered.get('tourHint').hidden, false, 'the offer waits for an answer');
+  offered.get('tourHintDismiss').listeners.get('click')!();
+  assert.equal(offered.savedStates.at(-1)?.welcome, 'done');
+  const answered = viewer(offered.savedStates.at(-1)!, { firstRun: true, snapshot: logs(3), hidden: ['tourHint'] });
+  assert.equal(answered.get('tourHint').hidden, true, 'and only until it is answered');
+  // A later window is not welcomed, even with the welcome's stage saved with the panel.
+  const later = viewer(first.savedStates.at(-1)!, { snapshot: logs(0), hidden: ['tourHint'] });
   assert.equal(later.get('emptyWelcome').hidden, true);
-  // A later window is not welcomed: the host no longer says it is a first run.
-  const next = viewer({}, { snapshot: logs(0) });
-  assert.equal(next.get('emptyWelcome').hidden, true);
-  assert.equal(next.get('emptyActions').hidden, false, 'the ways in stay');
+  assert.equal(later.get('emptyActions').hidden, false, 'the ways in stay');
+  later.receive(logs(3));
+  assert.equal(later.get('tourHint').hidden, true, 'nor offered the tour');
+  assert.ok(!later.messages.some((message) => message.type === 'onboardingSeen'));
 });
 
-test('the first way in taken from the welcome is counted, and Not now leaves the tour in the menu', () => {
-  const { get, messages, receive } = viewer({}, fresh);
+test('the first way in taken from the welcome is counted once, in a rebuilt panel too, apart from the tour offer', () => {
+  const { get, messages, receive, savedStates } = viewer({}, fresh);
   get('emptyRunCommand').listeners.get('click')!();
   assert.deepEqual(JSON.parse(JSON.stringify(messages.slice(-2))), [
     { type: 'onboardingSeen', choice: 'run' },
@@ -135,13 +144,49 @@ test('the first way in taken from the welcome is counted, and Not now leaves the
   ]);
   get('emptyOpenFile').listeners.get('click')!();
   assert.equal(messages.filter((message) => message.choice !== undefined).length, 1, 'only the first');
+  const rebuilt = viewer(savedStates.at(-1)!, fresh);
+  rebuilt.get('emptyOpenFile').listeners.get('click')!();
+  assert.ok(!rebuilt.messages.some((message) => message.choice !== undefined), 'not again after a rebuild');
   receive(logs(5));
   get('tourHintDismiss').listeners.get('click')!();
   assert.equal(get('tourHint').hidden, true);
-  assert.deepEqual(JSON.parse(JSON.stringify(messages.at(-1))), { type: 'onboardingSeen', choice: 'dismissed' });
+  assert.deepEqual(JSON.parse(JSON.stringify(messages.at(-1))), { type: 'onboardingSeen', offer: 'dismissed' });
   const shellDocs = viewer({}, fresh);
   shellDocs.get('emptyShellDocs').listeners.get('click')!();
   assert.ok(!shellDocs.messages.some((message) => message.choice !== undefined), 'How to fix it is not a way in');
+});
+
+test('a tour taken from the menu during the welcome is not offered again when the first logs arrive', () => {
+  const { get, messages, receive, dom } = viewer({}, fresh);
+  get('takeTour').listeners.get('click')!();
+  receive(logs(5));
+  assert.equal(get('tourHint').hidden, true, 'no offer beside the tour');
+  assert.equal(get('emptyWelcome').hidden, true);
+  dom.listeners.get('keydown')!({ key: 'Escape', preventDefault() {} });
+  receive(logs(6));
+  assert.equal(get('tourHint').hidden, true, 'nor after it');
+  assert.ok(!messages.some((message) => message.offer !== undefined), 'nothing was offered, so nothing is answered');
+  // Taken from the menu while it is offered, the tour is the offer's answer.
+  const offered = viewer({}, fresh);
+  offered.receive(logs(5));
+  offered.get('takeTour').listeners.get('click')!();
+  assert.equal(offered.get('tourHint').hidden, true);
+  assert.deepEqual(JSON.parse(JSON.stringify(offered.messages.find((message) => message.offer))), {
+    type: 'onboardingSeen',
+    offer: 'tour',
+  });
+});
+
+test('the welcome stays while the first rows are held under the pointer, and gives way once they show', () => {
+  const { get, receive } = viewer({}, fresh);
+  receive(logs(0));
+  get('viewport').listeners.get('pointerenter')!();
+  receive(logs(5));
+  assert.equal(get('emptyWelcome').hidden, false, 'the rows are held, so the table still shows the ways in');
+  assert.equal(get('tourHint').hidden, true);
+  get('viewport').listeners.get('pointerleave')!();
+  assert.equal(get('emptyWelcome').hidden, true);
+  assert.equal(get('tourHint').hidden, false, 'the offer comes with the rows');
 });
 
 test('Tab stays inside the tour card', () => {

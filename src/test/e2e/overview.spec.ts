@@ -38,13 +38,24 @@ async function logsPage(window: Page): Promise<Frame> {
 
 /**
  * Sees the Logs panel's first run: its welcome in the empty table, which needs no answer, or, when something was
- * captured before the panel opened, the tour offered for the first logs, which Not now puts away.
+ * captured before the panel opened, the tour offered for the first logs, which Not now puts away. Returns what to
+ * call once logs are expected in the panel: after the welcome, the offer comes with them and is put away too, so it
+ * covers nothing a later step clicks.
  */
-async function explore(logsFrame: Frame): Promise<void> {
+async function explore(logsFrame: Frame): Promise<() => Promise<void>> {
   const welcome = logsFrame.getByRole('heading', { name: 'Welcome to Logline' });
   const notNow = logsFrame.getByRole('button', { name: 'Not now' });
   await expect(welcome.or(notNow)).toBeVisible({ timeout: 30_000 });
-  if (await notNow.isVisible()) await notNow.click();
+  const putAway = async () => {
+    await expect(notNow).toBeVisible({ timeout: 30_000 });
+    await notNow.click();
+    await expect(notNow).toBeHidden();
+  };
+  if (await notNow.isVisible()) {
+    await putAway();
+    return async () => {};
+  }
+  return putAway;
 }
 
 /** A row of the Logline views, by the start of its label. */
@@ -65,7 +76,7 @@ test('a run in the Run view opens the Logs panel on its rows', async ({ vscode }
   );
   await vscode.runCommand('Logline: Show Logs');
   const logsFrame = await logsPage(window);
-  await explore(logsFrame);
+  const firstLogs = await explore(logsFrame);
 
   await vscode.runCommand('Logline: Run Command');
   const input = window.getByRole('textbox', { name: /Run server in Logs/ });
@@ -74,6 +85,7 @@ test('a run in the Run view opens the Logs panel on its rows', async ({ vscode }
   const events = logsFrame.getByRole('region', { name: 'Log events' });
   for (const line of LINES)
     await expect(events.getByRole('row').filter({ hasText: line.message })).toBeVisible({ timeout: 30_000 });
+  await firstLogs();
 
   await vscode.runCommand('View: Show Logline');
   const run = row(window, /emit\.js/);
@@ -109,10 +121,11 @@ test('Run starts a package.json script with its logs captured, and Needs attenti
 
   // The script runs through Logline's runner, and the Logs panel opens on its rows.
   const logsFrame = await logsPage(window);
-  await explore(logsFrame);
+  const firstLogs = await explore(logsFrame);
   const events = logsFrame.getByRole('region', { name: 'Log events' });
   for (const line of LINES)
     await expect(events.getByRole('row').filter({ hasText: line.message })).toBeVisible({ timeout: 30_000 });
+  await firstLogs();
 
   // The script's own row shows the run once it ended, with a way to run it again; the other scripts stay listed.
   await vscode.runCommand('View: Show Logline');
@@ -145,7 +158,9 @@ test('Fix in Needs attention follows an error to Fixed once the code is changed 
   await expect(row(window, /^test/)).toBeVisible({ timeout: 30_000 });
   await row(window, /^test/).click();
   const logsFrame = await logsPage(window);
-  await explore(logsFrame);
+  const firstLogs = await explore(logsFrame);
+  // The test's output reaches the panel, and with it the offer of the tour, put away before the steps below.
+  await firstLogs();
 
   // The failed test's error is listed, and Fix hands it over: with no agent connected, its prompt is copied.
   await vscode.runCommand('View: Show Logline');

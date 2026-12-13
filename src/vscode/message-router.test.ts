@@ -502,6 +502,7 @@ test('what someone does in the panel is counted by name, and a welcome choice an
   await handleMessage(target, () => {}, { type: 'copy', id: 1 });
   await handleMessage(target, () => {}, { type: 'autocomplete', input: 'le' });
   await handleMessage(target, () => {}, { type: 'onboardingSeen', choice: 'capture' });
+  await handleMessage(target, () => {}, { type: 'onboardingSeen', offer: 'tour' });
   await handleMessage(target, () => {}, { type: 'panelSize', width: 640 });
   await handleMessage(target, () => {}, { type: 'agentCall', id: 1, action: 'transcript' });
   assert.deepEqual(
@@ -509,7 +510,10 @@ test('what someone does in the panel is counted by name, and a welcome choice an
     ['inspect_event', 'copy_event', 'agent_transcript'],
     'typing in the search box is not an action',
   );
-  assert.deepEqual(recorded, [['welcome', { choice: 'capture' }]]);
+  assert.deepEqual(recorded, [
+    ['welcome', { choice: 'capture' }],
+    ['tour_offer', { choice: 'tour' }],
+  ]);
   assert.deepEqual(widths, [640]);
 });
 

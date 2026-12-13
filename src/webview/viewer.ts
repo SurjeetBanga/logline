@@ -585,7 +585,6 @@ export function createViewer(api: WebviewApi) {
     if (Array.isArray(data.fields)) state.allFields = data.fields;
     if (data.searches) search.renderSearchState(data.searches);
     if (rows && !bridge.refreshRequested) receiveRows(data, rows);
-    if (rows && !bridge.refreshRequested) welcomeReceived(data.total ?? 0);
     bridge.flush();
   }
 
@@ -600,6 +599,7 @@ export function createViewer(api: WebviewApi) {
     requestInteraction,
     saveState,
     connectionBar,
+    (total) => welcomeReceived(total),
   );
 
   function saveState() {
