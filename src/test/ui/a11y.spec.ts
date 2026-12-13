@@ -129,8 +129,8 @@ test('the Highlights panel, highlighted rows, and the pinned strip', async ({ op
   });
   const { page } = panel;
   await audit(page, 'highlighted rows and a pinned strip');
-  await page.getByRole('button', { name: 'Highlights' }).click();
-  await expect(page.locator('#highlightsPanel')).toBeVisible();
+  await page.getByRole('button', { name: 'View', exact: true }).click();
+  await expect(page.locator('#viewPanel')).toBeVisible();
   await audit(page, 'the Highlights panel');
 });
 

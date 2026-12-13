@@ -241,8 +241,8 @@ test('the Highlights panel fits with rules, an error, and a full list', async ({
   }));
   const panel = await openPanel({ saved: { highlights: rules } });
   const { page } = panel;
-  await page.getByRole('button', { name: 'Highlights' }).click();
-  const popover = page.locator('#highlightsPanel');
+  await page.getByRole('button', { name: 'View', exact: true }).click();
+  const popover = page.locator('#viewPanel');
   await expect(popover, 'the Highlights panel opens').toBeVisible();
   await panel.fits('the Highlights panel');
   await page.getByRole('textbox', { name: 'Search to highlight' }).fill('/(?<=a)b/');

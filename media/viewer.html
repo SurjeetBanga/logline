@@ -443,14 +443,14 @@
           </button>
           <div class="popover-container columns-control">
             <button
-              id="fieldsButton"
+              id="viewButton"
               class="icon-button"
               type="button"
               aria-haspopup="true"
               aria-expanded="false"
-              aria-controls="fieldsPanel"
-              aria-label="Table columns"
-              title="Choose which fields appear as table columns"
+              aria-controls="viewPanel"
+              aria-label="View"
+              title="View: table columns and highlighted searches"
             >
               <svg
                 aria-hidden="true"
@@ -467,62 +467,38 @@
                 <path d="M6.2 3v10M9.8 3v10" />
               </svg>
             </button>
-            <div id="fieldsPanel" class="popover fields-panel" hidden>
-              <div class="popover-heading">
-                <h3>Table columns</h3>
-                <div class="field-actions">
-                  <button id="fieldsAll" type="button">All</button><button id="fieldsNone" type="button">None</button>
+            <div id="viewPanel" class="popover fields-panel view-panel-menu" role="group" aria-label="View" hidden>
+              <section id="fieldsPanel" class="view-section" aria-labelledby="fieldsTitle">
+                <div class="popover-heading">
+                  <h3 id="fieldsTitle">Columns</h3>
+                  <div class="field-actions">
+                    <button id="fieldsAll" type="button">All</button><button id="fieldsNone" type="button">None</button>
+                  </div>
                 </div>
-              </div>
-              <p class="popover-description">Select fields to show. Newly found fields stay off until selected.</p>
-              <div id="fieldList"></div>
-            </div>
-          </div>
-          <div class="popover-container columns-control">
-            <button
-              id="highlightsButton"
-              class="icon-button"
-              type="button"
-              aria-haspopup="true"
-              aria-expanded="false"
-              aria-controls="highlightsPanel"
-              aria-label="Highlights"
-              title="Highlights"
-            >
-              <svg
-                aria-hidden="true"
-                viewBox="0 0 16 16"
-                width="14"
-                height="14"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="1.4"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-              >
-                <path d="M3 13.5l2.8-.6 7-7-2.2-2.2-7 7zM9.6 4.9l1.5 1.5M2.5 14.5h4" />
-              </svg>
-            </button>
-            <div id="highlightsPanel" class="popover fields-panel" hidden>
-              <div class="popover-heading">
-                <h3>Highlights</h3>
-                <button id="highlightAddSearch" type="button">Highlight this search</button>
-              </div>
-              <p class="popover-description">
-                Rows that match a search get its color. Searches match as in the search box, and the first one that
-                matches wins.
-              </p>
-              <div id="highlightList"></div>
-              <div class="highlight-form">
-                <input
-                  id="highlightInput"
-                  type="text"
-                  placeholder="Search to highlight"
-                  aria-label="Search to highlight"
-                />
-                <button id="highlightAdd" type="button">Add</button>
-              </div>
-              <p id="highlightMessage" class="highlight-message" role="status"></p>
+                <p class="popover-description">Select fields to show. Newly found fields stay off until selected.</p>
+                <div id="fieldList"></div>
+              </section>
+              <section id="highlightsPanel" class="view-section" aria-labelledby="highlightsTitle">
+                <div class="popover-heading">
+                  <h3 id="highlightsTitle">Highlights</h3>
+                  <button id="highlightAddSearch" type="button">Highlight this search</button>
+                </div>
+                <p class="popover-description">
+                  Rows that match a search get its color. Searches match as in the search box, and the first one that
+                  matches wins.
+                </p>
+                <div id="highlightList"></div>
+                <div class="highlight-form">
+                  <input
+                    id="highlightInput"
+                    type="text"
+                    placeholder="Search to highlight"
+                    aria-label="Search to highlight"
+                  />
+                  <button id="highlightAdd" type="button">Add</button>
+                </div>
+                <p id="highlightMessage" class="highlight-message" role="status"></p>
+              </section>
             </div>
           </div>
         </div>
@@ -625,6 +601,7 @@
               <span aria-hidden="true">⋯</span>
             </button>
             <div id="actionsMenu" class="popover actions-menu" role="menu" aria-labelledby="moreActions" hidden>
+              <div class="menu-group-label" role="presentation">Logs</div>
               <button
                 id="copyResults"
                 type="button"
@@ -644,7 +621,6 @@
               >
                 Export logs…
               </button>
-              <div class="menu-separator" role="separator"></div>
               <button
                 id="breakOnLogs"
                 type="button"
@@ -654,8 +630,18 @@
               >
                 Break on matching logs
               </button>
-              <button id="manage" type="button" role="menuitem" tabindex="-1">Manage servers…</button>
+              <button
+                id="clear"
+                class="menu-danger"
+                type="button"
+                role="menuitem"
+                tabindex="-1"
+                title="Remove every retained log and span. Capture keeps running."
+              >
+                Clear logs
+              </button>
               <div class="menu-separator" role="separator"></div>
+              <div class="menu-group-label" role="presentation">Logline</div>
               <button id="config" type="button" role="menuitem" tabindex="-1">Settings</button>
               <button id="help" type="button" role="menuitem" tabindex="-1" title="Open the Logline Guide">
                 <span id="helpLabel">Help</span><span id="helpBadge" class="new-badge" hidden>New</span>
@@ -671,17 +657,6 @@
                 Send feedback…
               </button>
               <button id="about" type="button" role="menuitem" tabindex="-1">About Logline</button>
-              <div class="menu-separator" role="separator"></div>
-              <button
-                id="clear"
-                class="menu-danger"
-                type="button"
-                role="menuitem"
-                tabindex="-1"
-                title="Remove every retained log and span. Capture keeps running."
-              >
-                Clear logs
-              </button>
             </div>
           </div>
         </div>
@@ -725,6 +700,15 @@
                 title="Run a command and capture its output"
               >
                 Run a command…
+              </button>
+              <button
+                id="manage"
+                type="button"
+                role="menuitem"
+                tabindex="-1"
+                title="Save, edit, and auto-start server commands"
+              >
+                Manage servers…
               </button>
               <button
                 id="railAddFile"

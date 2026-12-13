@@ -15,11 +15,11 @@ test('More actions supports keyboard navigation and restores focus on dismissal'
   assert.equal(dom.activeElement, get('copyResults'));
   const key = (value: string) => get('actionsMenu').listeners.get('keydown')!({ key: value, preventDefault() {} });
   key('ArrowUp');
-  assert.equal(dom.activeElement, get('clear'));
+  assert.equal(dom.activeElement, get('about'));
   key('ArrowDown');
   assert.equal(dom.activeElement, get('copyResults'));
   key('End');
-  assert.equal(dom.activeElement, get('clear'));
+  assert.equal(dom.activeElement, get('about'));
   key('Home');
   assert.equal(dom.activeElement, get('copyResults'));
   key('ArrowDown');
@@ -28,7 +28,7 @@ test('More actions supports keyboard navigation and restores focus on dismissal'
   assert.equal(get('actionsMenu').hidden, true);
   assert.equal(dom.activeElement, get('moreActions'));
   get('moreActions').listeners.get('keydown')!({ key: 'ArrowUp', preventDefault() {} });
-  assert.equal(dom.activeElement, get('clear'));
+  assert.equal(dom.activeElement, get('about'));
   dom.listeners.get('keydown')!({ key: 'Escape' });
   assert.equal(get('actionsMenu').hidden, true);
   assert.equal(dom.activeElement, get('moreActions'));
@@ -38,7 +38,6 @@ test('More actions preserves commands and closes after selection or an outside c
   const { get, dom, messages } = viewer();
   for (const [id, type] of [
     ['export', 'export'],
-    ['manage', 'manageServers'],
     ['config', 'config'],
     ['help', 'showGuide'],
     ['suggestFeature', 'suggestFeature'],
@@ -733,6 +732,7 @@ test('the Add logs menu offers each way to bring logs in, and hides the receiver
   get('railAddMenu').hidden = true;
   const expected: [string, Record<string, unknown>][] = [
     ['railAddRun', { type: 'run' }],
+    ['manage', { type: 'manageServers' }],
     ['railAddFile', { type: 'followFile' }],
     ['openBrowser', { type: 'openBrowser' }],
     ['import', { type: 'import' }],

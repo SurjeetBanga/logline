@@ -277,7 +277,6 @@ export function createViewer(api: WebviewApi) {
     elements,
     state,
     scope,
-    createPopover,
     () => search.query(),
     // Rows come back with their rule; the filter stays as it is.
     () => {
