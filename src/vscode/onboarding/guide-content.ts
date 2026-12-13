@@ -350,11 +350,10 @@ export const GUIDE_CARDS: GuideCard[] = [
   {
     section: 'search',
     title: 'Logs from your changes',
-    where: ['Top row', 'My changes'],
-    text: 'In a git repository, keep only logs from code you changed since the last commit.',
+    where: ['Top row', 'Search'],
+    text: 'In a git repository, type changed:true, offered in the search suggestions, to keep only logs from code you changed since the last commit.',
     example: 'level:error changed:true',
-    target: 'changedOnly',
-    fallback: 'search',
+    target: 'search',
   },
   {
     section: 'inspect',

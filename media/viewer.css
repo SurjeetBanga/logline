@@ -1862,12 +1862,6 @@ select {
 .search-toolbar > .popover-container > button:hover {
   background: var(--row-hover);
 }
-/* My changes is a filter toggle: it reads as an applied filter while on. */
-.search-toolbar #changedOnly[aria-pressed='true'] {
-  border-color: var(--vscode-inputOption-activeBorder, #007acc);
-  background: var(--vscode-inputOption-activeBackground, rgba(0, 122, 204, 0.2));
-  color: var(--fg);
-}
 .search-toolbar button[aria-expanded='true'] {
   border-color: var(--vscode-focusBorder, #007acc);
   background: var(--row-hover);
@@ -4854,7 +4848,6 @@ td[data-column]:focus-visible {
 @media (max-width: 640px) {
   .view-tab:not([aria-selected='true']) .button-label,
   #levelButton .button-label,
-  #changedOnly .button-label,
   #captureToggle .button-label {
     position: absolute;
     width: 1px;
@@ -4865,7 +4858,6 @@ td[data-column]:focus-visible {
   }
   .view-tab:not([aria-selected='true']) .tb-icon,
   #levelButton .tb-icon,
-  #changedOnly .tb-icon,
   #captureToggle .tb-icon {
     margin-right: 0;
   }

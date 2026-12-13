@@ -1,5 +1,5 @@
 import type { HostMessage } from '../../protocol/messages';
-import { completeQuery } from '../../core/query/query-completion';
+import { completeQuery, completionTarget } from '../../core/query/query-completion';
 import { queryError } from '../../core/query/query-validation';
 import { queryTokens } from '../../core/query/query-tokens';
 import type { SavedSearch } from '../../storage/saved-searches';
@@ -10,7 +10,7 @@ import { EventScope } from '../event-scope';
 import type { Popover } from '../popovers';
 import type { ViewerState } from '../state';
 import { LEVELS } from '../state';
-import { createSuggestionList } from '../suggestion-list';
+import { createSuggestionList, type Suggestion } from '../suggestion-list';
 import type { ViewerActions, WebviewApi } from '../types';
 
 export function createSearch(
@@ -22,10 +22,17 @@ export function createSearch(
     updateScopeSelection?: () => void;
     /** Ask for suggestions for what is typed, as after a field name is picked. */
     suggest?: () => void;
+    /** Whether `changed:true` can be answered, in a git repository. */
+    changesAvailable?: () => boolean;
   },
   scope: EventScope,
 ) {
-  const { filterChanged, updateScopeSelection = () => {}, suggest = () => {} } = actions;
+  const {
+    filterChanged,
+    updateScopeSelection = () => {},
+    suggest = () => {},
+    changesAvailable = () => false,
+  } = actions;
   // Picking a value, such as `appname:"prod"`, applies it as Enter would; a field name such as `appname:` stays to
   // be finished, with suggestions for its values.
   const suggestions = createSuggestionList(elements.search, elements.fieldSuggestions, scope, {
@@ -417,7 +424,20 @@ export function createSearch(
   function renderAutocomplete(data: Extract<HostMessage, { type: 'autocomplete' }>) {
     // A reply that lands after the box was left would open a list nothing closes until the box is left again.
     if (document.activeElement !== elements.search) return suggestions.hide();
-    suggestions.show(completeQuery(data.input, data.fields, data.values).map((value) => ({ value })));
+    const items: Suggestion[] = completeQuery(data.input, data.fields, data.values).map((value) => ({ value }));
+    // Offered while its start is typed, in a git repository only.
+    const target = completionTarget(data.input);
+    const typed = target.value.toLowerCase();
+    const changed = target.prefix + 'changed:true';
+    if (
+      changesAvailable() &&
+      !target.negate &&
+      (target.field === 'changed' ? 'true'.startsWith(typed) : typed.length > 0 && 'changed:true'.startsWith(typed)) &&
+      data.input !== changed &&
+      !items.some((item) => item.value === changed)
+    )
+      items.unshift({ value: changed, detail: 'Logs from code changed since the last commit' });
+    suggestions.show(items);
   }
 
   function clearAutocomplete() {

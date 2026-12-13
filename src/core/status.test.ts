@@ -45,7 +45,7 @@ test('a healthy window reports what each part is doing', () => {
   assert.equal(areas.get('Sharing with agents')!.summary, 'Sharing all sources and new runs (2 sources)');
   assert.equal(areas.get('GitHub Copilot'), undefined, 'Copilot is only mentioned when it is missing');
   assert.equal(items[0].area, 'Capture');
-  assert.equal(areas.get('My changes')!.summary, '4 files changed since the last commit');
+  assert.equal(areas.get('Changed-code search')!.summary, '4 files changed since the last commit');
 });
 
 test('problems and switched-off parts each offer the step that fixes them', () => {
@@ -78,7 +78,7 @@ test('problems and switched-off parts each offer the step that fixes them', () =
   assert.equal(areas.get('Terminal capture')!.action!.command, 'logline.enableTerminalCapture');
   assert.equal(areas.get('Retention')!.state, 'problem');
   assert.deepEqual(areas.get('Log lenses and log doctor')!.action!.args, ['logline.logLenses']);
-  assert.equal(areas.get('My changes')!.state, 'off');
+  assert.equal(areas.get('Changed-code search')!.state, 'off');
 
   const failed = healthy();
   failed.receiver = {
