@@ -9,7 +9,7 @@ import type { createPaging } from './show-more';
 export const MIN_OPERATIONS = 3;
 
 /** A column: its key, heading, and the number rows are sorted by. */
-const COLUMNS: [string, string, (stat: OperationStat) => number | string][] = [
+export const COLUMNS: [string, string, (stat: OperationStat) => number | string][] = [
   ['operation', 'Operation', (stat) => stat.operation],
   ['count', 'Count', (stat) => stat.count],
   ['errors', 'Errors %', (stat) => stat.errors / stat.count],
@@ -17,6 +17,56 @@ const COLUMNS: [string, string, (stat: OperationStat) => number | string][] = [
   ['p95', 'p95', (stat) => stat.p95 ?? -1],
   ['share', '% time', (stat) => stat.share],
 ];
+
+/** Which column the rows are sorted by, and whether the largest come first. */
+export type OperationSort = [string, boolean];
+
+/**
+ * The headings of an operations table: buttons that sort by their column, or reverse it when it is already
+ * the one sorted by. Analyze and the Requests tab share it.
+ */
+export function operationHead(sort: OperationSort, sorted: (next: OperationSort) => void): HTMLElement {
+  const row = create('div', 'op-head op-grid');
+  row.role = 'row';
+  for (const [key, label] of COLUMNS) {
+    const cell = create('span', 'op-cell');
+    cell.role = 'columnheader';
+    const on = sort[0] === key;
+    if (on) cell.ariaSort = sort[1] ? 'descending' : 'ascending';
+    const button = create('button', 'op-sort', label);
+    button.dataset.sort = `operations|${key}`;
+    button.addEventListener('click', () => sorted([key, on ? !sort[1] : key !== 'operation']));
+    cell.append(button);
+    row.append(cell);
+  }
+  return row;
+}
+
+/** Operations in the order a heading chose. */
+export function sortOperations(stats: readonly OperationStat[], [key, descending]: OperationSort): OperationStat[] {
+  const by = COLUMNS.find((column) => column[0] === key)?.[2] ?? COLUMNS[5][2];
+  return [...stats].sort((a, b) => {
+    const [x, y] = [by(a), by(b)];
+    return (x < y ? -1 : x > y ? 1 : 0) * (descending ? -1 : 1);
+  });
+}
+
+/** An operation's cells: its name, count, errors, p50, p95, and share of request time as a number and a bar. */
+export function operationCells(stat: OperationStat): HTMLElement[] {
+  const cell = (text: string, className = '') => create('span', `op-cell ${className}`.trim(), text);
+  const time = cell(percent(stat.share, 1), 'op-share');
+  const bar = create('span', 'group-share-bar');
+  bar.style.width = `${Math.max(2, stat.share * 100)}%`;
+  time.append(bar);
+  return [
+    cell(stat.operation, 'op-name'),
+    cell(count(stat.count)),
+    cell(percent(stat.errors, stat.count), stat.errors ? 'op-errors' : ''),
+    cell(stat.p50 === undefined ? '–' : duration(stat.p50)),
+    cell(stat.p95 === undefined ? '–' : duration(stat.p95)),
+    time,
+  ];
+}
 
 /**
  * The Requests table of the Analyze tab: latency and errors for each operation, such as `GET /orders/*`, the
@@ -30,27 +80,13 @@ export function createOperations(
   /** Draws the Analyze tab again. */
   redraw: () => void,
 ) {
-  let sort: [string, boolean] = ['share', true];
+  let sort: OperationSort = ['share', true];
 
-  function head() {
-    const row = create('div', 'op-head op-grid');
-    row.role = 'row';
-    for (const [key, label] of COLUMNS) {
-      const cell = create('span', 'op-cell');
-      cell.role = 'columnheader';
-      const on = sort[0] === key;
-      if (on) cell.ariaSort = sort[1] ? 'descending' : 'ascending';
-      const button = create('button', 'op-sort', label);
-      button.dataset.sort = `operations|${key}`;
-      button.addEventListener('click', () => {
-        sort = [key, on ? !sort[1] : key !== 'operation'];
-        redraw();
-      });
-      cell.append(button);
-      row.append(cell);
-    }
-    return row;
-  }
+  const head = () =>
+    operationHead(sort, (next) => {
+      sort = next;
+      redraw();
+    });
 
   function row(stat: OperationStat) {
     const item = create('div', 'group-item');
@@ -59,29 +95,14 @@ export function createOperations(
     if (stat.query) line.dataset.term = stat.query;
     const { ok, client, server } = stat.status;
     line.title = `${stat.operation}\n2xx ${count(ok)} · 4xx ${count(client)} · 5xx ${count(server)}${stat.query ? '\nClick to show these events' : ''}`;
-    const cell = (text: string, className = '') => create('span', `op-cell ${className}`.trim(), text);
-    const name = cell(stat.operation, 'op-name');
-    const failed = cell(percent(stat.errors, stat.count), stat.errors ? 'op-errors' : '');
-    const time = cell(percent(stat.share, 1), 'op-share');
-    const bar = create('span', 'group-share-bar');
-    bar.style.width = `${Math.max(2, stat.share * 100)}%`;
-    time.append(bar);
-    line.append(
-      name,
-      cell(count(stat.count)),
-      failed,
-      cell(stat.p50 === undefined ? '–' : duration(stat.p50)),
-      cell(stat.p95 === undefined ? '–' : duration(stat.p95)),
-      time,
-    );
-    const cells = [line];
-    if (stat.slowest?.traceId) {
-      const trace = create('button', 'op-trace', 'Trace');
-      trace.dataset.trace = stat.slowest.traceId;
-      trace.title = `Open the slowest trace of ${stat.operation} (${duration(stat.slowest.ms)})`;
-      trace.ariaLabel = `Open slowest trace of ${stat.operation}`;
-      cells.push(trace);
-    }
+    line.append(...operationCells(stat));
+    // Every operation has its requests in the Requests tab; one whose slowest request has a trace opens it there too.
+    const requests = create('button', 'op-trace', 'Requests');
+    requests.dataset.operation = stat.operation;
+    if (stat.slowest?.traceId) requests.dataset.trace = stat.slowest.traceId;
+    requests.title = `Show the recent requests of ${stat.operation} in the Requests tab${stat.slowest?.traceId ? `, with its slowest trace (${duration(stat.slowest.ms)})` : ''}`;
+    requests.ariaLabel = `Show requests of ${stat.operation}`;
+    const cells = [line, requests];
     for (const content of cells) {
       const wrap = create('span');
       wrap.role = 'cell';
@@ -98,12 +119,7 @@ export function createOperations(
     const total = Math.max(stats.length, analysis.totals?.operations ?? 0);
     const element = create('section', 'chart-section chart-wide');
     element.append(create('h3', '', `Requests · ${count(total)}`));
-    const [key, descending] = sort;
-    const by = COLUMNS.find((column) => column[0] === key)![2];
-    const rows = [...stats].sort((a, b) => {
-      const [x, y] = [by(a), by(b)];
-      return (x < y ? -1 : x > y ? 1 : 0) * (descending ? -1 : 1);
-    });
+    const rows = sortOperations(stats, sort);
     const table = create('div', 'op-table');
     table.role = 'table';
     table.ariaLabel = 'Requests by operation';

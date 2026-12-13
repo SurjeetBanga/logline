@@ -7,8 +7,7 @@ import { EventScope } from './event-scope';
 import { createInspection } from './inspection/context';
 import { createEventPane } from './inspection/event-pane';
 import { createInspector } from './inspector';
-import { createTraceView } from './inspection/trace';
-import { createTraceList } from './inspection/traces';
+import { createRequestsTab } from './inspection/requests-tab';
 import { createMetricList } from './inspection/metrics';
 import { createAiCalls } from './inspection/ai-calls';
 import { createDoctor } from './inspection/doctor';
@@ -146,36 +145,17 @@ export function createViewer(api: WebviewApi) {
     collapsedChanged: () => tabRail.applyCollapsed(),
   });
   const request = (force = false) => bridge.request(force);
-  const traceView = createTraceView(elements, api, scope, {
+  const requestsTab = createRequestsTab(elements, api, scope, {
+    views,
+    inspector,
     showContext: (id) => inspection.showContext(id),
     applyQuery: showQuery,
     openAiCall: (traceId, spanId) => aiCalls.open(traceId, spanId),
-    inspect: (title, traceId) => {
-      // A trace opened from a log, a finding, or an AI call shows beside the list of traces.
-      if (views.active() !== 'traces') traceList.show();
-      traceList.mark(traceId);
-      inspector.open(
-        'trace',
-        { title, tooltip: traceId, body: [elements.traceView] },
-        {
-          closed: () => {
-            traceView.hide();
-            traceList.closed();
-          },
-        },
-      );
-    },
-    inspecting: () => inspector.kind() === 'trace',
-  });
-  const traceList = createTraceList(elements, api, scope, {
-    showTrace: (traceId) => traceView.show(traceId),
     formatTime,
-    startReceiver: () => api.postMessage({ type: 'toggleOtlp', enabled: true }),
     receiver: () => receiver(),
-    reveal: () => views.show('traces'),
-    visible: () => views.active() === 'traces',
     rail: (title, items) => tabRail.set('traces', title, items),
   });
+  const { traceView, traceList } = requestsTab;
   const compareView = createCompare(elements, api, scope, {
     reveal: () => views.show('compare'),
     visible: () => views.active() === 'compare',
@@ -281,10 +261,18 @@ export function createViewer(api: WebviewApi) {
       requestInteraction,
     );
   const [requestAnalysis, receiveAnalysis, analysisFailed, retainedChanged, sourcesChanged, chartOverTime] =
-    createAnalysisView(elements, state, api, scope, views, search, selectSource, sourceLabel, saveState, (traceId) => {
-      views.show('traces');
-      traceView.show(traceId);
-    });
+    createAnalysisView(
+      elements,
+      state,
+      api,
+      scope,
+      views,
+      search,
+      selectSource,
+      sourceLabel,
+      saveState,
+      (operation, traceId) => requestsTab.openOperation(operation, traceId),
+    );
   const highlights = createHighlights(
     elements,
     state,
@@ -382,11 +370,11 @@ export function createViewer(api: WebviewApi) {
       return;
     }
     if (data.type === 'trace') {
-      traceView.receive(data.trace);
+      traceView.receive(data.trace, data.by);
       return;
     }
     if (data.type === 'traces') {
-      traceList.receive(data.traces, data.total);
+      traceList.receive(data);
       return;
     }
     if (data.type === 'span') {
@@ -519,8 +507,8 @@ export function createViewer(api: WebviewApi) {
     retainedChanged(logsBasis);
     views.ensureVisible();
     elements.traces.title = data.traceCount
-      ? `${numberFormat.format(data.traceCount)} traces received from OpenTelemetry. Show requests across services.`
-      : 'Requests across services, from OpenTelemetry spans and logs with a trace id';
+      ? `Requests your app served, by operation, with ${numberFormat.format(data.traceCount)} traces received from OpenTelemetry`
+      : 'Requests your app served, by operation, from its logs and OpenTelemetry spans';
     if (data.generation < minimumSnapshotGeneration) {
       bridge.flush();
       return;

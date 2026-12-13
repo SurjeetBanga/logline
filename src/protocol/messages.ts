@@ -13,7 +13,8 @@ import type { LogEvent } from '../core/types';
 import type { SavedSearch } from '../storage/saved-searches';
 import type { AgentShareStatus } from '../core/agents/agent-types';
 import type { MetricSeriesView } from '../core/otel/metrics';
-import type { SpanDetail, TraceSummary, TraceView } from '../core/otel/traces';
+import type { SpanDetail, TraceView } from '../core/otel/traces';
+import type { RequestList } from '../core/request-list';
 import type { ReceiverStatus } from '../capture/otlp-receiver';
 import type { RemoteRunInfo } from '../capture/remote-source';
 import { RANGE_CHOICES, type ConnectionType } from '../core/connections/connections';
@@ -105,8 +106,10 @@ export type ViewRequest =
   | { type: 'aboutAction'; action: AboutAction }
   | { type: 'emptyAction'; action: EmptyAction }
   | ({ type: 'breakOnQuery' } & Filter)
-  | { type: 'trace'; traceId: string }
-  | { type: 'traces' }
+  /** A trace's waterfall, or with `by` the timeline of the logs that share a request id. */
+  | { type: 'trace'; traceId: string; by?: 'requestId' }
+  /** The Requests tab: its operations, and the newest requests of `operation`, or of all of them. */
+  | { type: 'traces'; operation?: string }
   | { type: 'metrics' }
   | { type: 'aiCalls' }
   | { type: 'aiCall' | 'copyAiCall'; traceId: string; spanId: string }
@@ -406,12 +409,8 @@ export type HostMessage =
       spanId?: string;
       message: string;
     }
-  | { type: 'trace'; trace: TraceView }
-  | {
-      type: 'traces';
-      traces: TraceSummary[];
-      /** Every trace there is to list, when `traces` is the newest of them. */ total?: number;
-    }
+  | { type: 'trace'; trace: TraceView; by?: 'requestId' }
+  | ({ type: 'traces'; operation?: string } & RequestList)
   | { type: 'span'; traceId: string; spanId: string; detail?: SpanDetail }
   | { type: 'aiCalls'; aiCalls: GenAiSummary }
   | { type: 'aiCall'; traceId: string; spanId: string; detail?: GenAiCallDetail }
@@ -579,12 +578,18 @@ export function parseViewRequest(value: unknown): ViewRequest | undefined {
     }
     case 'breakOnQuery':
       return { type: msg.type, query: filter.query, levels: filter.levels };
-    case 'traces':
+    case 'traces': {
+      const operation = string('operation')?.slice(0, 512);
+      return { type: msg.type, ...(operation ? { operation } : {}) };
+    }
     case 'metrics':
       return { type: msg.type };
     case 'trace': {
       const traceId = string('traceId');
-      return traceId && /^[A-Za-z0-9_-]{1,128}$/.test(traceId) ? { type: msg.type, traceId } : undefined;
+      // A request id is the app's own, so it may have more kinds of characters than a trace id.
+      const by = msg.by === 'requestId' ? ('requestId' as const) : undefined;
+      const valid = by ? /^[\w.:@/+=-]{1,128}$/ : /^[A-Za-z0-9_-]{1,128}$/;
+      return traceId && valid.test(traceId) ? { type: msg.type, traceId, ...(by ? { by } : {}) } : undefined;
     }
     case 'aiCalls':
       return { type: msg.type };

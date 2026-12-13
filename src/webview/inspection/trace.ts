@@ -13,7 +13,15 @@ export function formatDuration(ms: number): string {
 
 const REFRESH_MS = 5000;
 
-/** One trace's waterfall, in the inspector beside the list of traces: spans across services with their logs interleaved. */
+/** How an open request shows: its spans with their logs interleaved, or its logs alone in time order. */
+export type TraceMode = 'waterfall' | 'timeline';
+
+const shortId = (id: string) => (id.length > 12 ? `${id.slice(0, 8)}…${id.slice(-4)}` : id);
+
+/**
+ * One request in the inspector beside the Requests list: a trace's waterfall, spans across services with their
+ * logs interleaved, or a log timeline, the logs of a trace or of a request id in time order with their offsets.
+ */
 export function createTraceView(
   elements: Elements,
   api: WebviewApi,
@@ -22,13 +30,16 @@ export function createTraceView(
     showContext(id: number): void;
     applyQuery(query: string): void;
     openAiCall(traceId: string, spanId: string): void;
-    /** Shows the waterfall of a trace in the inspector, under a title. */
-    inspect(title: string, traceId: string): void;
+    /** Shows the waterfall of a trace in the inspector, under a title; `key` names it in the Requests list. */
+    inspect(title: string, key: string): void;
     /** Whether the inspector shows a trace. */
     inspecting(): boolean;
   },
 ) {
   let current: string | undefined;
+  /** What `current` is: a trace id, or a request id whose logs make a timeline. */
+  let by: 'requestId' | undefined;
+  let mode: TraceMode = 'waterfall';
   /** What the retained spans and logs were when the host last described them; a change means the waterfall is behind. */
   let basis: string | undefined;
   let pending = false;
@@ -46,20 +57,66 @@ export function createTraceView(
     if (!current) return;
     pending = true;
     loadedAt = Date.now();
-    api.postMessage({ type: 'trace', traceId: current });
+    api.postMessage({ type: 'trace', traceId: current, ...(by ? { by } : {}) });
   }
 
-  function show(traceId: string) {
-    current = traceId.toLowerCase();
+  /** Opens a trace: its waterfall, or its log timeline when it has no spans. `name` is what it served. */
+  function show(traceId: string, name?: string) {
+    open(traceId.toLowerCase(), undefined, `${name ? `${name} · ` : 'Trace '}${shortId(traceId.toLowerCase())}`);
+  }
+
+  /** Opens the log timeline of the logs that share a request id. */
+  function showRequest(requestId: string, name?: string) {
+    open(requestId, 'requestId', `${name ? `${name} · ` : 'Request '}${shortId(requestId)}`);
+  }
+
+  function open(id: string, kind: 'requestId' | undefined, title: string) {
+    current = id;
+    by = kind;
+    mode = kind ? 'timeline' : 'waterfall';
     shown = undefined;
     trace = undefined;
     selected = undefined;
     elements.traceStatus.textContent = 'Loading…';
     elements.traceRows.replaceChildren();
     elements.traceHotspots.hidden = true;
-    actions.inspect(`Trace ${current.length > 12 ? `${current.slice(0, 8)}…${current.slice(-4)}` : current}`, current);
+    elements.traceFilter.textContent = kind ? 'Show this request’s logs' : 'Show this trace’s logs';
+    elements.traceFilter.title = kind
+      ? 'Show every retained event with this request id'
+      : 'Show every retained event with this trace id';
+    elements.traceCopyId.hidden = !!kind;
+    modes();
+    actions.inspect(title, kind ? `request:${id}` : id);
     load();
   }
+
+  /** The Waterfall and Log timeline switch: a request without spans has only its timeline. */
+  function modes() {
+    const spans = !!trace?.spans.length;
+    const shownMode = trace && !spans ? 'timeline' : mode;
+    elements.traceWaterfall.disabled = !!trace && !spans;
+    elements.traceWaterfall.title = elements.traceWaterfall.disabled
+      ? 'No spans were received for this request. Receive OpenTelemetry from an instrumented app for waterfalls.'
+      : 'Spans across services, with their logs';
+    elements.traceWaterfall.ariaPressed = String(shownMode === 'waterfall');
+    elements.traceTimeline.ariaPressed = String(shownMode === 'timeline');
+    // A timeline's rows are logs, and its last column how long after the request began each came.
+    const heads = elements.traceView.querySelectorAll('th');
+    if (heads.length < 4) return;
+    heads[0].textContent = shownMode === 'timeline' ? 'Log' : 'Operation';
+    heads[3].textContent = shownMode === 'timeline' ? 'After start' : 'Duration';
+  }
+
+  for (const [button, next] of [
+    [elements.traceWaterfall, 'waterfall'],
+    [elements.traceTimeline, 'timeline'],
+  ] as const)
+    scope.click(button, () => {
+      if (mode === next || button.disabled) return;
+      mode = next;
+      modes();
+      draw();
+    });
 
   /** Follows the retained spans and logs: an open trace loads again once they change, as its later spans arrive. */
   function update(next: string) {
@@ -117,7 +174,7 @@ export function createTraceView(
   });
   scope.click(elements.traceFilter, () => {
     if (!current) return;
-    actions.applyQuery(`traceId:${current}`);
+    actions.applyQuery(by ? `requestId:${JSON.stringify(current)}` : `traceId:${current}`);
   });
   scope.click(elements.traceRows, (event) => {
     const chip = (event.target as HTMLElement).closest<HTMLElement>('.trace-genai');
@@ -206,8 +263,8 @@ export function createTraceView(
     draw();
   }
 
-  function receive(next: TraceView) {
-    if (!actions.inspecting() || next.traceId !== current) return;
+  function receive(next: TraceView, kind?: 'requestId') {
+    if (!actions.inspecting() || next.traceId !== current || kind !== by) return;
     pending = false;
     // Most refreshes find the trace as it was; leaving the rows alone keeps tooltips, focus, and scroll steady.
     const signature = `${next.traceId}:${next.spans.length}:${next.omitted}:${next.errors}:${next.durationMs}:${next.logs.length}:${next.logs.at(-1)?.id ?? ''}:${next.logsLimited ?? ''}`;
@@ -216,6 +273,7 @@ export function createTraceView(
     trace = next;
     // A span that has left the trace, as the oldest do when the store is full, takes its details with it.
     if (selected && !next.spans.some((span) => span.spanId === selected)) selected = undefined;
+    modes();
     draw();
   }
 
@@ -224,7 +282,12 @@ export function createTraceView(
     if (!trace) return;
     const held = (document.activeElement as HTMLElement | null)?.closest?.<HTMLElement>('.trace-span');
     const focusId = focus ?? (held && elements.traceRows.contains(held) ? held.dataset.spanId : undefined);
-    elements.traceStatus.textContent = summary(trace);
+    elements.traceStatus.textContent = summary(trace, by);
+    if (mode === 'timeline' || !trace.spans.length) {
+      elements.traceHotspots.hidden = true;
+      elements.traceRows.replaceChildren(...timelineRows(trace));
+      return;
+    }
     // With one span, self time says nothing the waterfall does not.
     const shownHotspots = trace.spans.length + trace.omitted > 1 ? trace.hotspots : [];
     const top = shownHotspots[0]?.selfMs ?? 0;
@@ -272,6 +335,7 @@ export function createTraceView(
 
   return {
     show,
+    showRequest,
     hide,
     update,
     fail,
@@ -284,8 +348,22 @@ export function createTraceView(
   };
 }
 
-function summary(trace: TraceView): string {
+/** A request's logs in time order, each with its offset from the first; a log without a time comes last. */
+function timelineRows(trace: TraceView): HTMLTableRowElement[] {
+  const total = Math.max(trace.durationMs, 0.001);
+  return [...trace.logs]
+    .sort((a, b) => (a.offsetMs ?? Infinity) - (b.offsetMs ?? Infinity) || a.id - b.id)
+    .map((log) => logRow(log, total, 0));
+}
+
+function summary(trace: TraceView, by?: 'requestId'): string {
   const limited = trace.logsLimited ? ` · Newest ${trace.logs.length} logs shown` : '';
+  if (by) {
+    const count = `${trace.logs.length} retained log${trace.logs.length === 1 ? '' : 's'}`;
+    return trace.logs.length
+      ? `${count} with this request id over ${formatDuration(trace.durationMs)}, in time order.${trace.logsLimited ? ` Newest ${trace.logs.length} logs shown.` : ''} Choose a log to see the logs around it.`
+      : 'No retained logs have this request id any more.';
+  }
   if (!trace.spans.length && !trace.logs.length) {
     return 'No spans or retained logs have this trace id. Start the OpenTelemetry receiver from the status icon, or Add logs in the Sources rail, to collect spans from instrumented apps.';
   }

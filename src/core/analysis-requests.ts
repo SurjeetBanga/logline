@@ -32,8 +32,8 @@ interface Group {
   durations: number[];
   totalMs: number;
   status: OperationStat['status'];
-  /** The slowest event and its duration; its trace is looked up only for the operations sent. */
-  slowest?: LogEvent;
+  /** The slowest event, or request, and its duration; an event's trace is looked up only for the operations sent. */
+  slowest?: LogEvent | { id: number; traceId?: string };
   slowestMs: number;
 }
 
@@ -81,43 +81,64 @@ export function operationOf(event: LogEvent): string | undefined {
   return eventOperation(event) ?? undefined;
 }
 
-/** Collects the request operations of the events it is given, one at a time, as the analysis loop visits them. */
+/**
+ * Collects the request operations of the events it is given, one at a time, as the analysis loop visits them, or
+ * of whole requests, as the Requests tab counts them.
+ */
 export function createRequestTracker() {
   const groups = new Map<string, Group>();
   let allMs = 0;
+  function count(
+    key: string,
+    error: boolean,
+    status: number | undefined,
+    duration: number | undefined,
+    slowest: NonNullable<Group['slowest']>,
+  ): void {
+    let group = groups.get(key);
+    if (!group) {
+      group = {
+        count: 0,
+        errors: 0,
+        durations: [],
+        totalMs: 0,
+        status: { ok: 0, client: 0, server: 0 },
+        slowestMs: -Infinity,
+      };
+      groups.set(key, group);
+    }
+    group.count++;
+    if (error || (status !== undefined && status >= 500)) group.errors++;
+    if (status !== undefined) {
+      if (status >= 500) group.status.server++;
+      else if (status >= 400) group.status.client++;
+      else if (status >= 200) group.status.ok++;
+    }
+    if (duration === undefined) return;
+    group.durations.push(duration);
+    group.totalMs += duration;
+    allMs += duration;
+    if (duration > group.slowestMs) {
+      group.slowest = slowest;
+      group.slowestMs = duration;
+    }
+  }
   return {
     /** Counts an event under its operation, and returns the operation, if it has one. */
     add(event: LogEvent, error: boolean, status: number | undefined, duration: number | undefined): string | undefined {
       const key = eventOperation(event);
-      if (!key) return undefined;
-      let group = groups.get(key);
-      if (!group) {
-        group = {
-          count: 0,
-          errors: 0,
-          durations: [],
-          totalMs: 0,
-          status: { ok: 0, client: 0, server: 0 },
-          slowestMs: -Infinity,
-        };
-        groups.set(key, group);
-      }
-      group.count++;
-      if (error || (status !== undefined && status >= 500)) group.errors++;
-      if (status !== undefined) {
-        if (status >= 500) group.status.server++;
-        else if (status >= 400) group.status.client++;
-        else if (status >= 200) group.status.ok++;
-      }
-      if (duration === undefined) return key;
-      group.durations.push(duration);
-      group.totalMs += duration;
-      allMs += duration;
-      if (duration > group.slowestMs) {
-        group.slowest = event;
-        group.slowestMs = duration;
-      }
-      return key;
+      if (key) count(key, error, status, duration, event);
+      return key ?? undefined;
+    },
+    /** Counts one request, of any number of events, under an operation already worked out. */
+    addRequest(
+      operation: string,
+      error: boolean,
+      status: number | undefined,
+      duration: number | undefined,
+      request: { id: number; traceId?: string },
+    ): void {
+      count(operation, error, status, duration, request);
     },
     /** How many events an operation has. */
     count: (operation: string) => groups.get(operation)?.count ?? 0,
@@ -129,7 +150,7 @@ export function createRequestTracker() {
       // Only the operations sent are summarised: sorting every kept operation's durations would be wasted.
       const operations = ranked.slice(0, limit).map(([operation, group]): OperationStat => {
         const slowest = group.slowest;
-        const traceId = slowest && getField(slowest, 'traceId');
+        const traceId = slowest && ('level' in slowest ? getField(slowest, 'traceId') : slowest.traceId);
         const sorted = Float64Array.from(group.durations).sort();
         const at = (share: number) => sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * share))];
         const query = operationQuery(operation);

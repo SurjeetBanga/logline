@@ -18,7 +18,8 @@ import type { LogEvent } from '../core/types';
 import type { TIMED_REQUESTS } from '../core/usage-events';
 import type { GenAiCallDetail, GenAiSummary } from '../core/otel/gen-ai';
 import type { MetricSeriesView } from '../core/otel/metrics';
-import type { SpanDetail, TraceSummary, TraceView } from '../core/otel/traces';
+import type { SpanDetail, TraceView } from '../core/otel/traces';
+import type { RequestList } from '../core/request-list';
 import type { SavedSearches } from '../storage/saved-searches';
 import type { LogTransfer } from './log-transfer';
 import { runAboutAction } from './onboarding/about';
@@ -108,10 +109,8 @@ interface MessageServices {
   toggleTerminalCapture(enabled: boolean): Promise<void>;
   detailLinks(event: LogEvent): DetailLinks;
   openLogSite(id: number): Promise<void>;
-  traceView(traceId: string): TraceView;
-  traceList(): TraceSummary[];
-  /** How many traces there are, when the list holds only the newest of them. */
-  traceTotal?(): number;
+  traceView(traceId: string, by?: 'requestId'): TraceView;
+  requestList(operation?: string): RequestList;
   metricList(): MetricSeriesView[];
   aiCallList(): GenAiSummary;
   aiCallDetail(traceId: string, spanId: string): GenAiCallDetail | undefined;
@@ -201,14 +200,17 @@ async function route(services: MessageServices, send: (message: HostMessage) => 
       return;
     case 'trace':
       try {
-        send({ type: 'trace', trace: services.traceView(msg.traceId) });
+        const by = msg.by ? { by: msg.by } : {};
+        send({ type: 'trace', trace: services.traceView(msg.traceId, msg.by), ...by });
       } catch (error) {
-        send({ type: 'viewError', view: 'trace', traceId: msg.traceId.toLowerCase(), message: errorText(error) });
+        const traceId = msg.by ? msg.traceId : msg.traceId.toLowerCase();
+        send({ type: 'viewError', view: 'trace', traceId, message: errorText(error) });
       }
       return;
     case 'traces':
       try {
-        send({ type: 'traces', traces: services.traceList(), total: services.traceTotal?.() });
+        const operation = msg.operation ? { operation: msg.operation } : {};
+        send({ type: 'traces', ...services.requestList(msg.operation), ...operation });
       } catch (error) {
         send({ type: 'viewError', view: 'traces', message: errorText(error) });
       }

@@ -364,7 +364,7 @@ test('message router counts views and how they opened, Analyze and row actions, 
     timed: (op: string, ms: number, events: number) =>
       counted.push(['timed', op, typeof ms === 'number' && ms >= 0, typeof events]),
   };
-  service.traceList = () => [];
+  service.requestList = () => ({ operations: [], operationTotal: 0, requests: [], total: 0, withSpans: 0 });
   service.metricList = () => [];
   service.traceView = () => ({ traceId: 't', spans: [] });
   service.connections = { fetch: async () => undefined };
@@ -534,7 +534,7 @@ test('a view request that fails on the host answers with a view error, and analy
         throw new Error('analysis broke');
       },
     },
-    traceList: () => {
+    requestList: () => {
       throw new Error('list broke');
     },
     traceView: () => {
@@ -550,11 +550,13 @@ test('a view request that fails on the host answers with a view error, and analy
   await handleMessage(failing, send, { type: 'traces' });
   await handleMessage(failing, send, { type: 'trace', traceId: 'ABC' });
   await handleMessage(failing, send, { type: 'span', traceId: 'ABC', spanId: 'DEF' });
+  await handleMessage(failing, send, { type: 'trace', traceId: 'Req_1', by: 'requestId' });
   assert.deepEqual(sent, [
     { type: 'viewError', view: 'analysis', requestId: 4, message: 'analysis broke' },
     { type: 'viewError', view: 'traces', message: 'list broke' },
     { type: 'viewError', view: 'trace', traceId: 'abc', message: 'trace broke' },
     { type: 'viewError', view: 'span', traceId: 'abc', spanId: 'def', message: 'span broke' },
+    { type: 'viewError', view: 'trace', traceId: 'Req_1', message: 'trace broke' },
   ]);
   const answered: any[] = [];
   await handleMessage(base, (message) => answered.push(message), { type: 'analysis', requestId: 9, query: 'failed' });

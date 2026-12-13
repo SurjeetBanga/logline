@@ -73,7 +73,7 @@ test('the views are one per tab: a trace or a conversation is not a view of its 
   assert.equal(app.views.active(), 'logs');
   get('traces').listeners.get('click')!();
   app.traceView.show('abc');
-  assert.equal(app.views.active(), 'traces', 'a waterfall belongs to the Traces tab');
+  assert.equal(app.views.active(), 'traces', 'a waterfall belongs to the Requests tab');
   assert.equal(dom.body.dataset.view, 'traces');
   assert.equal(dom.body.dataset.subview, undefined);
   get('aiCalls').listeners.get('click')!();

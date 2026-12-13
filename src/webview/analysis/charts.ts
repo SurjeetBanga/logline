@@ -38,7 +38,8 @@ export interface AnalysisActions {
   /** Contrast a window with the rest of the logs, rather than the errors; none goes back to the errors. */
   compare?(window?: TimeWindow): void;
   /** Show a trace in the Traces tab. */
-  openTrace?(traceId: string): void;
+  /** Shows an operation's requests in the Requests tab, and its slowest trace when it has one. */
+  openRequests?(operation: string, traceId?: string): void;
   /** The current search, which a new series starts from. */
   query?(): string;
 }
@@ -75,7 +76,7 @@ export function createAnalysis(elements: Elements, state: ViewerState, actions?:
     }
     const trace = (event.target as Element).closest?.<HTMLElement>('.op-trace');
     if (trace?.classList.contains('op-trace')) {
-      actions?.openTrace?.(trace.dataset.trace!);
+      actions?.openRequests?.(trace.dataset.operation!, trace.dataset.trace || undefined);
       return;
     }
     const chart = (event.target as Element).closest?.<HTMLElement>('[data-chart]');

@@ -43,7 +43,7 @@ export const TOUR_STEPS: TourStep[] = [
   {
     target: 'viewTabs',
     title: 'Other angles on the same logs',
-    text: 'Analyze charts them, Compare lines production up with your runs, Traces follows requests across services, AI calls shows what your app asks the model, and Metrics charts numbers.',
+    text: 'Analyze charts them, Compare lines production up with your runs, Requests lists the requests your app served and follows one across services, AI calls shows what your app asks the model, and Metrics charts numbers.',
   },
   {
     target: 'shareSplit',

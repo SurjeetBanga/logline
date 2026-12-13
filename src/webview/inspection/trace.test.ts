@@ -107,7 +107,7 @@ test('a trace without spans explains how to collect them, and Filter logs by tra
   assert.equal(get('traceHotspots').hidden, true);
   assert.match(get('traceStatus').textContent, /Start the OpenTelemetry receiver/);
   get('traceFilter').listeners.get('click')!();
-  assert.equal(get('inspector').hidden, true, 'leaving the Traces tab closes the waterfall');
+  assert.equal(get('inspector').hidden, true, 'leaving the Requests tab closes the waterfall');
   assert.equal(app.views.active(), 'logs');
   assert.equal(app.search.query(), 'traceId:abc123');
   assert.equal(messages.at(-1)?.type, 'snapshot');
@@ -145,7 +145,7 @@ test('a trace closes with the inspector, Escape, or leaving the tab, and a late 
   }
 });
 
-test('Show this trace’s logs applies the trace to the search and leaves the Traces tab', () => {
+test('Show this trace’s logs applies the trace to the search and leaves the Requests tab', () => {
   const { get, app, dom, receive } = viewer();
   app.traceView.show('abc123');
   receive(traceReply('abc123'));

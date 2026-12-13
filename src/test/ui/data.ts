@@ -32,21 +32,55 @@ export const snapshot = {
   connections: [{ id: 'app', label: 'App DB', type: 'postgres' }],
 };
 
+const operationStat = (name: string, count: number, errors: number, p50: number, p95: number, share: number) => ({
+  operation: name,
+  count,
+  errors,
+  p50,
+  p95,
+  totalMs: share * 10000,
+  share,
+  status: { ok: count - errors, client: 0, server: errors },
+});
+
 export const traces = {
   type: 'traces',
-  traces: [
+  operations: [
+    operationStat('GET /orders/*', 412, 3, 36, 118, 0.49),
+    operationStat('POST /checkout', 188, 12, 142, 611, 0.22),
+    operationStat('GET /health', 164, 0, 3, 6, 0.19),
+  ],
+  operationTotal: 3,
+  requests: [
     {
       traceId: 'f1',
+      operation: 'POST /checkout',
       name: 'POST /checkout',
       service: 'api',
       services: ['api', 'payments'],
       startMs: 1000,
       durationMs: 120,
+      status: 500,
       spans: 3,
       logs: 4,
       errors: 1,
     },
+    {
+      requestId: 'req_7c1a',
+      operation: 'POST /checkout',
+      name: 'POST /checkout',
+      service: 'api',
+      services: ['api'],
+      startMs: 900,
+      durationMs: 182,
+      status: 200,
+      spans: 0,
+      logs: 5,
+      errors: 0,
+    },
   ],
+  total: 2,
+  withSpans: 1,
 };
 
 const span = (spanId: string, name: string, depth: number, extra: Record<string, unknown> = {}) => ({

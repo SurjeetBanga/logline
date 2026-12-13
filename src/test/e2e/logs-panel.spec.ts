@@ -12,12 +12,22 @@ const LINES = [
   { level: 'error', message: 'e2e payment failed', orderId: 'A-1001', reason: 'card declined' },
 ];
 
-/** Opens the Logs panel, sees the first-run welcome, runs a command that logs LINES, and puts away the tour offer. */
-async function showLogs(vscode: VsCode) {
+/** One request's logs, which share a request id. */
+const REQUEST = [
+  { level: 'info', message: 'POST /checkout started', requestId: 'req_7c1a' },
+  { level: 'info', message: 'Authorizing card', requestId: 'req_7c1a' },
+  { level: 'info', message: 'POST /checkout completed', requestId: 'req_7c1a', statusCode: 200, durationMs: 182 },
+];
+
+/**
+ * Opens the Logs panel, sees the first-run welcome, runs a command that logs LINES, and any `more` after them, and
+ * puts away the tour offer.
+ */
+async function showLogs(vscode: VsCode, more: object[] = []) {
   const { window, logs } = vscode;
   await writeFile(
     join(vscode.workspace, 'emit.js'),
-    LINES.map((line) => `console.log(${JSON.stringify(JSON.stringify(line))});`).join('\n'),
+    [...LINES, ...more].map((line) => `console.log(${JSON.stringify(JSON.stringify(line))});`).join('\n'),
   );
   await vscode.runCommand('Logline: Show Logs');
   // A fresh profile is welcomed once, in the empty table; the first paint of the panel can take a while.
@@ -108,4 +118,25 @@ test('a search narrows the rows to the events that match', async ({ vscode }) =>
 
   await vscode.logs.getByRole('button', { name: 'Clear all filters' }).click();
   for (const line of LINES) await expect(row(vscode, line.message)).toBeVisible();
+});
+
+test('the Requests tab lists the requests that plain logs name, and opens one as a log timeline', async ({
+  vscode,
+}) => {
+  await showLogs(vscode, REQUEST);
+  const { logs } = vscode;
+  await logs.getByRole('tab', { name: 'Requests' }).click();
+  // The operation one of its logs names, counted once for the request.
+  const operation = logs.getByRole('table', { name: 'Operations' }).getByRole('button', { name: /POST \/checkout/ });
+  await expect(operation).toBeVisible({ timeout: 15_000 });
+  await operation.click();
+  await expect(operation).toHaveAttribute('aria-pressed', 'true');
+  const request = logs.getByRole('table', { name: 'Recent requests' }).getByRole('row').filter({ hasText: 'req_7c1a' });
+  await expect(request).toBeVisible();
+  await request.click();
+  // No spans: its logs in time order, with how long after the first each came.
+  const inspector = logs.getByRole('complementary', { name: 'POST /checkout · req_7c1a' });
+  await expect(inspector.getByText(/^3 retained logs with this request id/)).toBeVisible();
+  await expect(inspector.getByRole('button', { name: /Authorizing card/ })).toBeVisible();
+  await expect(inspector.getByRole('button', { name: 'Waterfall' })).toBeDisabled();
 });
