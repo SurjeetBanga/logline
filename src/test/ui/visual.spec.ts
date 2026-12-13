@@ -98,14 +98,13 @@ test('the Ask agent panel', async ({ openPanel }) => {
   await compare(panel, 'ask-agent');
 });
 
-test('a share no agent has read, a fix in progress, and picked rows', async ({ openPanel }) => {
+test('a share, a fix in progress, and picked rows', async ({ openPanel }) => {
   const panel = await openPanel({
     first: {
       ...snapshot,
       agentSharing: { active: true, scope: 'all', revision: 1, sources: [] },
       agentAsk: {
         sharedAt: Date.now() - 4 * 60_000,
-        read: false,
         fixes: [
           {
             id: '1',

@@ -589,14 +589,13 @@ test('stopping sharing cuts agents off at once, including a wait in progress', a
     'NOT_SHARED',
     'nothing is readable before sharing',
   );
-  assert.deepEqual(bridge.shareReads(), { read: false }, 'nothing shared, nothing to read');
+  assert.equal(bridge.sharedSince(), undefined, 'nothing shared');
   access.shareAll();
-  const unread = bridge.shareReads(1000);
-  assert.deepEqual(unread, { sharedAt: 1000, read: false }, 'a new share, not read yet');
+  assert.equal(bridge.sharedSince(1000), 1000, 'a new share starts now');
   const shareId = (await call('logline_list_shared_sources')).body.shareId as string;
   assert.equal((await call('logline_search_logs', { shareId })).body.events.length, 3);
   assert.deepEqual(bridge.recentClients(), ['Claude Code']);
-  assert.deepEqual(bridge.shareReads(), { sharedAt: 1000, read: true }, 'read since it started');
+  assert.equal(bridge.sharedSince(), 1000, 'and keeps its start while read');
 
   // A wait in progress ends as soon as sharing stops, not at its timeout.
   const started = Date.now();
@@ -626,7 +625,7 @@ test('stopping sharing cuts agents off at once, including a wait in progress', a
   access.shareAll();
   assert.equal((await call('logline_search_logs', { shareId })).body.error, 'SHARE_CHANGED');
   assert.deepEqual(bridge.recentClients(), [], 'calls under the old grant do not count as reading the new one');
-  assert.equal(bridge.shareReads().read, false, 'nor do they count as having read it');
+  assert.notEqual(bridge.sharedSince(), 1000, 'a new share has its own start');
   bridge.read('GitHub Copilot');
   assert.deepEqual(bridge.recentClients(), ['GitHub Copilot'], 'Copilot reads through its own tools');
   const renewed = (await call('logline_list_shared_sources')).body.shareId as string;

@@ -4897,7 +4897,7 @@ td[data-column]:focus-visible {
 .share-chevron.sharing {
   border-color: var(--focus);
 }
-/* While sharing, a dot: green while an agent reads, amber once none has for a few minutes. */
+/* While sharing, a green dot while an agent reads. */
 .share-dot {
   display: none;
   width: 7px;
@@ -4906,16 +4906,8 @@ td[data-column]:focus-visible {
   border-radius: 50%;
   background: var(--ok-text);
 }
-#shareAgent[data-share='read'] .share-dot,
-#shareAgent[data-share='unread'] .share-dot {
+#shareAgent[data-share='read'] .share-dot {
   display: inline-block;
-}
-.view-bar-actions .share-split > #shareAgent[data-share='unread'],
-#shareAgent[data-share='unread'] + .share-chevron {
-  border-color: var(--warning-text);
-}
-#shareAgent[data-share='unread'] .share-dot {
-  background: var(--warning-text);
 }
 .share-ask {
   display: flex;
@@ -4935,17 +4927,6 @@ td[data-column]:focus-visible {
 .share-workflow:focus-visible,
 .share-workflow:hover {
   background: var(--tool-hover);
-}
-.share-nudge {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  padding-bottom: 8px;
-  border-bottom: 1px solid var(--line);
-}
-.share-nudge .share-hint {
-  flex-basis: 100%;
-  color: var(--warning-text);
 }
 /* The fix handed to an agent, above the table while it is open. */
 .fix-banner {

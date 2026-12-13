@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { agentAskView, agentRequest, type AgentAskHost } from './agent-ask';
 
-function host(reads?: { sharedAt?: number; read: boolean }, fixes: unknown[] = []) {
+function host(share?: { sharedAt?: number }, fixes: unknown[] = []) {
   const calls: unknown[][] = [];
   const record =
     (name: string) =>
@@ -11,8 +11,8 @@ function host(reads?: { sharedAt?: number; read: boolean }, fixes: unknown[] = [
       return undefined;
     };
   const value: AgentAskHost = {
-    ...(reads
-      ? { agentBridge: { shareReads: () => reads, recentReads: () => [{ agent: 'Claude Code', at: 9 }] } }
+    ...(share
+      ? { agentBridge: { sharedSince: () => share.sharedAt, recentReads: () => [{ agent: 'Claude Code', at: 9 }] } }
       : {}),
     agentSessions: { enabled: true, sessionStats: () => [{ id: 'r1' }] as never },
     investigator: {
@@ -29,7 +29,7 @@ function host(reads?: { sharedAt?: number; read: boolean }, fixes: unknown[] = [
 }
 
 test('the panel hears since when logs are shared, who read them and when, and every fix', () => {
-  assert.equal(agentAskView(host({ read: false }).value), undefined, 'nothing shared and no fix');
+  assert.equal(agentAskView(host({}).value), undefined, 'nothing shared and no fix');
   const fix = {
     id: '2',
     message: 'Error: boom',
@@ -39,9 +39,8 @@ test('the panel hears since when logs are shared, who read them and when, and ev
     source: 'api',
     at: 3,
   };
-  assert.deepEqual(agentAskView(host({ sharedAt: 5, read: true }, [fix]).value), {
+  assert.deepEqual(agentAskView(host({ sharedAt: 5 }, [fix]).value), {
     sharedAt: 5,
-    read: true,
     readers: [{ agent: 'Claude Code', at: 9 }],
     fixes: [fix],
   });

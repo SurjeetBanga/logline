@@ -198,7 +198,6 @@ test('Ask agent, a fix in progress, and picked rows', async ({ openPanel }) => {
     agentSharing: { active: true, scope: 'all', revision: 1, sources: [] },
     agentAsk: {
       sharedAt: Date.now() - 10 * 60_000,
-      read: false,
       fixes: [
         {
           id: '1',

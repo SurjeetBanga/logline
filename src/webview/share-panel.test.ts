@@ -30,7 +30,7 @@ test('Ask agent opens its panel while sharing or not, and says whether an agent 
   assert.equal(get('sharePanel').hidden, true, 'and closes it again');
   assert.ok(!messages.some((message) => message.type === 'shareWithAgent'), 'and shares nothing by itself');
 
-  receive({ ...snapshot, agentSharing: sharing, agentAsk: { sharedAt: Date.now(), read: false } });
+  receive({ ...snapshot, agentSharing: sharing, agentAsk: { sharedAt: Date.now() } });
   assert.equal(get('shareAgent').textContent, 'Shared');
   assert.equal(get('shareAgent').dataset.share, 'on');
   assert.equal(get('shareScope').textContent, 'Sharing all runs');
@@ -41,27 +41,9 @@ test('Ask agent opens its panel while sharing or not, and says whether an agent 
   assert.equal(get('shareAgent').dataset.share, 'read');
   assert.equal(get('shareScope').textContent, 'Sharing all runs · read by Codex, Claude Code');
 
-  receive({
-    ...snapshot,
-    agentSharing: sharing,
-    agentSetup: { external: true, copilot: true, connected: [] },
-    agentAsk: { sharedAt: Date.now() - 4 * 60_000, read: false },
-  });
-  assert.equal(get('shareAgent').textContent, 'Shared · no agent has read yet');
-  assert.equal(get('shareAgent').dataset.share, 'unread');
-  const nudge = get('shareAsk').children[0];
-  assert.deepEqual(
-    nudge.children.map((child) => child.textContent),
-    ['No agent has read this share in 4 minutes', 'Connect Claude Code', 'Copy prompt'],
-  );
-  nudge.children[1].listeners.get('click')!();
-  assert.deepEqual(plain(messages.at(-1)), { type: 'connectAgent', agent: 'claude' });
-  get('search').value = '';
-  nudge.children[2].listeners.get('click')!();
-  assert.deepEqual(plain(messages.at(-1)), { type: 'askAgent', workflow: 'triage', copy: true });
-
-  receive({ ...snapshot, agentSharing: sharing, agentAsk: { sharedAt: Date.now() - 4 * 60_000, read: true } });
-  assert.equal(get('shareAgent').textContent, 'Shared', 'read a while ago is not unread');
+  receive({ ...snapshot, agentSharing: sharing, agentAsk: { sharedAt: Date.now() - 60 * 60_000 } });
+  assert.equal(get('shareAgent').textContent, 'Shared', 'a share nobody has read stays plain');
+  assert.equal(get('shareAgent').dataset.share, 'on');
   assert.equal(get('shareAsk').children.length, 3, 'the workflows alone');
 
   receive({ ...snapshot, agentSharing: { active: false, revision: 2, sources: [] } });

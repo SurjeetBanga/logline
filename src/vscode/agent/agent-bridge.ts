@@ -157,15 +157,11 @@ export class AgentBridge {
     this.clients.set(label, { seen: Date.now(), grant: this.options.grant?.() });
   }
 
-  /**
-   * While logs are shared: since when, as first seen here, and whether an agent has read them since, however long
-   * ago, so a share nobody reads can be told apart from one read a while back.
-   */
-  shareReads(now = Date.now()): { sharedAt?: number; read: boolean } {
+  /** While logs are shared: since when, as first seen here. */
+  sharedSince(now = Date.now()): number | undefined {
     const grant = this.options.grant?.();
     if (grant !== this.share?.grant) this.share = grant === undefined ? undefined : { grant, since: now };
-    if (!this.share) return { read: false };
-    return { sharedAt: this.share.since, read: [...this.clients.values()].some((client) => client.grant === grant) };
+    return this.share?.since;
   }
 
   private accept(socket: Socket): void {
