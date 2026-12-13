@@ -36,7 +36,7 @@ export function createEventPane(
   /** Pins an event or unpins it, and whether it is pinned. */
   pins: { toggle(event: LogEvent | undefined, id: number): boolean; pinned(id: number): boolean },
 ) {
-  const picks = createPicks(elements.logs, elements.logsView, state, api, scope, table);
+  const picks = createPicks(elements.logs, elements.logsView, state, api, scope, table, () => inspector.close('event'));
   scope.click(elements.logs, (event) => {
     const target = event.target as HTMLElement;
     const rowButton = target.closest<HTMLElement>('.row-icon, .row-action');
