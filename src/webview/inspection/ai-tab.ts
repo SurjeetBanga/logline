@@ -243,15 +243,22 @@ export function createAiTab(
 
   return {
     aiCalls,
-    /** Opens the tab on the section given, or else on its own choice, loading what it shows. */
-    show(name?: AiSection): void {
+    /**
+     * Opens the tab on the section given, or else on its own choice, loading what it shows. A section given is
+     * shown, not chosen: the tab opens on its own choice again next time. With `focus`, its first action has focus.
+     */
+    show(name?: AiSection, focus = false): void {
       loadSessions(true);
+      if (name && name !== 'calls' && shown() && section() === 'calls') {
+        aiCalls.hide();
+        panel.inspector.close('aiCall');
+      }
       current = undefined;
-      current = section();
+      current = name ?? section();
       signature = '';
       panel.views.show('aiCalls');
       render();
-      if (name) choose(name);
+      if (focus) elements.aiSection.querySelector<HTMLElement>('.share-toggle')?.focus();
     },
     hide(): void {
       aiCalls.hide();

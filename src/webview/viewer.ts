@@ -57,7 +57,7 @@ export function createViewer(api: WebviewApi) {
   elements.search.value = saved.query ?? '';
   const { popovers, createPopover } = createPopovers(scope);
   // The AI tab is made further down; Agents and production access opens it on Sharing only once clicked.
-  const sharePanel = createSharePanel(elements, api, scope, createPopover, () => aiTab.show('sharing'));
+  const sharePanel = createSharePanel(elements, api, scope, createPopover, () => aiTab.show('sharing', true));
   const tabRail = createTabRail(elements, state, scope, {
     saveState: () => saveState(),
     collapsedChanged: () => rail.applyCollapsed(),

@@ -166,7 +166,8 @@ test('the Share panel sets what agents read, starts and stops sharing, and links
   assert.equal(get('sharePanel').hidden, false);
   assert.equal(get('shareState').textContent, 'Off');
   assert.equal(get('shareToggle').textContent, 'Start sharing');
-  assert.equal(get('shareRunsHint').hidden, true);
+  assert.equal(get('shareRunsHint').hidden, false, 'Specific runs says what it leaves out before sharing');
+  assert.equal(get('shareRunsHint').textContent, 'Choose runs; later commands stay private');
 
   get('shareToggle').listeners.get('click')!();
   assert.deepEqual(plain(messages.at(-1)), { type: 'shareWithAgent' });
@@ -196,6 +197,8 @@ test('the Share panel sets what agents read, starts and stops sharing, and links
   assert.equal(get('shareScopeRuns').checked, true);
   assert.equal(get('shareRunsHint').hidden, false);
   assert.equal(get('shareRunsHint').textContent, '2 runs shared; later commands stay private');
+  receive({ ...base, agentSharing: { active: true, scope: 'all', revision: 3, sources: [] } });
+  assert.equal(get('shareRunsHint').hidden, true, 'nothing to say while everything is shared');
   get('shareToggle').listeners.get('click')!();
   assert.deepEqual(plain(messages.at(-1)), { type: 'stopSharing' });
   get('statusAction').listeners.get('click')!();

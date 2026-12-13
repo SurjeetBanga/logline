@@ -165,11 +165,17 @@ test('Sharing says what is shared and since when, which agents read it, and chan
 test('Ask agent links to Sharing, which lists the connections agents may fetch from with Allow', () => {
   const connection = { id: 'dd', label: 'Datadog · prod', type: 'datadog', mapped: true, agents: true };
   const unmapped = { ...connection, id: 'pg', label: 'Postgres', mapped: false, agents: false };
-  const { get, messages, receive } = viewer({}, { snapshot: { ...railSnapshot, connections: [connection, unmapped] } });
+  const { get, dom, messages, receive, savedStates } = viewer(
+    { aiSection: 'calls' },
+    { snapshot: { ...railSnapshot, connections: [connection, unmapped] } },
+  );
   get('sharePanel').hidden = false;
   get('shareSettings').listeners.get('click')!();
   assert.equal(get('sharePanel').hidden, true);
   assert.equal(get('aiCallsView').dataset.section, 'sharing', 'opens the AI tab on Sharing');
+  assert.ok(!sent(messages).some((message) => message.type === 'aiCalls'), 'without drawing LLM calls first');
+  assert.equal(dom.activeElement, button(get, 'Start sharing'), 'with focus on its first action');
+  assert.notEqual(savedStates.at(-1)?.aiSection, 'sharing', 'a link is not a choice the tab remembers');
   const all = () => texts(get('aiSection'));
   assert.ok(all().includes('Production access'));
   assert.ok(all().includes('Datadog · prod'));
@@ -181,6 +187,8 @@ test('Ask agent links to Sharing, which lists the connections agents may fetch f
   assert.deepEqual(sent(messages).at(-1), { type: 'connectionAgents', connectionId: 'dd', enabled: true });
   receive({ ...railSnapshot, connections: [unmapped] });
   assert.ok(!all().includes('Production access'), 'nothing to allow');
+  get('aiCalls').listeners.get('click')!();
+  assert.equal(get('aiCallsView').dataset.section, 'calls', 'the tab opens on its own choice again');
 });
 
 test('Selected runs are said as runs, the rest staying private', () => {

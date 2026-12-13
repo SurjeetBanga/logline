@@ -16,6 +16,8 @@ interface Options {
   pick?: string;
   /** Extensions installed, by id. */
   installed?: string[];
+  /** The production connections the share status lists. */
+  connections?: AgentShareStatus['connections'];
   /** Whether the user goes ahead when Logline asks to connect an agent; no connecting at all unless given. */
   connects?: boolean;
 }
@@ -50,8 +52,9 @@ function harness(options: Options = {}) {
           revision: 1,
           scope: 'selected',
           sources: sharedSources.map((id) => ({ id, runs: [{ id: id === 'api' ? 'run-1' : `${id}-run` }] })) as never,
+          connections: options.connections,
         }
-      : { active: false, revision: 0, sources: [] };
+      : { active: false, revision: 0, sources: [], connections: options.connections };
   const connected = [...(options.connected ?? [])];
   const connects: [string, string][] = [];
   const investigator = new Investigator({
@@ -334,6 +337,17 @@ test('reproducing a production error needs a connection agents may fetch from', 
   assert.equal(await h.investigator.ask('reproduce-prod'), undefined);
   assert.match(h.messages[0], /Allow agents to fetch from a connection first/);
   assert.equal(h.chats.length, 0);
+});
+
+test('reproducing a production error names the connections agents may fetch from', async () => {
+  const connections = [
+    { id: 'prod', label: 'Datadog · prod', type: 'datadog', agents: true },
+    { id: 'staging', label: 'Datadog · staging', type: 'datadog', agents: false },
+  ];
+  const h = harness({ copilot: true, pick: 'GitHub Copilot', connections });
+  assert.equal(await h.investigator.ask('reproduce-prod'), 'copilot');
+  assert.match(h.chats[0], /Connections agents may fetch from: .*Datadog · prod/);
+  assert.doesNotMatch(h.chats[0], /staging/);
 });
 
 test('picked rows share their runs and go to the agent with their event ids', async () => {
