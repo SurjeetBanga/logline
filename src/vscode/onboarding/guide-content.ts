@@ -62,8 +62,8 @@ export const GUIDE_SECTIONS: GuideSection[] = [
   },
   {
     id: 'share',
-    title: 'Share with agents',
-    summary: 'Let Copilot, Claude Code, or Codex read what you choose, redacted and read-only.',
+    title: 'Ask agents',
+    summary: 'Hand Copilot, Claude Code, or Codex a task, and let them read what you choose, redacted and read-only.',
     isNew: true,
   },
   {
@@ -500,17 +500,17 @@ export const GUIDE_CARDS: GuideCard[] = [
   },
   {
     section: 'share',
-    title: 'Share with agent',
-    where: ['Top row', 'Share with agent'],
-    text: 'Share what is captured in this window until you stop. Common credentials are redacted, and agents cannot run or stop anything.',
+    title: 'Ask agent',
+    where: ['Top row', 'Ask agent'],
+    text: 'Fix errors in view, Verify my last change, Why is this slow?, or Reproduce production error hands the task to an agent, sharing first. Start sharing shares what is captured in this window until you stop. Common credentials are redacted, and agents cannot run or stop anything.',
     target: 'shareAgent',
     docs: 'claude-code-codex-and-other-mcp-clients',
   },
   {
     section: 'share',
     title: 'Choose what agents read',
-    where: ['Share with agent', '▾'],
-    text: 'Share everything, or only the runs you pick. Share with agent in an open event also shares its exact run.',
+    where: ['Ask agent', 'What agents can read'],
+    text: 'Share everything, or only the runs you pick. Share with agent in an open event also shares its exact run. While sharing, the button says which agent reads, or that none has yet.',
     target: 'shareMenuButton',
   },
   {
@@ -524,8 +524,8 @@ export const GUIDE_CARDS: GuideCard[] = [
   {
     section: 'share',
     title: 'Fix an error',
-    where: ['Overview', 'Errors', 'Fix'],
-    text: 'Hands one error to Copilot, or to a new Claude Code or Codex session, with the event to start from, shared first if it is not yet. Logline then follows the fix in the Overview: the files the agent changes, the run it starts again to check, and Fixed or Not fixed, with Review or Send back.',
+    where: ['Logs', 'error row', 'Fix'],
+    text: 'Hands one error to Copilot, or to a new Claude Code or Codex session, with the event to start from, shared first if it is not yet. Logline then follows the fix in a banner above the logs and in the Overview: the files the agent changes, the run it starts again to check, and Fixed or Not fixed, with Send back. Shift or Cmd/Ctrl click picks several rows to send together.',
     command: 'logline.investigate',
     docs: 'fix-an-error-with-an-agent',
   },
@@ -542,7 +542,7 @@ export const GUIDE_CARDS: GuideCard[] = [
   {
     section: 'share',
     title: 'Connect Claude Code or Codex',
-    where: ['Share with agent', '▾', 'Connect…'],
+    where: ['Ask agent', 'Agents', 'Connect…'],
     text: 'Register Logline with an agent once. It also gets skills such as one that checks a change in the logs it produces.',
     example: '/logline-verify',
     target: 'shareMenuButton',
@@ -550,7 +550,7 @@ export const GUIDE_CARDS: GuideCard[] = [
   {
     section: 'share',
     title: 'Let agents fetch production logs',
-    where: ['Share with agent', '▾', 'Production access'],
+    where: ['Ask agent', 'Production access'],
     text: 'Allow a connection, and agents you share with can fetch its logs and check that a fix removed an error.',
     target: 'shareMenuButton',
   },

@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { createMcpServer, mcpTools } from '../mcp/server';
 import { AGENT_WORKFLOWS, skillFile, skillName } from './agent-workflows';
+import { ASK_WORKFLOWS } from '../core/agent-asks';
 import { fakeVscode } from '../test/vscode-fake';
 import { withVscode } from '../test/vscode-mock';
 
@@ -135,4 +136,9 @@ test("the editor's own agent is found by name, and Logline joins its MCP file wi
   );
   assert.throws(() => withLoglineServer('[]', launch), /not a JSON object/);
   assert.throws(() => withLoglineServer('{"mcpServers":[]}', launch), /mcpServers is not an object/);
+});
+
+test('each workflow the Logs panel asks for is a prompt the MCP server offers', () => {
+  const names = AGENT_WORKFLOWS.map((workflow) => workflow.name);
+  for (const workflow of ASK_WORKFLOWS) assert.ok(names.includes(workflow), workflow);
 });

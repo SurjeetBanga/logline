@@ -948,7 +948,7 @@ export class AgentLogAccess {
     if (!this.shareId)
       throw new AgentAccessError(
         'NOT_SHARED',
-        'No Logline logs are shared with agents. Ask the user to choose Share with agent in the Logline Logs panel in VS Code.',
+        'No Logline logs are shared with agents. Ask the user to choose Ask agent, then Start sharing, in the Logline Logs panel in VS Code.',
       );
     if (id !== undefined && id !== this.shareId)
       throw new AgentAccessError('SHARE_CHANGED', 'The Logline sharing grant has changed.');

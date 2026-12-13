@@ -157,6 +157,21 @@ export class LogTransfer {
     void vscode.window.showInformationMessage(`Copied ${selected.length.toLocaleString()} filtered log rows${suffix}.`);
   }
 
+  /** Copy rows picked in the table as JSON Lines, redacted as Copy filtered results are. */
+  async copyEvents(ids: readonly number[]): Promise<void> {
+    const redactor = createRedactor(this.redactionOptions());
+    const events = ids.map((id) => this.store.find(id)).filter((event) => event !== undefined);
+    await vscode.env.clipboard.writeText(
+      serializeExport(
+        events.map((event) => redactor.event(event)),
+        'jsonl',
+      ),
+    );
+    void vscode.window.showInformationMessage(
+      `Copied ${events.length.toLocaleString()} log row${events.length === 1 ? '' : 's'}.`,
+    );
+  }
+
   async exportContext(ids: number[]): Promise<void> {
     const redactor = createRedactor(this.redactionOptions());
     const events = ids

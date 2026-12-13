@@ -64,6 +64,7 @@ export class AgentBridge {
   private port = 0;
   private readonly token = randomBytes(32).toString('hex');
   private readonly clients = new Map<string, { seen: number; grant?: string }>();
+  private share?: { grant: string; since: number };
   private readonly directory: string;
   private readonly pid: number;
 
@@ -134,7 +135,7 @@ export class AgentBridge {
     if (server) await new Promise<void>((resolve) => server.close(() => resolve()));
   }
 
-  /** Agents that called in the last ten minutes, by friendly name. */
+  /** Agents that called in the last ten minutes, by friendly name, the latest first. */
   recentClients(now = Date.now()): string[] {
     const grant = this.options.grant?.();
     return [...this.clients]
@@ -142,8 +143,24 @@ export class AgentBridge {
         ([, client]) =>
           now - client.seen < RECENT_MS && (!this.options.grant || (grant !== undefined && client.grant === grant)),
       )
-      .map(([name]) => name)
-      .sort();
+      .sort(([a, first], [b, second]) => second.seen - first.seen || a.localeCompare(b))
+      .map(([name]) => name);
+  }
+
+  /** An agent outside the bridge, such as Copilot, read shared logs. */
+  read(label: string): void {
+    this.clients.set(label, { seen: Date.now(), grant: this.options.grant?.() });
+  }
+
+  /**
+   * While logs are shared: since when, as first seen here, and whether an agent has read them since, however long
+   * ago, so a share nobody reads can be told apart from one read a while back.
+   */
+  shareReads(now = Date.now()): { sharedAt?: number; read: boolean } {
+    const grant = this.options.grant?.();
+    if (grant !== this.share?.grant) this.share = grant === undefined ? undefined : { grant, since: now };
+    if (!this.share) return { read: false };
+    return { sharedAt: this.share.since, read: [...this.clients.values()].some((client) => client.grant === grant) };
   }
 
   private accept(socket: Socket): void {
@@ -276,7 +293,8 @@ export function installMcpScript(source: string, target = mcpScriptPath()): void
   writeFileSync(target, script, { mode: 0o644 });
 }
 
-function refused(text: string): boolean {
+/** Whether a tool's answer refused the call, such as with nothing shared. */
+export function refused(text: string): boolean {
   try {
     return Boolean((JSON.parse(text) as { error?: unknown }).error);
   } catch {

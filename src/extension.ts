@@ -99,7 +99,7 @@ function start(context: vscode.ExtensionContext): { provider: LogsProvider } {
     ...registerLogsLocation(surfaces, () => editor.open()),
     ...registerCommands(controller, (section) => guide.open(section), packageJSON?.version, usage),
     ...registerTasks(controller.runner, controller.registry, controller.tasks),
-    ...registerAgentTools(context, controller.agentAccess, usage),
+    ...registerAgentTools(context, controller.agentAccess, usage, () => copilotRead(controller)),
     ...registerDebugCapture(controller.debug, usage),
     ...controller.otel.registerDebugEnvironment(),
     controller,
@@ -185,7 +185,8 @@ function start(context: vscode.ExtensionContext): { provider: LogsProvider } {
       store: logController.store,
       runs: () => logController.registry.records.values(),
       shareStatus: () => logController.agentAccess.status(),
-      share: (sourceIds, anchor, sessionIds) => logController.shareWithAgent(sourceIds, anchor, sessionIds),
+      share: (sourceIds, anchor, sessionIds, chooseRuns) =>
+        logController.shareWithAgent(sourceIds, anchor, sessionIds, chooseRuns),
       openChat: (prompt) => logController.openChat(prompt, 'investigation prompt'),
       showQuery: (query) => logController.showQuery(query),
       connect: (agent, after) => logController.connectAgent(agent, after),
@@ -194,7 +195,11 @@ function start(context: vscode.ExtensionContext): { provider: LogsProvider } {
       canRerun: (serverId) => endedAndRerunnable(logController, runnables, serverId),
       rerun: (serverId) => rerun(logController, runnables, serverId),
     });
-    context.subscriptions.push(controller.investigator);
+    // The Logs panel's fix banner follows the fix, as the Overview does.
+    context.subscriptions.push(
+      controller.investigator,
+      controller.investigator.onChange(() => logController.notifications.notify()),
+    );
   }
   // Insert Log edits documents; hosts without document events still capture logs.
   if (typeof vscode.workspace?.onDidOpenTextDocument === 'function') context.subscriptions.push(new LogInserter(usage));
@@ -465,4 +470,10 @@ export function offersAgentSetup(
 
 export async function deactivate(): Promise<void> {
   await Promise.all([controller?.dispose(), usage?.close()]);
+}
+
+/** Copilot read shared logs through its own tools; the Ask agent button counts it as a reader all the same. */
+function copilotRead(controller: LogsController | undefined): void {
+  controller?.agentBridge?.read('GitHub Copilot');
+  controller?.notifications.notify();
 }

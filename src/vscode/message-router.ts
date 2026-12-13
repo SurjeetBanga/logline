@@ -26,6 +26,7 @@ import { runAboutAction } from './onboarding/about';
 import { manageServers } from './servers';
 import { openSource } from './editor/source-navigation';
 import type { AgentLogAccess } from './agent/agent-access';
+import type { AgentRequest, PanelInvestigateFrom } from '../protocol/agent-messages';
 import type { ConnectionManager } from './connections/connections';
 import type { AboutInfo, CompareRequest, CompareView, EmptyAction } from '../protocol/messages';
 import type { Usage } from './usage';
@@ -42,6 +43,7 @@ const PANEL_REQUESTS: Partial<Record<ViewRequest['type'], PanelAction>> = {
   openSource: 'open_source',
   export: 'export',
   copyFiltered: 'copy_filtered',
+  copyEvents: 'copy_rows',
   exportContext: 'export_context',
   import: 'import',
   saveSearch: 'save_search',
@@ -104,7 +106,9 @@ interface MessageServices {
   shareWithAgent(sourceIds?: string[], anchor?: number, sessionIds?: string[], chooseRuns?: boolean): Promise<void>;
   stopSharing(): void;
   askCopilot(anchor?: number): Promise<boolean>;
-  investigate?(id: number, query?: string, from?: 'analyze' | 'inspector'): Promise<void>;
+  investigate?(id: number, query?: string, from?: PanelInvestigateFrom): Promise<void>;
+  /** Start an Ask agent workflow, send or copy picked rows, or act on the fix banner. */
+  agentRequest?(msg: Exclude<AgentRequest, { type: 'investigate' }>): Promise<void>;
   agentCall?(id: number, action: 'logs' | 'transcript' | 'terminal'): Promise<void>;
   toggleTerminalCapture(enabled: boolean): Promise<void>;
   detailLinks(event: LogEvent): DetailLinks;
@@ -337,6 +341,12 @@ async function route(services: MessageServices, send: (message: HostMessage) => 
       return;
     case 'investigate':
       await services.investigate?.(msg.id, msg.query, msg.from);
+      return;
+    case 'askAgent':
+    case 'sendEvents':
+    case 'copyEvents':
+    case 'fixAction':
+      await services.agentRequest?.(msg);
       return;
     case 'agentCall':
       services.usage?.panelAction(AGENT_CALL_ACTIONS[msg.action]);
