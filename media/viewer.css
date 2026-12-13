@@ -4242,21 +4242,111 @@ td[data-column]:focus-visible {
   stroke: var(--vscode-charts-blue, #3794ff);
   stroke-width: 1.5;
 }
+/* The Requests tab: operations over the recent requests of the one chosen, each part scrolling on its own. */
+.requests-body {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  gap: 6px;
+  min-height: 0;
+}
+.requests-operations {
+  flex: 0 1 auto;
+  max-height: 45%;
+  min-height: 0;
+  overflow: auto;
+}
+.requests-recent {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+.requests-operations[hidden],
+.requests-recent[hidden] {
+  display: none;
+}
+.requests-heading {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+}
+.requests-title {
+  margin: 4px 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--desc);
+}
+.requests-heading .link-button {
+  font-size: 12px;
+}
+/* No action follows a row here, so the row and the headings use the whole width. */
+#requestOperationTable .group-item,
+#requestOperationTable .op-head {
+  padding-right: 0;
+}
+#requestOperationTable .op-head {
+  padding-left: 4px;
+}
+#requestOperationTable .op-row[aria-pressed='true'] {
+  background: var(--vscode-list-inactiveSelectionBackground, rgba(128, 128, 128, 0.2));
+  color: var(--fg);
+}
+.requests-hint {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  margin: 0;
+  padding: 6px 0 2px;
+  border-top: 1px solid var(--line);
+  color: var(--desc);
+  font-size: 12px;
+}
+.requests-hint[hidden] {
+  display: none;
+}
+.requests-hint .link-button {
+  font-size: 12px;
+}
+.request-id {
+  display: block;
+  overflow: hidden;
+  color: var(--desc);
+  font-family: var(--vscode-editor-font-family, monospace);
+  font-size: 11px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.traces-row .request-status {
+  font-variant-numeric: tabular-nums;
+}
+.request-status.status-error {
+  color: var(--error-text);
+}
+.request-status.status-warning {
+  color: var(--warning-text);
+}
+.trace-modes {
+  margin: 0 0 8px;
+}
 .traces-table th:nth-child(1) {
   width: 104px;
 }
-/* The operation takes the room that is left; the other columns have fixed widths. */
+/* The request takes the room that is left; the other columns have fixed widths. */
 .traces-table th:nth-child(2) {
   width: auto;
 }
 .traces-table th:nth-child(3) {
-  width: 180px;
+  width: 76px;
 }
 .traces-table th:nth-child(4) {
-  width: 200px;
+  width: 180px;
   text-align: left;
 }
 .traces-table th:nth-child(5) {
+  width: 150px;
+}
+.traces-table th:nth-child(6) {
   width: 140px;
 }
 .traces-table td {
@@ -4358,9 +4448,9 @@ td[data-column]:focus-visible {
     width: auto;
     min-width: 0;
   }
-  .traces-table th:nth-child(3),
-  .traces-services,
   .traces-table th:nth-child(5),
+  .traces-services,
+  .traces-table th:nth-child(6),
   .traces-counts,
   .ai-calls-table th:nth-child(3),
   .ai-agent,
@@ -4931,12 +5021,13 @@ td[data-column]:focus-visible {
   }
 }
 
-/* Traces: the open trace is marked in the list while its waterfall shows in the inspector. */
+/* Requests: the open request is marked in the list while it shows in the inspector. */
 .traces-row.selected {
   background: var(--vscode-list-inactiveSelectionBackground, #37373d);
 }
 .traces-row.selected .traces-duration-label,
-.traces-row.selected .traces-counts {
+.traces-row.selected .traces-counts,
+.traces-row.selected .request-id {
   color: inherit;
 }
 

@@ -16,6 +16,7 @@ import type { MetricSeriesView, MetricStore } from '../core/otel/metrics';
 import {
   buildTrace,
   spanDetail,
+  correlatedLogs,
   summarizeTraces,
   traceLogs,
   type SpanDetail,
@@ -24,13 +25,14 @@ import {
   type TraceView,
 } from '../core/otel/traces';
 import { createRedactor } from '../core/redaction';
+import { RequestIndex, type RequestList } from '../core/request-list';
 import { telemetryFindings, type TelemetryFinding } from '../core/telemetry-findings';
 import type { LogTransfer } from './log-transfer';
 
 // A trend line is 100 units wide; more points than this only make the message bigger.
 const METRIC_TREND_POINTS = 60;
-/** How many traces the Traces tab lists, newest first. */
-const TRACE_LIST_LIMIT = 200;
+/** How many requests the Requests tab lists, newest first. */
+const REQUEST_LIST_LIMIT = 200;
 
 /** What the telemetry views read: the window's span, metric, and log stores. */
 export interface TelemetrySources {
@@ -43,16 +45,23 @@ export interface TelemetrySources {
   readonly transfer: Pick<LogTransfer, 'redactionOptions'>;
 }
 
-/** The Traces, Metrics, and AI calls tabs, read from received spans and metrics, each cached until its store changes. */
+/** The Requests, Metrics, and AI calls tabs, read from logs, spans, and metrics, each cached until its store changes. */
 export class TelemetryViews {
-  private traceListCache?: { basis: string; traces: TraceSummary[]; total: number };
+  private readonly requests = new RequestIndex();
+  private requestCache?: { basis: string; list: RequestList };
+  private spanTraceCache?: { revision: number; traces: TraceSummary[] };
   private telemetryCache?: { basis: string; findings: TelemetryFinding[]; version: number };
   private aiCallCache?: { revision: number; calls: GenAiCall[]; summary: GenAiSummary };
 
   constructor(private readonly sources: TelemetrySources) {}
 
-  /** Spans and retained logs that share a trace id. */
-  traceView(traceId: string): TraceView {
+  /** Spans and retained logs that share a trace id, or with `by`, the logs that share a request id. */
+  traceView(traceId: string, by?: 'requestId'): TraceView {
+    if (by === 'requestId') {
+      const read = this.sources.store.reversePage({ query: `requestId:${JSON.stringify(traceId)}` }, 500);
+      const logs = correlatedLogs(read.events, 'requestId', traceId);
+      return { ...buildTrace(traceId, [], logs), ...(read.hasMore ? { logsLimited: true as const } : {}) };
+    }
     const id = traceId.toLowerCase();
     const spans = this.sources.spans.trace(id);
     const hasSpans = spans.length > 0;
@@ -65,23 +74,21 @@ export class TelemetryViews {
       ...(read.hasMore ? { logsLimited: true as const } : {}),
     };
   }
-  /** Recent traces from spans and from logs that carry a trace id. */
-  traceList(): TraceSummary[] {
+  /**
+   * The Requests tab: operations, and the newest requests of `operation` or of all of them, from the requests the
+   * index has read and the retained traces. Asked again as logs arrive, it reads only the logs that are new.
+   */
+  requestList(operation?: string): RequestList {
     const { spans, ingestion, state, store } = this.sources;
-    // An open list asks again as spans and logs arrive, so an unchanged one is answered from the last answer.
-    const basis = `${spans.revision}:${ingestion.sequence}:${state.generation}`;
-    if (this.traceListCache?.basis !== basis) {
-      // summarizeTraces skips span rows whether or not their spans are retained, so they only take room here.
-      const events = store.reversePage({ query: 'exists:traceId -kind:/^span$/' }, 5000).events;
-      const all = summarizeTraces(spans.entries(), events, Infinity);
-      this.traceListCache = { basis, traces: all.slice(0, TRACE_LIST_LIMIT), total: all.length };
+    const basis = `${spans.revision}:${ingestion.sequence}:${state.generation}:${operation ?? ''}`;
+    if (this.requestCache?.basis !== basis) {
+      this.requests.catchUp(store, state.generation);
+      if (this.spanTraceCache?.revision !== spans.revision)
+        this.spanTraceCache = { revision: spans.revision, traces: summarizeTraces(spans.entries(), [], Infinity) };
+      const list = this.requests.list({ operation, spanTraces: this.spanTraceCache.traces, limit: REQUEST_LIST_LIMIT });
+      this.requestCache = { basis, list };
     }
-    return this.traceListCache.traces;
-  }
-  /** How many traces there are to list, of which `traceList` holds the newest. */
-  traceTotal(): number {
-    this.traceList();
-    return this.traceListCache!.total;
+    return this.requestCache.list;
   }
   /** Semantic convention findings in received spans and metrics, recomputed only when either changes. */
   telemetryFindings(): { findings: TelemetryFinding[]; version: number } {

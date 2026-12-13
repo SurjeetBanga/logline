@@ -25,7 +25,7 @@ test('every tab', async ({ openPanel }) => {
   const panel = await openPanel({ first: { ...snapshot, aiCalls: { calls: 2, revision: 1 } } });
   const { page } = panel;
   await audit(page, 'Logs');
-  const data: Record<string, unknown> = { Traces: traces, 'AI calls': aiCalls, Analyze: withContrast };
+  const data: Record<string, unknown> = { Requests: traces, 'AI calls': aiCalls, Analyze: withContrast };
   for (const tab of await page.getByRole('tablist', { name: 'Views' }).getByRole('tab').all()) {
     const name = (await tab.textContent())?.trim() ?? '';
     await tab.click();
@@ -53,9 +53,9 @@ test('a log event in the inspector', async ({ openPanel }) => {
 test('a trace in the inspector, with a span open', async ({ openPanel }) => {
   const panel = await openPanel();
   const { page } = panel;
-  await page.getByRole('tab', { name: 'Traces' }).click();
+  await page.getByRole('tab', { name: 'Requests' }).click();
   await panel.post(traces);
-  await firstRow(page, 'Recent traces').click();
+  await firstRow(page, 'Recent requests').click();
   await panel.post(traceDetail);
   await expect(page.getByRole('treegrid', { name: 'Spans and logs in this trace' })).toBeVisible();
   await audit(page, 'a trace in the inspector');

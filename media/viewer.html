@@ -96,7 +96,7 @@
             aria-selected="false"
             aria-controls="tracesView"
             tabindex="-1"
-            title="Requests across services, from OpenTelemetry spans and logs with a trace id"
+            title="Requests your app served, by operation, from its logs and OpenTelemetry spans"
           >
             <svg class="tb-icon" aria-hidden="true" viewBox="0 0 16 16" width="14" height="14">
               <path
@@ -106,7 +106,7 @@
                 stroke-width="1.6"
                 stroke-linecap="round"
               /></svg
-            ><span class="button-label">Traces</span>
+            ><span class="button-label">Requests</span>
           </button>
           <button
             id="aiCalls"
@@ -1080,20 +1080,42 @@
                   </button></span
                 >
               </div>
-              <div class="trace-scroll">
-                <table class="trace-table traces-table" aria-label="Recent traces">
-                  <thead>
-                    <tr>
-                      <th>Started</th>
-                      <th>Operation</th>
-                      <th>Services</th>
-                      <th>Duration</th>
-                      <th>Spans and logs</th>
-                    </tr>
-                  </thead>
-                  <tbody id="tracesRows"></tbody>
-                </table>
+              <div class="requests-body">
+                <section
+                  id="requestOperations"
+                  class="requests-operations"
+                  aria-labelledby="requestOperationsTitle"
+                  hidden
+                >
+                  <h3 id="requestOperationsTitle" class="requests-title">Operations</h3>
+                  <div id="requestOperationTable" class="op-table" role="table" aria-label="Operations"></div>
+                </section>
+                <section id="requestRecent" class="requests-recent" aria-labelledby="requestsTitle" hidden>
+                  <div class="requests-heading">
+                    <h3 id="requestsTitle" class="requests-title">Recent requests</h3>
+                    <button id="requestsAll" class="link-button" type="button" hidden>All operations</button>
+                  </div>
+                  <div class="trace-scroll">
+                    <table class="trace-table traces-table" aria-label="Recent requests">
+                      <thead>
+                        <tr>
+                          <th>Started</th>
+                          <th>Request</th>
+                          <th>Status</th>
+                          <th>Duration</th>
+                          <th>Services</th>
+                          <th>Spans and logs</th>
+                        </tr>
+                      </thead>
+                      <tbody id="tracesRows"></tbody>
+                    </table>
+                  </div>
+                </section>
               </div>
+              <p id="requestsHint" class="requests-hint" hidden>
+                Add spans for waterfalls:
+                <button id="requestsReceiver" class="link-button" type="button">Receive OpenTelemetry</button>
+              </p>
             </section>
             <section id="metricsView" class="view-panel" role="tabpanel" aria-labelledby="metrics" hidden>
               <div id="metricQuery" class="metric-query" role="group" aria-label="Metric query" hidden>
@@ -1298,6 +1320,19 @@
             Show this trace's logs
           </button>
           <button id="traceCopyId" type="button" title="Copy this trace's id to the clipboard">Copy trace ID</button>
+        </div>
+        <div class="section-sort trace-modes" role="group" aria-label="Show this request as">
+          <button id="traceWaterfall" type="button" aria-pressed="true" title="Spans across services, with their logs">
+            Waterfall
+          </button>
+          <button
+            id="traceTimeline"
+            type="button"
+            aria-pressed="false"
+            title="This request's logs in time order, with how long after its start each came"
+          >
+            Log timeline
+          </button>
         </div>
         <p id="traceStatus" class="view-status" role="status">Loading…</p>
         <section id="traceHotspots" class="trace-hotspots" aria-labelledby="traceHotspotsTitle" hidden>

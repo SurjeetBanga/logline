@@ -237,10 +237,10 @@ test.describe('menus', () => {
 
 test.describe('the trace waterfall', () => {
   async function openWaterfall(panel: Panel) {
-    await panel.page.getByRole('tab', { name: 'Traces' }).click();
+    await panel.page.getByRole('tab', { name: 'Requests' }).click();
     await panel.post(traces);
     // The first row of the list, under its header.
-    await panel.page.getByRole('table', { name: 'Recent traces' }).getByRole('row').nth(1).click();
+    await panel.page.getByRole('table', { name: 'Recent requests' }).getByRole('row').nth(1).click();
     await panel.post(traceDetail);
     await expect(panel.page.locator('#traceRows tr.trace-span')).toHaveCount(6);
   }

@@ -102,6 +102,7 @@ const WEIGHTS = {
   'sites-shared': 3,
   copy: 3,
   traces: 3,
+  requests: 3,
   stream: 3,
   'remote-rows': 2,
   'remote-sql': 2,
@@ -892,6 +893,53 @@ timed('traces', 'List traces from 20,000 spans and 50,000 events', async () => {
   for (const span of readSpans(spanRequest(20000, httpAttributes))) spans.add(span);
   return () => summarizeTraces(spans.entries(), store.reversePage({ query: 'exists:traceId' }, 5000).events);
 });
+// The Requests tab, opened on retained logs: every event is read once, and the list built from what was read.
+timed('requests-open', 'Open the Requests tab on 50,000 retained events', async () => {
+  const { store } = await retained();
+  const { RequestIndex } = await load('core/request-list.js');
+  return () => {
+    const index = new RequestIndex();
+    index.catchUp(store);
+    return index.list();
+  };
+});
+// The Requests tab left open as logs arrive: each refresh reads only the new logs, then lists an operation's requests
+// among 20,000 kept and 1,250 traces with spans.
+timed(
+  'requests',
+  'Refresh the Requests tab as 50 request logs arrive, over 50,000 retained and 20,000 spans',
+  async () => {
+    const { LogStore } = await load('core/log-store.js');
+    const { parseLogLine } = await load('core/log-event.js');
+    const { RequestIndex } = await load('core/request-list.js');
+    const { readSpans } = await load('core/otel/otlp.js');
+    const { SpanStore, summarizeTraces } = await load('core/otel/traces.js');
+    const spans = new SpanStore();
+    for (const span of readSpans(spanRequest(20000, httpAttributes))) spans.add(span);
+    const spanTraces = summarizeTraces(spans.entries(), [], Infinity);
+    const store = new LogStore(RETAINED, 100 * 1024 * 1024);
+    // Access lines of 50 routes; every other request also logs a line that shares its request id.
+    const event = (id) => {
+      const route = `/api/route${id % 50}/${id}`;
+      const fields =
+        id % 2
+          ? { message: `GET ${route}`, status: id % 17 ? 200 : 503, durationMs: (id * 7) % 900, path: route }
+          : { message: 'loaded the cart', requestId: `req-${id - 1}` };
+      const parsed = parseLogLine(JSON.stringify(fields), 'stdout', id, receivedAt);
+      parsed.serverId = 'api';
+      return parsed;
+    };
+    let id = 0;
+    while (id < RETAINED) store.add(event(++id));
+    const index = new RequestIndex();
+    index.catchUp(store);
+    return () => {
+      for (let i = 0; i < 50; i++) store.add(event(++id));
+      index.catchUp(store);
+      return index.list({ operation: 'GET /api/route7/*', spanTraces, limit: 200 });
+    };
+  },
+);
 timed('snapshot', 'Live snapshot of the newest page', async () => {
   const { sources, buildSnapshot } = await snapshotSources();
   return () => buildSnapshot({ type: 'snapshot' }, sources);
