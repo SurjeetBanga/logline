@@ -12,15 +12,26 @@ import { formatDuration } from './trace';
 const SLOW_MS = 1000;
 const REFRESH_MS = 5000;
 
-const EMPTY: RequestList = { operations: [], operationTotal: 0, requests: [], total: 0, withSpans: 0 };
-
 /** What names a request in the list and in the inspector: its trace, its request id, or its log. */
 export function requestKey(request: RequestEntry): string {
-  if (request.traceId) return request.traceId;
-  return request.requestId ? `request:${request.requestId}` : `event:${request.eventId ?? ''}`;
+  return request.traceId ?? (request.requestId ? `request:${request.requestId}` : `event:${request.eventId}`);
 }
 
 const failed = (request: RequestEntry) => request.errors > 0 || (request.status ?? 0) >= 500;
+const slow = (request: RequestEntry) => (request.durationMs ?? 0) >= SLOW_MS;
+const plural = (count: number, word: string) => `${count.toLocaleString()} ${word}${count === 1 ? '' : 's'}`;
+
+/** Focuses the element of `selector` whose `data-<key>` is `value`, after a redraw replaced the one with focus. */
+function refocus(container: HTMLElement, selector: string, key: string, value: string | undefined) {
+  if (value !== undefined)
+    [...container.querySelectorAll<HTMLElement>(selector)].find((element) => element.dataset[key] === value)?.focus();
+}
+
+/** What a redraw of `container` should focus again: the `data-<key>` of the `selector` element holding focus. */
+function focused(container: HTMLElement, selector: string, key: string): string | undefined {
+  const element = (document.activeElement as HTMLElement | null)?.closest?.<HTMLElement>(selector);
+  return element && container.contains(element) ? element.dataset[key] : undefined;
+}
 
 /**
  * The Requests tab: the operations an app served, such as `GET /orders/*`, with their latency and errors, and
@@ -47,7 +58,7 @@ export function createTraceList(
     rail?(title: string, items: TabRailItem[]): void;
   },
 ) {
-  let list: RequestList = EMPTY;
+  let list: RequestList = { operations: [], operationTotal: 0, requests: [], total: 0, withSpans: 0 };
   /** The operation whose requests are listed; none lists every request. */
   let operation: string | undefined;
   let sort: OperationSort = ['share', true];
@@ -71,18 +82,6 @@ export function createTraceList(
     api.postMessage({ type: 'traces', ...(operation ? { operation } : {}) });
   }
 
-  // Spans and logs arrive in bursts, so a shown list refreshes at most once per interval.
-  function refreshSoon() {
-    if (refresh) return;
-    refresh = setTimeout(
-      () => {
-        refresh = undefined;
-        if (actions.visible() && !pending) load();
-      },
-      Math.max(0, loadedAt + REFRESH_MS - Date.now()),
-    );
-  }
-
   function show() {
     drawn = false;
     elements.tracesStatus.textContent = 'Loading…';
@@ -94,10 +93,7 @@ export function createTraceList(
   /** Shows an operation's requests, as Analyze's Requests button does; none shows every request. */
   function select(next: string | undefined) {
     operation = next;
-    if (!actions.visible()) {
-      show();
-      return;
-    }
+    if (!actions.visible()) return show();
     drawn = false;
     renderOperations();
     elements.tracesRows.replaceChildren();
@@ -113,11 +109,18 @@ export function createTraceList(
 
   scope.track(hide);
 
-  /** Follows the retained spans and logs: a shown list loads again once they change. */
+  /** Follows the retained spans and logs: a shown list loads again, at most once per interval, once they change. */
   function update(next: string) {
     const changed = basis !== undefined && next !== basis;
     basis = next;
-    if (changed && actions.visible()) refreshSoon();
+    if (!changed || !actions.visible() || refresh) return;
+    refresh = setTimeout(
+      () => {
+        refresh = undefined;
+        if (actions.visible() && !pending) load();
+      },
+      Math.max(0, loadedAt + REFRESH_MS - Date.now()),
+    );
   }
 
   /** The host could not list the requests: say so in place of a list that would never load. */
@@ -127,28 +130,25 @@ export function createTraceList(
     if (actions.visible()) elements.tracesStatus.textContent = `Could not load requests: ${message}`;
   }
 
-  scope.click(elements.tracesStartReceiver, () => actions.startReceiver());
-  scope.click(elements.requestsReceiver, () => actions.startReceiver());
+  scope.click(elements.tracesStartReceiver, actions.startReceiver);
+  scope.click(elements.requestsReceiver, actions.startReceiver);
   scope.click(elements.requestsAll, () => select(undefined));
   scope.click(elements.requestOperationTable, (event) => {
-    const row = (event.target as HTMLElement).closest<HTMLElement>('.op-row');
-    const chosen = row?.dataset.operation;
+    const chosen = (event.target as HTMLElement).closest<HTMLElement>('.op-row')?.dataset.operation;
     if (chosen === undefined) return;
     // The chosen operation again lists every request.
     select(chosen === operation ? undefined : chosen);
-    focusOperation(chosen);
+    refocus(elements.requestOperationTable, '.op-row', 'operation', chosen);
   });
   scope.click(elements.tracesRows, (event) => {
-    const row = (event.target as HTMLElement).closest<HTMLElement>('[data-key]');
-    if (row?.dataset.key) open(row.dataset.key);
+    const key = (event.target as HTMLElement).closest<HTMLElement>('[data-key]')?.dataset.key;
+    if (key) open(key);
   });
   scope.listen(elements.tracesRows, 'keydown', (event) => {
-    const key = (event as KeyboardEvent).key;
-    if (key !== 'Enter' && key !== ' ') return;
-    const row = (event.target as HTMLElement).closest<HTMLElement>('[data-key]');
-    if (!row?.dataset.key) return;
+    const key = (event.target as HTMLElement).closest<HTMLElement>('[data-key]')?.dataset.key;
+    if (!key || ((event as KeyboardEvent).key !== 'Enter' && (event as KeyboardEvent).key !== ' ')) return;
     event.preventDefault();
-    open(row.dataset.key);
+    open(key);
   });
 
   function open(key: string) {
@@ -161,18 +161,11 @@ export function createTraceList(
     else if (request.eventId !== undefined) actions.showContext(request.eventId);
   }
 
-  /** Marks the request open in the inspector, however it was opened; a list still loading marks it once drawn. */
-  function mark(key: string) {
+  /** Marks the request open in the inspector, however it was opened, or none once it closes. */
+  function mark(key?: string) {
     opened = key;
     for (const row of elements.tracesRows.querySelectorAll<HTMLElement>('.traces-row'))
-      row.classList[row.dataset.key === key ? 'add' : 'remove']('selected');
-  }
-
-  /** The inspector closed: no request is marked in the list. */
-  function closed() {
-    opened = undefined;
-    for (const row of elements.tracesRows.querySelectorAll<HTMLElement>('.traces-row.selected'))
-      row.classList.remove('selected');
+      row.classList.toggle('selected', row.dataset.key === key);
   }
 
   /** Services, with how many listed requests each is in, and the filters, for the rail. */
@@ -180,40 +173,33 @@ export function createTraceList(
     const counts = new Map<string, number>();
     for (const request of list.requests)
       for (const service of request.services) counts.set(service, (counts.get(service) ?? 0) + 1);
-    const toggle = (change: () => void) => () => {
-      change();
-      render();
-    };
+    const item = (key: string, label: string, count: number, checked: boolean, change: () => void): TabRailItem => ({
+      kind: 'item',
+      key,
+      label,
+      meta: count.toLocaleString(),
+      checked,
+      onSelect: () => {
+        change();
+        render();
+      },
+    });
     return [
       ...[...counts.entries()]
         .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
-        .map(([service, count]): TabRailItem => ({
-          kind: 'item',
-          key: `service:${service}`,
-          label: service,
-          meta: count.toLocaleString(),
+        .map(([service, count]) => ({
+          ...item(`service:${service}`, service, count, !hidden.has(service), () =>
+            hidden.has(service) ? hidden.delete(service) : hidden.add(service),
+          ),
           color: serviceColor(service),
-          checked: !hidden.has(service),
-          title: `${hidden.has(service) ? 'Show' : 'Hide'} requests through ${service}`,
-          onSelect: toggle(() => (hidden.has(service) ? hidden.delete(service) : hidden.add(service))),
         })),
       { kind: 'group', label: 'Show' },
-      {
-        kind: 'item',
-        key: 'errors',
-        label: 'Only requests with errors',
-        meta: list.requests.filter(failed).length.toLocaleString(),
-        checked: errorsOnly,
-        onSelect: toggle(() => (errorsOnly = !errorsOnly)),
-      },
-      {
-        kind: 'item',
-        key: 'slow',
-        label: 'Slower than 1 s',
-        meta: list.requests.filter((request) => (request.durationMs ?? 0) >= SLOW_MS).length.toLocaleString(),
-        checked: slowOnly,
-        onSelect: toggle(() => (slowOnly = !slowOnly)),
-      },
+      item('errors', 'Only requests with errors', list.requests.filter(failed).length, errorsOnly, () => {
+        errorsOnly = !errorsOnly;
+      }),
+      item('slow', 'Slower than 1 s', list.requests.filter(slow).length, slowOnly, () => {
+        slowOnly = !slowOnly;
+      }),
     ];
   }
 
@@ -222,17 +208,10 @@ export function createTraceList(
     if (actions.visible() && !failedLoad && drawn) render();
   }
 
-  function receive(data: RequestList & { operation?: string }) {
+  function receive({ type: _type, operation: answered, ...next }: RequestList & { type?: string; operation?: string }) {
     // An answer for an operation no longer chosen is followed by the one asked for since.
-    if ((data.operation ?? undefined) !== operation) return;
+    if (answered !== operation) return;
     pending = false;
-    const next: RequestList = {
-      operations: data.operations ?? [],
-      operationTotal: data.operationTotal ?? 0,
-      requests: data.requests ?? [],
-      total: data.total ?? 0,
-      withSpans: data.withSpans ?? 0,
-    };
     // Most refreshes find the list as it was; leaving the rows alone keeps focus and scroll steady.
     const unchanged = !failedLoad && drawn && JSON.stringify(next) === JSON.stringify(list);
     failedLoad = false;
@@ -240,31 +219,27 @@ export function createTraceList(
     if (actions.visible() && !unchanged) render();
   }
 
-  const title = () => (operation ? `Recent ${operation} requests` : 'Recent requests');
+  const title = () => `Recent ${operation ? `${operation} ` : ''}requests`;
 
   /** What the line above the tab says: what is listed, or what makes requests appear. */
   function status(shown: number): string {
-    const receiver = actions.receiver();
-    const listening = receiver.running && !list.withSpans;
-    if (!list.operations.length && !list.total) {
-      return (
-        'No requests yet. Requests appear from logs that name a method and path, such as GET /orders/1, logs with method and path fields, and logs with a traceId or requestId field.' +
-        (listening
-          ? ` The OpenTelemetry receiver is listening on ${receiver.endpoint ?? 'localhost'}: run an app with OTEL_EXPORTER_OTLP_ENDPOINT=${receiver.endpoint ?? 'http://127.0.0.1:4318'} to add spans.`
-          : ' Instrumented apps can also send spans to the OpenTelemetry receiver.')
-      );
-    }
+    const { running, endpoint = 'http://127.0.0.1:4318' } = actions.receiver();
+    const listening = running && !list.withSpans ? `OpenTelemetry receiver listening on ${endpoint}` : '';
+    if (!list.operations.length && !list.total)
+      return `No requests yet. Requests appear from logs that name a method and path, such as GET /orders/1, or that have method and path fields, or a traceId or requestId.${listening && ` The ${listening}: run an app with OTEL_EXPORTER_OTLP_ENDPOINT=${endpoint} to add spans.`}`;
     const requests = list.requests.length;
     return [
-      `${list.operationTotal.toLocaleString()} ${list.operationTotal === 1 ? 'operation' : 'operations'}`,
+      plural(list.operationTotal, 'operation'),
       list.total > requests
         ? `Newest ${requests.toLocaleString()} of ${list.total.toLocaleString()} requests`
-        : `${requests.toLocaleString()} ${requests === 1 ? 'request' : 'requests'}`,
+        : plural(requests, 'request'),
       `${list.requests.filter(failed).length.toLocaleString()} with errors`,
-      ...(shown < requests ? [`${shown.toLocaleString()} shown`] : []),
-      ...(listening ? [`OpenTelemetry receiver listening on ${receiver.endpoint ?? 'localhost'}`] : []),
+      shown < requests && `${shown.toLocaleString()} shown`,
+      listening,
       operation ? 'Choose a request to see its logs' : 'Choose an operation to see only its requests',
-    ].join(' · ');
+    ]
+      .filter(Boolean)
+      .join(' · ');
   }
 
   function render() {
@@ -273,42 +248,36 @@ export function createTraceList(
     const shown = list.requests.filter(
       (request) =>
         (!errorsOnly || failed(request)) &&
-        (!slowOnly || (request.durationMs ?? 0) >= SLOW_MS) &&
+        (!slowOnly || slow(request)) &&
         // A request through no listed service stays.
         (!request.services.length || request.services.some((service) => !hidden.has(service))),
     );
     const empty = !list.operations.length && !list.total;
-    const receiver = actions.receiver();
+    const { running } = actions.receiver();
     elements.tracesStatus.textContent = status(shown.length);
     // Offer the receiver in an empty tab, and as a line under requests that have no spans to draw.
-    elements.tracesStartReceiver.hidden = !empty || receiver.running;
-    elements.requestsHint.hidden = empty || receiver.running || list.withSpans > 0;
-    elements.requestOperations.hidden = empty;
-    elements.requestRecent.hidden = empty;
+    elements.tracesStartReceiver.hidden = !empty || running;
+    elements.requestsHint.hidden = empty || running || list.withSpans > 0;
+    elements.requestOperations.hidden = elements.requestRecent.hidden = empty;
     renderOperations();
     elements.requestsTitle.textContent = title();
     elements.requestsAll.hidden = operation === undefined;
-    renderRequests(shown);
-  }
-
-  function focusOperation(name: string) {
-    [...elements.requestOperationTable.querySelectorAll<HTMLElement>('.op-row')]
-      .find((row) => row.dataset.operation === name)
-      ?.focus();
+    // A refresh replaces the rows, so the one holding focus is found again afterwards.
+    const focusedKey = focused(elements.tracesRows, '.traces-row', 'key');
+    const longest = Math.max(1, ...shown.map((request) => request.durationMs ?? 0));
+    elements.tracesRows.replaceChildren(...shown.map((request) => requestRow(request, longest)));
+    refocus(elements.tracesRows, '.traces-row', 'key', focusedKey);
   }
 
   function renderOperations() {
-    const focused = (document.activeElement as HTMLElement | null)?.closest?.<HTMLElement>('.op-row');
-    const focusedName =
-      focused && elements.requestOperationTable.contains(focused) ? focused.dataset.operation : undefined;
+    const table = elements.requestOperationTable;
+    const focusedName = focused(table, '.op-row', 'operation');
     const head = operationHead(sort, (next) => {
       sort = next;
       renderOperations();
-      [...elements.requestOperationTable.querySelectorAll<HTMLElement>('.op-sort')]
-        .find((button) => button.dataset.sort === `operations|${next[0]}`)
-        ?.focus();
+      refocus(table, '.op-sort', 'sort', `operations|${next[0]}`);
     });
-    elements.requestOperationTable.replaceChildren(
+    table.replaceChildren(
       head,
       ...sortOperations(list.operations, sort).map((stat) => {
         const item = create('div', 'group-item');
@@ -316,7 +285,7 @@ export function createTraceList(
         const line = create('button', 'op-row op-grid');
         line.dataset.operation = stat.operation;
         line.ariaPressed = String(stat.operation === operation);
-        line.title = `${stat.operation}\n${stat.operation === operation ? 'Show every request' : 'Show only these requests'}`;
+        line.title = stat.operation;
         line.append(...operationCells(stat));
         const wrap = create('span');
         wrap.role = 'cell';
@@ -325,74 +294,42 @@ export function createTraceList(
         return item;
       }),
     );
-    if (focusedName) focusOperation(focusedName);
-  }
-
-  function renderRequests(shown: RequestEntry[]) {
-    const longest = Math.max(1, ...shown.map((request) => request.durationMs ?? 0));
-    // A refresh replaces the rows, so the one holding focus is found again afterwards.
-    const focused = (document.activeElement as HTMLElement | null)?.closest?.<HTMLElement>('.traces-row');
-    const focusedKey = focused && elements.tracesRows.contains(focused) ? focused.dataset.key : undefined;
-    elements.tracesRows.replaceChildren(...shown.map((request) => requestRow(request, longest)));
-    if (focusedKey)
-      [...elements.tracesRows.querySelectorAll<HTMLElement>('.traces-row')]
-        .find((row) => row.dataset.key === focusedKey)
-        ?.focus();
+    refocus(table, '.op-row', 'operation', focusedName);
   }
 
   function requestRow(request: RequestEntry, longest: number): HTMLTableRowElement {
     const key = requestKey(request);
-    const row = create('tr', `traces-row${failed(request) ? ' trace-error' : ''}${key === opened ? ' selected' : ''}`);
+    const error = failed(request);
+    const row = create('tr', `traces-row${error ? ' trace-error' : ''}${key === opened ? ' selected' : ''}`);
     row.dataset.key = key;
     row.tabIndex = 0;
     const id = request.requestId ?? request.traceId;
-    const label = operation ? (id ?? request.name) : request.name || id || '';
-    row.setAttribute(
-      'aria-label',
-      [
-        request.name,
-        id,
-        request.status,
-        request.durationMs === undefined ? undefined : formatDuration(request.durationMs),
-        request.errors ? `${request.errors} errors` : undefined,
-      ]
-        .filter((part) => part !== undefined && part !== '')
-        .join(', '),
-    );
+    const { status, durationMs } = request;
+    row.ariaLabel = [request.name, id, status, durationMs === undefined ? '' : formatDuration(durationMs)]
+      .filter(Boolean)
+      .join(', ');
     const name = cell('', 'trace-name');
     // The operation is often long, such as a full request path: it wraps to two lines, and the tooltip has all of it.
-    name.append(create('span', 'trace-name-text', `${failed(request) ? '⚠ ' : ''}${label}`));
-    if (!operation && id) name.append(create('span', 'request-id', id));
-    name.title = [
-      request.name,
-      request.traceId ? `Trace ${request.traceId}` : '',
-      request.requestId ? `Request ${request.requestId}` : '',
-      request.traceId || request.requestId
-        ? ''
-        : 'One log with no trace id or request id: choose it to see the logs around it',
-    ]
-      .filter(Boolean)
-      .join('\n');
-    const status = request.status;
-    const statusCell = cell(
-      status ?? '',
-      `request-status${status !== undefined && status >= 500 ? ' status-error' : status !== undefined && status >= 400 ? ' status-warning' : ''}`,
+    name.append(
+      create('span', 'trace-name-text', `${error ? '⚠ ' : ''}${operation ? (id ?? request.name) : request.name}`),
     );
-    const counts = [request.spans ? `${request.spans} spans` : '', request.logs ? `${request.logs} logs` : '']
+    if (!operation && id) name.append(create('span', 'request-id', id));
+    name.title = id ? `${request.name}\n${id}` : request.name;
+    const counts = [request.spans && `${request.spans} spans`, request.logs && `${request.logs} logs`]
       .filter(Boolean)
       .join(' · ');
     row.append(
       cell(request.startMs === undefined ? '' : actions.formatTime(request.startMs), 'time'),
       name,
-      statusCell,
-      durationCell(request.durationMs, longest),
+      cell(status ?? '', `request-status${status! >= 500 ? ' status-error' : status! >= 400 ? ' status-warning' : ''}`),
+      durationCell(durationMs, longest),
       servicesCell(request.services),
       cell(counts, 'traces-counts'),
     );
     return row;
   }
 
-  return { show, select, hide, update, fail, receive, receiverChanged, mark, closed };
+  return { show, select, hide, update, fail, receive, receiverChanged, mark, closed: () => mark() };
 }
 
 function durationCell(ms: number | undefined, longest: number): HTMLTableCellElement {
@@ -402,7 +339,6 @@ function durationCell(ms: number | undefined, longest: number): HTMLTableCellEle
   const track = create('div', 'trace-track');
   if (ms !== undefined) {
     const bar = create('div', 'trace-bar');
-    bar.style.left = '0';
     bar.style.width = `${Math.max(1, (ms / longest) * 100)}%`;
     track.append(bar);
   }

@@ -106,9 +106,7 @@ export type ViewRequest =
   | { type: 'aboutAction'; action: AboutAction }
   | { type: 'emptyAction'; action: EmptyAction }
   | ({ type: 'breakOnQuery' } & Filter)
-  /** A trace's waterfall, or with `by` the timeline of the logs that share a request id. */
   | { type: 'trace'; traceId: string; by?: 'requestId' }
-  /** The Requests tab: its operations, and the newest requests of `operation`, or of all of them. */
   | { type: 'traces'; operation?: string }
   | { type: 'metrics' }
   | { type: 'aiCalls' }
@@ -163,7 +161,8 @@ export type ViewRequest =
   /** Suggest a feature or vote on what's next, from the More actions menu. */
   | { type: 'suggestFeature' | 'voteOnNext' }
   /** What the feedback form submitted. */
-  | ({ type: 'feedbackSend' } & FeedbackRequest);
+  | ({ type: 'feedbackSend' } & FeedbackRequest)
+  | { type: 'feedbackPreview'; text: string };
 
 /** Production (a run fetched from a connection, or an imported file) against a local source's newest runs. */
 export interface CompareRequest {
@@ -384,6 +383,7 @@ export interface GuideStatus {
 export type HostMessage =
   | Snapshot
   | ({ type: 'feedbackResult' } & FeedbackResult)
+  | { type: 'feedbackPreview'; text: string; sent: string }
   | { type: 'snapshotError'; requestId?: number; message: string }
   | { type: 'update' | 'serversChanged' }
   | ({ type: 'guideStatus' } & GuideStatus)
@@ -444,8 +444,7 @@ export type HostMessage =
       local: string[];
       error?: string;
     };
-// Sharing status is also included in snapshots so the webview can render a
-// durable indicator after a notification-driven refresh.
+// Snapshots also carry sharing status, so the webview keeps its indicator after a notification-driven refresh.
 
 /** How many more rows of each long section to list, each a count no larger than its cap. */
 function analysisMore(value: unknown): AnalysisLimits | undefined {
@@ -586,7 +585,6 @@ export function parseViewRequest(value: unknown): ViewRequest | undefined {
       return { type: msg.type };
     case 'trace': {
       const traceId = string('traceId');
-      // A request id is the app's own, so it may have more kinds of characters than a trace id.
       const by = msg.by === 'requestId' ? ('requestId' as const) : undefined;
       const valid = by ? /^[\w.:@/+=-]{1,128}$/ : /^[A-Za-z0-9_-]{1,128}$/;
       return traceId && valid.test(traceId) ? { type: msg.type, traceId, ...(by ? { by } : {}) } : undefined;
@@ -778,6 +776,8 @@ export function parseViewRequest(value: unknown): ViewRequest | undefined {
     case 'suggestFeature':
     case 'voteOnNext':
       return { type: msg.type };
+    case 'feedbackPreview':
+      return { type: msg.type, text: string('text')?.slice(0, FEEDBACK_TEXT_LIMIT * 2) ?? '' };
     case 'feedbackSend': {
       const github = msg.github === true;
       if (msg.mode === 'suggest') {

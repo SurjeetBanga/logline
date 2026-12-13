@@ -5,7 +5,6 @@ import {
   type FeedbackOpen,
   type FeedbackRequest,
   type FeedbackResult,
-  scrubFeedback,
 } from '../core/feedback';
 import type { EventScope } from './event-scope';
 import type { WebviewApi } from './types';
@@ -39,6 +38,8 @@ export function createFeedbackForm(elements: FeedbackElements, api: WebviewApi, 
   let mode: FeedbackOpen['mode'] = 'suggest';
   let sendable = true;
   let state: 'editing' | 'sending' | 'done' = 'editing';
+  /** The text the editor was last asked to scrub for the preview. */
+  let asked = '';
   const checks: HTMLInputElement[] = [];
 
   for (const area of FEEDBACK_AREAS) {
@@ -81,10 +82,12 @@ export function createFeedbackForm(elements: FeedbackElements, api: WebviewApi, 
   function update(): void {
     const text = elements.text.value.trim();
     elements.count.textContent = `${elements.text.value.length} / ${FEEDBACK_TEXT_LIMIT}`;
-    // Show what will be sent when scrubbing changed it.
-    const redacted = text ? scrubFeedback(text) : '';
-    elements.preview.hidden = redacted === text;
-    elements.preview.textContent = redacted === text ? '' : `Sent as: ${redacted}`;
+    // The editor scrubs it, and the reply shows what will be sent when scrubbing changed it.
+    if (text !== asked) {
+      asked = text;
+      preview({ text, sent: text });
+      if (text) api.postMessage({ type: 'feedbackPreview', text });
+    }
     const ready = request(false) !== undefined && state !== 'sending';
     elements.send.disabled = !ready || state === 'done';
     elements.github.disabled = !ready || state === 'done';
@@ -117,6 +120,13 @@ export function createFeedbackForm(elements: FeedbackElements, api: WebviewApi, 
     (mode === 'suggest' ? elements.text : checks[0])?.focus?.();
   }
 
+  /** The suggestion as the editor scrubbed it, unless it has been edited since. */
+  function preview(reply: { text: string; sent: string }): void {
+    if (reply.text !== asked) return;
+    elements.preview.hidden = reply.sent === reply.text;
+    elements.preview.textContent = reply.sent === reply.text ? '' : `Sent as: ${reply.sent}`;
+  }
+
   /** How sending went, from the editor. */
   function receive(result: FeedbackResult): void {
     if (state !== 'sending') return;
@@ -147,5 +157,5 @@ export function createFeedbackForm(elements: FeedbackElements, api: WebviewApi, 
     submit(false);
   });
 
-  return { open, receive };
+  return { open, receive, preview };
 }

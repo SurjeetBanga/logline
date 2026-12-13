@@ -482,6 +482,12 @@ test('the feedback form’s request is sent, and its result goes back to the pan
   await handleMessage(service, send, { type: 'feedbackSend', mode: 'suggest', text: '' });
   await handleMessage(service, send, { type: 'feedbackSend', mode: 'other' });
   assert.equal(asked.length, 1, 'malformed requests are ignored');
+
+  // The form's preview of a suggestion is scrubbed here, as it will be when sent.
+  sent.length = 0;
+  const email = ['someone', 'example.com'].join('@');
+  await handleMessage(service, send, { type: 'feedbackPreview', text: `Mail ${email}` });
+  assert.deepEqual(sent, [{ type: 'feedbackPreview', text: `Mail ${email}`, sent: 'Mail [EMAIL]' }]);
 });
 
 test('what someone does in the panel is counted by name, and a welcome choice and panel width reach usage counts', async () => {

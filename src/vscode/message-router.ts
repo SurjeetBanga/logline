@@ -30,7 +30,7 @@ import type { ConnectionManager } from './connections/connections';
 import type { AboutInfo, CompareRequest, CompareView, EmptyAction } from '../protocol/messages';
 import type { Usage } from './usage';
 import type { PanelAction } from '../core/usage-events';
-import type { FeedbackRequest, FeedbackResult } from '../core/feedback';
+import { type FeedbackRequest, type FeedbackResult, scrubFeedback } from '../core/feedback';
 
 /** The panel's requests that open a view, as usage counts name the view. */
 /** Panel messages that are something a person did, by the name usage counts give them. */
@@ -440,6 +440,9 @@ async function route(services: MessageServices, send: (message: HostMessage) => 
       return;
     case 'followFile':
       await vscode.commands.executeCommand('logline.followFile');
+      return;
+    case 'feedbackPreview':
+      send({ type: 'feedbackPreview', text: msg.text, sent: scrubFeedback(msg.text) });
       return;
     case 'feedbackSend': {
       const { type: _type, ...request } = msg;

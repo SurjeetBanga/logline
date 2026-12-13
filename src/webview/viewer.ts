@@ -349,6 +349,10 @@ export function createViewer(api: WebviewApi) {
       feedback.receive(data);
       return;
     }
+    if (data.type === 'feedbackPreview') {
+      feedback.preview(data);
+      return;
+    }
     if (data.type === 'guideStatus') {
       updateGuideStatus(data);
       return;
