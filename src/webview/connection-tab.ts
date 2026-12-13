@@ -9,7 +9,7 @@ import type { WebviewApi } from './types';
 import { tabOf, type TabName, type ViewName } from './views';
 import { create } from './dom';
 
-type TabElements = Pick<Elements, 'connectionTab' | 'connectionTabLabel' | 'connectionView'>;
+type TabElements = Pick<Elements, 'connectionTab' | 'connectionTabLabel' | 'connectionTabClose' | 'connectionView'>;
 
 /**
  * The Connection form as a tab of the Logs panel. The tab appears when the
@@ -42,6 +42,19 @@ export function createConnectionTab(
   let previous: TabName = 'logs';
   // The tab shows only while a form is open.
   elements.connectionTab.hidden = true;
+  elements.connectionTabClose.hidden = true;
+  // The x and Delete on the tab are Cancel: the extension closes the form and answers with `close`.
+  const cancel = () => {
+    if (session) post({ type: 'connectionForm', session, request: { type: 'cancel' } });
+  };
+  elements.connectionTabClose.addEventListener('click', (event) => {
+    // The x is inside the tab, which a click would also select.
+    event.stopPropagation();
+    cancel();
+  });
+  elements.connectionTab.addEventListener('keydown', (event) => {
+    if (event.key === 'Delete') cancel();
+  });
 
   function open(next: { session: number; title: string; connectionId?: string }): void {
     if (next.session !== session || !form) {
@@ -56,6 +69,7 @@ export function createConnectionTab(
     }
     elements.connectionTabLabel.textContent = next.title;
     elements.connectionTab.hidden = false;
+    elements.connectionTabClose.hidden = false;
     editing = next.connectionId;
     renderRail();
     const current = tabOf(views.active());
@@ -103,6 +117,7 @@ export function createConnectionTab(
     form = undefined;
     elements.connectionView.replaceChildren();
     elements.connectionTab.hidden = true;
+    elements.connectionTabClose.hidden = true;
     if (views.active() === 'connection') views.back(previous);
     renderRail();
   }

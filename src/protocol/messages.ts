@@ -2,7 +2,7 @@ import { isAgentName, type AgentName } from '../core/agents/agent-session';
 import type { ShellFamily } from '../core/shell-integration';
 import { parseUsageRequest, type UsageRequest } from './usage-messages';
 import type { ServerSummary, SessionRegistry } from '../capture/session-registry';
-import type { FormUpdate } from '../core/connections/connection-form';
+import type { ConnectionCategory, FormUpdate } from '../core/connections/connection-form';
 import type { ExceptionBlock } from '../core/errors/exceptions';
 import type { GenAiCallDetail, GenAiSummary } from '../core/otel/gen-ai';
 import { ANALYSIS_CAPS, parseSeries, type AnalysisLimits, type SeriesSpec } from '../core/analysis-limits';
@@ -17,7 +17,7 @@ import type { SpanDetail, TraceSummary, TraceView } from '../core/otel/traces';
 import type { ReceiverStatus } from '../capture/otlp-receiver';
 import type { RemoteRunInfo } from '../capture/remote-source';
 import { RANGE_CHOICES, type ConnectionType } from '../core/connections/connections';
-import type { SignatureRow } from '../core/errors/signature-compare';
+import type { CompareRequest, CompareView } from './compare-messages';
 import type { MetricSeriesData } from '../core/query/metric-query';
 import { FEEDBACK_TEXT_LIMIT, type FeedbackOpen, type FeedbackRequest, type FeedbackResult } from '../core/feedback';
 
@@ -156,37 +156,15 @@ export type ViewRequest =
   | { type: 'connectionAgents'; connectionId: string; enabled: boolean }
   | ({ type: 'compare' } & CompareRequest)
   | { type: 'config'; setting?: string }
-  | { type: 'import' | 'clear' | 'manageServers' | 'addConnection' | 'openBrowser' | 'followFile' }
+  | { type: 'import' | 'clear' | 'manageServers' | 'openBrowser' | 'followFile' }
+  /** `category` opens the form on that kind of store only. */
+  | { type: 'addConnection'; category?: ConnectionCategory }
   /** Suggest a feature or vote on what's next, from the More actions menu. */
   | { type: 'suggestFeature' | 'voteOnNext' }
   /** What the feedback form submitted. */
   | ({ type: 'feedbackSend' } & FeedbackRequest);
 
-/** Production (a run fetched from a connection, or an imported file) against a local source's newest runs. */
-export interface CompareRequest {
-  baselineServerId: string;
-  baselineSessionId?: string;
-  localServerId: string;
-}
-/** An event shown beside its counterpart, with the fields whose values differ. */
-export interface CompareSample {
-  id: number;
-  /** The run it was logged in. */
-  sessionId?: string;
-  timestamp?: string;
-  level: string;
-  message?: string;
-  fields: Record<string, string | number | boolean>;
-  differs: string[];
-}
-export interface CompareView {
-  baseline: { serverId: string; sessionId?: string; label: string; events: number };
-  local: { serverId: string; label: string };
-  /** The local source's newest runs, oldest first; each row has a count per run. */
-  runs: { id: string; label: string; startedAt: number }[];
-  rows: (SignatureRow & { samples: { baseline?: CompareSample; local?: CompareSample } })[];
-  summary: string;
-}
+export type { CompareRequest, CompareSample, CompareView } from './compare-messages';
 
 /** A saved connection as the Logs panel lists it. */
 export interface ConnectionView {
@@ -285,7 +263,7 @@ export interface Snapshot extends Stats {
   /** Open the Share panel, applied once. */
   openShare?: boolean;
   /** Open the Connection form as a tab, applied once; its messages carry `session`. */
-  openConnectionForm?: { session: number; title: string; connectionId?: string };
+  openConnectionForm?: { session: number; title: string; connectionId?: string; category?: ConnectionCategory };
   otlp?: ReceiverStatus;
   /** Traces with spans currently retained. */
   traceCount?: number;
@@ -763,11 +741,16 @@ export function parseViewRequest(value: unknown): ViewRequest | undefined {
     case 'panelAction':
     case 'onboardingSeen':
       return parseUsageRequest(msg);
+    case 'addConnection': {
+      const { category } = msg as { category?: ConnectionCategory };
+      return ['logs', 'ci', 'database'].includes(category!)
+        ? { type: 'addConnection', category }
+        : { type: 'addConnection' };
+    }
     case 'import':
     case 'showAgentSessions':
     case 'clear':
     case 'manageServers':
-    case 'addConnection':
     case 'openBrowser':
     case 'followFile':
     case 'suggestFeature':

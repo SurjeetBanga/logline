@@ -54,16 +54,21 @@ test('the Connection form opens as a tab of the panel, and closes back to the ta
   assert.equal(get('connectionTab').hidden, false);
   get('connectionTab').listeners.get('click')!();
   assert.equal(get('connectionView').hidden, false);
+  // The tab's x cancels the form, as Cancel does.
+  assert.equal(get('connectionTabClose').hidden, false);
+  get('connectionTabClose').listeners.get('click')!({ stopPropagation() {} });
+  assert.deepEqual(plain(messages.at(-1)), { type: 'connectionForm', session: 3, request: { type: 'cancel' } });
   // An answer meant for an earlier form is dropped; closing this one hides its tab.
   receive({ type: 'connectionForm', session: 2, update: { type: 'close' } });
   assert.equal(get('connectionTab').hidden, false);
   receive({ type: 'connectionForm', session: 3, update: { type: 'close' } });
   assert.equal(get('connectionTab').hidden, true);
+  assert.equal(get('connectionTabClose').hidden, true);
   assert.equal(get('connectionView').hidden, true);
   assert.equal(get('logsView').hidden, false);
   // Going back to Analyze loads it again, as choosing its tab does.
   get('analyze').listeners.get('click')!();
-  receive({ ...railSnapshot, openConnectionForm: { session: 4, title: 'Add connection' } });
+  receive({ ...railSnapshot, openConnectionForm: { session: 4, title: 'New connection' } });
   receive({ type: 'connectionForm', session: 4, update: { type: 'close' } });
   assert.equal(get('analysisView').hidden, false);
   assert.equal(messages.at(-1)?.type, 'analysis');

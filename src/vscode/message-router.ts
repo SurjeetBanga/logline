@@ -451,7 +451,7 @@ async function route(services: MessageServices, send: (message: HostMessage) => 
       await vscode.commands.executeCommand(`logline.${msg.type}`);
       return;
     case 'addConnection':
-      await services.connections?.add();
+      await services.connections?.add(msg.category);
       return;
     case 'compare':
       try {

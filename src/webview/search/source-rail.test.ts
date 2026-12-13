@@ -136,7 +136,7 @@ test('clicking the selected source again hides its runs, and again shows them', 
   assert.equal(rail(get).select('')!.attributes['aria-expanded'], undefined, 'All sources has no runs to hide');
 });
 
-test('a connection source without its settings stays under Connections, offering to remove it', () => {
+test('a connection source without its settings stays under Remote, offering to remove it', () => {
   const { get, messages, receive } = viewer({ server: 'conn:prod' });
   receive({
     ...railSnapshot,
@@ -158,7 +158,7 @@ test('a connection source without its settings stays under Connections, offering
   const groups = view.list.children.map((child) =>
     child.classList.contains('rail-group') ? child.children[0].textContent : child.dataset.sourceId,
   );
-  assert.ok(groups.indexOf('Connections') < groups.indexOf('conn:prod'), 'listed under Connections, not Local');
+  assert.ok(groups.indexOf('Remote') < groups.indexOf('conn:prod'), 'listed under Remote, not Local');
   assert.equal(
     view.select('conn:prod')!.querySelector('.rail-status')!.textContent,
     'Not connected · fetched logs kept',
@@ -183,7 +183,7 @@ test('an agent with sessions in the folder is offered under Local, to show or to
   const groups = get('railList')
     .querySelectorAll('.rail-group-label')
     .map((label) => label.textContent);
-  assert.deepEqual(groups, ['Local'], 'Local is listed for the offer alone');
+  assert.deepEqual(groups, ['Local', 'Remote'], 'Local is listed for the offer alone, and Remote always');
   const [hint] = get('railList').querySelectorAll('.rail-hint');
   assert.ok(hint, 'the offer is a row');
   const select = hint.querySelectorAll('.rail-select')[0];
@@ -206,16 +206,16 @@ test('the rail lists connections with what they are doing, and offers to add one
   const { get, messages, receive } = viewer({ server: '' });
   const plain = (value: unknown) => JSON.parse(JSON.stringify(value));
   receive({ ...railSnapshot, connections: [] });
-  assert.equal(get('railList').querySelectorAll('.rail-add').length, 0, 'no + while the link adds one');
   assert.ok(
-    !get('railList')
+    get('railList')
       .querySelectorAll('.rail-group-label')
-      .some((label) => label.textContent === 'Connections'),
-    'no heading over nothing',
+      .some((label) => label.textContent === 'Remote'),
+    'the Remote heading is always there',
   );
+  assert.equal(get('railList').querySelectorAll('.rail-add').length, 1, 'with its + beside it');
   assert.equal(get('railList').querySelectorAll('.rail-info').length, 0);
   const [empty] = get('railList').querySelectorAll('.rail-empty-add');
-  assert.equal(empty.textContent, 'Add connection');
+  assert.equal(empty.textContent, '+ Connect a log service, CI, or database');
   assert.equal((empty as unknown as { id: string }).id, 'railAddConnection', 'the tour and Show me point at it');
   assert.match(empty.title, /^Search Datadog/, 'what a connection is shows on hover');
   empty.listeners.get('click')!();
@@ -247,6 +247,11 @@ test('the rail lists connections with what they are doing, and offers to add one
   assert.ok(view.select('conn:pg')!.querySelector('.rail-agents'), 'agents may fetch from it');
   assert.equal(get('railList').querySelectorAll('.rail-empty').length, 0);
   assert.equal(get('railList').querySelectorAll('.rail-add').length, 1, 'with a connection, + adds another');
+  // A database leads with SQL, shown without pointing at the row.
+  const [sql] = view.select('conn:pg')!.parentElement!.querySelectorAll('.rail-text-action');
+  assert.equal(sql.textContent, 'SQL');
+  sql.listeners.get('click')!({ stopPropagation() {} });
+  assert.deepEqual(plain(messages.at(-1)), { type: 'connectionSql', connectionId: 'pg' });
   view.actions('conn:pg')[0].listeners.get('click')!({ stopPropagation() {} });
   assert.deepEqual(plain(messages.at(-1)), {
     type: 'connectionTail',

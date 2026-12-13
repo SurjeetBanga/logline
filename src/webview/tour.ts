@@ -18,13 +18,13 @@ export const TOUR_STEPS: TourStep[] = [
   {
     target: 'sourceRail',
     title: 'Your sources',
-    text: 'Everything Logline captures, in one list: terminals, tasks, debug sessions, OpenTelemetry, and imports. Click one to see only its logs; point at it to stop or remove it. The + in its header adds logs: a command, a file, a browser, an import, a connection, or OpenTelemetry.',
+    text: 'Everything Logline captures, in one list: terminals, tasks, debug sessions, OpenTelemetry, and imports. Click one to see only its logs; point at it to stop or remove it. The + in its header adds logs: a command, a file, a browser, OpenTelemetry, an import, or a remote log service, CI system, or database.',
   },
   {
     target: 'railAddConnection',
     fallback: 'sourceRail',
     title: 'Production, next to local',
-    text: 'Add connection, or + once you have one, opens a form for Datadog, Postgres, MySQL or Aurora, MongoDB, or SQLite that tests it and previews its log table; Edit changes it later. Searches run read-only, and each result is a run you can compare with your own.',
+    text: 'Connect a log service, CI, or database, or + beside Remote once you have one, opens a form for Datadog, Postgres, MySQL or Aurora, MongoDB, or SQLite that tests it and previews its log table; Edit changes it later. Searches run read-only, and each result is a run you can compare with your own.',
   },
   {
     target: 'searchEditor',

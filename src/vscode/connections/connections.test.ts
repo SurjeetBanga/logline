@@ -157,8 +157,11 @@ const draft = (fields: Partial<FormDraft> & Pick<FormDraft, 'type'>): FormDraft 
 });
 
 /** Open the form to add a connection, and wait for it to be filled in. */
-async function openForm(manager: { add(): Promise<void> }): Promise<{ panel: FakePanel; init: Posted }> {
-  await manager.add();
+async function openForm(
+  manager: { add(category?: 'logs' | 'ci' | 'database'): Promise<void> },
+  category?: 'logs' | 'ci' | 'database',
+): Promise<{ panel: FakePanel; init: Posted }> {
+  await manager.add(category);
   const panel = panels.at(-1)!;
   return { panel, init: await panel.send({ type: 'ready' }, 'init') };
 }
@@ -1165,13 +1168,22 @@ test('columns read through a connection a newer test replaced are not shown', as
   manager.dispose();
 });
 
+test('a form opened from a group of the Add logs menu carries its category to the tab and the form', async () => {
+  reset();
+  const { manager } = setup();
+  const { panel, init } = await openForm(manager, 'database');
+  assert.deepEqual(panel.open, { session: 1, title: 'New connection', category: 'database', focus: true });
+  assert.equal(init.category, 'database');
+  manager.dispose();
+});
+
 test('a form left open comes back in a new Logs view without its secrets, and an earlier form is closed', async () => {
   reset();
   raw.global = [{ id: 'other', label: 'other', type: 'sqlite', path: 'x.db' }];
   const { manager } = setup();
   stubProbe(manager);
   const { panel } = await openForm(manager);
-  assert.deepEqual(panel.open, { session: 1, title: 'Add connection', focus: true });
+  assert.deepEqual(panel.open, { session: 1, title: 'New connection', focus: true });
   const typed = draft({ type: 'postgres', host: 'h', user: 'u', database: 'd', label: 'd', password: 'pw' });
   await panel.send({ type: 'test', draft: typed }, 'tested');
   // The panel was hidden and made again: the open form is shown again, without focusing the panel.

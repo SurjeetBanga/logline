@@ -33,10 +33,13 @@ import {
 import { CONNECTION_KINDS, keepsSecret } from './connection-types';
 import { displayText } from '../display-text';
 
+/** Which kind of store the form offers at first: log services, CI systems, or databases to query. */
+export type ConnectionCategory = 'logs' | 'ci' | 'database';
+
 /** What the form offers: a log service, whose logs are searched, a CI system, whose failed jobs are, or a database, which is queried. */
 export const CONNECTION_TYPES: {
   type: ConnectionType;
-  kind: 'logs' | 'ci' | 'database';
+  kind: ConnectionCategory;
   label: string;
   description: string;
 }[] = (Object.keys(CONNECTION_KINDS) as ConnectionType[]).map((type) => {
@@ -591,6 +594,8 @@ export type FormUpdate =
   | {
       type: 'init';
       mode: 'add' | 'edit';
+      /** When adding from one group of the Add logs menu, the only kind of store offered at first. */
+      category?: ConnectionCategory;
       draft: FormDraft;
       /** When editing, the saved table and columns, chosen again once the test lists tables. */
       mapping?: LogTableMapping;

@@ -188,6 +188,8 @@ export function createSourceRail(
     dot?: string;
     agents?: boolean;
     actions?: HTMLElement[];
+    /** A text button that stays shown beside the row's name, such as a database's SQL. */
+    primary?: HTMLElement;
   }): HTMLElement {
     const selected = options.id === state.selectedServer;
     const wrapper = create('div', `rail-row${selected ? ' selected' : ''}`);
@@ -230,6 +232,7 @@ export function createSourceRail(
       refresh(true);
     });
     wrapper.append(select);
+    if (options.primary) wrapper.append(options.primary);
     if (options.actions?.length) {
       wrapper.classList.add('has-actions');
       const group = span('rail-actions');
@@ -310,7 +313,21 @@ export function createSourceRail(
     removers.set(connection.sourceId, remove);
     rowActions.push(actionButton('remove', `Remove connection ${connection.label}…`, remove));
     const status = connectionStatus(connection, format);
+    // A database is queried by typing, so its row leads with that rather than with a tail.
+    let primary: HTMLElement | undefined;
+    if (connection.sql) {
+      const query = connection.language === 'mongo' ? 'Query' : 'SQL';
+      primary = create('button', 'rail-text-action');
+      primary.textContent = query;
+      primary.ariaLabel = `${connection.language === 'mongo' ? 'Run query' : 'Run SQL'} on ${connection.label}…`;
+      primary.title = primary.ariaLabel;
+      scope.click(primary, (event) => {
+        event.stopPropagation();
+        post({ type: 'connectionSql', connectionId: connection.id });
+      });
+    }
     return row({
+      primary,
       id: connection.sourceId,
       name: connection.label,
       icon: connectionKind(connection.type).icon,
@@ -510,9 +527,10 @@ export function createSourceRail(
     return heading;
   }
 
-  function addButton(): HTMLButtonElement {
+  /** The Remote group's +; while there is no connection, the quiet row below it carries the id the tour points at. */
+  function addButton(withId: boolean): HTMLButtonElement {
     const button = create('button');
-    button.id = 'railAddConnection';
+    if (withId) button.id = 'railAddConnection';
     button.className = 'rail-action rail-add';
     button.ariaLabel = 'Add connection';
     button.title = 'Add a connection to a log service or a database';
@@ -548,8 +566,7 @@ export function createSourceRail(
     for (const server of local) withRuns(serverRow(server), server.id);
     for (const hint of hints) children.push(hintRow(hint));
     const none = !connections.length && !detached.length;
-    // With no connection yet there is nothing to group: the link alone adds one, and the heading and its + come with the first.
-    if (!none) children.push(group('Connections', addButton()));
+    children.push(group('Remote', addButton(!none)));
     for (const connection of connections) withRuns(connectionRow(connection), connection.sourceId);
     for (const server of detached) withRuns(detachedRow(server), server.id);
     if (none) {
@@ -558,7 +575,7 @@ export function createSourceRail(
       // The tour and the guide's Show me point here while the + is not shown.
       button.id = 'railAddConnection';
       button.className = 'rail-empty-add';
-      button.textContent = 'Add connection';
+      button.textContent = '+ Connect a log service, CI, or database';
       button.title =
         'Search Datadog, CloudWatch, Loki, Elasticsearch, Cloud Logging, GitHub Actions, GitLab CI, or a database next to your local runs.';
       scope.click(button, () => post({ type: 'addConnection' }));
