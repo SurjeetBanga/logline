@@ -185,7 +185,11 @@ function start(context: vscode.ExtensionContext): { provider: LogsProvider } {
     controller.investigator = new Investigator({
       store: logController.store,
       runs: () => logController.registry.records.values(),
-      shareStatus: () => logController.agentAccess.status(),
+      // With the connections agents may fetch from, which reproducing a production error needs.
+      shareStatus: () => ({
+        ...logController.agentAccess.status(),
+        connections: logController.connections.agentConnections(),
+      }),
       share: (sourceIds, anchor, sessionIds, chooseRuns) =>
         logController.shareWithAgent(sourceIds, anchor, sessionIds, chooseRuns),
       openChat: (prompt) => logController.openChat(prompt, 'investigation prompt'),

@@ -295,9 +295,11 @@ export function createSharePanel(
       elements.shareScopeAll.checked = scopeAll;
       elements.shareScopeRuns.checked = !scopeAll;
       elements.shareSpecificRuns.hidden = scopeAll;
-      // Only a share of chosen runs says how many; choosing the scope says the rest.
-      elements.shareRunsHint.hidden = !(sharing && !scopeAll);
-      elements.shareRunsHint.textContent = `${runs} run${runs === 1 ? '' : 's'} shared; later commands stay private`;
+      // Before sharing, Specific runs says what it leaves out; a share of chosen runs also says how many.
+      elements.shareRunsHint.hidden = sharing && scopeAll;
+      elements.shareRunsHint.textContent = sharing
+        ? `${runs} run${runs === 1 ? '' : 's'} shared; later commands stay private`
+        : 'Choose runs; later commands stay private';
       elements.shareToggle.textContent = sharing ? 'Stop sharing' : 'Start sharing';
       elements.shareToggle.classList[sharing ? 'remove' : 'add']('primary');
       elements.shareMenuButton.classList[sharing ? 'add' : 'remove']('sharing');
