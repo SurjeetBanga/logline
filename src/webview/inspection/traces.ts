@@ -1,7 +1,7 @@
 import type { RequestEntry, RequestList } from '../../core/request-list';
 import { operationCells, operationHead, sortOperations, type OperationSort } from '../analysis/operations';
 import type { Elements } from '../dom';
-import { create, cell } from '../dom';
+import { cardButton, cell, create, infoCard, setStatus } from '../dom';
 import type { EventScope } from '../event-scope';
 import type { WebviewApi } from '../types';
 import type { TabRailItem } from '../tab-rail';
@@ -127,11 +127,16 @@ export function createTraceList(
   function fail(message: string) {
     pending = false;
     failedLoad = true;
-    if (actions.visible()) elements.tracesStatus.textContent = `Could not load requests: ${message}`;
+    if (!actions.visible()) return;
+    elements.requestsEmpty.hidden = true;
+    setStatus(elements.tracesStatus, `Could not load requests: ${message}`);
   }
 
-  scope.click(elements.tracesStartReceiver, actions.startReceiver);
   scope.click(elements.requestsReceiver, actions.startReceiver);
+  // The empty tab's card has one button, the receiver's.
+  scope.click(elements.requestsEmpty, (event) => {
+    if ((event.target as HTMLElement).closest?.('button')) actions.startReceiver();
+  });
   scope.click(elements.requestsAll, () => select(undefined));
   scope.click(elements.requestOperationTable, (event) => {
     const chosen = (event.target as HTMLElement).closest<HTMLElement>('.op-row')?.dataset.operation;
@@ -221,12 +226,21 @@ export function createTraceList(
 
   const title = () => `Recent ${operation ? `${operation} ` : ''}requests`;
 
-  /** What the line above the tab says: what is listed, or what makes requests appear. */
+  /** What the tab says while it has no requests: what makes them appear, and the receiver while it is stopped. */
+  function emptyCard(): HTMLElement {
+    const { running, endpoint = 'http://127.0.0.1:4318' } = actions.receiver();
+    const start = cardButton('Receive OpenTelemetry', 'Receive spans from instrumented apps on this machine', true);
+    return infoCard(
+      'No requests yet',
+      `Requests appear from logs that name a method and path, such as GET /orders/1, or that have method and path fields, or a traceId or requestId.${running ? ` The OpenTelemetry receiver listens on ${endpoint}: run an app with OTEL_EXPORTER_OTLP_ENDPOINT=${endpoint} to add spans.` : ''}`,
+      running ? [] : [start],
+    );
+  }
+
+  /** What the line above the tab says: what is listed. */
   function status(shown: number): string {
     const { running, endpoint = 'http://127.0.0.1:4318' } = actions.receiver();
     const listening = running && !list.withSpans ? `OpenTelemetry receiver listening on ${endpoint}` : '';
-    if (!list.operations.length && !list.total)
-      return `No requests yet. Requests appear from logs that name a method and path, such as GET /orders/1, or that have method and path fields, or a traceId or requestId.${listening && ` The ${listening}: run an app with OTEL_EXPORTER_OTLP_ENDPOINT=${endpoint} to add spans.`}`;
     const requests = list.requests.length;
     return [
       plural(list.operationTotal, 'operation'),
@@ -254,9 +268,11 @@ export function createTraceList(
     );
     const empty = !list.operations.length && !list.total;
     const { running } = actions.receiver();
-    elements.tracesStatus.textContent = status(shown.length);
-    // Offer the receiver in an empty tab, and as a line under requests that have no spans to draw.
-    elements.tracesStartReceiver.hidden = !empty || running;
+    // An empty tab says what makes requests appear, offering the receiver; requests with no spans to draw offer it in
+    // a line under them.
+    setStatus(elements.tracesStatus, empty ? 'No requests yet' : status(shown.length), empty);
+    elements.requestsEmpty.hidden = !empty;
+    if (empty) elements.requestsEmpty.replaceChildren(emptyCard());
     elements.requestsHint.hidden = empty || running || list.withSpans > 0;
     elements.requestOperations.hidden = elements.requestRecent.hidden = empty;
     renderOperations();

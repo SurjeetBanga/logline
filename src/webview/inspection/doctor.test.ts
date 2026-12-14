@@ -199,7 +199,7 @@ test('rows show their code link and log doctor finding, with actions, and the Is
   assert.equal(get('issuesChip').hidden, true, 'with nothing found the chip is hidden');
   assert.match(get('issuesChip').className, /is-clear/);
   assert.equal(get('doctorCount').hidden, true);
-  assert.match(get('doctorList').querySelector('.popover-empty')!.textContent, /No problems found so far/);
+  assert.equal(get('doctorList').querySelector('.card-heading')!.textContent, 'No problems found so far');
   get('doctorView').listeners.get('click')!({
     target: { closest: (wanted: string) => (wanted === '[data-doctor-action]' ? fix : undefined) },
   });

@@ -2,7 +2,7 @@ import type { DoctorAction, DoctorFindingView, Snapshot } from '../../protocol/m
 import type { EventScope } from '../event-scope';
 import type { WebviewApi } from '../types';
 import { icon } from './details';
-import { create, emptyMessage } from '../dom';
+import { cardButton, create, infoCard } from '../dom';
 
 const GROUPS: { codes: string[]; title: string }[] = [
   { codes: ['secret'], title: 'Secrets in logs' },
@@ -92,12 +92,17 @@ export function createDoctor(
     stateChanged(Boolean(doctor), doctor?.total ?? 0);
     if (!doctor) {
       // Its tab opens from More actions › Show even while log doctor is off, and then says so.
-      if (revision !== undefined || !list.children.length)
+      if (revision !== undefined || !list.children.length) {
+        const open = cardButton('Open setting', 'Open the logline.logDoctor setting', true);
+        scope.click(open, () => api.postMessage({ type: 'config', setting: 'logline.logDoctor' }));
         list.replaceChildren(
-          emptyMessage(
-            'Log doctor is off. Set logline.logDoctor to security or all to check what your log statements log.',
+          infoCard(
+            'Log doctor is off',
+            'Set logline.logDoctor to security or all to check what your logs contain: secrets and personal data, failures logged below warning, and noisy or oversized log statements.',
+            [open],
           ),
         );
+      }
       revision = undefined;
       return;
     }
@@ -124,10 +129,12 @@ export function createDoctor(
 
   function render(total: number) {
     if (!total) {
-      const empty = create('p', 'popover-empty');
-      empty.textContent =
-        'No problems found so far. Secrets and personal data are checked in every source. Checks on log statements need log lenses (logline.logLenses) to match events to the statements in your workspace.';
-      list.replaceChildren(empty);
+      list.replaceChildren(
+        infoCard(
+          'No problems found so far',
+          'Secrets and personal data are checked in every source. Checks on log statements need log lenses (logline.logLenses) to match events to the statements in your workspace.',
+        ),
+      );
       return;
     }
     const sections: HTMLElement[] = [];

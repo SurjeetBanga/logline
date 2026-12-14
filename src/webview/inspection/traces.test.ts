@@ -88,7 +88,8 @@ test('the Requests tab lists requests, filters them from its rail, and opens a w
     ),
   );
   assert.match(get('tracesStatus').textContent, /^2 operations · 3 requests · 1 with errors/);
-  assert.equal(get('tracesStartReceiver').hidden, true);
+  assert.equal(get('requestsEmpty').hidden, true);
+  assert.doesNotMatch(get('tracesStatus').className, /announced/, 'the status line shows');
   assert.equal(get('requestsHint').hidden, true, 'requests with spans need no hint');
   assert.equal(get('requestsTitle').textContent, 'Recent requests');
   assert.deepEqual(
@@ -132,11 +133,17 @@ test('the Requests tab lists requests, filters them from its rail, and opens a w
   assert.equal(get('inspector').hidden, false, 'a trace opened from elsewhere also opens in the Requests tab');
   get('inspectorClose').listeners.get('click')!();
   receive(reply([]));
-  assert.match(
-    get('tracesStatus').textContent,
-    /^No requests yet. Requests appear from logs that name a method and path/,
-  );
-  assert.equal(get('tracesStartReceiver').hidden, false);
+  // An empty tab says so in a card, which offers the receiver; the status line is left to screen readers.
+  assert.equal(get('tracesStatus').textContent, 'No requests yet');
+  assert.match(get('tracesStatus').className, /announced/);
+  const card = () => get('requestsEmpty').children[0];
+  assert.equal(get('requestsEmpty').hidden, false);
+  assert.equal(card().children[0].children[0].textContent, 'No requests yet');
+  assert.match(card().children[0].children[1].textContent, /^Requests appear from logs that name a method and path/);
+  const start = card().children[1].children[0];
+  assert.equal(start.textContent, 'Receive OpenTelemetry');
+  get('requestsEmpty').listeners.get('click')!({ target: start });
+  assert.deepEqual(JSON.parse(JSON.stringify(messages.at(-1))), { type: 'toggleOtlp', enabled: true });
   assert.equal(get('requestOperations').hidden, true);
   assert.equal(get('requestRecent').hidden, true);
   receive({
@@ -159,8 +166,8 @@ test('the Requests tab lists requests, filters them from its rail, and opens a w
     matched: 0,
     otlp: { running: true, endpoint: 'http://127.0.0.1:4318' },
   });
-  assert.equal(get('tracesStartReceiver').hidden, true, 'a running receiver is not offered again');
-  assert.match(get('tracesStatus').textContent, /listening on http:\/\/127\.0\.0\.1:4318/);
+  assert.equal(card().children.length, 1, 'a running receiver is not offered again');
+  assert.match(card().children[0].children[1].textContent, /listens on http:\/\/127\.0\.0\.1:4318/);
 });
 
 test('choosing an operation lists only its requests, and a request without spans opens its log timeline', () => {

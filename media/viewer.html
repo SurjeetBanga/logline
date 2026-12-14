@@ -1020,6 +1020,7 @@
                 ></label>
               </div>
               <p id="compareStatus" class="view-status" role="status">Loading…</p>
+              <div id="compareEmpty" class="view-empty" hidden></div>
               <div class="compare-body">
                 <div class="trace-scroll">
                   <table class="compare-table" aria-label="Errors in production and local runs">
@@ -1040,13 +1041,9 @@
             <section id="tracesView" class="view-panel" role="tabpanel" aria-labelledby="traces" hidden>
               <div class="view-header">
                 <p id="tracesStatus" class="view-status" role="status">Loading…</p>
-                <span class="view-header-actions"
-                  ><button id="tracesStartReceiver" hidden title="Receive spans from instrumented apps on this machine">
-                    Start OpenTelemetry receiver
-                  </button></span
-                >
               </div>
               <div class="requests-body">
+                <div id="requestsEmpty" class="view-empty" hidden></div>
                 <section
                   id="requestOperations"
                   class="requests-operations"
@@ -1143,6 +1140,7 @@
                 /></span>
               </div>
               <div class="metrics-scroll">
+                <div id="metricsEmpty" class="view-empty" hidden></div>
                 <section id="metricDetail" class="metric-detail" aria-live="polite" hidden></section>
                 <div id="metricsCards" class="metric-cards" role="list" aria-label="OpenTelemetry metrics"></div>
               </div>

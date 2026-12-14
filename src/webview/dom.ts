@@ -120,7 +120,9 @@ const BUTTONS = [
   'contextClose',
   'contextExport',
   'traces',
-  'tracesStartReceiver',
+  'requestsEmpty',
+  'metricsEmpty',
+  'compareEmpty',
   'metrics',
   'aiCalls',
   'aiCallPrevious',
@@ -351,4 +353,46 @@ export function cell(text: string | number | boolean | undefined, className?: st
 
 export function emptyMessage(text: string) {
   return create('p', 'popover-empty', text);
+}
+
+/**
+ * A card with a title, a line under it, and its actions: what a view or section says while it has nothing to show,
+ * and how to start, and what Sharing shares. A pill before the title gives its state, coloured by `phase`.
+ */
+export function infoCard(
+  title: string,
+  meta: string,
+  buttons: HTMLElement[] = [],
+  pill?: { text: string; phase: string },
+): HTMLElement {
+  const card = create('div', 'card info-card');
+  if (pill) {
+    card.dataset.phase = pill.phase;
+    card.append(create('span', 'ai-pill', pill.text));
+  }
+  const text = create('div', 'card-text');
+  text.append(create('div', 'card-heading', title), create('div', 'card-meta', meta));
+  card.append(text);
+  if (buttons.length) {
+    const actions = create('span', 'card-actions');
+    actions.append(...buttons);
+    card.append(actions);
+  }
+  return card;
+}
+
+/** A button on a card, drawn as the Share panel draws its own; `primary` for the one thing to do. */
+export function cardButton(text: string, title: string, primary = false): HTMLButtonElement {
+  const button = create('button', primary ? 'share-toggle primary' : 'share-toggle', text);
+  button.title = title;
+  return button;
+}
+
+/**
+ * Set a view's status line. While a card under it says the view has nothing yet, with `card`, the line keeps the
+ * card's title for screen readers to announce, and is not shown a second time.
+ */
+export function setStatus(status: HTMLElement, text: string, card = false): void {
+  status.textContent = text;
+  status.classList.toggle('announced', card);
 }

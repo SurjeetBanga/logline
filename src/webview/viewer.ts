@@ -197,6 +197,7 @@ export function createViewer(api: WebviewApi) {
     visible: () => views.active() === 'metrics',
     rail: (title, items) => tabRail.set('metrics', title, items),
     queryConnection: (id) => metricQuery.choose(id),
+    receiver: () => receiver(),
   });
   const aiTab = createAiTab(elements, api, scope, state, {
     views,
