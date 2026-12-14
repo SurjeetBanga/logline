@@ -2,7 +2,7 @@ import { plural } from '../../core/counts';
 import type { RequestEntry, RequestList } from '../../core/request-list';
 import { operationCells, operationHead, sortOperations, type OperationSort } from '../analysis/operations';
 import type { Elements } from '../dom';
-import { cardButton, cell, create, infoCard, setStatus } from '../dom';
+import { cardButton, cell, create, infoCard, setStatus, showCard } from '../dom';
 import type { EventScope } from '../event-scope';
 import type { WebviewApi } from '../types';
 import type { TabRailItem } from '../tab-rail';
@@ -267,12 +267,12 @@ export function createTraceList(
         (!request.services.length || request.services.some((service) => !hidden.has(service))),
     );
     const empty = !list.operations.length && !list.total;
-    const { running } = actions.receiver();
+    const { running, endpoint } = actions.receiver();
     // An empty tab says what makes requests appear, offering the receiver; requests with no spans to draw offer it in
     // a line under them.
     setStatus(elements.tracesStatus, empty ? 'No requests yet' : status(shown.length), empty);
-    elements.requestsEmpty.hidden = !empty;
-    if (empty) elements.requestsEmpty.replaceChildren(emptyCard());
+    if (empty) showCard(elements.requestsEmpty, `${running} ${endpoint}`, emptyCard);
+    else elements.requestsEmpty.hidden = true;
     elements.requestsHint.hidden = empty || running || list.withSpans > 0;
     elements.requestOperations.hidden = elements.requestRecent.hidden = empty;
     renderOperations();

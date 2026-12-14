@@ -7,7 +7,7 @@ import type { TabRailItem } from '../tab-rail';
 import type { WebviewApi } from '../types';
 import { serviceColor } from './service-color';
 import { formatDuration } from './trace';
-import { cardButton, create, infoCard, setStatus } from '../dom';
+import { cardButton, create, infoCard, setStatus, showCard } from '../dom';
 
 const REFRESH_MS = 5000;
 const MEASURE_LABELS: Record<MetricSeriesView['measure'], string> = {
@@ -312,7 +312,7 @@ export function createMetricList(
     if (empty) {
       const running = actions.receiver?.().running ?? false;
       setStatus(elements.metricsStatus, 'No metrics yet', true);
-      elements.metricsEmpty.replaceChildren(
+      showCard(elements.metricsEmpty, String(running), () =>
         infoCard(
           'No metrics yet',
           running
