@@ -1,5 +1,5 @@
-import { plural } from '../../core/counts';
 import * as vscode from 'vscode';
+import { plural } from '../../core/counts';
 import { counted, type Usage } from '../usage';
 import { SENSITIVE_LABELS, uncaughtExceptionVariable, type SourceSensitive } from '../../core/log-findings';
 import {

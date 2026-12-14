@@ -168,6 +168,11 @@ test('the Requests tab lists requests, filters them from its rail, and opens a w
   });
   assert.equal(card().children.length, 1, 'a running receiver is not offered again');
   assert.match(card().children[0].children[1].textContent, /listens on http:\/\/127\.0\.0\.1:4318/);
+  const shown = card();
+  get('logsTab').listeners.get('click')!();
+  get('traces').listeners.get('click')!();
+  receive(reply([]));
+  assert.equal(card(), shown, 'the same card stays while it says the same, keeping focus on it');
 });
 
 test('choosing an operation lists only its requests, and a request without spans opens its log timeline', () => {

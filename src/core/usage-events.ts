@@ -63,7 +63,8 @@ export const CONNECTION_TYPES: readonly ConnectionType[] = [
 export const USAGE_VIEWS = [...PANEL_VIEWS, 'trace', 'aiCall', 'overview'] as const;
 /**
  * What was done in the side bar's Run, Needs attention, and Agents views, by the name the view asks for it, and
- * `aiUsageStatus` for the AI usage item in the status bar, which opens the Agents view.
+ * `aiUsageStatus` for the AI usage item in the status bar, which opens the Agents view, and `filterSessions` for the
+ * Agents view's chips or sort.
  */
 export const OVERVIEW_ACTIONS = [
   'showSource',
@@ -91,6 +92,7 @@ export const OVERVIEW_ACTIONS = [
   'pickRunnable',
   'openShare',
   'aiUsageStatus',
+  'filterSessions',
 ] as const;
 export type OverviewAction = (typeof OVERVIEW_ACTIONS)[number];
 export const CAPTURE_KINDS = [
@@ -169,6 +171,10 @@ export const PANEL_ACTIONS = [
   'agent_logs',
   'agent_transcript',
   'agent_terminal',
+  'fix_show',
+  'fix_review',
+  'fix_dismiss',
+  'tour_side_bar',
   ...PANEL_ONLY_ACTIONS,
 ] as const;
 export type PanelAction = (typeof PANEL_ACTIONS)[number];
@@ -379,8 +385,9 @@ export const USAGE_EVENTS: Record<string, Record<string, Rule>> = {
   milestone: { name: oneOf(...MILESTONES), after: DURATION },
   command: { id: { kind: 'enum', values: (vocabulary) => vocabulary.commands } },
   capture_started: { kind: oneOf(...CAPTURE_KINDS), auto: BOOL, by_default: BOOL },
-  /** A run started from the Overview's Run section: what it came from, whether it ran before, and on an empty window. */
+  /** Something done in a side bar view, or with the AI usage item: once a session for each kind. */
   overview_action: { action: oneOf(...OVERVIEW_ACTIONS) },
+  /** A run started from the Overview's Run section: what it came from, whether it ran before, and on an empty window. */
   run_from_overview: { origin: oneOf(...RUNNABLE_ORIGINS, 'command'), again: BOOL, first: BOOL },
   debug_session: { debugger: oneOf(...DEBUGGERS) },
   exception_snapshot: { debugger: oneOf(...DEBUGGERS), frames: COUNT, locals: COUNT },

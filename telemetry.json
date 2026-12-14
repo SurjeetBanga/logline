@@ -141,11 +141,11 @@
     },
     "surjeetbanga.logline/overview_action": {
       "owner": "SurjeetBanga",
-      "comment": "Something done in the side bar's Run, Needs attention, or Agents view, or the AI usage item in the status bar chosen, once a session for each kind.",
+      "comment": "Something done in the side bar's Run, Needs attention, or Agents view, such as changing the Agents view's chips or sort, or the AI usage item in the status bar chosen, once a session for each kind.",
       "action": {
         "classification": "SystemMetaData",
         "purpose": "FeatureInsight",
-        "comment": "One of: showSource, stopSource, runStatus, showSession, showError, investigateError, runRunnable, rerun, openUrl, fix, showRequest, showLogs, addConnection, shareWithAgent, stopSharing, captureTerminals, openFile, setUpAgent, showStatus, addLogs, showAgentSessions, showErrors, pickRunnable, openShare, aiUsageStatus."
+        "comment": "One of: showSource, stopSource, runStatus, showSession, showError, investigateError, runRunnable, rerun, openUrl, fix, showRequest, showLogs, addConnection, shareWithAgent, stopSharing, captureTerminals, openFile, setUpAgent, showStatus, addLogs, showAgentSessions, showErrors, pickRunnable, openShare, aiUsageStatus, filterSessions."
       }
     },
     "surjeetbanga.logline/run_from_overview": {
@@ -1029,7 +1029,7 @@
       "action": {
         "classification": "SystemMetaData",
         "purpose": "FeatureInsight",
-        "comment": "The action, by name, such as inspect_event, export, connection_fetch, analyze_zoom, highlight_add, highlight_value, pin_event, marker_add, or ai_sharing."
+        "comment": "The action, by name, such as inspect_event, export, connection_fetch, analyze_zoom, highlight_add, highlight_value, pin_event, marker_add, ai_sharing, fix_show, fix_review, fix_dismiss, or tour_side_bar."
       }
     },
     "surjeetbanga.logline/welcome": {

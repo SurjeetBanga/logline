@@ -11,6 +11,8 @@ export interface OverviewHost {
   run(request: OverviewRequest): Promise<unknown>;
   /** A view came into view. */
   opened?(): void;
+  /** The Agents view's chips or sort changed. */
+  filtered?(): void;
 }
 
 /** The least time between two updates of the views while logs arrive. */
@@ -133,6 +135,7 @@ export class OverviewTrees implements vscode.Disposable {
         () => this.shown(),
         options.state,
         now,
+        () => host.filtered?.(),
       );
       this.subscriptions.push(vscode.window.registerWebviewViewProvider(OVERVIEW_VIEWS.agents, this.agents));
     }

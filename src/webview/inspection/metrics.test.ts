@@ -155,6 +155,8 @@ test('an empty Metrics tab says so in a card, offering the receiver while it is 
   assert.equal(start.textContent, 'Receive OpenTelemetry');
   get('metricsEmpty').listeners.get('click')!({ target: start });
   assert.deepEqual(JSON.parse(JSON.stringify(messages.at(-1))), { type: 'toggleOtlp', enabled: true });
+  receive({ type: 'metrics', metrics: [] });
+  assert.equal(get('metricsEmpty').children[0], card, 'a refresh keeps the card, and focus on its button');
 });
 
 test('disposing the viewer stops a pending Metrics refresh', () => {

@@ -338,6 +338,7 @@ export function controllerOverview(
         url: (id) => shownUrls.get(id),
         request: (operation) => requests.find(operation),
       }),
+    filtered: () => controller.usage?.overviewAction('filterSessions'),
     opened: () => {
       if (counted) return;
       counted = true;
