@@ -31,6 +31,8 @@ export class AgentsPanel implements vscode.WebviewViewProvider {
     private readonly visibilityChanged: () => void,
     private readonly state?: OverviewState,
     private readonly now: () => number = () => Date.now(),
+    /** The chips or the sort were changed on the page. */
+    private readonly filtered: () => void = () => undefined,
   ) {
     this.filter = readFilter(state?.get(AGENT_FILTER_KEY));
   }
@@ -77,6 +79,7 @@ export class AgentsPanel implements vscode.WebviewViewProvider {
       this.send();
     } else if (request.type === 'filter') {
       this.filter = request.filter;
+      this.filtered();
       void Promise.resolve(this.state?.update(AGENT_FILTER_KEY, this.filter)).catch(() => undefined);
       this.describe();
       // The page drew the change already.

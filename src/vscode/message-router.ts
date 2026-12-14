@@ -81,6 +81,8 @@ const TIMED: Partial<Record<ViewRequest['type'], (typeof TIMED_REQUESTS)[number]
 };
 /** An agent call's action, as the panel action it counts as. */
 const AGENT_CALL_ACTIONS = { logs: 'agent_logs', transcript: 'agent_transcript', terminal: 'agent_terminal' } as const;
+/** A fix's buttons, apart from Send back, which counts as handing the error to the agent again. */
+const FIX_BUTTON_ACTIONS = { show: 'fix_show', changes: 'fix_review', dismiss: 'fix_dismiss' } as const;
 
 interface MessageServices {
   usage?: Pick<Usage, 'view' | 'record' | 'findingHelpful' | 'panelAction' | 'panelSize' | 'timed'>;
@@ -327,6 +329,7 @@ async function route(services: MessageServices, send: (message: HostMessage) => 
       await services.showStatus();
       return;
     case 'showSideBar':
+      services.usage?.panelAction('tour_side_bar');
       await vscode.commands.executeCommand('logline.run.focus');
       return;
     case 'showAbout':
@@ -358,6 +361,8 @@ async function route(services: MessageServices, send: (message: HostMessage) => 
     case 'copyEvents':
     case 'fixAction':
     case 'agentSessions': {
+      if (msg.type === 'fixAction' && msg.action !== 'again')
+        services.usage?.panelAction(FIX_BUTTON_ACTIONS[msg.action]);
       // Review, on a fix, shows the changes in Source Control, as the Overview's does.
       if (msg.type === 'fixAction' && msg.action === 'changes')
         return void (await vscode.commands.executeCommand('workbench.view.scm'));

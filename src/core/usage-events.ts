@@ -63,7 +63,8 @@ export const CONNECTION_TYPES: readonly ConnectionType[] = [
 export const USAGE_VIEWS = [...PANEL_VIEWS, 'trace', 'aiCall', 'overview'] as const;
 /**
  * What was done in the side bar's Run, Needs attention, and Agents views, by the name the view asks for it, and
- * `aiUsageStatus` for the AI usage item in the status bar, which opens the Agents view.
+ * `aiUsageStatus` for the AI usage item in the status bar, which opens the Agents view, and `filterSessions` for the
+ * Agents view's chips or sort.
  */
 export const OVERVIEW_ACTIONS = [
   'showSource',
@@ -91,6 +92,7 @@ export const OVERVIEW_ACTIONS = [
   'pickRunnable',
   'openShare',
   'aiUsageStatus',
+  'filterSessions',
 ] as const;
 export type OverviewAction = (typeof OVERVIEW_ACTIONS)[number];
 export const CAPTURE_KINDS = [
@@ -169,6 +171,10 @@ export const PANEL_ACTIONS = [
   'agent_logs',
   'agent_transcript',
   'agent_terminal',
+  'fix_show',
+  'fix_review',
+  'fix_dismiss',
+  'tour_side_bar',
   ...PANEL_ONLY_ACTIONS,
 ] as const;
 export type PanelAction = (typeof PANEL_ACTIONS)[number];
