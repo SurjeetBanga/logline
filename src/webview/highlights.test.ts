@@ -248,3 +248,41 @@ test('a rule added or removed colors the rows as soon as they come back, even un
   answer(undefined);
   assert.equal(eventRow(get, 42).dataset.hl, undefined);
 });
+
+test('the marker in the search box highlights the search instead of filtering, and View shows a dot', () => {
+  const { get, app, messages, savedStates } = viewer();
+  assert.equal(get('searchHighlight').hidden, false, 'it shows with a search applied');
+  assert.equal(get('viewHighlightDot').hidden, true, 'no highlights, no dot');
+  click(get('searchHighlight'));
+  assert.deepEqual(app.state.highlights, [{ query: 'timeout', color: 'yellow' }]);
+  assert.equal(savedStates.at(-1)?.query, '', 'the filter is cleared, so every row shows');
+  assert.deepEqual(savedStates.at(-1)?.highlights, [{ query: 'timeout', color: 'yellow' }]);
+  assert.equal(get('searchHighlight').hidden, true, 'no search, no marker');
+  assert.equal(get('viewHighlightDot').hidden, false);
+  assert.equal(get('viewHighlightDot').dataset.hl, 'yellow', 'the dot takes the first rule’s color');
+  assert.match(get('viewButton').title, /\(1 highlight\)$/);
+  const used = messages.filter((message) => message.type === 'panelAction').map((message) => message.action);
+  assert.deepEqual(used, ['highlight_add'], 'it is counted as a highlight added');
+  // A search that is a rule already only loses its filter.
+  const again = viewer({ highlights: [{ query: 'timeout', color: 'blue' }] });
+  click(again.get('searchHighlight'));
+  assert.deepEqual(again.app.state.highlights, [{ query: 'timeout', color: 'blue' }], 'no second rule');
+  assert.equal(again.savedStates.at(-1)?.query, '');
+  assert.equal(again.get('viewHighlightDot').dataset.hl, 'blue');
+  // Removing the last rule takes the dot away.
+  click(again.get('viewButton'));
+  clickList(again.get, '.highlight-remove', again.get('highlightList').children[0].querySelector('.highlight-remove')!);
+  assert.equal(again.get('viewHighlightDot').hidden, true);
+  assert.match(again.get('viewButton').title, /searches$/);
+});
+
+test('with eight highlights the marker says why and keeps the filter', () => {
+  const rules = Array.from({ length: 8 }, (_, index) => ({ query: `word${index}`, color: 'red' }));
+  const { get, app } = viewer({ highlights: rules });
+  assert.match(get('searchHighlight').title, /At most 8 highlights/);
+  click(get('searchHighlight'));
+  assert.equal(app.state.highlights.length, 8);
+  assert.equal(get('searchError').hidden, false);
+  assert.match(get('searchError').textContent, /At most 8 highlights/);
+  assert.equal(get('searchHighlight').hidden, false, 'the search stays applied');
+});

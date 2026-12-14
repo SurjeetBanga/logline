@@ -279,7 +279,7 @@ export function createViewer(api: WebviewApi) {
     elements,
     state,
     scope,
-    () => search.query(),
+    search,
     // Rows come back with their rule; the filter stays as it is. The same rows with new rules are shown at once, as a
     // new filter's are: neither held while the pointer is on the table, nor skipped for having the same ids.
     () => {
