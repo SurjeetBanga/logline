@@ -50,7 +50,7 @@ Run your app the way you already do: in a terminal, with F5, as a task, in Docke
 
 ## Hand it to your agent
 
-![The Share panel: everything captured is shared, Copilot is ready, and Claude Code is reading](media/readme/share.webp)
+![The Ask agent panel: tasks to hand an agent, such as fixing the errors in view, above sharing that is on, with Claude Code reading](media/readme/share.webp)
 
 **Logline: Set Up for My Agent** turns on capture, shares, and connects the agent in your editor in one step. **Ask agent** hands Copilot, Claude Code, Codex, or the agent in Cursor, Windsurf, or Kiro a task, such as fixing the errors in view or verifying your last change, and gives it read-only access to what you choose: everything, or specific runs. It then says which agent is reading. Error rows have **Fix**, and Shift or Cmd click picks several rows to send together. Logs are always redacted, agents can't run anything, and **Stop sharing** cuts them off at once. Allow an agent to fetch from a connection, and it can pull production logs and compare them with your run, then verify its own fix.
 
