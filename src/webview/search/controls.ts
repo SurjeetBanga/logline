@@ -222,6 +222,7 @@ export function createSearch(
     elements.searchEditor.className = editorClasses.join(' ');
     elements.searchClear.hidden = values.every((value) => value === 'OR');
     elements.searchChart.hidden = elements.searchClear.hidden;
+    elements.searchHighlight.hidden = elements.searchClear.hidden;
     if (editingInput) {
       editingInput.focus();
       editingInput.select?.();
@@ -496,5 +497,7 @@ export function createSearch(
     setQuery,
     appendQuery: (value: string) => setQuery(`${appliedQuery} ${value}`, true),
     clear,
+    /** Says under the search box why something done with the search could not be. */
+    showError: (message: string) => setError(message),
   };
 }

@@ -1283,7 +1283,7 @@ select {
 }
 .search-editor {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto auto auto;
+  grid-template-columns: minmax(0, 1fr) auto auto auto auto auto;
   align-items: start;
   gap: 4px;
   width: 100%;
@@ -1889,7 +1889,7 @@ select {
   color: var(--error-text);
 }
 .search-saved-button {
-  grid-column: 4;
+  grid-column: 5;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -1906,10 +1906,13 @@ select {
   background: var(--tool-hover);
 }
 .search-chart-button {
+  grid-column: 4;
+}
+.search-highlight-button {
   grid-column: 3;
 }
 .search-help-button {
-  grid-column: 5;
+  grid-column: 6;
   height: 24px;
   padding: 1px 6px;
   border: 0;
@@ -6569,6 +6572,23 @@ body.vscode-high-contrast .about-author {
 }
 .event-row[data-hl]:not(.selected):not(:hover) {
   background: color-mix(in srgb, var(--hl) 12%, transparent);
+}
+/* A dot on View, in the first rule's color, says rows are highlighted. */
+#viewButton {
+  position: relative;
+}
+.view-highlight-dot {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--hl);
+  box-shadow: 0 0 0 1.5px var(--vscode-editor-background, #1e1e1e);
+}
+.view-highlight-dot[hidden] {
+  display: none;
 }
 /* View: Columns, then Highlights. The panel scrolls as a whole when the window is short. */
 #viewPanel {

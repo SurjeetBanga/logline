@@ -71,8 +71,8 @@ export function createHighlights(
   elements: Elements,
   state: ViewerState,
   scope: EventScope,
-  /** The search applied now. */
-  search: () => string,
+  /** The search applied now; the search box's marker clears it, or says why it cannot highlight it. */
+  search: { query(): string; clear(): void; showError(message: string): void },
   /** A rule was added or removed, so rows are asked for again. */
   changed: () => void,
   /** A rule's color changed; rows are drawn again. */
@@ -140,10 +140,19 @@ export function createHighlights(
       }),
     );
     const full = highlights.length >= HIGHLIGHTS_MAX;
-    elements.highlightAddSearch.disabled = Boolean(problem(search()));
+    elements.highlightAddSearch.disabled = Boolean(problem(search.query()));
     elements.highlightAdd.disabled = full;
     elements.highlightInput.disabled = full;
     elements.highlightMessage.textContent = full ? problem('x')! : '';
+    // The search box's marker, and a dot on View in the first rule's color while any rows are highlighted.
+    elements.searchHighlight.title = full
+      ? `At most ${HIGHLIGHTS_MAX} highlights. Remove one in View first.`
+      : 'Highlight the rows this search matches instead of filtering to them';
+    elements.viewHighlightDot.hidden = !highlights.length;
+    if (highlights.length) elements.viewHighlightDot.dataset.hl = highlights[0].color;
+    elements.viewButton.title = highlights.length
+      ? `View: table columns and highlighted searches (${highlights.length} ${highlights.length === 1 ? 'highlight' : 'highlights'})`
+      : 'View: table columns and highlighted searches';
   }
   function addTyped() {
     const error = add(elements.highlightInput.value);
@@ -151,8 +160,16 @@ export function createHighlights(
     else elements.highlightInput.value = '';
   }
   scope.click(elements.viewButton, render);
-  scope.click(elements.highlightAddSearch, () => add(search()));
+  scope.click(elements.highlightAddSearch, () => add(search.query()));
   scope.click(elements.highlightAdd, addTyped);
+  // The search box's marker: the applied search becomes a rule, unless it is one already, and the filter goes, so its
+  // rows are colored among all the others.
+  scope.click(elements.searchHighlight, () => {
+    const query = search.query().trim();
+    const error = state.highlights.some((rule) => 'query' in rule && rule.query === query) ? undefined : add(query);
+    if (error) search.showError(error);
+    else search.clear();
+  });
   scope.listen(elements.highlightInput, 'keydown', (event) => {
     if (event.key !== 'Enter') return;
     event.preventDefault();
