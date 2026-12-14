@@ -2,7 +2,7 @@
 
 All notable changes to Logline are documented in this file.
 
-## Unreleased
+## 1.27.1 — 2026-12-14
 
 ### Fixes
 
