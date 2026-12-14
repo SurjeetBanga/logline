@@ -42,7 +42,7 @@ test("every folder with Claude Code's projects is found once: named, ~/.claude, 
     mkdirSync(join(home, '.claude-shared'));
     symlinkSync(join(home, '.claude', 'projects'), join(home, '.claude-shared', 'projects'), 'dir');
 
-    const real = (dir: string) => realpathSync(dir);
+    const real = (dir: string) => realpathSync.native(dir);
     assert.deepEqual(await claudeConfigDirs(['~/.claude-github', join(root, 'elsewhere'), '~/missing'], home), [
       real(join(home, '.claude-github')),
       real(join(root, 'elsewhere')),

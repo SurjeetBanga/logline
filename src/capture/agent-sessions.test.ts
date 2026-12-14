@@ -214,7 +214,7 @@ test('where folder names keep their case, a session in a folder named in another
 test('a folder opened through a link has the sessions of the folder it leads to', async () => {
   const t = setup(true);
   try {
-    const real = realpathSync(t.folder);
+    const real = realpathSync.native(t.folder);
     const link = join(t.root, 'linked-shop');
     symlinkSync(real, link, 'dir');
     t.capture.folders = () => [link];
