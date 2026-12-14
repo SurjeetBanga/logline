@@ -1205,14 +1205,15 @@
         "steps": [
           {
             "id": "capture",
-            "title": "Capture a terminal",
-            "description": "Run your app in a VS Code terminal as usual: terminal capture is on by default on this machine, so its output becomes searchable in the Logs panel. On a remote host, such as a Codespace, turn it on first.\n[Turn On Terminal Capture](command:logline.enableTerminalCapture)",
+            "title": "Run your app",
+            "description": "Start a package.json script, launch configuration, task, or compose service from Run in the Logline side bar, and its output becomes searchable in the Logs panel. What you run in a VS Code terminal is captured too: on by default on this machine, and on a remote host, such as a Codespace, once you turn it on.\n[Run Your App…](command:logline.overview.run)\n[Turn On Terminal Capture](command:logline.enableTerminalCapture)",
             "media": {
               "markdown": "media/walkthrough/capture.md"
             },
             "completionEvents": [
               "onSettingChanged:logline.captureTerminals",
-              "onContext:logline.terminalCaptured"
+              "onContext:logline.terminalCaptured",
+              "onCommand:logline.overview.run"
             ]
           },
           {
@@ -1252,7 +1253,7 @@
           {
             "id": "tour",
             "title": "Take the panel tour",
-            "description": "Seven quick stops around the Logs panel: sources, connections, search, the table, the tabs, sharing, and the status bar.\n[Take the Tour](command:logline.takeTour)",
+            "description": "Eight quick stops around the Logs panel: sources, connections, search, the table, the tabs, the AI tab, Ask agent, and the status bar. It ends by pointing you to the Logline side bar.\n[Take the Tour](command:logline.takeTour)",
             "media": {
               "markdown": "media/walkthrough/tour.md"
             },

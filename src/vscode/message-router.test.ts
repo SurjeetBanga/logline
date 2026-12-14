@@ -445,6 +445,15 @@ test('the More actions menu suggests a feature and votes through the same comman
   );
 });
 
+test('Open side bar at the end of the tour focuses the Run view', async () => {
+  calls.length = 0;
+  await handleMessage(services() as any, () => undefined, { type: 'showSideBar' });
+  assert.deepEqual(
+    calls.filter((call) => call.name === 'command').map((call) => call.value),
+    ['logline.run.focus'],
+  );
+});
+
 test('About Logline in More actions runs the same command as the Command Palette', async () => {
   calls.length = 0;
   await handleMessage(services() as any, () => undefined, { type: 'showAbout' });
