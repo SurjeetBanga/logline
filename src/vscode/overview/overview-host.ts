@@ -109,6 +109,8 @@ export function runOverviewRequest(
 ): Promise<unknown> {
   const errorGroups = lookups.errorGroups ?? (() => []);
   const runnables = lookups.runnables ?? NO_RUNNABLES;
+  if (request.type !== 'ready')
+    controller.usage?.overviewAction(request.type === 'command' ? request.command : request.type);
   switch (request.type) {
     case 'ready':
       return Promise.resolve();

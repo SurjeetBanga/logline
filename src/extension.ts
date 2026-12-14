@@ -285,6 +285,7 @@ function start(context: vscode.ExtensionContext): { provider: LogsProvider } {
       void agentController.agentSessions.poll();
       void agentController.showQuery('kind:agent');
     },
+    chosen: () => usage?.overviewAction('aiUsageStatus'),
   });
   const syncBridge = async () => {
     try {

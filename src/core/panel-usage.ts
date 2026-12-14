@@ -33,8 +33,22 @@ export const ANALYZE_ACTIONS = [
 ] as const;
 export type AnalyzeAction = (typeof ANALYZE_ACTIONS)[number];
 
-/** Everything the panel counts on its own: Analyze's actions, adding a highlight rule, and pinning a row. */
-export const PANEL_ONLY_ACTIONS = [...ANALYZE_ACTIONS, 'highlight_add', 'pin_event'] as const;
+/** The AI tab's sections, counted when chosen in its rail. */
+export const AI_SECTION_ACTIONS = ['ai_fixes', 'ai_sharing', 'ai_sessions', 'ai_calls'] as const;
+
+/**
+ * Everything the panel counts on its own: Analyze's actions, adding a highlight rule for a search or coloring by a
+ * cell's value, pinning a row, adding a marker or showing the logs after one, and choosing an AI tab section.
+ */
+export const PANEL_ONLY_ACTIONS = [
+  ...ANALYZE_ACTIONS,
+  'highlight_add',
+  'highlight_value',
+  'pin_event',
+  'marker_add',
+  'marker_logs_after',
+  ...AI_SECTION_ACTIONS,
+] as const;
 export type PanelOnlyAction = (typeof PANEL_ONLY_ACTIONS)[number];
 
 export function isPanelView(value: unknown): value is PanelView {

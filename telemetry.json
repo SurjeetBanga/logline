@@ -139,6 +139,15 @@
         "comment": "For a terminal: true when capture is on only because nobody set logline.captureTerminals."
       }
     },
+    "surjeetbanga.logline/overview_action": {
+      "owner": "SurjeetBanga",
+      "comment": "Something done in the side bar's Run, Needs attention, or Agents view, or the AI usage item in the status bar chosen, once a session for each kind.",
+      "action": {
+        "classification": "SystemMetaData",
+        "purpose": "FeatureInsight",
+        "comment": "One of: showSource, stopSource, runStatus, showSession, showError, investigateError, runRunnable, rerun, openUrl, fix, showRequest, showLogs, addConnection, shareWithAgent, stopSharing, captureTerminals, openFile, setUpAgent, showStatus, addLogs, showAgentSessions, showErrors, pickRunnable, openShare, aiUsageStatus."
+      }
+    },
     "surjeetbanga.logline/run_from_overview": {
       "owner": "SurjeetBanga",
       "comment": "A run was started from the Overview's Run section.",
@@ -1020,7 +1029,7 @@
       "action": {
         "classification": "SystemMetaData",
         "purpose": "FeatureInsight",
-        "comment": "The action, by name, such as inspect_event, export, connection_fetch, analyze_zoom, highlight_add, or pin_event."
+        "comment": "The action, by name, such as inspect_event, export, connection_fetch, analyze_zoom, highlight_add, highlight_value, pin_event, marker_add, or ai_sharing."
       }
     },
     "surjeetbanga.logline/welcome": {

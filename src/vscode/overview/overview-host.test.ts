@@ -228,16 +228,20 @@ test('a Status fix runs only when Show Status offers it now', async () => {
 function runController(retained = 0) {
   const calls: string[] = [];
   const usage: { name: string; props: any }[] = [];
+  const actions: string[] = [];
   const records = new Map<string, unknown>();
   const object = {
     runner: { run: (command: string) => calls.push(`run:${command}`) },
     registry: { records },
     store: { stats: () => ({ retained }) },
-    usage: { record: (name: string, props: unknown) => usage.push({ name, props }) },
+    usage: {
+      record: (name: string, props: unknown) => usage.push({ name, props }),
+      overviewAction: (action: string) => actions.push(action),
+    },
     showSource: async (id: string) => void calls.push(`showSource:${id}`),
     stop: (id: string) => calls.push(`stop:${id}`),
   } as any;
-  return { object, calls, usage, records };
+  return { object, calls, usage, actions, records };
 }
 
 const dev = {
@@ -265,6 +269,14 @@ test('runRunnable runs only a runnable the lookups list, and counts it', async (
   const later = runController(10);
   await runOverviewRequest(later.object, { type: 'runRunnable', id: dev.id }, { runnables: listed });
   assert.deepEqual(later.usage[0].props.first, false);
+});
+
+test('each request from the side bar counts what it asked for, a command by its name', async () => {
+  const { object, actions } = runController();
+  await runOverviewRequest(object, { type: 'ready' });
+  await runOverviewRequest(object, { type: 'showSource', id: dev.id });
+  await runOverviewRequest(object, { type: 'command', command: 'showLogs' });
+  assert.deepEqual(actions, ['showSource', 'showLogs']);
 });
 
 test('a rerun that started counts again, and one that did not start does not', async () => {

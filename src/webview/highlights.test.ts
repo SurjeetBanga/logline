@@ -177,7 +177,7 @@ test('right-click Highlight value adds the cell value as its own rule, and is of
 });
 
 test('right-click Color by this value adds a value rule that takes the next color and removes with its button', () => {
-  const { get, app } = viewer({ query: 'timeout' });
+  const { get, app, messages } = viewer({ query: 'timeout' });
   const open = () => {
     const cell = eventRow(get, 42).children.find((item) => item.dataset.column === 'base:level')!;
     get('logs').listeners.get('contextmenu')!({ target: cell, clientX: 20, clientY: 20, preventDefault() {} });
@@ -188,6 +188,11 @@ test('right-click Color by this value adds a value rule that takes the next colo
   assert.equal(get('cellFilterColor').disabled, false);
   get('cellFilterColor').listeners.get('click')!();
   assert.deepEqual(app.state.highlights[1], { kind: 'value', field: 'level', value: 'error', color: 'blue' });
+  assert.deepEqual(
+    messages.filter((message) => message.type === 'panelAction').map((message) => message.action),
+    ['highlight_add', 'highlight_value'],
+    'a value rule is counted apart from a search',
+  );
   assert.deepEqual(app.state.highlights.map(ruleSpec), ['level:"error"', { field: 'level', value: 'error' }]);
   assert.equal(get('highlightList').children[1].children[1].textContent, 'level = error');
   assert.deepEqual(

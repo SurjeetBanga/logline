@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { setFlagsFromString } from 'node:v8';
+import { runInNewContext } from 'node:vm';
 import { parseLogLine } from '../log-event';
 import { matchesQuery, numberReader, parseQuery, queryError, textReader } from './query';
 import { queryError as webviewQueryError } from './query-validation';
@@ -260,4 +262,20 @@ test('textReader finds an id under a field or its aliases, as text', () => {
   assert.equal(requestId(withFields({ tags: 'requestId:r3' })), 'r3');
   assert.equal(requestId(withFields({ tags: 'env:prod' })), undefined);
   assert.equal(requestId({ id: 1, message: '' } as LogEvent), undefined);
+});
+
+test('a regular expression no query holds is freed, so searches keep compiling after thousands of patterns', async () => {
+  // RE2's WebAssembly heap is fixed; without freeing, it is full after about 9,000 short patterns. Patterns are freed
+  // after garbage collection, which this test asks for so it does not depend on when the runtime collects.
+  setFlagsFromString('--expose-gc');
+  const collect = runInNewContext('gc') as () => void;
+  for (let i = 0; i < 12_000; i++) {
+    parseQuery(`/timeout.${i}/`);
+    if (i % 1000 === 999) {
+      collect();
+      await new Promise(setImmediate);
+    }
+  }
+  assert.equal(queryError('/timeout/'), undefined);
+  assert.equal(matchesQuery(event, parseQuery('/time+out/i')), true);
 });
