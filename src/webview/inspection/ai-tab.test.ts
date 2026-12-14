@@ -142,8 +142,13 @@ test('Sharing says what is shared and since when, which agents read it, and chan
   const { get, messages, receive } = viewer({ aiSection: 'sharing' }, { snapshot: shared });
   get('aiCalls').listeners.get('click')!();
   const all = () => texts(get('aiSection'));
-  assert.match(all()[0], /^Sharing everything captured in this window, and what comes next · since /);
-  assert.ok(all().includes('API · 2 runs · 1,200 events'));
+  assert.ok(all().includes('Sharing'), 'the card says sharing is on');
+  assert.ok(all().includes('Everything captured in this window, and what comes next'));
+  assert.ok(
+    all().some((text) => /^Since .+ · 2 runs · 1,200 events$/.test(text)),
+    'since when, and the runs and events in all',
+  );
+  for (const text of ['API', '2 runs', '1,200 events']) assert.ok(all().includes(text), `the source's ${text}`);
   assert.ok(all().includes('Last read 2m ago'), 'when the agent last read');
   assert.ok(all().includes('Reading'));
   assert.equal(railButton(get, 'section:sharing').querySelector('.rail-meta')?.textContent, '1', 'agents reading');
@@ -157,7 +162,8 @@ test('Sharing says what is shared and since when, which agents read it, and chan
   assert.deepEqual(sent(messages).at(-1), { type: 'connectAgent', agent: 'codex' });
   // Nothing shared: a way to start, and agents connected rather than reading.
   receive({ ...shared, agentSharing: { active: false, revision: 2, sources: [] }, agentAsk: undefined });
-  assert.match(all()[0], /^Nothing is shared\./);
+  assert.ok(all().includes('Nothing is shared'));
+  assert.ok(all().includes('Off'));
   assert.ok(all().includes('Connected'));
   assert.ok(!all().includes('Reading'));
   press(get, 'Start sharing');
@@ -204,7 +210,7 @@ test('Selected runs are said as runs, the rest staying private', () => {
     { snapshot: { ...railSnapshot, agentSharing: { ...sharing, scope: 'selected' } } },
   );
   get('aiCalls').listeners.get('click')!();
-  assert.equal(texts(get('aiSection'))[0], 'Sharing 2 runs; later commands stay private');
+  assert.ok(texts(get('aiSection')).includes('2 runs picked; later commands stay private'));
 });
 
 test('Agent sessions lists each session with its tokens and calls, and opens its run in Logs', () => {
