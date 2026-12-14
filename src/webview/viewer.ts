@@ -138,17 +138,13 @@ export function createViewer(api: WebviewApi) {
     },
     scope,
   );
-  const connectionBar = createConnectionBar(
-    elements,
-    state,
-    api,
-    scope,
-    () => search.query(),
+  const connectionBar = createConnectionBar(elements, state, api, scope, {
+    query: () => search.query(),
     saveState,
-    (baselineServerId, baselineSessionId) => compareView.open({ baselineServerId, baselineSessionId }),
-    (query, keepDraft) => search.setQuery(query, true, keepDraft),
-    () => search.applyPending(),
-  );
+    compare: (baselineServerId, baselineSessionId) => compareView.open({ baselineServerId, baselineSessionId }),
+    setQuery: (query, keepDraft) => search.setQuery(query, true, keepDraft),
+    applyPending: () => search.applyPending(),
+  });
   const rail = createSourceRail(elements, state, api, scope, {
     selectSource: (id) => selectSource(id),
     selectRun: (id) => selectRun(id),
@@ -216,25 +212,19 @@ export function createViewer(api: WebviewApi) {
   // The Issues tab shows only while its view is open; the status bar's chip and the status panel open it.
   elements.doctor.hidden = true;
   let doctorEnabled = false;
-  const doctor = createDoctor(
-    elements.issuesChip,
-    elements.doctorCount,
-    elements.doctorView,
-    elements.doctorList,
-    api,
-    scope,
+  const doctor = createDoctor(elements, api, scope, {
     // Show events filters the table, so the table comes back into view.
-    (action) => {
+    hostActionTaken: (action) => {
       if (action === 'showEvents') views.show('logs');
     },
-    (id) => inspection.showContext(id),
-    (traceId) => traceView.show(traceId),
-    (enabled, total) => {
+    showExample: (id) => inspection.showContext(id),
+    showTrace: (traceId) => traceView.show(traceId),
+    stateChanged: (enabled, total) => {
       doctorEnabled = enabled;
       if (!enabled && views.active() !== 'doctor') elements.doctor.hidden = true;
       statusIssues(enabled, total);
     },
-  );
+  });
   let cellActions: ReturnType<typeof createCellActions> | undefined;
   const table = createTable(
     elements,
@@ -272,18 +262,14 @@ export function createViewer(api: WebviewApi) {
       requestInteraction,
     );
   const [requestAnalysis, receiveAnalysis, analysisFailed, retainedChanged, sourcesChanged, chartOverTime] =
-    createAnalysisView(
-      elements,
-      state,
-      api,
-      scope,
+    createAnalysisView(elements, state, api, scope, {
       views,
       search,
       selectSource,
       sourceLabel,
-      saveState,
-      (operation, traceId) => requestsTab.openOperation(operation, traceId),
-    );
+      save: saveState,
+      openRequests: (operation, traceId) => requestsTab.openOperation(operation, traceId),
+    });
   const highlights = createHighlights(
     elements,
     state,
@@ -556,16 +542,18 @@ export function createViewer(api: WebviewApi) {
 
   const [updateFollowControl, updateModeLabel, setFollowing, receiveRows, disposeLive] = createLive(
     elements,
-    scrollViewport,
     state,
     scope,
-    table,
-    numberFormat,
-    request,
-    requestInteraction,
-    saveState,
-    connectionBar,
-    (total) => welcomeReceived(total),
+    {
+      scrollViewport,
+      table,
+      numberFormat,
+      request,
+      requestInteraction,
+      saveState,
+      connectionBar,
+      shown: (total) => welcomeReceived(total),
+    },
   );
 
   function saveState() {
@@ -597,11 +585,7 @@ export function createViewer(api: WebviewApi) {
     requestInteraction();
   }
 
-  const eventContent = createEventPane(
-    elements,
-    state,
-    api,
-    scope,
+  const eventContent = createEventPane(elements, state, api, scope, {
     table,
     inspector,
     formatTimestamp,
@@ -611,9 +595,9 @@ export function createViewer(api: WebviewApi) {
     doctor,
     saveState,
     sourceLabel,
-    (query) => viewUsage.via('inspector', () => chartOverTime(query)),
+    chart: (query) => viewUsage.via('inspector', () => chartOverTime(query)),
     pins,
-  );
+  });
   scope.click(elements.searchChart, () => viewUsage.via('search', () => chartOverTime(search.query())));
 
   const [requestAutocomplete, cancelAutocomplete] = createAutocomplete(

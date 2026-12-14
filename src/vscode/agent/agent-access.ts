@@ -1,4 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { extractExceptions } from '../../core/errors/exceptions';
 import { formatDetails } from '../../core/format-details';
 import { boundEvent, fitInspect, INSPECT_BUDGET_BYTES } from './agent-bounds';
@@ -913,7 +914,7 @@ export class AgentLogAccess {
         // Search again only after events arrived or the share changed.
         const state = `${this.nextId()}:${this.store.total}:${this.revision}`;
         if (state === searched) {
-          await new Promise((resolve) => setTimeout(resolve, 100));
+          await sleep(100);
           continue;
         }
         searched = state;
@@ -931,7 +932,7 @@ export class AgentLogAccess {
             hasMore: result.hasMore || events.length >= 200,
           };
         }
-        await new Promise((resolve) => setTimeout(resolve, 100));
+        await sleep(100);
       }
       if (signal?.aborted || signal?.isCancellationRequested)
         throw new AgentAccessError('CANCELLED', 'The log wait was cancelled.');
