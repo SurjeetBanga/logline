@@ -698,3 +698,203 @@ export const emptyAiCalls = {
   models: [],
   tools: [],
 };
+
+/**
+ * What the Logline side bar shows for the same checkout app, as the extension builds it: the scripts it can run with
+ * the dev server running and the tests just passed, the errors and fixes that need attention, and the agents'
+ * sessions and usage.
+ */
+export function sideBar() {
+  const ago = (minutes) => NOW - minutes * 60_000;
+  const runnable = (name, command) => ({
+    id: `run:npm:app:${name}`,
+    name,
+    origin: 'npm',
+    file: 'package.json',
+    command,
+  });
+  const ai = {
+    sessionsEnabled: true,
+    sessions: [
+      {
+        id: 'claude-1',
+        serverId: 'agent:claude-code',
+        agent: 'Claude Code',
+        title: 'Fix the payment timeout on checkout',
+        model: 'claude-opus-5-5',
+        tokens: { input: 612_000, output: 41_000, cached: 540_000 },
+        toolCalls: 24,
+        failedCalls: 2,
+        lastAt: ago(1),
+      },
+      {
+        id: 'codex-1',
+        serverId: 'agent:codex',
+        agent: 'Codex',
+        title: 'Add retries to the inventory client',
+        model: 'gpt-5-codex',
+        tokens: { input: 288_000, output: 19_000, cached: 201_000 },
+        toolCalls: 17,
+        failedCalls: 0,
+        lastAt: ago(42),
+      },
+      {
+        id: 'claude-0',
+        serverId: 'agent:claude-code',
+        agent: 'Claude Code',
+        title: 'Why does /orders return 500 after login?',
+        model: 'claude-sonnet-5-5',
+        tokens: { input: 190_000, output: 12_000, cached: 150_000 },
+        toolCalls: 11,
+        failedCalls: 1,
+        lastAt: ago(185),
+      },
+    ],
+    sharing: { active: true, sources: 4 },
+    agents: ['Claude Code'],
+    connected: true,
+    usage: {
+      claude: { tokens: 1_412_000, cachedShare: 0.62 },
+      codex: {
+        tokens: 507_000,
+        limits: [
+          { window: '5h', usedPercent: 38, resetsAt: NOW + 134 * 60_000 },
+          { window: 'weekly', usedPercent: 81, resetsAt: NOW + 3 * 86_400_000 },
+        ],
+      },
+    },
+  };
+  const view = {
+    type: 'overview',
+    logs: 4810,
+    errors: 41,
+    errorGroups: [
+      {
+        key: 'coupon',
+        message: "TypeError: Cannot read properties of undefined (reading 'code')",
+        count: 12,
+        source: 'npm run dev',
+      },
+      { key: 'pool', message: 'Error: connection pool exhausted (max 10)', count: 6, source: 'npm run dev' },
+      { key: 'refused', message: 'Error: connect ECONNREFUSED 127.0.0.1:5432', count: 3, source: 'npm test' },
+    ],
+    errorGroupCount: 4,
+    bytes: 38 * 1024 * 1024,
+    maxBytes: 256 * 1024 * 1024,
+    status: [],
+    local: [],
+    connections: [],
+    run: {
+      runs: [
+        {
+          id: 'run:npm:app:dev',
+          label: 'npm run dev',
+          kind: 'process',
+          state: 'running',
+          startedAt: ago(18),
+          url: 'http://localhost:5173/',
+          errors: 18,
+          canStop: true,
+          canRerun: true,
+        },
+        {
+          id: 'run:npm:app:test',
+          label: 'npm test',
+          kind: 'process',
+          state: 'exited',
+          exitCode: 0,
+          startedAt: ago(2),
+          endedAt: ago(1),
+          errors: 0,
+          canRerun: true,
+        },
+      ],
+      runnables: [
+        runnable('dev', 'vite'),
+        runnable('test', 'vitest run'),
+        runnable('build', 'vite build'),
+        runnable('lint', 'eslint .'),
+        runnable('e2e', 'playwright test'),
+      ],
+      preferred: 'run:npm:app:dev',
+    },
+    fixes: [
+      {
+        id: '2',
+        message: 'Error: connection pool exhausted (max 10)',
+        location: 'src/db/pool.ts:18',
+        agent: 'Codex',
+        phase: 'changed',
+        files: 1,
+        source: 'npm run dev',
+        at: ago(4),
+      },
+      {
+        id: '1',
+        message: 'PaymentTimeoutError: stripe.charges.create timed out after 3000ms',
+        location: 'src/payments/charge.ts:42',
+        agent: 'Claude Code',
+        phase: 'fixed',
+        files: 2,
+        source: 'npm test',
+        events: 184,
+        errors: 0,
+        at: ago(12),
+        settledAt: ago(1),
+      },
+    ],
+    requests: {
+      list: [
+        { operation: 'POST /payments/charge', count: 96, status: 504, ms: 3012, failed: true, slow: true, trace: true },
+        { operation: 'POST /coupons/apply', count: 58, status: 500, ms: 45, failed: true, slow: false, trace: false },
+        { operation: 'GET /orders/*', count: 1288, status: 200, ms: 34, failed: false, slow: false, trace: true },
+      ],
+      total: 9,
+      failed: 2,
+      slow: 1,
+    },
+    ai,
+  };
+  return { view, agents: { type: 'agents', ai, filter: { hiddenAgents: [], activeOnly: false, sort: 'recent' } } };
+}
+
+/** What the Requests tab is sent: the traces above as requests, and their operations. */
+export function requestList() {
+  const requests = traces.map((trace) => ({
+    traceId: trace.traceId,
+    operation: trace.name,
+    name: trace.name,
+    startMs: trace.startMs,
+    durationMs: trace.durationMs,
+    status: trace.errors ? 500 : 200,
+    errors: trace.errors,
+    logs: trace.logs,
+    spans: trace.spans,
+    service: trace.service,
+    services: trace.services,
+  }));
+  const totalMs = requests.reduce((sum, request) => sum + request.durationMs, 0);
+  const operations = [...new Set(requests.map((request) => request.operation))].map((operation) => {
+    const of = requests.filter((request) => request.operation === operation);
+    const ms = of.map((request) => request.durationMs).sort((a, b) => a - b);
+    const errors = of.filter((request) => request.errors).length;
+    const sum = ms.reduce((total, value) => total + value, 0);
+    return {
+      operation,
+      count: of.length,
+      errors,
+      p50: ms[Math.floor(ms.length / 2)],
+      p95: ms[ms.length - 1],
+      totalMs: sum,
+      share: sum / totalMs,
+      status: { ok: of.length - errors, client: 0, server: errors },
+    };
+  });
+  return {
+    operations,
+    operationTotal: operations.length,
+    requests,
+    total: requests.length,
+    withSpans: requests.length,
+  };
+}

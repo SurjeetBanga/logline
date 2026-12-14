@@ -1,9 +1,10 @@
+import { build } from 'esbuild';
 import { chromium } from 'playwright';
 import { spawnSync } from 'node:child_process';
 import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import * as data from './screenshots/fixtures.mjs';
 
@@ -11,7 +12,7 @@ import * as data from './screenshots/fixtures.mjs';
 // by hand. The panel runs in headless Chromium inside a hand-built VS Code window (scripts/screenshots/frame.html)
 // and is answered by the fixtures in scripts/screenshots/fixtures.mjs, as the extension host would answer it.
 //
-//   node scripts/screenshots.mjs [--only logs,analyze,compare,share,demo,video,social] [--keep]
+//   node scripts/screenshots.mjs [--only logs,analyze,compare,share,overview,demo,video,social] [--keep]
 //
 // Needs Chromium (`npx playwright install chromium` once) and cwebp and img2webp from the `webp` package
 // (`brew install webp`, or `apt install webp`). --keep leaves the PNG frames in a folder it names.
@@ -54,8 +55,8 @@ async function webviewPage(name) {
   if (!html.includes('/theme.css')) throw new Error(`media/${name}.html no longer links ${name}.css as expected.`);
   return html;
 }
-// The Logs panel.
-const pages = { 'panel.html': await webviewPage('viewer') };
+// The Logs panel, and the Agents view in the side bar.
+const pages = { 'panel.html': await webviewPage('viewer'), 'agents-page.html': await webviewPage('agents') };
 
 const scratch = await mkdtemp(path.join(tmpdir(), 'logline-shots-'));
 const run = (command, args) => {
@@ -73,15 +74,18 @@ const SIZES = {
   logs: [1280, 800],
   analyze: [1280, 800],
   share: [1280, 800],
+  // Taller, so the three views of the side bar show above the panel's rows.
+  overview: [1280, 922],
   compare: [1440, 860],
   demo: [1280, 800],
 };
 
 /**
  * A VS Code window holding the panel, with a stand-in for the extension host answering what the panel asks.
- * `host.snapshot(request)` builds the Logs view's snapshot; `host.share` answers a request to share.
+ * `host.snapshot(request)` builds the Logs view's snapshot; `host.share` answers a request to share. With `side`,
+ * the side bar shows Logline's views, and `host.agents` is what the Agents view is sent.
  */
-async function openWindow({ width = WINDOW.width, height = WINDOW.height, title, editor, scroll, host }) {
+async function openWindow({ width = WINDOW.width, height = WINDOW.height, title, editor, scroll, side, host }) {
   const context = await browser.newContext({
     viewport: { width, height },
     deviceScaleFactor: 2,
@@ -106,6 +110,11 @@ async function openWindow({ width = WINDOW.width, height = WINDOW.height, title,
   const post = (frame, message) => frame.evaluate((payload) => window.postMessage(payload, '*'), message);
   const send = (message) => post(panel(), message);
   await page.exposeFunction('hostRequest', (from, request) => {
+    if (from === '/agents-page.html') {
+      if (request.type === 'ready')
+        setTimeout(() => post(frameOf('agents-page.html'), host.agents).catch(() => {}), 15);
+      return;
+    }
     const reply = answer(host, request);
     if (reply) setTimeout(() => send(reply).catch(() => {}), 15);
   });
@@ -117,7 +126,7 @@ async function openWindow({ width = WINDOW.width, height = WINDOW.height, title,
     });
   });
   const query = new URLSearchParams(
-    Object.entries({ title, editor, scroll }).filter(([, value]) => value !== undefined),
+    Object.entries({ title, editor, scroll, side }).filter(([, value]) => value !== undefined),
   );
   await page.goto(`${origin}/frame.html?${query}`);
   await panel().waitForSelector('#viewTabs');
@@ -162,7 +171,7 @@ function answer(host, request) {
     case 'analysis':
       return { type: 'analysis', analysis: data.analysis() };
     case 'traces':
-      return { type: 'traces', traces: data.traces };
+      return { type: 'traces', ...data.requestList() };
     case 'trace':
       return { type: 'trace', trace: data.trace };
     case 'aiCalls':
@@ -222,6 +231,48 @@ async function scaleTo(file, [width, height]) {
 }
 
 /** The logs scene, laid out for the social preview (2:1) and the video thumbnail (16:9). */
+/**
+ * The rows of the side bar's Run and Needs attention trees for a view, built by the extension's own
+ * src/vscode/overview/overview-items.ts, so the picture shows what the editor would.
+ */
+async function sideBarRows(view) {
+  const file = path.join(scratch, 'overview-items.mjs');
+  await build({
+    entryPoints: [path.join(root, 'src', 'vscode', 'overview', 'overview-items.ts')],
+    bundle: true,
+    format: 'esm',
+    platform: 'node',
+    outfile: file,
+    logLevel: 'silent',
+  });
+  const { runRows, attentionRows } = await import(pathToFileURL(file).href);
+  const shown = (rows) => rows.map(({ label, description, icon }) => ({ label, description, icon }));
+  return { run: shown(runRows(view)), attention: shown(attentionRows(view)) };
+}
+
+// The codicons the side bar's rows use, drawn in 16 units, and the theme colours they name in Dark Modern.
+const CODICONS = {
+  play: '<path d="M5 3.5v9l7-4.5z"/>',
+  'circle-filled': '<circle cx="8" cy="8" r="3.5" fill="currentColor" stroke="none"/>',
+  check: '<path d="M3.5 8.5l3 3 6-7"/>',
+  pass: '<circle cx="8" cy="8" r="5.5"/><path d="M5.5 8.2l1.8 1.8 3.4-3.8"/>',
+  error: '<circle cx="8" cy="8" r="5.5"/><path d="M6 6l4 4M10 6l-4 4"/>',
+  warning: '<path d="M8 2.5l6 11H2z"/><path d="M8 6.5v3.5M8 11.5v.5"/>',
+  ellipsis: '<circle cx="4" cy="8" r=".8"/><circle cx="8" cy="8" r=".8"/><circle cx="12" cy="8" r=".8"/>',
+  more: '<circle cx="4" cy="8" r=".8"/><circle cx="8" cy="8" r=".8"/><circle cx="12" cy="8" r=".8"/>',
+  terminal: '<rect x="2" y="3" width="12" height="10" rx="1"/><path d="M4.5 6.5l2 1.5-2 1.5M8 10h3"/>',
+  file: '<path d="M9 2.5H4.5v11h7V5z"/><path d="M9 2.5V5h2.5"/>',
+  memory:
+    '<rect x="2.5" y="4.5" width="11" height="7" rx="1"/><path d="M5 4.5v-2M8 4.5v-2M11 4.5v-2M5 11.5v2M8 11.5v2M11 11.5v2"/>',
+  clear: '<path d="M4 4l8 8M12 4l-8 8"/>',
+  'loading~spin': '<path d="M8 2.5a5.5 5.5 0 1 1-5.2 3.7"/>',
+};
+const ICON_COLORS = {
+  'testing.iconPassed': '#73c991',
+  errorForeground: '#f85149',
+  'problemsWarningIcon.foreground': '#cca700',
+};
+
 async function compose(layout, shot, [width, height]) {
   const context = await browser.newContext({ viewport: { width, height }, colorScheme: 'dark' });
   const page = await context.newPage();
@@ -268,6 +319,48 @@ const scenes = {
     const png = await window.shoot('analyze');
     await window.close();
     return { png: await scaleTo(png, SIZES.analyze), size: SIZES.analyze };
+  },
+  async overview() {
+    const { view, agents } = data.sideBar();
+    const host = { ...logsHost(), agents };
+    // Wider than the other scenes, so the panel beside the side bar still names its tabs.
+    const window = await openWindow({ host, side: 1, editor: 150, width: 1440, height: 1037 });
+    const rows = await sideBarRows(view);
+    for (const row of [...rows.run, ...rows.attention])
+      if (row.icon && !CODICONS[row.icon.id]) throw new Error(`Draw the codicon ${row.icon.id} in CODICONS.`);
+    await window.page.evaluate(
+      ({ rows, icons, colors }) => {
+        const fill = (id, list) =>
+          document.getElementById(id).replaceChildren(
+            ...list.map((row) => {
+              const item = document.createElement('li');
+              const svg = row.icon ? icons[row.icon.id] : '';
+              const color = row.icon?.color ? colors[row.icon.color] : '';
+              item.innerHTML = `<svg viewBox="0 0 16 16" style="color:${color || 'currentColor'}">${svg}</svg>`;
+              const label = Object.assign(document.createElement('span'), {
+                className: 'label',
+                textContent: row.label,
+              });
+              item.append(label);
+              if (row.description)
+                item.append(
+                  Object.assign(document.createElement('span'), {
+                    className: 'description',
+                    textContent: row.description,
+                  }),
+                );
+              return item;
+            }),
+          );
+        fill('runTree', rows.run);
+        fill('attentionTree', rows.attention);
+      },
+      { rows, icons: CODICONS, colors: ICON_COLORS },
+    );
+    await settle(window.page, 600);
+    const png = await window.shoot('overview');
+    await window.close();
+    return { png: await scaleTo(png, SIZES.overview), size: SIZES.overview };
   },
   async compare() {
     const window = await openWindow({

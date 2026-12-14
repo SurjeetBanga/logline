@@ -1,5 +1,8 @@
-/* VS Code's Dark Modern colours for every --vscode-* variable media/viewer.css reads, so the panel renders as it does in the editor. */
+/* VS Code's Dark Modern colours for every --vscode-* variable media/viewer.css and media/agents.css read, so the panel and the Agents view render as they do in the editor. */
 :root {
+  --vscode-dropdown-background: #313131;
+  --vscode-dropdown-foreground: #cccccc;
+  --vscode-textLink-activeForeground: #4daafc;
   color-scheme: dark;
   --vscode-font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, 'Helvetica Neue', sans-serif;
   --vscode-font-size: 13px;
