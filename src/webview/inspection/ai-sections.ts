@@ -114,7 +114,7 @@ export function sharingSummary(data: AiData): HTMLElement[] {
 }
 
 /**
- * Connections: each connection with a log table, with Allow for agents to fetch from it, or nothing while
+ * Connections agents may fetch from: each connection with a log table, with Allow for agents to fetch from it, or nothing while
  * there is none. Agents fetch with a search, so a database without a mapped log table cannot be offered.
  */
 export function connectionRows(connections: NonNullable<AiData['connections']>): HTMLElement[] {
@@ -137,7 +137,7 @@ export function connectionRows(connections: NonNullable<AiData['connections']>):
     list.append(row);
   }
   return [
-    create('h4', 'ai-heading', 'Connections'),
+    create('h4', 'ai-heading', 'Connections agents may fetch from'),
     list,
     create(
       'p',

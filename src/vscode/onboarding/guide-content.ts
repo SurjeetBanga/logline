@@ -558,7 +558,7 @@ export const GUIDE_CARDS: GuideCard[] = [
   {
     section: 'share',
     title: 'Let agents fetch production logs',
-    where: ['AI tab', 'Sharing', 'Connections'],
+    where: ['AI tab', 'Sharing', 'Connections agents may fetch from'],
     text: 'Allow a connection, and agents you share with can fetch its logs and check that a fix removed an error.',
     target: 'aiCalls',
   },

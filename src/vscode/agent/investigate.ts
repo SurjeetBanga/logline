@@ -412,8 +412,11 @@ export class Investigator implements vscode.Disposable {
     let status = this.sources.shareStatus();
     const allowed = (status.connections ?? []).filter((connection) => connection.agents).map((item) => item.label);
     if (workflow === 'reproduce-prod' && !allowed.length) {
+      // Only connections with a log table are listed, and only they appear in the AI tab's Sharing.
       void vscode.window.showInformationMessage(
-        'Logline: Allow agents to fetch from a connection first, under Connections in the AI tab’s Sharing.',
+        status.connections?.length
+          ? 'Logline: Allow agents to fetch from a connection first: AI tab → Sharing → Connections agents may fetch from.'
+          : 'Logline: Connect a log service, or a database with a log table, first: Add logs → Remote. Then allow agents to fetch from it in the AI tab’s Sharing.',
       );
       return undefined;
     }

@@ -29,6 +29,12 @@ function railButton(get: (id: string) => Element, key: string): Element {
 /** The text of each element, and of each element inside it, depth first. */
 const texts = (element: Element): string[] => [element.textContent, ...element.children.flatMap(texts)].filter(Boolean);
 
+/** The text of each section heading, depth first. */
+const headings = (element: Element): string[] => [
+  ...(element.className.split(' ').includes('ai-heading') ? [element.textContent] : []),
+  ...element.children.flatMap(headings),
+];
+
 /** The button in the shown section whose text is `text`. */
 function button(get: (id: string) => Element, text: string): Element {
   const find = (element: Element): Element | undefined =>
@@ -177,7 +183,8 @@ test('Ask agent links to Sharing, which lists the connections agents may fetch f
   assert.equal(dom.activeElement, button(get, 'Start sharing'), 'with focus on its first action');
   assert.notEqual(savedStates.at(-1)?.aiSection, 'sharing', 'a link is not a choice the tab remembers');
   const all = () => texts(get('aiSection'));
-  assert.ok(all().includes('Connections'));
+  const heading = () => headings(get('aiSection')).find((text) => text !== 'Agents');
+  assert.equal(heading(), 'Connections agents may fetch from');
   assert.ok(all().includes('Datadog · prod'));
   assert.ok(!all().includes('Postgres'), 'a database without a log table cannot be fetched from');
   press(get, 'Allowed');
@@ -186,7 +193,7 @@ test('Ask agent links to Sharing, which lists the connections agents may fetch f
   press(get, 'Allow');
   assert.deepEqual(sent(messages).at(-1), { type: 'connectionAgents', connectionId: 'dd', enabled: true });
   receive({ ...railSnapshot, connections: [unmapped] });
-  assert.ok(!all().includes('Connections'), 'nothing to allow');
+  assert.equal(heading(), undefined, 'nothing to allow');
   get('aiCalls').listeners.get('click')!();
   assert.equal(get('aiCallsView').dataset.section, 'calls', 'the tab opens on its own choice again');
 });
