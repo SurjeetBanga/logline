@@ -1945,13 +1945,23 @@
             "type": "boolean",
             "default": false,
             "order": 3,
-            "markdownDescription": "Read the session files Claude Code keeps under `~/.claude/projects`, to show today's tokens and how much of their input came from the prompt cache. Claude Code does not record its plan limits there. Nothing that is read leaves this machine."
+            "markdownDescription": "Read the session files Claude Code keeps under `~/.claude/projects`, and in each folder `CLAUDE_CONFIG_DIR` names (see `#logline.claudeConfigDirs#`), to show today's tokens and how much of their input came from the prompt cache. Claude Code does not record its plan limits there. Nothing that is read leaves this machine."
           },
           "logline.agentSessions.enabled": {
             "type": "boolean",
             "default": false,
             "order": 4,
             "markdownDescription": "Show the sessions of Claude Code, Codex, and GitHub Copilot (Chat and CLI) that worked in this workspace as logs, under an **Agents** source: each prompt, tool call (with its command, file, outcome, and duration), and reply is a line, beside your app's logs. Logline reads the transcripts the agents keep on this machine, from the last day; nothing that is read leaves it unless you share it with an agent."
+          },
+          "logline.claudeConfigDirs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "default": [],
+            "scope": "machine",
+            "order": 5,
+            "markdownDescription": "More folders where Claude Code keeps its sessions, as `CLAUDE_CONFIG_DIR` names them, such as `~/work/claude`. Logline already reads `~/.claude`, any `~/.claude-<name>` folder, and the folder `CLAUDE_CONFIG_DIR` names in VS Code's environment or in the Claude Code extension's `claudeCode.environmentVariables`. Workspace settings cannot change this."
           }
         }
       }

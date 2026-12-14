@@ -35,6 +35,8 @@ test('helpers: source, headline, exit code, project directory, and folder member
   assert.equal(within('/work/shop', '/work/shop'), true);
   assert.equal(within('/work/shop/api', '/work/shop/'), true);
   assert.equal(within('C:\\work\\shop\\api', 'C:\\work\\shop'), true);
+  assert.equal(within('C:\\work\\shop\\api', 'c:\\work\\shop', true), true);
+  assert.equal(within('/work/Shop', '/work/shop'), false);
   assert.equal(within('/work/shop2', '/work/shop'), false);
   assert.equal(within(undefined, '/work/shop'), false);
   assert.equal(embeddedCommand('exec_command({cmd:"npm test"})'), 'npm test');

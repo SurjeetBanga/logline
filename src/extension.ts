@@ -20,6 +20,7 @@ import { CaptureNotice } from './vscode/onboarding/capture-notice';
 import { CaptureOffer } from './vscode/onboarding/capture-offer';
 import { looksLikeDevServer } from './capture/dev-command';
 import { IntegrationNotice } from './vscode/onboarding/integration-notice';
+import { claudeConfigDirs, namedClaudeDirs } from './capture/claude-dirs';
 import { ClaudeUsageReader } from './capture/claude-usage-reader';
 import { copilotToday } from './core/agents/copilot-usage';
 import { CodexUsageReader } from './capture/codex-usage-reader';
@@ -270,11 +271,20 @@ function start(context: vscode.ExtensionContext): { provider: LogsProvider } {
     },
     grant: () => agentController.agentAccess.grant,
   }));
+  // Claude Code keeps an account apart in the folder CLAUDE_CONFIG_DIR names; its sessions and tokens are read from each.
+  const claudeDirs = () =>
+    claudeConfigDirs(
+      namedClaudeDirs({
+        extensionEnv: vscode.workspace.getConfiguration('claudeCode').get('environmentVariables'),
+        named: agentController.config.get<unknown>('claudeConfigDirs', []),
+      }),
+    );
+  agentController.agentSessions.claudeDirs = claudeDirs;
   const aiUsage = new AiUsageStatus({
     config: agentController.config,
     calls: () => agentController.aiCallRecords(),
     reader: new CodexUsageReader({ codexDir: process.env.CODEX_HOME || join(homedir(), '.codex') }),
-    claudeReader: new ClaudeUsageReader({ claudeDir: join(homedir(), '.claude') }),
+    claudeReader: new ClaudeUsageReader({ claudeDirs }),
     copilot: () =>
       agentController.agentSessions.enabled
         ? copilotToday(agentController.agentSessions.sessionStats(), Date.now())

@@ -68,10 +68,14 @@ test('the tally counts each reply once, per file, for today only', () => {
   tally.add(record('a', NOON), 'one.jsonl', NOON);
   tally.add(record('b', NOON, 5, 5, 0), 'two.jsonl', NOON);
   tally.add(record('old', YESTERDAY), 'one.jsonl', NOON);
+  // The same reply in a copy of the file, in another Claude Code folder.
+  tally.add(record('b', NOON, 5, 5, 0), 'copy/two.jsonl', NOON);
   const totals = tally.totals(NOON);
   assert.equal(totals.tokens, 15 + 100 + 20 + 10);
   assert.equal(totals.cachedShare, 100 / 120);
   tally.forget('two.jsonl');
+  assert.equal(tally.totals(NOON).tokens, 145);
+  tally.forget('copy/two.jsonl');
   assert.equal(tally.totals(NOON).tokens, 135);
   // A new day starts again.
   assert.deepEqual(tally.totals(TOMORROW), { tokens: 0, cachedShare: 0 });

@@ -593,9 +593,14 @@ export function claudeProjectDir(folder: string): string {
   return folder.replace(/[^a-zA-Z0-9]/g, '-');
 }
 
-/** Whether `cwd` is `folder` or inside it. */
-export function within(cwd: string | undefined, folder: string): boolean {
+/**
+ * Whether `cwd` is `folder` or inside it, ignoring case where the file system does: on Windows, VS Code names the
+ * drive `c:` where agents have `C:`.
+ */
+export function within(cwd: string | undefined, folder: string, ignoreCase = false): boolean {
   if (!cwd) return false;
-  const base = folder.replace(/[\\/]+$/, '');
-  return cwd === base || cwd.startsWith(`${base}/`) || cwd.startsWith(`${base}\\`);
+  const fold = (text: string) => (ignoreCase ? text.toLowerCase() : text);
+  const path = fold(cwd);
+  const base = fold(folder.replace(/[\\/]+$/, ''));
+  return path === base || path.startsWith(`${base}/`) || path.startsWith(`${base}\\`);
 }

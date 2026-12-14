@@ -1,5 +1,14 @@
 import assert from 'node:assert/strict';
-import { appendFileSync, mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import {
+  appendFileSync,
+  mkdirSync,
+  mkdtempSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  utimesSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -21,7 +30,7 @@ import { SessionRegistry } from './session-registry';
 const NOW = Date.now();
 const iso = (offsetSeconds: number) => new Date(NOW - 60_000 + offsetSeconds * 1000).toISOString();
 
-function setup(enabled: boolean, pollBytes?: number) {
+function setup(enabled: boolean, pollBytes?: number, ignoreCase = true) {
   const root = mkdtempSync(join(tmpdir(), 'logline-agents-'));
   const folder = join(root, 'shop');
   const claudeDir = join(root, 'claude');
@@ -36,20 +45,21 @@ function setup(enabled: boolean, pollBytes?: number) {
   const settings: Record<string, unknown> = { 'agentSessions.enabled': enabled };
   const config = { get: <T>(key: string, fallback: T) => (key in settings ? settings[key] : fallback) as T };
   const capture = new AgentSessionCapture(config, registry, new Ingestion(store, () => undefined), state, {
-    claudeDir,
     codexDir,
     copilotDir,
     now: () => clock.now,
+    ignoreCase,
     ...(pollBytes ? { pollBytes } : {}),
   });
   // Files are stamped with the real time, so the clock starts when the test does, not when the module loaded.
   const clock = { now: Date.now() };
   capture.folders = () => [folder];
   capture.chatSessions = () => chatDir;
+  capture.claudeDirs = async () => [claudeDir];
   const jsonl = (...entries: unknown[]) => entries.map((entry) => JSON.stringify(entry)).join('\n') + '\n';
-  const claudeFile = (name = 'x.jsonl', dir = claudeProjectDir(folder)) => {
-    mkdirSync(join(claudeDir, 'projects', dir), { recursive: true });
-    return join(claudeDir, 'projects', dir, name);
+  const claudeFile = (name = 'x.jsonl', dir = claudeProjectDir(folder), home = claudeDir) => {
+    mkdirSync(join(home, 'projects', dir), { recursive: true });
+    return join(home, 'projects', dir, name);
   };
   return {
     root,
@@ -161,6 +171,57 @@ test('a Claude Code session in the folder becomes a run with an event per step',
     assert.equal(t.store.all()[2].message, 'All fixed');
     assert.equal(run.command, 'Fix checkout 500');
     assert.equal(run.events, 3);
+  } finally {
+    t.cleanup();
+  }
+});
+
+test('sessions in every Claude Code folder are read, whatever case the folder is named in', async () => {
+  const t = setup(true);
+  try {
+    // On Windows, Claude Code names the drive `C:` where VS Code has `c:`.
+    writeFileSync(t.claudeFile(), t.jsonl(...claudeSession(t.folder.toUpperCase())));
+    // A second account, kept apart with CLAUDE_CONFIG_DIR.
+    const github = join(t.root, 'claude-github');
+    writeFileSync(
+      t.claudeFile('y.jsonl', claudeProjectDir(t.folder).toUpperCase(), github),
+      t.jsonl(...claudeSession(t.folder)),
+    );
+    t.capture.claudeDirs = async () => [join(t.root, 'claude'), github];
+    await t.capture.poll();
+    assert.equal(t.registry.records.size, 2);
+    assert.equal(t.store.all().length, 4);
+  } finally {
+    t.cleanup();
+  }
+});
+
+test('where folder names keep their case, a session in a folder named in another case is not read', async () => {
+  const t = setup(true, undefined, false);
+  try {
+    writeFileSync(
+      t.claudeFile('x.jsonl', claudeProjectDir(t.folder).toUpperCase()),
+      t.jsonl(...claudeSession(t.folder.toUpperCase())),
+    );
+    writeFileSync(t.claudeFile('y.jsonl'), t.jsonl(...claudeSession(t.folder.toUpperCase())));
+    await t.capture.poll();
+    assert.equal(t.store.all().length, 0);
+  } finally {
+    t.cleanup();
+  }
+});
+
+test('a folder opened through a link has the sessions of the folder it leads to', async () => {
+  const t = setup(true);
+  try {
+    const real = realpathSync.native(t.folder);
+    const link = join(t.root, 'linked-shop');
+    symlinkSync(real, link, 'dir');
+    t.capture.folders = () => [link];
+    writeFileSync(t.claudeFile('x.jsonl', claudeProjectDir(real)), t.jsonl(...claudeSession(real)));
+    await t.capture.poll();
+    assert.equal(t.registry.records.size, 1);
+    assert.equal(t.store.all().length, 2);
   } finally {
     t.cleanup();
   }

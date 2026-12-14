@@ -2,6 +2,13 @@
 
 All notable changes to Logline are documented in this file.
 
+## Unreleased
+
+### Fixes
+
+- Claude Code sessions and usage show when Claude Code keeps its files outside `~/.claude`. Logline read only `~/.claude`, so with `CLAUDE_CONFIG_DIR` set, for example one folder for each account, the **Agents** view, the Logs panel, and the status bar's AI usage showed no Claude Code at all. It now reads every folder it finds: `~/.claude`, any `~/.claude-<name>` beside it other than a backup copy, the folder `CLAUDE_CONFIG_DIR` names in VS Code's environment or in the Claude Code extension's `claudeCode.environmentVariables`, and any listed in the new `logline.claudeConfigDirs` setting.
+- Claude Code sessions show on Windows, and for a workspace opened through a link. A session was matched to the workspace folder letter for letter, so a drive VS Code names `c:` and Claude Code `C:`, or a folder whose link Claude Code had resolved, hid every session. Case is now ignored on Windows and macOS, whose file systems ignore it, and links are followed. Claude Code tokens found in two folders, such as a copied one, count once.
+
 ## 1.27.0 — 2026-12-14
 
 ### Changes

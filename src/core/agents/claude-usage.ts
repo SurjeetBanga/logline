@@ -74,8 +74,12 @@ export class ClaudeUsageTally {
     let input = 0;
     let output = 0;
     let cached = 0;
+    // A reply found in two files, such as a session in two linked or copied Claude Code folders, counts once.
+    const seen = new Set<string>();
     for (const replies of this.replies.values())
       for (const reply of replies.values()) {
+        if (seen.has(reply.id)) continue;
+        seen.add(reply.id);
         input += reply.input;
         output += reply.output;
         cached += reply.cached;

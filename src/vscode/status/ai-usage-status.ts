@@ -195,7 +195,7 @@ export class AiUsageStatus implements vscode.Disposable {
       {
         modal: true,
         detail:
-          'Logline reads the session files Claude Code keeps under ~/.claude/projects for the tokens of today. Claude Code does not record its plan limits there, so there is no percentage to show. Nothing is sent anywhere.',
+          'Logline reads the session files Claude Code keeps under ~/.claude/projects, and in each other folder it keeps an account in, for the tokens of today. Claude Code does not record its plan limits there, so there is no percentage to show. Nothing is sent anywhere.',
       },
       'Show Usage',
     );
