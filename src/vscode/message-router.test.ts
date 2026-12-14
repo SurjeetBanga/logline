@@ -531,10 +531,13 @@ test('what someone does in the panel is counted by name, and a welcome choice an
   await handleMessage(target, () => {}, { type: 'onboardingSeen', offer: 'tour' });
   await handleMessage(target, () => {}, { type: 'panelSize', width: 640 });
   await handleMessage(target, () => {}, { type: 'agentCall', id: 1, action: 'transcript' });
+  for (const action of ['show', 'changes', 'dismiss', 'again'])
+    await handleMessage(target, () => {}, { type: 'fixAction', id: 'f1', action });
+  await handleMessage(target, () => {}, { type: 'showSideBar' });
   assert.deepEqual(
     actions,
-    ['inspect_event', 'copy_event', 'agent_transcript'],
-    'typing in the search box is not an action',
+    ['inspect_event', 'copy_event', 'agent_transcript', 'fix_show', 'fix_review', 'fix_dismiss', 'tour_side_bar'],
+    'typing in the search box is not an action, and Send back counts as handing the error over again',
   );
   assert.deepEqual(recorded, [
     ['welcome', { choice: 'capture' }],

@@ -50,6 +50,7 @@ function setup(
   const runs: OverviewRequest[] = [];
   const posted: unknown[] = [];
   let visibility = 0;
+  let filtered = 0;
   let received: ((message: unknown) => void) | undefined;
   let changed: (() => void) | undefined;
   let disposed: (() => void) | undefined;
@@ -86,6 +87,7 @@ function setup(
     () => visibility++,
     options.state,
     () => NOW,
+    () => filtered++,
   );
   const resolve = () => panel.resolveWebviewView(view as unknown as vscode.WebviewView);
   return {
@@ -96,6 +98,7 @@ function setup(
     disposals,
     resolve,
     visibility: () => visibility,
+    filtered: () => filtered,
     receive: (message: unknown) => received!(message),
     changed: () => changed!(),
     disposed: () => disposed!(),
@@ -194,6 +197,7 @@ test('a filter message is kept for the workspace, described, and not echoed', as
   const filter: AgentFilter = { hiddenAgents: ['Codex'], activeOnly: false, sort: 'tokens' };
   await Promise.resolve();
   assert.deepEqual(state.get(AGENT_FILTER_KEY), filter);
+  assert.equal(page.filtered(), 1, 'a change of chips or sort is counted');
   assert.equal(page.view.description, '1 of 2 sessions · 1.5k · not sharing');
   assert.equal(page.posted.length, 1);
   page.panel.update(ai());
