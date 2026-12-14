@@ -105,6 +105,21 @@ test('a first run welcomes in the empty table, offers the tour once logs arrive,
   receive(logs(20, { startTour: true }));
   flushFrames();
   assert.equal(dom.body.children.at(-1)!.children.at(-1)!.children[1].textContent, 'Your sources');
+
+  // The last card leads to the side bar, which the tour cannot point at from inside the panel.
+  const again = dom.body.children.at(-1)!;
+  const last = () => again.children.at(-1)!;
+  for (let step = 0; step < 8; step++) last().querySelectorAll('.tour-primary')[0].listeners.get('click')!();
+  assert.match(last().children[1].textContent, /Run starts your app.*Needs attention.*Agents/);
+  const open = last()
+    .querySelectorAll('.tour-secondary')
+    .find((item) => item.textContent === 'Open side bar')!;
+  open.listeners.get('click')!();
+  assert.equal(again.children.length, 0, 'it ends the tour');
+  assert.deepEqual(
+    messages.slice(-2).map((message) => JSON.parse(JSON.stringify(message))),
+    [{ type: 'tourEnded', finished: true }, { type: 'showSideBar' }],
+  );
 });
 
 test('the welcome and the tour offer last in a panel rebuilt in their window, and in no later window', () => {

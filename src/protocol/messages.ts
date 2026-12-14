@@ -105,6 +105,8 @@ export type ViewRequest =
   | { type: 'installUpdate' }
   | { type: 'panelSize'; width: number }
   | { type: 'showStatus' }
+  /** Open the Logline side bar on its Run view. */
+  | { type: 'showSideBar' }
   /** A divider at the current time, or taking one away. */
   | { type: 'addMarker' }
   | { type: 'removeMarker'; id: number }
@@ -617,6 +619,7 @@ export function parseViewRequest(value: unknown): ViewRequest | undefined {
     case 'stopSharing':
     case 'addMarker':
     case 'showStatus':
+    case 'showSideBar':
     case 'showAbout':
     case 'installUpdate':
       return { type: msg.type };

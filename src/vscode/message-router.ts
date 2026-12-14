@@ -326,6 +326,9 @@ async function route(services: MessageServices, send: (message: HostMessage) => 
     case 'showStatus':
       await services.showStatus();
       return;
+    case 'showSideBar':
+      await vscode.commands.executeCommand('logline.run.focus');
+      return;
     case 'showAbout':
       await vscode.commands.executeCommand('logline.about');
       return;
