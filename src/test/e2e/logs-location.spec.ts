@@ -45,16 +45,30 @@ test('Open Logs in New Tab shows the Logs in an editor tab', async ({ vscode }) 
   await expect(window.getByRole('tab', { name: /^Logs/ })).toHaveCount(1);
 });
 
+/**
+ * Sees the Logs view in a part of the workbench after a command moves it there. Moving the view drops its webview and
+ * makes another. A check already waiting inside the old frame ends with "Target page, context or browser has been
+ * closed" when VS Code removes it, and while both frames are there the selector matches two, so the whole check starts
+ * again until the new frame answers.
+ */
+async function seeViewIn(window: Page, part: string, welcome = false) {
+  const view = `${LOGLINE}[src*="purpose=webviewView"]`;
+  await expect(async () => {
+    const logs = pageOf(window, view);
+    if (welcome)
+      await expect(logs.getByRole('heading', { name: 'Welcome to Logline' })).toBeVisible({ timeout: 5_000 });
+    await expect(logs.getByRole('region', { name: 'Log events' })).toBeVisible({ timeout: 5_000 });
+    expect(await partOf(window, view)).toBe(part);
+  }).toPass({ timeout: 30_000 });
+}
+
 test('Open Logs in Side Bar puts the Logs view in the secondary side bar, and Open Logs in Panel brings it back', async ({
   vscode,
 }) => {
   const { window } = vscode;
   await vscode.runCommand('Logline: Open Logs in Side Bar');
-  const view = `${LOGLINE}[src*="purpose=webviewView"]`;
-  await seeLogs(pageOf(window, view));
-  expect(await partOf(window, view)).toBe('auxiliarybar');
+  await seeViewIn(window, 'auxiliarybar', true);
 
   await vscode.runCommand('Logline: Open Logs in Panel');
-  await expect(pageOf(window, view).getByRole('region', { name: 'Log events' })).toBeVisible({ timeout: 30_000 });
-  await expect.poll(() => partOf(window, view)).toBe('panel');
+  await seeViewIn(window, 'panel');
 });
