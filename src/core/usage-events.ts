@@ -385,8 +385,9 @@ export const USAGE_EVENTS: Record<string, Record<string, Rule>> = {
   milestone: { name: oneOf(...MILESTONES), after: DURATION },
   command: { id: { kind: 'enum', values: (vocabulary) => vocabulary.commands } },
   capture_started: { kind: oneOf(...CAPTURE_KINDS), auto: BOOL, by_default: BOOL },
-  /** A run started from the Overview's Run section: what it came from, whether it ran before, and on an empty window. */
+  /** Something done in a side bar view, or with the AI usage item: once a session for each kind. */
   overview_action: { action: oneOf(...OVERVIEW_ACTIONS) },
+  /** A run started from the Overview's Run section: what it came from, whether it ran before, and on an empty window. */
   run_from_overview: { origin: oneOf(...RUNNABLE_ORIGINS, 'command'), again: BOOL, first: BOOL },
   debug_session: { debugger: oneOf(...DEBUGGERS) },
   exception_snapshot: { debugger: oneOf(...DEBUGGERS), frames: COUNT, locals: COUNT },
