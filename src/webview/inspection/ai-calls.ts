@@ -2,11 +2,11 @@ import type { GenAiCall, GenAiCallDetail, GenAiMessage, GenAiPart, GenAiSummary 
 import { roleTitle } from '../../core/otel/gen-ai';
 import type { Snapshot } from '../../protocol/messages';
 import type { Elements } from '../dom';
-import { create, cell } from '../dom';
+import { cell, create, infoCard, setStatus } from '../dom';
 import type { EventScope } from '../event-scope';
 import type { TabRailItem } from '../tab-rail';
 import type { WebviewApi } from '../types';
-import { action, infoCard } from './ai-sections';
+import { action } from './ai-sections';
 import { formatDuration } from './trace';
 
 const REFRESH_MS = 5000;
@@ -99,7 +99,7 @@ export function createAiCalls(
   }
 
   function show() {
-    elements.aiCallsStatus.textContent = 'Loading…';
+    setStatus(elements.aiCallsStatus, 'Loading…');
     actions.revealList();
     load();
   }
@@ -276,9 +276,11 @@ export function createAiCalls(
     if (empty) {
       const { running, endpoint } = actions.receiver();
       // The status is announced, so it says there is nothing yet, and why, as the card does.
-      elements.aiCallsStatus.textContent = running
-        ? 'No LLM calls yet'
-        : 'No LLM calls yet · the OpenTelemetry receiver is stopped';
+      setStatus(
+        elements.aiCallsStatus,
+        running ? 'No LLM calls yet' : 'No LLM calls yet · the OpenTelemetry receiver is stopped',
+        true,
+      );
       const start = action('otlp', 'Receive OpenTelemetry', 'Start the OpenTelemetry receiver', '', true);
       elements.aiCallsTiles.replaceChildren(
         infoCard(
@@ -306,13 +308,15 @@ export function createAiCalls(
   /** The calls the rail and the filter leave, and the status that counts them. */
   function renderRows(list: GenAiSummary) {
     const rows = shown(list.calls);
-    elements.aiCallsStatus.textContent =
+    setStatus(
+      elements.aiCallsStatus,
       `${whole.format(list.total)} AI ${list.total === 1 ? 'call' : 'calls'}` +
-      (list.errors ? ` · ${whole.format(list.errors)} failed` : '') +
-      (list.total > list.calls.length ? ` · newest ${whole.format(list.calls.length)} listed` : '') +
-      (rows.length < list.calls.length ? ` · ${whole.format(rows.length)} match` : '') +
-      (model !== undefined ? ` · ${model} only` : '') +
-      ' · Choose one to read its conversation';
+        (list.errors ? ` · ${whole.format(list.errors)} failed` : '') +
+        (list.total > list.calls.length ? ` · newest ${whole.format(list.calls.length)} listed` : '') +
+        (rows.length < list.calls.length ? ` · ${whole.format(rows.length)} match` : '') +
+        (model !== undefined ? ` · ${model} only` : '') +
+        ' · Choose one to read its conversation',
+    );
     elements.aiCallRows.replaceChildren(...rows.map(callRow));
   }
 

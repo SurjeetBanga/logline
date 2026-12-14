@@ -29,7 +29,7 @@ export const snapshot = {
   })),
   servers: [{ id: 'api', label: 'API', status: 'running', activeSessions: 1, configured: true, canStop: true }],
   sessions: [{ id: 'run', serverId: 'api', server: 'API', command: 'npm start', status: 'running', startedAt: 1 }],
-  connections: [{ id: 'app', label: 'App DB', type: 'postgres' }],
+  connections: [{ id: 'app', label: 'App DB', type: 'postgres', watching: [] }],
 };
 
 const operationStat = (name: string, count: number, errors: number, p50: number, p95: number, share: number) => ({

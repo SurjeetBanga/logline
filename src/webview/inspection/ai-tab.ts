@@ -1,7 +1,7 @@
 import type { AgentSessionsMessage } from '../../protocol/agent-messages';
 import type { HostMessage, Snapshot } from '../../protocol/messages';
 import type { Elements } from '../dom';
-import { create } from '../dom';
+import { create, setStatus } from '../dom';
 import type { EventScope } from '../event-scope';
 import type { createInspector } from '../inspector';
 import { agentElements, agentRows } from '../share-panel';
@@ -177,7 +177,8 @@ export function createAiTab(
     const next = JSON.stringify([name, basis(name, now)]);
     if (next === signature) return;
     signature = next;
-    elements.aiCallsStatus.textContent = emptyStatus(name) ?? SECTIONS[name][2];
+    const empty = emptyStatus(name);
+    setStatus(elements.aiCallsStatus, empty ?? SECTIONS[name][2], empty !== undefined);
     const focused = (document.activeElement as HTMLElement | null)?.dataset?.key;
     elements.aiSection.replaceChildren(...content(name, now));
     if (focused)

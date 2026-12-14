@@ -1,7 +1,7 @@
 import type { CompareRequest, CompareSample, CompareView, Snapshot } from '../../protocol/messages';
 import type { SignatureStatus } from '../../core/errors/signature-compare';
 import type { Elements } from '../dom';
-import { create, cell } from '../dom';
+import { cardButton, cell, create, infoCard, setStatus } from '../dom';
 import type { EventScope } from '../event-scope';
 import type { TabRailItem } from '../tab-rail';
 import { withoutFraction } from '../time';
@@ -83,15 +83,14 @@ export function createCompare(
     refresh = undefined;
     const message = request();
     if (!message) {
-      elements.compareStatus.textContent = !baselines.length
-        ? 'Fetch a run from a connection, or import a production log, to compare with.'
-        : 'Run your app or tests locally, then choose them as Local to compare.';
+      showEmpty(!baselines.length);
       elements.compareHead.replaceChildren();
       elements.compareRows.replaceChildren();
       elements.compareDetail.hidden = true;
       return;
     }
-    elements.compareStatus.textContent = 'Comparing…';
+    elements.compareEmpty.hidden = true;
+    setStatus(elements.compareStatus, 'Comparing…');
     api.postMessage({ type: 'compare', ...message });
   }
 
@@ -161,8 +160,42 @@ export function createCompare(
     refresh = undefined;
   }
 
+  /**
+   * Nothing to compare yet: a card says what is missing, production logs or a local run, and starts getting it. It is
+   * drawn again only when what is missing changes.
+   */
+  function showEmpty(noBaseline: boolean): void {
+    const title = noBaseline ? 'Nothing to compare with yet' : 'No local run to compare';
+    setStatus(elements.compareStatus, title, true);
+    elements.compareEmpty.hidden = false;
+    if (elements.compareEmpty.dataset.title === title) return;
+    elements.compareEmpty.dataset.title = title;
+    elements.compareEmpty.replaceChildren(
+      noBaseline
+        ? infoCard(title, 'Fetch a run from a connection, or import a production log, to compare with.', [
+            emptyAction('Import logs…', 'Import a production log file', { type: 'import' }, true),
+            emptyAction('Add a connection', 'Connect a log service', { type: 'addConnection', category: 'logs' }),
+          ])
+        : infoCard(title, 'Run your app or tests locally, then choose them as Local to compare.', [
+            emptyAction('Run a command…', 'Run a command with its logs captured', { type: 'run' }, true),
+          ]),
+    );
+  }
+
+  /** A card's button that asks the host for something. */
+  function emptyAction(
+    text: string,
+    title: string,
+    request: Parameters<WebviewApi['postMessage']>[0],
+    primary = false,
+  ) {
+    const button = cardButton(text, title, primary);
+    scope.click(button, () => api.postMessage(request));
+    return button;
+  }
+
   function receive(message: { view?: CompareView; error?: string }) {
-    if (message.error) elements.compareStatus.textContent = `Could not compare: ${message.error}`;
+    if (message.error) setStatus(elements.compareStatus, `Could not compare: ${message.error}`);
     else if (message.view) render(message.view);
   }
 

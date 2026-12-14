@@ -352,7 +352,7 @@ function summary(trace: TraceView, by?: 'requestId'): string {
   if (!trace.spans.length && !trace.logs.length) {
     return by
       ? 'No retained logs have this request id.'
-      : 'No spans or retained logs have this trace id. Start the OpenTelemetry receiver from the status icon, or Add logs in the Sources rail, to collect spans from instrumented apps.';
+      : 'No spans or retained logs have this trace id. Choose Receive OpenTelemetry in Add logs, or turn the receiver on from the status icon, to collect spans from instrumented apps.';
   }
   if (!trace.spans.length) {
     return `${trace.logs.length} retained log${trace.logs.length === 1 ? '' : 's'} with this ${what} id over ${formatDuration(trace.durationMs)}.${by ? '' : ' No spans were received for it.'}${trace.logsLimited ? ` Newest ${trace.logs.length} logs shown.` : ''}`;

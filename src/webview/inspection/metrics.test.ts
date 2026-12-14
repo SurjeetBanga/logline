@@ -142,6 +142,21 @@ test('the Metrics tab appears once metrics arrive and lists series with their la
   assert.equal(get('metrics').hidden, true, 'and goes once another tab is shown');
 });
 
+test('an empty Metrics tab says so in a card, offering the receiver while it is stopped', () => {
+  const { get, receive, messages } = viewer();
+  get('showMetrics').listeners.get('click')!();
+  receive({ type: 'metrics', metrics: [] });
+  assert.equal(get('metricsStatus').textContent, 'No metrics yet');
+  assert.match(get('metricsStatus').className, /announced/, 'the card says it; the line is for screen readers');
+  assert.equal(get('metricsFilter').hidden, true, 'nothing to filter');
+  const card = get('metricsEmpty').children[0];
+  assert.equal(card.children[0].children[0].textContent, 'No metrics yet');
+  const start = card.children[1].children[0];
+  assert.equal(start.textContent, 'Receive OpenTelemetry');
+  get('metricsEmpty').listeners.get('click')!({ target: start });
+  assert.deepEqual(JSON.parse(JSON.stringify(messages.at(-1))), { type: 'toggleOtlp', enabled: true });
+});
+
 test('disposing the viewer stops a pending Metrics refresh', () => {
   const { get, app, receive, timers } = viewer();
   receive({ ...railSnapshot, generation: 2, metrics: { series: 1, revision: 1 } });

@@ -3,7 +3,7 @@ import { ageText, plural, shortCount } from '../../core/counts';
 import { fixLine, fixPhase } from '../../core/agents/fix-text';
 import type { OverviewAgentSession, OverviewFix } from '../../protocol/overview';
 import type { Snapshot } from '../../protocol/messages';
-import { cell, create } from '../dom';
+import { cardButton, cell, create, infoCard } from '../dom';
 
 // What the AI tab's Fixes, Sharing, and Agent sessions show, built from the snapshot and the sessions the host
 // sends. Each button names its action in `data-action`, which the tab handles in one place.
@@ -25,38 +25,11 @@ const clock = (ms: number) => new Date(ms).toLocaleTimeString([], { hour: '2-dig
 
 /** A button that names its action, and the fix or agent it acts on, for the tab's one click handler. */
 export function action(name: string, text: string, title: string, value = '', primary = false): HTMLButtonElement {
-  const button = create('button', primary ? 'share-toggle primary' : 'share-toggle', text);
+  const button = cardButton(text, title, primary);
   button.dataset.action = name;
   button.dataset.key = `${name}:${value}`;
   if (value) button.dataset.value = value;
-  button.title = title;
   return button;
-}
-
-/**
- * A card with a title, a line under it, and its actions: what a section says when it has nothing to list, and what
- * Sharing shares. A pill before the title gives its state, coloured by `phase`.
- */
-export function infoCard(
-  title: string,
-  meta: string,
-  buttons: HTMLElement[] = [],
-  pill?: { text: string; phase: string },
-): HTMLElement {
-  const card = create('div', 'ai-card ai-info-card');
-  if (pill) {
-    card.dataset.phase = pill.phase;
-    card.append(create('span', 'ai-pill', pill.text));
-  }
-  const text = create('div', 'ai-card-text');
-  text.append(create('div', 'ai-card-heading', title), create('div', 'ai-card-meta', meta));
-  card.append(text);
-  if (buttons.length) {
-    const actions = create('span', 'ai-actions');
-    actions.append(...buttons);
-    card.append(actions);
-  }
-  return card;
 }
 
 /** When a fix started, or when it settled, with what it is doing or what the run after it showed. */
@@ -76,13 +49,13 @@ export function fixCards(fixes: OverviewFix[]): HTMLElement[] {
       ),
     ];
   return fixes.map((fix) => {
-    const card = create('div', 'ai-card');
+    const card = create('div', 'card');
     card.dataset.phase = fix.phase;
-    const text = create('div', 'ai-card-text');
-    const message = create('div', 'ai-card-title', fix.message);
+    const text = create('div', 'card-text');
+    const message = create('div', 'card-title', fix.message);
     message.title = [fix.message, fix.location].filter(Boolean).join('\n');
-    text.append(message, create('div', 'ai-card-meta', fixMeta(fix)));
-    const actions = create('span', 'ai-actions');
+    text.append(message, create('div', 'card-meta', fixMeta(fix)));
+    const actions = create('span', 'card-actions');
     actions.append(
       action('show', 'Show error', 'Show the error in the logs', fix.id),
       ...(fix.phase === 'failing'

@@ -725,7 +725,7 @@ test('the Issues chip shows a count, opens the Issues view with its tab, and the
   assert.equal(get('issuesChip').hidden, true);
   assert.equal(get('statusIssuesRow').hidden, true, 'no row when log doctor is off');
   assert.equal(app.views.active(), 'doctor', 'the open view stays, and says log doctor is off');
-  assert.match(get('doctorList').children[0].textContent, /^Log doctor is off\./);
+  assert.equal(get('doctorList').children[0].children[0].children[0].textContent, 'Log doctor is off');
   get('logsTab').listeners.get('click')!();
   assert.equal(get('doctor').hidden, true);
 });
@@ -749,8 +749,17 @@ test('More actions › Show opens Metrics, Issues, and Compare before they have 
     messages.some((message) => message.type === 'metrics'),
     'Metrics loads its list',
   );
-  assert.match(get('doctorList').children[0].textContent, /^Log doctor is off\./);
-  assert.match(get('compareStatus').textContent, /^Fetch a run from a connection/);
+  // Each says so in a card, which starts what it needs.
+  const heading = (card: { children: { children: { textContent: string }[] }[] }) =>
+    card.children[0].children[0].textContent;
+  assert.equal(heading(get('doctorList').children[0]), 'Log doctor is off');
+  const openSetting = get('doctorList').children[0].children[1].children[0];
+  openSetting.listeners.get('click')!();
+  assert.deepEqual(JSON.parse(JSON.stringify(messages.at(-1))), { type: 'config', setting: 'logline.logDoctor' });
+  assert.equal(heading(get('compareEmpty').children[0]), 'Nothing to compare with yet');
+  assert.equal(get('compareStatus').textContent, 'Nothing to compare with yet');
+  get('compareEmpty').children[0].children[1].children[0].listeners.get('click')!();
+  assert.deepEqual(JSON.parse(JSON.stringify(messages.at(-1))), { type: 'import' });
   get('logsTab').listeners.get('click')!();
   receive(quietSnapshot);
   assert.deepEqual(

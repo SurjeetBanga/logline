@@ -3191,6 +3191,26 @@ button:disabled {
 .view-header .view-status {
   margin: 0;
 }
+/* A header left with only that hidden status takes no room above the card. */
+.view-header:has(> .view-status.announced):not(:has(input:not([hidden]), button:not([hidden]), select)) {
+  padding: 0;
+}
+/* A view's status kept for screen readers while a card under it says the same thing. */
+.view-status.announced {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+/* The card a view shows in place of what it lists while it has nothing yet. */
+.view-empty {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 8px 0;
+}
 /* Paging, Live, and columns only apply to the table. */
 body:not([data-view='logs']) .pagination,
 body:not([data-view='logs']) #follow,
@@ -4067,35 +4087,35 @@ td[data-column]:focus-visible {
   display: none;
 }
 .ai-section,
-.ai-card-text {
+.card-text {
   display: flex;
   flex-direction: column;
   gap: 8px;
 }
-.ai-card,
-.ai-actions {
+.card,
+.card-actions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 6px 10px;
 }
-.ai-card {
+.card {
   padding: 8px 10px;
   border: 1px solid var(--line);
   border-radius: 4px;
 }
-.ai-card-text {
+.card-text {
   flex: 1 1 240px;
   gap: 2px;
   min-width: 0;
 }
-.ai-card-title {
+.card-title {
   overflow: hidden;
   font-family: var(--mono);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.ai-card-meta,
+.card-meta,
 .ai-line,
 .ai-sources {
   margin: 0;
@@ -4974,10 +4994,10 @@ td[data-column]:focus-visible {
 .ai-pill {
   margin: 0;
 }
-:is(.fix-banner, .ai-card)[data-phase='failing'] :is(.fix-phase, .ai-pill) {
+:is(.fix-banner, .card)[data-phase='failing'] :is(.fix-phase, .ai-pill) {
   color: var(--error-text);
 }
-:is(.fix-banner, .ai-card)[data-phase='fixed'] :is(.fix-phase, .ai-pill) {
+:is(.fix-banner, .card)[data-phase='fixed'] :is(.fix-phase, .ai-pill) {
   color: var(--ok-text);
 }
 .fix-dismiss,
@@ -5126,17 +5146,17 @@ td[data-column]:focus-visible {
   color: var(--link);
 }
 /* Sharing in the AI tab: a card that says what is shared and from where, then the agents and connections as lists. */
-.ai-card-heading {
+.card-heading {
   font-weight: 600;
 }
 /* A card in place of an empty list says what will show there, and how to start. */
-.ai-info-card {
+.info-card {
   padding: 10px 12px;
 }
-.ai-tiles > .ai-info-card {
+.ai-tiles > .info-card {
   flex: 1 1 100%;
 }
-.ai-card > .ai-pill {
+.card > .ai-pill {
   flex: none;
   min-width: 92px;
   text-align: center;
@@ -5145,10 +5165,10 @@ td[data-column]:focus-visible {
 .ai-sessions-table .ai-failed {
   color: var(--error-text);
 }
-.ai-card[data-phase='sharing'] .ai-pill {
+.card[data-phase='sharing'] .ai-pill {
   color: var(--ok-text);
 }
-.ai-card[data-phase='off'] .ai-pill {
+.card[data-phase='off'] .ai-pill {
   color: var(--desc);
 }
 .ai-share-sources {

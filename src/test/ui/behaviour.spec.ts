@@ -243,7 +243,8 @@ test.describe('menus', () => {
     }
     await page.keyboard.press('Enter');
     await expect(compare).toHaveAttribute('aria-selected', 'true');
-    await expect(page.locator('#compareStatus')).toHaveText(/^Fetch a run from a connection/);
+    await expect(page.locator('#compareEmpty')).toContainText('Fetch a run from a connection');
+    await expect(page.getByRole('button', { name: 'Import logs…' })).toBeVisible();
     await page.getByRole('tab', { name: 'Logs' }).click();
 
     const search = page.getByRole('combobox', { name: 'Add a filter' });

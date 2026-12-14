@@ -7,7 +7,7 @@ import type { TabRailItem } from '../tab-rail';
 import type { WebviewApi } from '../types';
 import { serviceColor } from './service-color';
 import { formatDuration } from './trace';
-import { create } from '../dom';
+import { cardButton, create, infoCard, setStatus } from '../dom';
 
 const REFRESH_MS = 5000;
 const MEASURE_LABELS: Record<MetricSeriesView['measure'], string> = {
@@ -118,6 +118,8 @@ export function createMetricList(
     rail?(title: string, items: TabRailItem[]): void;
     /** Choose a connection in the metric query bar. */
     queryConnection?(id: string): void;
+    /** Whether the OpenTelemetry receiver runs, which an empty list offers to start. */
+    receiver?(): { running: boolean };
   },
 ) {
   let metrics: MetricSeriesView[] = [];
@@ -150,7 +152,8 @@ export function createMetricList(
   }
 
   function show() {
-    elements.metricsStatus.textContent = 'Loading…';
+    setStatus(elements.metricsStatus, 'Loading…');
+    elements.metricsEmpty.hidden = true;
     elements.metricsCards.replaceChildren();
     actions.reveal();
     load();
@@ -164,6 +167,10 @@ export function createMetricList(
 
   scope.track(hide);
   scope.listen(elements.metricsFilter, 'input', render);
+  // The empty list's card has one button, the receiver's.
+  scope.click(elements.metricsEmpty, (event) => {
+    if ((event.target as HTMLElement).closest?.('button')) api.postMessage({ type: 'toggleOtlp', enabled: true });
+  });
 
   function receive(list: MetricSeriesView[]) {
     pending = false;
@@ -171,8 +178,10 @@ export function createMetricList(
     if (actions.visible()) render();
   }
 
-  /** The snapshot's metric counts: shows the tab and keeps the shown list current. */
-  /** Shows the tab once metrics arrive or while the receiver runs, so the view can be found before any do. */
+  /**
+   * The snapshot's metric counts: shows the tab once metrics arrive or while they can, so it can be found before any
+   * do, and keeps the shown list current. An empty list is drawn again, as the receiver may have started.
+   */
   function update(summary: { series: number; revision: number } | undefined, receiverRunning = false) {
     // Opened from More actions › Show, the tab stays while it is shown, to say how metrics arrive.
     elements.metrics.hidden = !summary && !receiverRunning && !actions.visible();
@@ -182,6 +191,7 @@ export function createMetricList(
     const changed = summary?.revision !== revision;
     revision = summary?.revision;
     if (changed && actions.visible()) refreshSoon();
+    else if (actions.visible() && !metrics.length && !pending) render();
   }
 
   /** Where metrics come from, for the rail: every service, and the connections that can be queried. */
@@ -296,17 +306,33 @@ export function createMetricList(
         `${series.name} ${series.service} ${series.attributes.map(([key, value]) => `${key}=${value}`).join(' ')}`.toLowerCase();
       return terms.every((term) => text.includes(term));
     });
-    if (!metrics.length) {
-      elements.metricsStatus.textContent =
-        'No metrics yet. Apps started while the OpenTelemetry receiver runs send metrics every 5 seconds.';
+    const empty = !metrics.length;
+    elements.metricsEmpty.hidden = !empty;
+    elements.metricsFilter.hidden = empty;
+    if (empty) {
+      const running = actions.receiver?.().running ?? false;
+      setStatus(elements.metricsStatus, 'No metrics yet', true);
+      elements.metricsEmpty.replaceChildren(
+        infoCard(
+          'No metrics yet',
+          running
+            ? 'Apps started while the OpenTelemetry receiver runs send their metrics every 5 seconds.'
+            : 'Start the OpenTelemetry receiver, then run an app instrumented with OpenTelemetry: it sends its metrics every 5 seconds.',
+          running
+            ? []
+            : [cardButton('Receive OpenTelemetry', 'Receive metrics from instrumented apps on this machine', true)],
+        ),
+      );
       elements.metricsCards.replaceChildren();
       renderDetail(undefined);
       return;
     }
     const services = new Set(metrics.map((series) => series.service)).size;
-    elements.metricsStatus.textContent =
+    setStatus(
+      elements.metricsStatus,
       `${metrics.length.toLocaleString()} series from ${services.toLocaleString()} ${services === 1 ? 'service' : 'services'}` +
-      (shown.length < metrics.length ? ` · ${shown.length.toLocaleString()} match` : '');
+        (shown.length < metrics.length ? ` · ${shown.length.toLocaleString()} match` : ''),
+    );
     elements.metricsCards.replaceChildren(...shown.map(card));
     renderDetail(metrics.find((series) => series.key === selected));
   }
