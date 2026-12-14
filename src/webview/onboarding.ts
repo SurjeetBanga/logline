@@ -40,6 +40,7 @@ export function createOnboarding(
       for (const popover of popovers) popover.close();
     },
     ended: (finished) => post({ type: 'tourEnded', finished }),
+    showSideBar: () => post({ type: 'showSideBar' }),
   });
   // The host says so for each panel it builds in the window that first welcomed, and in no later one, so a stage
   // saved with the panel's state does not welcome again in a later window.

@@ -78,6 +78,8 @@ export function createTour(
     prepare(): void;
     /** The tour ended, finished or skipped. */
     ended(finished: boolean): void;
+    /** Open the Logline side bar, which the tour cannot point at from inside the panel. */
+    showSideBar(): void;
   },
   steps: TourStep[] = TOUR_STEPS,
 ) {
@@ -117,11 +119,15 @@ export function createTour(
     title.textContent = 'You’re set';
     const text = create('p');
     text.textContent =
-      'Run your app in a terminal, and its logs show up here; Capture in the status bar turns capture on and off. See the tour again from More actions → Take the tour.';
+      'The Logline side bar sits beside your code: Run starts your app with its logs captured here, Needs attention lists what is failing and the fixes handed to an agent, and Agents shows their tokens and sessions. See the tour again from More actions → Take the tour.';
     const row = create('div', 'tour-actions');
     const done = button('Done', 'tour-primary', () => close(true));
     row.append(
       button('Replay', 'tour-secondary', () => start()),
+      button('Open side bar', 'tour-secondary', () => {
+        close(true);
+        actions.showSideBar();
+      }),
       done,
     );
     card.append(title, text, row);
