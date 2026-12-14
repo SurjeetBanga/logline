@@ -42,6 +42,23 @@
             <circle cx="80" cy="64" r="5.2" />
           </svg>
         </nav>
+        <!-- The Logline side bar: Run and Needs attention are the editor's own trees, which the scene fills with the
+             rows the extension builds; Agents is the extension's page. -->
+        <aside id="side" class="side" hidden>
+          <div class="side-title">LOGLINE</div>
+          <section class="view">
+            <h3 class="view-head"><i class="chevron"></i>RUN</h3>
+            <ul id="runTree" class="tree"></ul>
+          </section>
+          <section class="view">
+            <h3 class="view-head"><i class="chevron"></i>NEEDS ATTENTION</h3>
+            <ul id="attentionTree" class="tree"></ul>
+          </section>
+          <section class="view grow">
+            <h3 class="view-head"><i class="chevron"></i>AGENTS</h3>
+            <iframe id="agents" class="agents" title="Agents"></iframe>
+          </section>
+        </aside>
         <main class="main">
           <div class="tabs"><span class="tab">pay.ts</span></div>
           <div id="editor" class="editor">
@@ -74,11 +91,18 @@
       </footer>
     </div>
     <script>
-      // The scene sets what varies: the title and how much of the editor shows above the panel.
+      // The scene sets what varies: the title, how much of the editor shows above the panel, and the side bar.
       const query = new URLSearchParams(location.search);
       if (query.has('title')) document.getElementById('title').textContent = query.get('title');
       if (query.has('editor')) document.documentElement.style.setProperty('--editor', query.get('editor') + 'px');
       if (query.has('scroll')) document.documentElement.style.setProperty('--scroll', query.get('scroll') + 'px');
+      // The Logline side bar, its icon active in the activity bar.
+      if (query.has('side')) {
+        document.getElementById('side').hidden = false;
+        document.getElementById('agents').src = '/agents-page.html';
+        document.getElementById('explorerIcon').classList.remove('on');
+        document.getElementById('loglineIcon').classList.add('on');
+      }
     </script>
   </body>
 </html>
