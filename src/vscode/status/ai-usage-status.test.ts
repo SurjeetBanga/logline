@@ -59,6 +59,7 @@ function setup(
     polls: 0,
     fail: false,
     copilot: undefined as { tokens: number } | undefined,
+    chosen: 0,
   };
   const status = new AiUsageStatus({
     config: {
@@ -75,6 +76,7 @@ function setup(
     },
     ...(claude ? { claudeReader: { poll: async () => claude } } : {}),
     copilot: () => state.copilot,
+    chosen: () => state.chosen++,
     now: () => NOW,
   });
   item = fake.statusBar.items.at(-1)! as typeof item;
@@ -145,10 +147,11 @@ test('Codex is not read until that is turned on; until then the item shows the m
   status.dispose();
 });
 
-test('a click opens the Agents view', async () => {
-  const { status, run } = setup({ tokens: 65_000, limits: [limit(38)] });
+test('a click opens the Agents view, and is counted', async () => {
+  const { status, run, state } = setup({ tokens: 65_000, limits: [limit(38)] });
   await run('logline.showAiUsage');
   assert.deepEqual(ui.executed, ['logline.agents.focus']);
+  assert.equal(state.chosen, 1);
   assert.equal(registered.has('logline.setAiUsageDetail'), false);
   status.dispose();
 });

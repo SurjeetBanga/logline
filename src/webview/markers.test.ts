@@ -76,6 +76,11 @@ test('Add marker and the m key ask the host for one; m with a modifier does not'
   press({ key: 'm', ctrlKey: true });
   press({ key: 'x' });
   assert.equal(added(), 2);
+  assert.deepEqual(
+    messages.filter((message) => message.type === 'panelAction').map((message) => message.action),
+    ['marker_add', 'marker_add'],
+    'each is counted',
+  );
 });
 
 test('right-clicking a marker offers Remove marker, which asks the host, and Show logs after this, which filters', () => {
@@ -95,6 +100,7 @@ test('right-clicking a marker offers Remove marker, which asks the host, and Sho
   get('markerAfter').listeners.get('click')!();
   assert.equal(get('markerMenu').hidden, true);
   assert.equal(get('search').value, `level:error timestamp:[${new Date(250).toISOString()} TO *]`);
+  assert.ok(messages.some((message) => message.type === 'panelAction' && message.action === 'marker_logs_after'));
   open();
   get('markerRemove').listeners.get('click')!();
   assert.deepEqual(

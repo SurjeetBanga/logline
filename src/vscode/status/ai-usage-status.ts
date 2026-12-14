@@ -32,6 +32,8 @@ export interface AiUsageSources {
   copilot?: () => CopilotToday | undefined;
   /** Show the agent sessions captured in the Logs panel. */
   showAgentSessions?: () => void;
+  /** The item was chosen, for usage counts. */
+  chosen?: () => void;
   now?: () => number;
 }
 
@@ -61,7 +63,10 @@ export class AiUsageStatus implements vscode.Disposable {
     }
     const register = (id: string, handler: (...args: any[]) => unknown) =>
       this.disposables.push(vscode.commands.registerCommand(id, handler));
-    register('logline.showAiUsage', () => vscode.commands.executeCommand(`${AGENTS_VIEW}.focus`));
+    register('logline.showAiUsage', () => {
+      sources.chosen?.();
+      return vscode.commands.executeCommand(`${AGENTS_VIEW}.focus`);
+    });
     register('logline.enableCodexUsage', () => this.enableCodex());
     register('logline.enableClaudeUsage', () => this.enableClaude());
     register('logline.showAgentSessions', (agents?: unknown) =>
