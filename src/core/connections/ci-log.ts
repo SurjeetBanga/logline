@@ -5,6 +5,8 @@
 // of their own, with the test's name and, when the output gives it, the file
 // and line.
 
+import { stripAnsi } from '../log-event';
+
 /** Where a job's log came from, kept on each of its events. */
 export interface CiJob {
   /** The run's number, as GitHub shows a workflow run and GitLab a pipeline: `#4812`. */
@@ -53,8 +55,6 @@ export interface TestFailure {
   index: number;
 }
 
-// eslint-disable-next-line no-control-regex
-const ANSI = /\x1b\[[0-9;?]*[ -/]*[@-~]/g;
 const STAMP = /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z) ?/;
 /** What GitLab writes after a line's time: the stream's number, O or E for output or error, and + for a continued line. */
 const GITLAB_STREAM = /^[0-9a-f]{2}[OE]\+? ?/;
@@ -62,10 +62,6 @@ const GITLAB_STREAM = /^[0-9a-f]{2}[OE]\+? ?/;
 const SECTION = /^section_(start|end):(\d+):([^\s\r[]+)(?:\[[^\]]*\])?\r?/;
 const MAX_LINE = 4000;
 const MAX_TEST = 300;
-
-export function stripAnsi(text: string): string {
-  return text.replace(ANSI, '');
-}
 
 /** One line of a job log: its time and its text without colours. */
 export function splitStamp(line: string, format: CiJob['format'] = 'github'): { time?: string; text: string } {

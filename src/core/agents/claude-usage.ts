@@ -20,12 +20,20 @@ export interface ClaudeUsageRecord {
 
 const count = (value: unknown): number => (typeof value === 'number' && Number.isFinite(value) ? value : 0);
 
+/** What a line of a Claude Code session file may hold, each value still to be checked. */
+interface ClaudeLine {
+  type?: unknown;
+  requestId?: unknown;
+  timestamp?: unknown;
+  message?: { id?: unknown; usage?: Record<string, unknown> | null };
+}
+
 /** The usage on an `assistant` line of a Claude Code session file. */
 export function readClaudeUsageLine(line: string): ClaudeUsageRecord | undefined {
   if (!line.includes('"usage"') || !line.includes('"assistant"')) return undefined;
-  let entry: any;
+  let entry: ClaudeLine | null;
   try {
-    entry = JSON.parse(line);
+    entry = JSON.parse(line) as ClaudeLine | null;
   } catch {
     return undefined;
   }

@@ -13,18 +13,29 @@ const HOLD_AFTER_MOVE_MS = 2000;
  */
 export function createLive(
   elements: Elements,
-  scrollViewport: HTMLElement,
   state: ViewerState,
   scope: EventScope,
-  table: ReturnType<typeof createTable>,
-  numberFormat: Intl.NumberFormat,
-  request: (force?: boolean) => void,
-  requestInteraction: () => void,
-  saveState: () => void,
-  /** What the empty table says for a connection, if it says something of its own. */
-  connectionBar: { emptyText(): string | undefined },
-  /** Each snapshot's count of retained logs, once its rows are on screen rather than held. */
-  shown: (total: number) => void,
+  {
+    scrollViewport,
+    table,
+    numberFormat,
+    request,
+    requestInteraction,
+    saveState,
+    connectionBar,
+    shown,
+  }: {
+    scrollViewport: HTMLElement;
+    table: ReturnType<typeof createTable>;
+    numberFormat: Intl.NumberFormat;
+    request: (force?: boolean) => void;
+    requestInteraction: () => void;
+    saveState: () => void;
+    /** What the empty table says for a connection, if it says something of its own. */
+    connectionBar: { emptyText(): string | undefined };
+    /** Each snapshot's count of retained logs, once its rows are on screen rather than held. */
+    shown: (total: number) => void;
+  },
 ) {
   let pointerOverRows = false;
   let heldEvents: RowEvent[] | undefined;
