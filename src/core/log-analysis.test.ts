@@ -53,6 +53,24 @@ test('an error logged with and without its stack is one group', () => {
   assert.equal(groups[0].location, '/srv/db.js:12');
 });
 
+test('an error group names its source only when every one of its events came from it', () => {
+  const stack = 'Error: Database connection refused\n    at connect (/srv/db.js:12:3)';
+  const error = (message: string, serverId: string, extra: Partial<LogEvent> = {}) =>
+    event(message, { level: 'error', serverId, ...extra });
+  // The first five came from worker: the source is read from all of them, not the five kept as samples.
+  const mixed = [...Array.from({ length: 5 }, () => error('queue full', 'worker')), error('queue full', 'api')];
+  assert.equal(groupErrors(mixed)[0].serverId, undefined);
+  assert.equal(groupErrors([error('queue full', 'api'), error('queue full', 'api')])[0].serverId, 'api');
+  // A plain occurrence joining the stack's group brings its source along.
+  const joined = groupErrors([
+    error('Database connection refused', 'api', { raw: stack, fields: { stack } }),
+    error('Database connection refused', 'worker'),
+  ]);
+  assert.equal(joined.length, 1);
+  assert.equal(joined[0].serverId, undefined);
+  assert.equal(groupErrors([event('boom', { level: 'error' })])[0].serverId, undefined, 'no source, none named');
+});
+
 test('a few far-away timestamps do not stretch the time charts, and the real edges stay in', () => {
   nextId = 0;
   const events = Array.from({ length: 1000 }, (_, i) => event('steady', { at: i }));

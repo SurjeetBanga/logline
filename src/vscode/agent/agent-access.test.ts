@@ -117,6 +117,31 @@ test('agent grants are scoped to selected runs and exclude later runs', () => {
   );
 });
 
+test('runs added to a share of chosen runs keep its id, and a share of everything reads every run', () => {
+  const store = new LogStore();
+  store.add({ id: 1, serverId: 'api', sessionId: 'run-a', level: 'error', message: 'first' });
+  store.add({ id: 2, serverId: 'api', sessionId: 'run-b', level: 'error', message: 'later' });
+  store.add({ id: 3, serverId: 'api', level: 'info', message: 'outside any run' });
+  const access = new AgentLogAccess(store, new SessionRegistry(), () => 3);
+  assert.equal(access.sharesRun('api', 'run-a'), false, 'nothing shared');
+  const share = access.share(['api'], undefined, ['run-a']);
+  assert.equal(access.sharesRun('api', 'run-b'), false);
+  access.addRuns([
+    { sourceId: 'api', sessionId: 'run-b' },
+    { sourceId: 'api', sessionId: '*' },
+  ]);
+  assert.equal(access.sharesRun('api', 'run-b'), true);
+  assert.equal(access.status().shareId, share.shareId, 'an agent reading the share goes on reading it');
+  assert.deepEqual(
+    access.search({ shareId: share.shareId!, limit: 10 }).events.map((event) => event.id),
+    [3, 2, 1],
+  );
+  access.shareAll();
+  assert.equal(access.sharesRun('api', '*'), true);
+  access.revoke();
+  assert.equal(access.sharesRun('api', 'run-a'), false);
+});
+
 test('agent search stays bounded for large retained stores and returns a cursor', () => {
   const store = new LogStore(200_000, 200 * 1024 * 1024);
   for (let id = 1; id <= 150_000; id++)

@@ -79,6 +79,20 @@ test('logs that share a request id are one request, counted once under the opera
   assert.equal(second.traceId, undefined);
 });
 
+test('every request listed can be opened: ids that could not name one are left out', () => {
+  const index = indexOf(
+    log('GET /a', { requestId: 'req#42 a' }),
+    log('GET /b', { requestId: 'x'.repeat(257), method: 'GET', path: '/b' }),
+    log('GET /c', { traceId: 'Root=1-abc', requestId: 'req_c', method: 'GET', path: '/c' }),
+  );
+  const requests = index.list().requests.map(({ traceId, requestId }) => [traceId, requestId]);
+  assert.deepEqual(requests, [
+    [undefined, 'req_c'],
+    [undefined, undefined],
+    [undefined, 'req#42 a'],
+  ]);
+});
+
 test('a trace id groups logs ahead of a request id, and spans fill in the trace', () => {
   const index = indexOf(
     log('GET /cart', { traceId: 'ABC', requestId: 'r1' }),

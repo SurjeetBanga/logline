@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { extractExceptions } from '../../core/errors/exceptions';
 import { formatDetails } from '../../core/format-details';
+import { boundEvent, fitInspect, INSPECT_BUDGET_BYTES } from './agent-bounds';
 import { analyzeEvents, groupErrors, patternText } from '../../core/log-analysis';
 import { withChangedScope } from '../../core/query/changed-query';
 import { createRedactor, type RedactionOptions, type Redactor } from '../../core/redaction';
@@ -19,8 +20,6 @@ import {
   type GenAiToolRun,
 } from '../../core/otel/gen-ai';
 
-// Leaves room under the 64 KiB tool result limit (agent-tools.ts) for the envelope.
-const INSPECT_BUDGET_BYTES = 56 * 1024;
 // Concurrent wait_for_logs calls, for example from Copilot and Claude Code.
 const MAX_WAITS = 4;
 // AI call content is long; an agent gets the start of each part, and asks for one trace to see more calls.
@@ -353,6 +352,19 @@ export class AgentLogAccess {
     this.revision++;
     this.activeWaits.clear();
   }
+  /** Whether agents may read a run's events, `*` for those its source logged outside any run. */
+  sharesRun(sourceId: string, sessionId: string): boolean {
+    this.refreshAllRuns();
+    return Boolean(this.shareId && this.shared.get(sourceId)?.has(sessionId));
+  }
+
+  /** Add runs to a share of chosen runs, keeping its id so an agent reading it goes on reading it. */
+  addRuns(runs: readonly { sourceId: string; sessionId: string }[]): void {
+    if (!this.shareId || this.shareAllRuns) return;
+    for (const { sourceId, sessionId } of runs) this.addRun(sourceId, sessionId);
+    this.revision++;
+  }
+
   isSharedSource(id: string | undefined): boolean {
     this.refreshAllRuns();
     return Boolean(id && this.shared.has(id));
@@ -699,7 +711,7 @@ export class AgentLogAccess {
       !this.shared.get(event.serverId!)!.has(event.sessionId ?? '*')
     )
       throw new AgentAccessError('EVENT_UNAVAILABLE', 'That event is not available in the shared runs.');
-    const safe = this.boundEvent(this.redactor.event(event));
+    const safe = boundEvent(this.redactor.event(event));
     const details = (safe.isJson && safe.raw ? formatDetails(safe.raw, 2) : (safe.raw ?? safe.message ?? '')).slice(
       0,
       16 * 1024,
@@ -709,12 +721,12 @@ export class AgentLogAccess {
     const count = Math.min(25, Math.max(0, context));
     const contextEvents =
       anchorIndex < 0 ? [] : contextResult.events.slice(Math.max(0, anchorIndex - count), anchorIndex + count + 1);
-    const result = this.fitInspect(
+    const result = fitInspect(
       {
         event: safe,
         details: this.redactor.text(details),
         exceptions: extractExceptions(safe),
-        context: contextEvents.map((item) => this.boundEvent(this.redactor.event(item))),
+        context: contextEvents.map((item) => boundEvent(this.redactor.event(item))),
       },
       contextEvents.findIndex((item) => item.id === id),
     );
@@ -724,7 +736,7 @@ export class AgentLogAccess {
     // budget; otherwise the agent can inspect the crash's id itself.
     const crash = this.store.attachedCrash(id);
     if (!crash) return result;
-    const safeCrash = this.boundEvent(this.redactor.event(crash));
+    const safeCrash = boundEvent(this.redactor.event(crash));
     // A short summary always fits beside a result that is within the budget.
     const summary = { id: safeCrash.id, message: (safeCrash.message ?? '').slice(0, 1024) };
     const full = { ...result, crash: { ...summary, exceptions: extractExceptions(safeCrash) } };
@@ -1017,65 +1029,6 @@ export class AgentLogAccess {
     return Buffer.from(JSON.stringify({ id: this.shareId, revision: this.revision, before, lastId, key })).toString(
       'base64url',
     );
-  }
-  /**
-   * Keep an inspect result within the tool budget. Wide structured events
-   * repeat every field in each neighbour, so the neighbours shrink first: to
-   * their summary, then to the nearest ones. Only then does the event itself
-   * lose its fields, which its details text still shows.
-   */
-  private fitInspect<
-    T extends {
-      event: LogEvent;
-      details: string;
-      exceptions: ReturnType<typeof extractExceptions>;
-      context: LogEvent[];
-    },
-  >(result: T, anchor: number): T & { limited?: boolean } {
-    const fits = (value: object) => Buffer.byteLength(JSON.stringify(value), 'utf8') <= INSPECT_BUDGET_BYTES;
-    if (fits(result)) return result;
-    const summary = ({
-      id,
-      timestamp,
-      timestampMs,
-      level,
-      message,
-      stream,
-      truncated,
-      attachedTo,
-    }: LogEvent): LogEvent => ({
-      id,
-      timestamp,
-      timestampMs,
-      level,
-      message: message && message.length > 1024 ? message.slice(0, 1024) : message,
-      stream,
-      truncated: truncated || (message?.length ?? 0) > 1024 || undefined,
-      ...(attachedTo !== undefined ? { attachedTo } : {}),
-    });
-    let limited: T & { limited: boolean } = { ...result, context: result.context.map(summary), limited: true };
-    for (let side = Math.max(anchor, result.context.length - anchor - 1); !fits(limited) && side > 0;) {
-      side = Math.floor(side / 2);
-      limited = {
-        ...limited,
-        context: result.context.slice(Math.max(0, anchor - side), anchor + side + 1).map(summary),
-      };
-    }
-    if (!fits(limited)) limited = { ...limited, event: { ...limited.event, fields: undefined, truncated: true } };
-    if (!fits(limited)) limited = { ...limited, exceptions: [] };
-    return limited;
-  }
-  private boundEvent(event: LogEvent): LogEvent {
-    const bound = { ...event };
-    if (bound.raw && bound.raw.length > 16 * 1024) {
-      bound.raw = bound.raw.slice(0, 16 * 1024);
-      bound.truncated = true;
-    }
-    if (bound.message && bound.message.length > 8 * 1024) {
-      bound.message = bound.message.slice(0, 8 * 1024);
-      bound.truncated = true;
-    }
-    return bound;
   }
   private decodeCursor(cursor: string | undefined, key: string): DecodedCursor {
     if (!cursor) return {};

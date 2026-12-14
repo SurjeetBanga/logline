@@ -65,11 +65,16 @@ test('the workflows hand the search to an agent, sharing the chosen scope first'
     items[0].title,
     'Group the errors in view and find the likeliest cause. Shares what is chosen under Sharing first.',
   );
-  get('search').value = ' level:error ';
+  receive({ ...snapshot, applyQuery: 'level:error', agentSharing: { active: false, revision: 1, sources: [] } });
+  get('search').value = 'service:api';
   items[0].listeners.get('click')!();
-  assert.deepEqual(plain(messages.at(-1)), { type: 'askAgent', workflow: 'triage', query: 'level:error' });
+  assert.deepEqual(
+    plain(messages.at(-1)),
+    { type: 'askAgent', workflow: 'triage', query: 'level:error' },
+    'the applied search, not what is typed but not entered',
+  );
   get('shareScopeRuns').listeners.get('change')!();
-  get('search').value = '';
+  receive({ ...snapshot, applyQuery: '', agentSharing: { active: false, revision: 1, sources: [] } });
   items[1].listeners.get('click')!();
   assert.deepEqual(plain(messages.at(-1)), { type: 'askAgent', workflow: 'verify', chooseRuns: true });
 

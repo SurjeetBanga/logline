@@ -21,7 +21,6 @@ type ShareElements = Pick<
   | 'shareSettings'
   | 'shareAsk'
   | 'fixBanner'
-  | 'search'
 >;
 
 // The workflows Ask agent offers: what each does, by its MCP prompt name.
@@ -132,6 +131,8 @@ export function createSharePanel(
   ) => { open(): void; close(restore?: boolean): void },
   /** Opens the AI tab on Sharing, with the agents and the connections they may fetch from. */
   openSharing: () => void = () => {},
+  /** The search the panel applies, which a workflow hands the agent; not what is typed but not yet entered. */
+  appliedQuery: () => string = () => '',
 ) {
   // Shorter than `api.postMessage` at each of this module's many requests, once minified.
   const post: WebviewApi['postMessage'] = (request) => api.postMessage(request);
@@ -162,7 +163,7 @@ export function createSharePanel(
     post({
       type: 'askAgent',
       workflow,
-      ...(elements.search.value.trim() ? { query: elements.search.value.trim() } : {}),
+      ...(appliedQuery() ? { query: appliedQuery() } : {}),
       ...(!sharing && !scopeAll ? { chooseRuns: true } : {}),
       ...(copy ? { copy } : {}),
     });

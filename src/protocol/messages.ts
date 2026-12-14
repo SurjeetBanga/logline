@@ -17,7 +17,7 @@ import type { SavedSearch } from '../storage/saved-searches';
 import type { AgentShareStatus } from '../core/agents/agent-types';
 import type { MetricSeriesView } from '../core/otel/metrics';
 import type { SpanDetail, TraceView } from '../core/otel/traces';
-import type { RequestList } from '../core/request-list';
+import { isRequestId, isTraceId, type RequestList } from '../core/request-list';
 import type { ReceiverStatus } from '../capture/otlp-receiver';
 import type { RemoteRunInfo } from '../capture/remote-source';
 import { RANGE_CHOICES, type ConnectionType } from '../core/connections/connections';
@@ -573,10 +573,10 @@ export function parseViewRequest(value: unknown): ViewRequest | undefined {
     case 'metrics':
       return { type: msg.type };
     case 'trace': {
+      // Any id the Requests tab lists: a log may spell a request id as it likes, which the host searches for quoted.
       const traceId = string('traceId');
       const by = msg.by === 'requestId' ? ('requestId' as const) : undefined;
-      const valid = by ? /^[\w.:@/+=-]{1,128}$/ : /^[A-Za-z0-9_-]{1,128}$/;
-      return traceId && valid.test(traceId) ? { type: msg.type, traceId, ...(by ? { by } : {}) } : undefined;
+      return (by ? isRequestId : isTraceId)(traceId) ? { type: msg.type, traceId, ...(by ? { by } : {}) } : undefined;
     }
     case 'aiCalls':
       return { type: msg.type };

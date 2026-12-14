@@ -275,7 +275,8 @@ export function createTable(
   /** Place the markers among the rows. A view sorted by a column has no time order to place them in. */
   function placeItems() {
     const newest = state.page === 0 && (state.following || state.before === undefined || state.before >= state.newest);
-    items = placeMarkers(virtualEvents, state.selectedSort ? [] : markers, liveAtTop(), newest);
+    const oldest = state.page >= state.pages - 1;
+    items = placeMarkers(virtualEvents, state.selectedSort ? [] : markers, liveAtTop(), newest, oldest);
   }
   /** The host's markers changed, or came again: draw them if they differ from the ones drawn. */
   function setMarkers(next: readonly Marker[] = []) {

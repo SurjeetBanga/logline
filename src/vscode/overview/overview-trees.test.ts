@@ -276,6 +276,32 @@ test('changes redraw at most once a second, and only the views whose rows change
   assert.equal(run.provider.getChildren().length, 1);
 });
 
+test('a change only a tooltip shows reaches the tooltip without a redraw', (t) => {
+  let errors = 1;
+  const { overview, state, clock, redraws, run } = setup({
+    view: (view) => ({
+      ...view,
+      run: {
+        ...view.run,
+        runs: [{ id: 'dev', label: 'npm run dev', state: 'running', startedAt: 0, errors }],
+      },
+    }),
+  });
+  t.after(() => {
+    overview.dispose();
+    mock.timers.reset();
+  });
+  const shown = run.provider.getChildren()[0];
+  const before = redraws.run;
+  errors = 3;
+  state.listener!();
+  clock.now += OVERVIEW_REFRESH_MS;
+  mock.timers.tick(OVERVIEW_REFRESH_MS);
+  assert.equal(redraws.run, before, 'the row looks the same');
+  const item = run.provider.resolveTreeItem(run.provider.getTreeItem(shown), shown);
+  assert.match(String((item.tooltip as { value: string }).value), /3 errors/);
+});
+
 test('the views poll while on screen, and read nothing while all are hidden', (t) => {
   const { overview, state, run, attention } = setup();
   t.after(() => {

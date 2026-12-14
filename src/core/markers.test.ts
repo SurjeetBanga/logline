@@ -21,9 +21,11 @@ test('newest first puts the marker above the rows before it', () => {
   assert.deepEqual(shape(placeMarkers(rows, [marker(1, 150), marker(2, 160)], true, true)), [3, 2, 'm2', 'm1', 1]);
 });
 
-test('a marker older than every row is left out, and one newer only on the newest page', () => {
+test('a marker older than every row shows only on the oldest page, and one newer only on the newest', () => {
   const rows = [row(1, 100), row(2, 200)];
   assert.deepEqual(shape(placeMarkers(rows, [marker(1, 50)], false, true)), [1, 2]);
+  assert.deepEqual(shape(placeMarkers(rows, [marker(1, 50)], false, true, true)), ['m1', 1, 2], 'added before any log');
+  assert.deepEqual(shape(placeMarkers([...rows].reverse(), [marker(1, 50)], true, true, true)), [2, 1, 'm1']);
   assert.deepEqual(shape(placeMarkers(rows, [marker(1, 500)], false, true)), [1, 2, 'm1']);
   assert.deepEqual(shape(placeMarkers(rows, [marker(1, 500)], false, false)), [1, 2]);
 });

@@ -83,8 +83,26 @@ interface Unit {
   services: string[];
 }
 
-const traceIdOf = textReader('traceId');
-const requestIdOf = textReader('requestId');
+/** Whether a log's request id can name a request: text up to 256 characters without control characters. */
+export function isRequestId(value: string | undefined): value is string {
+  return value !== undefined && /^[^\p{Cc}]{1,256}$/u.test(value);
+}
+
+/** Whether a trace id can name a trace: letters, digits, `_` and `-`, as OpenTelemetry and most tracers write it. */
+export function isTraceId(value: string | undefined): value is string {
+  return value !== undefined && /^[A-Za-z0-9_-]{1,128}$/.test(value);
+}
+
+/** Reads a field, leaving out a value that cannot name a request, so every request listed can be opened. */
+const reader = (field: string, valid: (value: string | undefined) => value is string) => {
+  const read = textReader(field);
+  return (event: LogEvent) => {
+    const value = read(event);
+    return valid(value) ? value : undefined;
+  };
+};
+const traceIdOf = reader('traceId', isTraceId);
+const requestIdOf = reader('requestId', isRequestId);
 
 /** The request a span's name gives, such as `GET /orders/{id}`, for a trace whose logs name none. */
 function spanOperation(name: string): string | undefined {

@@ -2,8 +2,6 @@ import type { ClaudeUsage } from './claude-usage';
 import type { CopilotToday } from './copilot-usage';
 import { summarizeGenAiCalls, type GenAiCall } from '../otel/gen-ai';
 
-/** How much the status bar says: Codex's fullest limit, with its name, or with today's tokens too. */
-
 /** One fact read from a Codex session file. Times are epoch milliseconds. */
 export type CodexRecord =
   | { kind: 'tokens'; at: number; tokens: number }
@@ -157,17 +155,18 @@ const callsText = (calls: number) => `${shortCount(calls)} call${calls === 1 ? '
 const NO_CLAUDE: ClaudeUsage = { tokens: 0, cachedShare: 0 };
 
 /**
- * The status bar text: the Logline mark, then a pie and percentage for Codex's
- * fullest limit, and Claude Code's tokens, which have no limit to show. With
- * nothing to say it is the mark alone, which still opens the Logs panel.
+ * The status bar item's text: today's tokens across the agents, Codex, Claude Code, and Copilot, as the hover lists
+ * them, then Codex's fullest plan limit when one is recorded, such as `64.2M tok  ◔ Codex 38%`. With neither, the
+ * app's own LLM calls; with nothing, the icon alone.
  */
-/**
- * The status bar item's text: today's tokens across the agents, then Codex's fullest plan limit when one is recorded,
- * such as `64.2M tok  ◔ Codex 38%`. With neither, the app's own LLM calls; with nothing, the icon alone.
- */
-export function aiUsageText(usage: CodexUsage, app: AppUsage, claude: ClaudeUsage = NO_CLAUDE): string {
+export function aiUsageText(
+  usage: CodexUsage,
+  app: AppUsage,
+  claude: ClaudeUsage = NO_CLAUDE,
+  copilot?: CopilotToday,
+): string {
   const limit = fullest(usage.limits);
-  const tokens = usage.tokens + claude.tokens;
+  const tokens = usage.tokens + claude.tokens + (copilot?.tokens ?? 0);
   const parts: string[] = [];
   if (tokens > 0) parts.push(`${shortCount(tokens)} tok`);
   if (limit) parts.push(`${pieIcon(limit.usedPercent)} Codex ${percentText(limit.usedPercent)}`);
@@ -223,11 +222,6 @@ function colored(text: string, percent: number): string {
   return severity ? `<span style="color:var(--vscode-${COLORS[severity]});">${text}</span>` : text;
 }
 
-/**
- * The hover, as Markdown for a trusted tooltip that renders theme icons and
- * HTML: a row for Codex and for the app, the three levels of detail as links,
- * and Codex usage to turn on while it is off.
- */
 /** The item's hover: today's tokens of each agent, Codex's limits, the app's calls, and offers to read more. */
 export function aiUsageTooltip(usage: CodexUsage, app: AppUsage, options: AiUsageTooltipOptions): string {
   const { now } = options;

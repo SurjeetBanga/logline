@@ -37,21 +37,28 @@ function harness(options: Options = {}) {
   let warningAnswer: string | undefined;
   fake.messages.answer = (notice) => (notice.severity === 'warning' ? warningAnswer : undefined);
   fake.prompts.pick = (items: { label: string }[]) => items.find((item) => item.label === options.pick) ?? items[0];
-  let shared = options.shared ?? true;
-  let sharedSources = [options.sharedSource ?? 'api'];
+  // The runs shared, by source: the source given has one run, `run-1` for api.
+  const source = options.sharedSource ?? 'api';
+  let shared = new Map<string, Set<string>>(
+    options.shared === false ? [] : [[source, new Set([source === 'api' ? 'run-1' : `${source}-run`])]],
+  );
+  const added: { sourceId: string; sessionId: string }[][] = [];
   const store = new LogStore(1000, 10 * 1024 * 1024);
   const runs: SessionSummary[] = [];
   for (const module of ['./investigate', './agent-setup', './agent-session'])
     delete require.cache[require.resolve(module)];
   const { Investigator } = withVscode(fake.vscode, () => require('./investigate') as typeof import('./investigate'));
   const status = (): AgentShareStatus =>
-    shared
+    shared.size
       ? {
           active: true,
           shareId: 'share-1',
           revision: 1,
           scope: 'selected',
-          sources: sharedSources.map((id) => ({ id, runs: [{ id: id === 'api' ? 'run-1' : `${id}-run` }] })) as never,
+          sources: [...shared].map(([id, runs]) => ({
+            id,
+            runs: [...runs].filter((run) => run !== '*').map((run) => ({ id: run })),
+          })) as never,
           connections: options.connections,
         }
       : { active: false, revision: 0, sources: [], connections: options.connections };
@@ -63,8 +70,14 @@ function harness(options: Options = {}) {
     shareStatus: status,
     share: async (ids, anchor, sessionIds) => {
       shares.push([ids, anchor, sessionIds]);
-      shared = true;
-      sharedSources = ids;
+      const runs = anchor === undefined ? (sessionIds ?? ['run-1']) : [store.find(anchor)?.sessionId ?? '*'];
+      shared = new Map(ids.length ? ids.map((id) => [id, new Set(runs)]) : [['api', new Set(runs)]]);
+    },
+    sharesRun: (sourceId, sessionId) => shared.get(sourceId)?.has(sessionId) === true,
+    addRuns: (runs) => {
+      added.push([...runs]);
+      for (const { sourceId, sessionId } of runs)
+        shared.set(sourceId, (shared.get(sourceId) ?? new Set()).add(sessionId));
     },
     openChat: async (prompt) => {
       chats.push(prompt);
@@ -95,6 +108,8 @@ function harness(options: Options = {}) {
     terminals,
     chats,
     shares,
+    /** The runs added to a share of selected runs, by call. */
+    added,
     queries,
     /** The labels offered in each quick pick. */
     get picks() {
@@ -290,7 +305,8 @@ test('an error from a source not shared yet is added to what is shared, so the a
   const h = harness({ sharedSource: 'web' });
   h.error(3, 'run-1');
   await h.investigator.investigate({ ...boom, eventId: 3 }, 'copy');
-  assert.deepEqual(h.shares, [[['web', 'api'], undefined, ['web-run', 'run-1']]]);
+  assert.deepEqual(h.shares, [], 'the share stays the one agents read');
+  assert.deepEqual(h.added, [[{ sourceId: 'api', sessionId: 'run-1' }]]);
   assert.match(h.clipboard(), /Start with event id 3/);
 });
 
@@ -371,4 +387,20 @@ test('picked rows share their runs and go to the agent with their event ids', as
   assert.match(h.chats[0], /^Look at these 2 log events with the Logline tools: event ids 1, 2 \(`Error: boom`\)\./);
   assert.equal(await h.investigator.sendEvents([99]), undefined, 'rows no longer retained');
   assert.match(h.messages.at(-1)!, /no longer in the retained logs/);
+});
+
+test('picked rows from a run not shared yet, of a source that is, add that run to the share', async () => {
+  const h = harness({ copilot: true, pick: 'GitHub Copilot' });
+  h.error(1, 'run-2');
+  h.store.add({ id: 2, level: 'info', message: 'plain', serverId: 'api' });
+  assert.equal(await h.investigator.sendEvents([1, 2]), 'copilot');
+  assert.deepEqual(h.shares, []);
+  assert.deepEqual(h.added, [
+    [
+      { sourceId: 'api', sessionId: 'run-2' },
+      { sourceId: 'api', sessionId: '*' },
+    ],
+  ]);
+  await h.investigator.sendEvents([1, 2]);
+  assert.equal(h.added.length, 1, 'shared already, so nothing is added');
 });
