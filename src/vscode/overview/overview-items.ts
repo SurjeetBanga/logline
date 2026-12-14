@@ -7,6 +7,7 @@ import type {
   OverviewView,
 } from '../../protocol/overview';
 import { fixLine } from '../../core/agents/fix-text';
+import { ageText, plural, shortCount } from '../../core/counts';
 
 // The rows of the three Logline views in the side bar, built from the overview's view without the editor's API, so
 // they can be tested as data. Each row is one line: an icon, a label, a short description, and actions that show
@@ -59,30 +60,6 @@ const GREEN = 'testing.iconPassed';
 const RED = 'errorForeground';
 const YELLOW = 'problemsWarningIcon.foreground';
 
-const MINUTE = 60_000;
-const HOUR = 60 * MINUTE;
-const DAY = 24 * HOUR;
-
-/** 950, 1.2k, 256k, 1.3M. */
-export function shortCount(value: number): string {
-  const unit = (divisor: number, suffix: string) => {
-    const scaled = value / divisor;
-    return `${scaled < 10 ? Math.round(scaled * 10) / 10 : Math.round(scaled)}${suffix}`;
-  };
-  if (value < 1000) return String(value);
-  if (value < 1_000_000) return unit(1000, 'k');
-  return unit(1_000_000, 'M');
-}
-
-/** How long ago, coarsely: now, 4m, 2h, 3d. */
-export function ageText(at: number, now: number): string {
-  const elapsed = Math.max(0, now - at);
-  if (elapsed < MINUTE) return 'now';
-  if (elapsed < HOUR) return `${Math.floor(elapsed / MINUTE)}m`;
-  if (elapsed < DAY) return `${Math.floor(elapsed / HOUR)}h`;
-  return `${Math.floor(elapsed / DAY)}d`;
-}
-
 /** How long a run lasted or has run: 12s, 4m, 2h. */
 export function durationText(ms: number): string {
   const seconds = Math.max(0, Math.round(ms / 1000));
@@ -95,9 +72,6 @@ export function durationText(ms: number): string {
 export function urlText(url: string): string {
   return url.replace(/^https?:\/\//, '').replace(/\/$/, '');
 }
-
-const plural = (count: number, one: string, many = `${one}s`) =>
-  `${count.toLocaleString()} ${count === 1 ? one : many}`;
 
 /** Text for Markdown, with the characters Markdown would read escaped. */
 export function md(text: string): string {

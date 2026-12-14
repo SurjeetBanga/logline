@@ -1,5 +1,6 @@
 // Logline: Show Status. Each part of Logline that can be off, waiting, or
 // broken, with what it is doing and the one step that fixes or starts it.
+import { plural } from './counts';
 
 export interface StatusInput {
   receiver: {
@@ -61,7 +62,6 @@ const setting = (label: string, id: string): StatusAction => ({
   command: 'workbench.action.openSettings',
   args: [id],
 });
-const plural = (count: number, word: string) => `${count.toLocaleString()} ${word}${count === 1 ? '' : 's'}`;
 const mb = (bytes: number) => `${(bytes / 1024 / 1024).toFixed(bytes < 10 * 1024 * 1024 ? 1 : 0)} MB`;
 
 export function statusItems(input: StatusInput): StatusItem[] {

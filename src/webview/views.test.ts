@@ -84,7 +84,7 @@ test('the views are one per tab: a trace or a conversation is not a view of its 
   assert.equal(dom.body.dataset.subview, undefined);
 });
 
-test("a search from the editor can open Analyze on its result, as the Overview's Show all of its errors does", () => {
+test('a search from the editor can open Analyze on its result, as Needs attention does for its errors', () => {
   const { app, receive, messages, flushFrames, get } = viewer();
   const snapshot = (extra: Record<string, unknown>) =>
     receive({

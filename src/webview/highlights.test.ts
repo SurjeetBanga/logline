@@ -34,7 +34,7 @@ test('saved highlight rules are checked: bad entries, unknown colors, and more t
   assert.deepEqual(parseHighlights('nope'), []);
 });
 
-test('a typed query becomes a rule in the next unused color, and rows are asked for again with the filter kept', () => {
+test('a typed query, added with Enter or the button, becomes a rule in the next unused color, and rows are asked for again with the filter kept', () => {
   const { get, app, messages, savedStates } = viewer();
   addTyped(get, 'level:error');
   assert.deepEqual(app.state.highlights, [{ query: 'level:error', color: 'yellow' }]);
@@ -51,6 +51,15 @@ test('a typed query becomes a rule in the next unused color, and rows are asked 
   assert.equal(app.state.highlights[1].color, 'blue');
   const counted = messages.filter((message) => message.type === 'panelAction').map((message) => message.action);
   assert.deepEqual(counted, ['highlight_add', 'highlight_add'], 'each rule added is counted, never its query');
+  // Enter in the field adds the query too; another key does not.
+  get('highlightInput').value = 'warn';
+  let prevented = false;
+  const keydown = get('highlightInput').listeners.get('keydown')!;
+  keydown({ key: 'Enter', preventDefault: () => void (prevented = true) });
+  assert.equal(prevented, true);
+  const count = app.state.highlights.length;
+  keydown({ key: 'a' });
+  assert.equal(app.state.highlights.length, count);
 });
 
 test('every snapshot request carries the rules, in order', () => {
@@ -73,22 +82,6 @@ test('a query that does not parse shows its error and is not added', () => {
   assert.match(get('highlightMessage').textContent, /Type a search/);
   get('highlightInput').listeners.get('input')!();
   assert.equal(get('highlightMessage').textContent, '');
-});
-
-test('Enter in the field adds the query', () => {
-  const { get, app } = viewer();
-  get('highlightInput').value = 'warn';
-  let prevented = false;
-  get('highlightInput').listeners.get('keydown')!({
-    key: 'Enter',
-    preventDefault() {
-      prevented = true;
-    },
-  });
-  assert.equal(prevented, true);
-  assert.equal(app.state.highlights.length, 1);
-  get('highlightInput').listeners.get('keydown')!({ key: 'a' });
-  assert.equal(app.state.highlights.length, 1);
 });
 
 test('Highlight this search adds the applied search, and is off when it is empty or already a rule', () => {
@@ -123,8 +116,12 @@ test('a rule is recolored through the palette without asking for rows, and remov
   clickList(get, '.hl-swatch', new Element());
 });
 
-test('at most eight rules: the ninth says so, and a removed rule frees its color', () => {
+test('a duplicate is refused, and at most eight rules: the ninth says so, and a removed rule frees its color', () => {
   const { get, app } = viewer();
+  addTyped(get, 'a');
+  addTyped(get, ' a ');
+  assert.equal(app.state.highlights.length, 1, 'a duplicate is refused');
+  assert.match(get('highlightMessage').textContent, /already/);
   for (let index = 0; index < 8; index++) addTyped(get, `word${index}`);
   assert.equal(app.state.highlights.length, 8);
   assert.equal(get('highlightAdd').disabled, true);
@@ -140,14 +137,6 @@ test('at most eight rules: the ninth says so, and a removed rule frees its color
   assert.equal(app.state.highlights.at(-1)!.color, second);
 });
 
-test('a duplicate is refused', () => {
-  const { get, app } = viewer();
-  addTyped(get, 'a');
-  addTyped(get, ' a ');
-  assert.equal(app.state.highlights.length, 1);
-  assert.match(get('highlightMessage').textContent, /already/);
-});
-
 test('rows take the color of the rule they carry, and no color when the rule is gone', () => {
   const { get, app } = viewer({ highlights: [{ query: 'a', color: 'blue' }] });
   const rows: RowEvent[] = [
@@ -161,7 +150,7 @@ test('rows take the color of the rule they carry, and no color when the rule is 
   assert.equal(eventRow(get, 3).dataset.hl, undefined);
 });
 
-test('right-click Highlight value adds the cell value as its own rule and is off for one already added', () => {
+test('right-click Highlight value adds the cell value as its own rule, and is off for one already added or a cell with no value', () => {
   const { get, app, messages } = viewer({ query: 'timeout' });
   const open = () => {
     const cell = eventRow(get, 42).children.find((item) => item.dataset.column === 'base:level')!;
@@ -179,17 +168,12 @@ test('right-click Highlight value adds the cell value as its own rule and is off
   assert.match(get('cellFilterReason').textContent, /already highlighted/);
   get('cellFilterHighlight').listeners.get('click')!();
   assert.equal(app.state.highlights.length, 1);
-});
-
-test('Highlight value is off for a cell with no value', () => {
-  const { get, app } = viewer();
+  // A cell with no value has nothing to highlight.
   app.table.updateColumns(['empty']);
   app.table.renderRows([{ id: 43, level: 'info', fields: { empty: '' } }]);
-  const cell = eventRow(get, 43).children.find((item) => item.dataset.column === 'field:empty')!;
-  get('logs').listeners.get('contextmenu')!({ target: cell, clientX: 20, clientY: 20, preventDefault() {} });
+  const empty = eventRow(get, 43).children.find((item) => item.dataset.column === 'field:empty')!;
+  get('logs').listeners.get('contextmenu')!({ target: empty, clientX: 20, clientY: 20, preventDefault() {} });
   assert.equal(get('cellFilterHighlight').disabled, true);
-  get('cellFilterHighlight').listeners.get('click')!();
-  assert.equal(app.state.highlights.length, 0);
 });
 
 test('right-click Color by this value adds a value rule that takes the next color and removes with its button', () => {

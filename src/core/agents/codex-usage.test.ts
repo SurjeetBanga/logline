@@ -10,7 +10,6 @@ import {
   pieIcon,
   progressBar,
   readCodexLine,
-  shortCount,
   windowLabel,
   type AppUsage,
   type CodexUsage,
@@ -127,8 +126,7 @@ test("the app's calls are counted with their tokens", () => {
   assert.deepEqual(appUsage([]), NO_APP);
 });
 
-test('counts are shortened, bars fill by tenths, and a pie is full or empty only when the limit is', () => {
-  assert.deepEqual([12, 999.6, 1200, 48_000, 3_900_000].map(shortCount), ['12', '1000', '1.2k', '48k', '3.9M']);
+test('bars fill by tenths, and a pie is full or empty only when the limit is', () => {
   assert.deepEqual(
     [0, 1, 23, 38, 86, 98, 99.9, 100, 140, -5].map(pieIcon),
     [0, 5, 25, 40, 85, 95, 95, 100, 100, 0].map((step) => `$(logline-pie-${step})`),

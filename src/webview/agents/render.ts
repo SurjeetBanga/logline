@@ -1,3 +1,4 @@
+import { ageText, plural, shortCount } from '../../core/counts';
 import {
   agentPanel,
   filtering,
@@ -7,8 +8,6 @@ import {
   NO_FILTER,
   SESSIONS_PER_AGENT,
   sessionTotal,
-  shortCount,
-  ageText,
   type AgentFilter,
   type PanelAgent,
 } from '../../core/agents/agent-panel';
@@ -357,5 +356,3 @@ export function createAgents(
     },
   };
 }
-
-const plural = (count: number, one: string) => `${count.toLocaleString()} ${count === 1 ? one : `${one}s`}`;

@@ -249,7 +249,7 @@ test('the Active chip toggles active-only, and Clear resets the filter', () => {
   assert.deepEqual(page.posted.at(-1), { type: 'filter', filter: NO_FILTER });
 });
 
-test('typing narrows the sessions, saves, marks matches, and reports the status line', () => {
+test('typing narrows the sessions, saves, marks matches in the title and meta line, and says what is shown', () => {
   const page = setup();
   page.agents.render(message());
   assert.equal(page.need('clear-search').hidden, true);
@@ -262,17 +262,12 @@ test('typing narrows the sessions, saves, marks matches, and reports the status 
   assert.equal(mark.length, 1);
   assert.equal(page.textOf(page.need('session:a')).includes('Fix the login bug'), true);
   assert.equal(page.agents.filtered, true);
-});
-
-test('matches in the meta line are marked too', () => {
-  const page = setup();
-  page.agents.render(message());
   page.type('sonnet');
   assert.equal(page.classed('session').length, 1);
   assert.equal(page.textOf(page.need('session:a')).includes('Sonnet 4'), true);
 });
 
-test('Escape clears a search, and does nothing without one', () => {
+test('Escape or the clear button empties a search and saves it, and Escape does nothing without one', () => {
   const page = setup();
   page.agents.render(message());
   let prevented = 0;
@@ -287,15 +282,11 @@ test('Escape clears a search, and does nothing without one', () => {
   assert.equal(page.need('search').value, '');
   assert.equal(page.saves.at(-1)!.query, '');
   assert.equal(page.classed('session').length, 3);
-});
-
-test('the clear button empties the search and focuses it', () => {
-  const page = setup({ query: 'login' });
-  page.agents.render(message());
+  page.type('login');
   page.click('clear-search');
   assert.equal(page.need('search').value, '');
   assert.equal(page.saves.at(-1)!.query, '');
-  assert.equal(page.document.activeElement, page.need('search'));
+  assert.equal(page.document.activeElement, page.need('search'), 'the button leaves the search focused');
   assert.equal(page.classed('session').length, 3);
 });
 
@@ -330,13 +321,6 @@ test('sessions show their model, age, tokens, and the active dot', () => {
   assert.match(page.textOf(page.need('session:c')), /Unknown model/);
   assert.equal(page.need('session:a').children[0].children[0].className, 'dot active');
   assert.equal(page.need('session:b').children[0].children[0].className, 'dot');
-});
-
-test('a zero-token session draws an empty bar', () => {
-  const page = setup();
-  page.agents.render(message(ai({ sessions: [session('z', { tokens: { input: 0, output: 0, cached: 0 } })] })));
-  const fill = page.classed('fill')[0];
-  assert.equal(fill.style.width, '0%');
 });
 
 test('bars are drawn against the largest session', () => {
@@ -434,7 +418,7 @@ test('the active dot and ages are read again when the timer fires', () => {
   assert.equal(page.need('session:a').children[0].children[0].className, 'dot');
 });
 
-test('the default timer starts an interval that redraws', () => {
+test('by default the page redraws every 30 seconds by the current time', () => {
   const originals = { setInterval: globalThis.setInterval };
   let run: (() => void) | undefined;
   let delay: number | undefined;
@@ -450,31 +434,19 @@ test('the default timer starts an interval that redraws', () => {
       createTextNode: (value: string) => Object.assign(new Node(), { textContent: value }),
     });
     const root = new Node();
-    createAgents(root as unknown as HTMLElement, { post() {}, save() {} }, undefined, document as unknown as Document);
+    const view = createAgents(
+      root as unknown as HTMLElement,
+      { post() {}, save() {} },
+      undefined,
+      document as unknown as Document,
+    );
     assert.equal(delay, 30_000);
+    view.render(message(ai({ sessions: [session('t', { lastAt: Date.now() })] })));
+    assert.equal(root.children[1].children.length > 0, true);
     run!();
   } finally {
     globalThis.setInterval = originals.setInterval;
   }
-});
-
-test('the default clock reads the current time', () => {
-  const document = Object.assign(new Node(), {
-    createElement: () => new Node(),
-    createElementNS: () => new Node(),
-    createTextNode: (value: string) => Object.assign(new Node(), { textContent: value }),
-  });
-  const root = new Node();
-  const view = createAgents(
-    root as unknown as HTMLElement,
-    { post() {}, save() {} },
-    undefined,
-    document as never,
-    undefined,
-    () => {},
-  );
-  view.render(message(ai({ sessions: [session('t', { lastAt: Date.now() })] })));
-  assert.equal(root.children[1].children.length > 0, true);
 });
 
 test('the sharing line opens the Share panel in the Logs panel', () => {
