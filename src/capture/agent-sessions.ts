@@ -15,6 +15,7 @@ import {
 import { shortCount } from '../core/counts';
 import type { Settings } from '../core/settings';
 import type { SessionSummary } from '../core/types';
+import { claudeConfigDirs, namedClaudeDirs } from './claude-dirs';
 import type { Ingestion } from './ingestion';
 import { JsonlTail, listFolder } from './jsonl-tail';
 import type { RuntimeState } from './runtime-state';
@@ -47,7 +48,6 @@ export interface AgentHint {
 }
 
 export interface AgentSessionsOptions {
-  claudeDir?: string;
   codexDir?: string;
   copilotDir?: string;
   now?: () => number;
@@ -113,6 +113,10 @@ export class AgentSessionCapture {
    * every session in it worked in this workspace.
    */
   chatSessions: () => string | undefined = () => undefined;
+  /** Claude Code's folders: `~/.claude`, and one for each account it keeps apart with `CLAUDE_CONFIG_DIR`. */
+  claudeDirs: () => Promise<readonly string[]> = () => claudeConfigDirs(namedClaudeDirs({}));
+  /** Each open folder with its links resolved, as of the last scan: an agent names the real folder. */
+  private readonly realFolders = new Map<string, string>();
   private readonly followed = new Map<string, Followed>();
   /** Ended sessions that gave way to newer ones once an agent had its most; they resume where they were read. */
   private readonly parked = new Map<string, Followed>();
@@ -129,7 +133,6 @@ export class AgentSessionCapture {
   /** The session files a removed source had, read again once it is restored. */
   private readonly removedFiles = new Map<string, AgentName>();
   private polling?: Promise<void>;
-  private readonly claudeDir: string;
   private readonly codexDir: string;
   private readonly copilotDir: string;
 
@@ -140,7 +143,6 @@ export class AgentSessionCapture {
     private readonly state: RuntimeState,
     private readonly options: AgentSessionsOptions = {},
   ) {
-    this.claudeDir = options.claudeDir ?? join(homedir(), '.claude');
     this.codexDir = options.codexDir ?? process.env.CODEX_HOME ?? join(homedir(), '.codex');
     this.copilotDir = options.copilotDir ?? join(homedir(), '.copilot');
     this.timer = setInterval(() => void this.poll(), AGENT_POLL_MS);
@@ -276,7 +278,7 @@ export class AgentSessionCapture {
     if (this.ignored.has(file) || this.followed.get(file) !== followed) return;
     const records = followed.parser.line(line);
     const { cwd } = followed.parser.info;
-    if (cwd && !this.folders().some((folder) => within(cwd, folder))) {
+    if (cwd && !this.inFolder(cwd)) {
       this.ignore(file);
       return;
     }
@@ -317,7 +319,7 @@ export class AgentSessionCapture {
 
   /** Session files written to in the last day that may have worked in an open folder, newest first. */
   private async recent(now: number): Promise<{ agent: AgentName; file: string; modifiedAt: number; exact: boolean }[]> {
-    const folders = this.folders();
+    const folders = await this.resolveFolders();
     const found: { agent: AgentName; file: string; modifiedAt: number; exact: boolean }[] = [];
     const add = async (agent: AgentName, file: string, exact = false) => {
       if (this.ignored.has(file) || this.followed.has(file)) return;
@@ -332,13 +334,17 @@ export class AgentSessionCapture {
       }
     };
     // Claude Code files sessions by folder; a session begun in a subfolder has the folder's name as its prefix.
-    const projects = join(this.claudeDir, 'projects');
-    const names = folders.map(claudeProjectDir);
-    for (const project of await listFolder(projects)) {
-      const exact = names.includes(project);
-      if (!exact && !names.some((name) => project.startsWith(`${name}-`))) continue;
-      for (const name of await listFolder(join(projects, project)))
-        if (name.endsWith('.jsonl')) await add('claude-code', join(projects, project, name), exact);
+    // Case is ignored: on Windows, VS Code names the drive `c:` where Claude Code has `C:`.
+    const names = folders.map((folder) => claudeProjectDir(folder).toLowerCase());
+    for (const dir of await this.claudeDirs()) {
+      const projects = join(dir, 'projects');
+      for (const project of await listFolder(projects)) {
+        const key = project.toLowerCase();
+        const exact = names.includes(key);
+        if (!exact && !names.some((name) => key.startsWith(`${name}-`))) continue;
+        for (const name of await listFolder(join(projects, project)))
+          if (name.endsWith('.jsonl')) await add('claude-code', join(projects, project, name), exact);
+      }
     }
     // Codex files sessions by the day they began: sessions/2026/11/15/rollout-….jsonl.
     const sessions = join(this.codexDir, 'sessions');
@@ -364,7 +370,6 @@ export class AgentSessionCapture {
    * other has the folder it worked in read from the start of its file, once.
    */
   private async findHints(now: number): Promise<void> {
-    const folders = this.folders();
     const counts = noCounts();
     const recent = await this.recent(now);
     const files = new Set(recent.map(({ file }) => file));
@@ -372,7 +377,7 @@ export class AgentSessionCapture {
     for (const { agent, file, exact } of recent) {
       if (counts[agent] >= AGENT_MAX_SESSIONS) continue;
       const cwd = exact ? undefined : await this.cwdOf(agent, file);
-      if (exact || (cwd && folders.some((folder) => within(cwd, folder)))) counts[agent]++;
+      if (exact || (cwd && this.inFolder(cwd))) counts[agent]++;
     }
     const next = AGENT_NAMES.filter((agent) => counts[agent] > 0).map((agent) => ({
       agent,
@@ -382,6 +387,23 @@ export class AgentSessionCapture {
     if (JSON.stringify(next) === JSON.stringify(this.found)) return;
     this.found = next;
     this.state.notify();
+  }
+
+  /** The open folders, each as named and with its links resolved. */
+  private async resolveFolders(): Promise<string[]> {
+    const folders = this.folders();
+    this.realFolders.clear();
+    for (const folder of folders) this.realFolders.set(folder, await fs.realpath(folder).catch(() => folder));
+    return this.withReal(folders);
+  }
+
+  private withReal(folders: readonly string[]): string[] {
+    return [...new Set(folders.flatMap((folder) => [folder, this.realFolders.get(folder) ?? folder]))];
+  }
+
+  /** Whether `cwd` is in an open folder, as named or with its links resolved. */
+  private inFolder(cwd: string): boolean {
+    return this.withReal(this.folders()).some((folder) => within(cwd, folder));
   }
 
   private async cwdOf(agent: AgentName, file: string): Promise<string | undefined> {

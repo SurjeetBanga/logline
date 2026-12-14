@@ -31,7 +31,7 @@ test("today's session files in every project are counted once, and older or remo
     utimesSync(old, yesterday, yesterday);
     writeFileSync(join(shop, 'notes.txt'), reply('msg_4', now));
 
-    const reader = new ClaudeUsageReader({ claudeDir: root, now: () => clock });
+    const reader = new ClaudeUsageReader({ claudeDirs: async () => [root], now: () => clock });
     // Two replies of 10 input, 30 cached, and 20 output tokens each.
     assert.deepEqual(await reader.poll(), { tokens: 120, cachedShare: 0.75 });
 
@@ -49,6 +49,27 @@ test("today's session files in every project are counted once, and older or remo
 });
 
 test('without a projects folder there is no usage', async () => {
-  const reader = new ClaudeUsageReader({ claudeDir: join(tmpdir(), 'logline-no-claude-here') });
+  const reader = new ClaudeUsageReader({ claudeDirs: async () => [join(tmpdir(), 'logline-no-claude-here')] });
   assert.deepEqual(await reader.poll(), { tokens: 0, cachedShare: 0 });
+});
+
+test('each account kept in its own folder adds to the day', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'logline-claude-accounts-'));
+  try {
+    const now = Date.now();
+    for (const [account, id] of [
+      ['.claude-code', 'msg_1'],
+      ['.claude-github', 'msg_2'],
+    ]) {
+      const project = join(root, account, 'projects', '-work-shop');
+      mkdirSync(project, { recursive: true });
+      writeFileSync(join(project, 'a.jsonl'), reply(id, now));
+    }
+    const reader = new ClaudeUsageReader({
+      claudeDirs: async () => [join(root, '.claude-code'), join(root, '.claude-github')],
+    });
+    assert.equal((await reader.poll()).tokens, 120);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });
