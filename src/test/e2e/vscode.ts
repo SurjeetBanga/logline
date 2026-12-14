@@ -17,10 +17,68 @@ export interface VsCode {
   workspace: string;
   /** Replaces the user settings, which VS Code applies as soon as it sees the file change. */
   setUserSettings(settings: Record<string, unknown>): Promise<void>;
-  /** The Logs panel's page, inside the two iframes VS Code puts a webview in. */
+  /**
+   * The Logs view's page, inside the two iframes VS Code puts a webview in. Only while the view has one webview: after a
+   * command moves the view, use `viewIn`.
+   */
   logs: FrameLocator;
+  /**
+   * Waits until the Logs view has one webview, in this part of the workbench (`panel`, `auxiliarybar`, ...), showing its
+   * table, and the first-run welcome with `welcome`. Returns that webview's page, pinned to it.
+   */
+  viewIn(part: string, options?: { welcome?: boolean }): Promise<FrameLocator>;
   /** Runs a Command Palette command by its title, such as `Logline: Show Logs`. */
   runCommand(title: string): Promise<void>;
+}
+
+/** Every webview of this extension: VS Code's iframe that hosts it. */
+export const LOGLINE = 'iframe.webview[src*="extensionId=surjeetbanga.logline"]';
+const VIEW = `${LOGLINE}[src*="purpose=webviewView"]`;
+
+/** The page in a webview: VS Code's iframe, then the page's own. VS Code draws webviews above the workbench's parts. */
+export const pageOf = (window: Page, iframe: string) => window.frameLocator(iframe).frameLocator('#active-frame');
+
+/** Where a webview is: the part of the workbench whose area holds its center. */
+export async function partOf(window: Page, iframe: string): Promise<string> {
+  // Without a limit, a frame VS Code has removed would keep this waiting for the test's whole timeout.
+  const box = await window.locator(iframe).boundingBox({ timeout: 2_000 });
+  if (!box) return 'none';
+  return window.evaluate(
+    ({ x, y }) => {
+      for (const part of ['editor', 'auxiliarybar', 'panel', 'sidebar']) {
+        const rect = document.querySelector(`.part.${part}`)?.getBoundingClientRect();
+        if (rect && x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom) return part;
+      }
+      return 'none';
+    },
+    { x: box.x + box.width / 2, y: box.y + box.height / 2 },
+  );
+}
+
+/**
+ * Moving the Logs view drops its webview and makes another. A check already waiting inside the old frame ends with
+ * "Target page, context or browser has been closed" when VS Code removes it, and while both frames are there the
+ * selector matches two. So each attempt waits for a single frame, pins every check to that frame by its webview id,
+ * and starts again until the frame in the expected part answers.
+ */
+async function viewIn(window: Page, part: string, { welcome = false } = {}): Promise<FrameLocator> {
+  let pinned = '';
+  await expect(async () => {
+    const views = window.locator(VIEW);
+    await expect(views).toHaveCount(1, { timeout: 5_000 });
+    const src = await views.getAttribute('src', { timeout: 2_000 });
+    const id = src && new URL(src).searchParams.get('id');
+    if (!id) throw new Error(`The Logs view's webview has no id: ${src}`);
+    const frame = `${VIEW}[src*="${id}"]`;
+    expect(await partOf(window, frame)).toBe(part);
+    const logs = pageOf(window, frame);
+    if (welcome)
+      await expect(logs.getByRole('heading', { name: 'Welcome to Logline' })).toBeVisible({ timeout: 5_000 });
+    await expect(logs.getByRole('region', { name: 'Log events' })).toBeVisible({ timeout: 5_000 });
+    pinned = frame;
+    // The first load starts the extension and its first webview, which takes longer on a slow runner.
+  }).toPass({ timeout: welcome ? 40_000 : 30_000 });
+  return pageOf(window, pinned);
 }
 
 /** A port nothing listens on, so the OpenTelemetry receiver never meets a collector already running here. */
@@ -117,9 +175,8 @@ export const test = base.extend<{ vscode: VsCode }>({
         workspace,
         setUserSettings,
         // The outer iframe is VS Code's host for the view; the page itself is in the frame it activates.
-        logs: window
-          .frameLocator('iframe.webview[src*="extensionId=surjeetbanga.logline"][src*="purpose=webviewView"]')
-          .frameLocator('#active-frame'),
+        logs: pageOf(window, VIEW),
+        viewIn: (part, options) => viewIn(window, part, options),
         runCommand: async (title) => {
           await window.keyboard.press('F1');
           // A text box in current VS Code, a combo box in older builds.
