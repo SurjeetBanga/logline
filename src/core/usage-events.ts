@@ -61,6 +61,38 @@ export const CONNECTION_TYPES: readonly ConnectionType[] = [
 ];
 /** The panel's views: its tabs, and one trace or AI call opened beside its list; and the overview in the side bar. */
 export const USAGE_VIEWS = [...PANEL_VIEWS, 'trace', 'aiCall', 'overview'] as const;
+/**
+ * What was done in the side bar's Run, Needs attention, and Agents views, by the name the view asks for it, and
+ * `aiUsageStatus` for the AI usage item in the status bar, which opens the Agents view.
+ */
+export const OVERVIEW_ACTIONS = [
+  'showSource',
+  'stopSource',
+  'runStatus',
+  'showSession',
+  'showError',
+  'investigateError',
+  'runRunnable',
+  'rerun',
+  'openUrl',
+  'fix',
+  'showRequest',
+  'showLogs',
+  'addConnection',
+  'shareWithAgent',
+  'stopSharing',
+  'captureTerminals',
+  'openFile',
+  'setUpAgent',
+  'showStatus',
+  'addLogs',
+  'showAgentSessions',
+  'showErrors',
+  'pickRunnable',
+  'openShare',
+  'aiUsageStatus',
+] as const;
+export type OverviewAction = (typeof OVERVIEW_ACTIONS)[number];
 export const CAPTURE_KINDS = [
   'terminal',
   'debug',
@@ -348,6 +380,7 @@ export const USAGE_EVENTS: Record<string, Record<string, Rule>> = {
   command: { id: { kind: 'enum', values: (vocabulary) => vocabulary.commands } },
   capture_started: { kind: oneOf(...CAPTURE_KINDS), auto: BOOL, by_default: BOOL },
   /** A run started from the Overview's Run section: what it came from, whether it ran before, and on an empty window. */
+  overview_action: { action: oneOf(...OVERVIEW_ACTIONS) },
   run_from_overview: { origin: oneOf(...RUNNABLE_ORIGINS, 'command'), again: BOOL, first: BOOL },
   debug_session: { debugger: oneOf(...DEBUGGERS) },
   exception_snapshot: { debugger: oneOf(...DEBUGGERS), frames: COUNT, locals: COUNT },

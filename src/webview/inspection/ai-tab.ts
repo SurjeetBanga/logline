@@ -122,7 +122,10 @@ export function createAiTab(
           icon,
           meta: meta[name],
           selected: name === shownSection,
-          onSelect: () => choose(name),
+          onSelect: () => {
+            api.postMessage({ type: 'panelAction', action: `ai_${name}` });
+            choose(name);
+          },
         };
       }),
       ...(shownSection === 'calls' && callItems.length

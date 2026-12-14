@@ -856,6 +856,18 @@ test('panel actions are activity, sent once a session for each kind, and opened 
   assert.deepEqual(summary.actions_used, ['inspect_event', 'export']);
 });
 
+test('side bar actions are activity, sent once a session for each kind', async () => {
+  const { usage, sent } = setup();
+  usage.start();
+  usage.overviewAction('showError');
+  usage.overviewAction('showError');
+  usage.overviewAction('aiUsageStatus');
+  await usage.close();
+  const actions = sent.filter((item) => item.event === 'overview_action').map((item) => item.properties.action);
+  assert.deepEqual(actions, ['showError', 'aiUsageStatus']);
+  assert.equal(sent.filter((item) => item.event === 'active_day').length, 1);
+});
+
 test('a search says how much it found, in a range, and the summary counts those that found nothing', async () => {
   const { usage, sent } = setup();
   usage.start();

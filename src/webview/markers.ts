@@ -20,7 +20,10 @@ export function createMarkers(
   let markers: Marker[] = [];
   const menu = elements.markerMenu;
   let open: Marker | undefined;
-  const add = () => api.postMessage({ type: 'addMarker' });
+  const add = () => {
+    api.postMessage({ type: 'addMarker' });
+    api.postMessage({ type: 'panelAction', action: 'marker_add' });
+  };
   function close(restore = false) {
     if (menu.hidden) return;
     menu.hidden = true;
@@ -67,7 +70,9 @@ export function createMarkers(
     close();
     if (!marker) return;
     const choice = addFilterTerm(search.query(), `timestamp:[${new Date(marker.at).toISOString()} TO *]`);
-    if (choice.query !== undefined) search.apply(choice.query);
+    if (choice.query === undefined) return;
+    search.apply(choice.query);
+    api.postMessage({ type: 'panelAction', action: 'marker_logs_after' });
   });
   scope.listen(menu, 'keydown', (event) => {
     if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
