@@ -111,10 +111,9 @@ test('Fixes shows each error handed to an agent with where it stands, and acts o
     assert.deepEqual(sent(messages).at(-1), { type: 'fixAction', id: ['7', '8', '9'][card], action });
   }
   receive({ ...railSnapshot });
-  assert.match(
-    get('aiSection').children[0].textContent,
-    /^No fixes yet\. Choose Fix on an error row, or Ask agent → Fix errors in view/,
-  );
+  const [title, line] = get('aiSection').children[0].children[0].children;
+  assert.equal(title.textContent, 'No fixes yet');
+  assert.match(line.textContent, /^Choose Fix on an error row, or Ask agent → Fix errors in view/);
 });
 
 test('a fix says where it came from, its agent, when it started and settled, and what it is doing', () => {
@@ -223,12 +222,12 @@ test('Agent sessions lists each session with its tokens and calls, and opens its
   railButton(get, 'section:sessions').listeners.get('click')!();
   assert.equal(get('aiSection').children[0].textContent, 'Loading…');
   receive({ type: 'agentSessions', enabled: false, sessions: [] });
-  assert.match(get('aiSection').children[0].textContent, /^Agent sessions are off\./);
+  assert.ok(texts(get('aiSection')).includes('Agent sessions are off'));
   assert.equal(railButton(get, 'section:sessions').querySelector('.rail-meta')?.textContent, 'Off');
   press(get, 'Show agent sessions…');
   assert.deepEqual(sent(messages).at(-1), { type: 'showAgentSessions' });
   receive({ type: 'agentSessions', enabled: true, sessions: [] });
-  assert.equal(get('aiSection').children[0].textContent, 'No agent sessions in this workspace yet.');
+  assert.ok(texts(get('aiSection')).includes('No agent sessions yet'));
   const session = {
     id: 'run-b',
     serverId: 'api',
@@ -248,7 +247,7 @@ test('Agent sessions lists each session with its tokens and calls, and opens its
     row.children.map((cell) => cell.textContent),
     ['Fix checkout', 'Claude Code', '48k', '31', '2', 'now'],
   );
-  assert.match(row.className, /trace-error/, 'failed calls stand out');
+  assert.match(row.children[4].className, /ai-failed/, 'failed calls stand out');
   let prevented = false;
   get('aiSection').listeners.get('keydown')!({ key: 'Enter', target: row, preventDefault: () => (prevented = true) });
   assert.equal(prevented, true);

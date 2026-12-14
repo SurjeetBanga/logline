@@ -4133,6 +4133,16 @@ td[data-column]:focus-visible {
 .ai-calls-table th:nth-child(6) {
   width: 110px;
 }
+.ai-sessions-table th:nth-child(2) {
+  width: 130px;
+}
+.ai-sessions-table th:nth-child(n + 3):nth-child(-n + 5) {
+  width: 80px;
+  text-align: right;
+}
+.ai-sessions-table th:nth-child(6) {
+  width: 110px;
+}
 .ai-operation,
 .ai-agent {
   overflow: hidden;
@@ -4590,6 +4600,8 @@ td[data-column]:focus-visible {
   .ai-calls-table th:nth-child(3),
   .ai-agent,
   .ai-calls-table th:nth-child(6),
+  .ai-sessions-table th:nth-child(2),
+  .ai-sessions-table th:nth-child(6),
   .ai-finish,
   .metric-attributes {
     width: 0;
@@ -5112,8 +5124,23 @@ td[data-column]:focus-visible {
   color: var(--link);
 }
 /* Sharing in the AI tab: a card that says what is shared and from where, then the agents and connections as lists. */
-.ai-share-title {
+.ai-card-heading {
   font-weight: 600;
+}
+/* A card in place of an empty list says what will show there, and how to start. */
+.ai-info-card {
+  padding: 10px 12px;
+}
+.ai-tiles > .ai-info-card {
+  flex: 1 1 100%;
+}
+.ai-card > .ai-pill {
+  flex: none;
+  min-width: 92px;
+  text-align: center;
+}
+.ai-failed {
+  color: var(--error-text);
 }
 .ai-card[data-phase='sharing'] .ai-pill {
   color: var(--ok-text);

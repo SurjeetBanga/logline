@@ -32,14 +32,30 @@ export function action(name: string, text: string, title: string, value = '', pr
   return button;
 }
 
-function empty(text: string, ...buttons: HTMLElement[]): HTMLElement {
-  const note = create('p', 'ai-empty', text);
-  if (buttons.length) {
-    const row = create('span', 'ai-actions');
-    row.append(...buttons);
-    note.append(row);
+/**
+ * A card with a title, a line under it, and its actions: what a section says when it has nothing to list, and what
+ * Sharing shares. A pill before the title gives its state, coloured by `phase`.
+ */
+export function infoCard(
+  title: string,
+  meta: string,
+  buttons: HTMLElement[] = [],
+  pill?: { text: string; phase: string },
+): HTMLElement {
+  const card = create('div', 'ai-card ai-info-card');
+  if (pill) {
+    card.dataset.phase = pill.phase;
+    card.append(create('span', 'ai-pill', pill.text));
   }
-  return note;
+  const text = create('div', 'ai-card-text');
+  text.append(create('div', 'ai-card-heading', title), create('div', 'ai-card-meta', meta));
+  card.append(text);
+  if (buttons.length) {
+    const actions = create('span', 'ai-actions');
+    actions.append(...buttons);
+    card.append(actions);
+  }
+  return card;
 }
 
 /** When a fix started, or when it settled, with what it is doing or what the run after it showed. */
@@ -53,8 +69,9 @@ export function fixMeta(fix: OverviewFix): string {
 export function fixCards(fixes: OverviewFix[]): HTMLElement[] {
   if (!fixes.length)
     return [
-      empty(
-        'No fixes yet. Choose Fix on an error row, or Ask agent → Fix errors in view, and Logline follows each fix here: the files the agent changes, the run it starts again, and whether the error is gone.',
+      infoCard(
+        'No fixes yet',
+        'Choose Fix on an error row, or Ask agent → Fix errors in view, and Logline follows each fix here: the files the agent changes, the run it starts again, and whether the error is gone.',
       ),
     ];
   return fixes.map((fix) => {
@@ -80,29 +97,16 @@ export function fixCards(fixes: OverviewFix[]): HTMLElement[] {
 
 const plural = (count: number, word: string) => `${count.toLocaleString()} ${count === 1 ? word : `${word}s`}`;
 
-/** A card with a pill for its state, a title with a line under it, and its actions. */
-function statusCard(phase: string, pill: string, title: string, meta: string, ...buttons: HTMLElement[]): HTMLElement {
-  const card = create('div', 'ai-card ai-share-card');
-  card.dataset.phase = phase;
-  const text = create('div', 'ai-card-text');
-  text.append(create('div', 'ai-share-title', title), create('div', 'ai-card-meta', meta));
-  const actions = create('span', 'ai-actions');
-  actions.append(...buttons);
-  card.append(create('span', 'ai-pill', pill), text, actions);
-  return card;
-}
-
 /** What is shared and since when, each source with its runs and events, or that nothing is. */
 export function sharingSummary(data: AiData): HTMLElement[] {
   const sharing = data.agentSharing;
   if (!sharing?.active)
     return [
-      statusCard(
-        'off',
-        'Off',
+      infoCard(
         'Nothing is shared',
         'Share your logs, or hand an agent a task with Ask agent, and the agents below can read them, redacted and read-only.',
-        action('share', 'Start sharing', 'Share everything captured in this window with agents', '', true),
+        [action('share', 'Start sharing', 'Share everything captured in this window with agents', '', true)],
+        { text: 'Off', phase: 'off' },
       ),
     ];
   const runs = sharing.sources.reduce((sum, source) => sum + (source.runs?.length ?? source.sessions), 0);
@@ -113,13 +117,14 @@ export function sharingSummary(data: AiData): HTMLElement[] {
       ? `${plural(runs, 'run')} picked; later commands stay private`
       : 'Everything captured in this window, and what comes next';
   const meta = [since !== undefined ? `Since ${clock(since)}` : '', plural(runs, 'run'), plural(events, 'event')];
-  const card = statusCard(
-    'sharing',
-    'Sharing',
+  const card = infoCard(
     what,
     meta.filter(Boolean).join(' · '),
-    action('scope', 'Change scope', 'Choose what agents can read, in Ask agent'),
-    action('stop', 'Stop sharing', 'Stop sharing logs with agents'),
+    [
+      action('scope', 'Change scope', 'Choose what agents can read, in Ask agent'),
+      action('stop', 'Stop sharing', 'Stop sharing logs with agents'),
+    ],
+    { text: 'Sharing', phase: 'sharing' },
   );
   if (sharing.sources.length) {
     const list = create('div', 'ai-share-sources');
@@ -188,12 +193,19 @@ export function sessionTable(
   if (!sessions) return [create('p', 'ai-empty', 'Loading…')];
   if (!sessions.enabled)
     return [
-      empty(
-        'Agent sessions are off. Logline can read the Claude Code, Codex, and Copilot sessions in this workspace, with their tokens, tool calls, and failed calls. Transcripts are read on this machine only.',
-        action('sessionsOn', 'Show agent sessions…', 'Read agent sessions in this workspace', '', true),
+      infoCard(
+        'Agent sessions are off',
+        'Logline can read the Claude Code, Codex, and Copilot sessions in this workspace, with their tokens, tool calls, and failed calls. Transcripts are read on this machine only.',
+        [action('sessionsOn', 'Show agent sessions…', 'Read agent sessions in this workspace', '', true)],
       ),
     ];
-  if (!sessions.sessions.length) return [empty('No agent sessions in this workspace yet.')];
+  if (!sessions.sessions.length)
+    return [
+      infoCard(
+        'No agent sessions yet',
+        'Claude Code, Codex, and Copilot sessions in this workspace show here once one starts, with their tokens, tool calls, and failed calls.',
+      ),
+    ];
   const table = create('table', 'trace-table ai-sessions-table');
   table.ariaLabel = 'Agent sessions';
   const head = create('tr');
@@ -202,7 +214,7 @@ export function sessionTable(
   thead.append(head);
   const body = create('tbody');
   for (const session of sessions.sessions) {
-    const row = create('tr', `ai-call-row${session.failedCalls ? ' trace-error' : ''}`);
+    const row = create('tr', 'ai-call-row');
     row.tabIndex = 0;
     row.dataset.action = 'session';
     row.dataset.value = session.id;
@@ -213,7 +225,10 @@ export function sessionTable(
       cell(session.agent, 'ai-agent'),
       cell(shortCount(sessionTotal(session)), 'ai-tokens'),
       cell(session.toolCalls.toLocaleString(), 'ai-tokens'),
-      cell(session.failedCalls ? session.failedCalls.toLocaleString() : '', 'ai-tokens'),
+      cell(
+        session.failedCalls ? session.failedCalls.toLocaleString() : '',
+        session.failedCalls ? 'ai-tokens ai-failed' : 'ai-tokens',
+      ),
       cell(session.lastAt === undefined ? '' : lastActive(session.lastAt, now), 'ai-finish'),
     );
     body.append(row);

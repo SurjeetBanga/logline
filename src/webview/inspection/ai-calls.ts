@@ -6,6 +6,7 @@ import { create, cell } from '../dom';
 import type { EventScope } from '../event-scope';
 import type { TabRailItem } from '../tab-rail';
 import type { WebviewApi } from '../types';
+import { action, infoCard } from './ai-sections';
 import { formatDuration } from './trace';
 
 const REFRESH_MS = 5000;
@@ -69,6 +70,12 @@ export function createAiCalls(
   /** The kind of call chosen in the rail; none shows every kind. */
   let kind: GenAiCall['kind'] | undefined;
   let errorsOnly = false;
+
+  // The empty list's Receive OpenTelemetry, drawn again with each summary, so it is handled here once.
+  scope.click(elements.aiCallsTiles, (event) => {
+    if ((event.target as HTMLElement).closest('[data-action="otlp"]'))
+      api.postMessage({ type: 'toggleOtlp', enabled: true });
+  });
 
   function load() {
     if (pending) return;
@@ -254,11 +261,17 @@ export function createAiCalls(
     if (empty) {
       const { running, endpoint } = actions.receiver();
       elements.aiCallsStatus.textContent =
-        'No LLM calls yet. ' +
-        (running
-          ? `Apps instrumented with the OpenTelemetry GenAI conventions, such as OpenLLMetry or the OpenAI and Anthropic instrumentations, send their LLM calls, tool executions, and agent runs to ${endpoint ?? 'the receiver'}.`
-          : 'Start the OpenTelemetry receiver, then run an app instrumented with the GenAI conventions.');
-      elements.aiCallsTiles.replaceChildren();
+        'LLM calls, tool executions, and agent runs your app sends over OpenTelemetry';
+      const start = action('otlp', 'Receive OpenTelemetry', 'Start the OpenTelemetry receiver', '', true);
+      elements.aiCallsTiles.replaceChildren(
+        infoCard(
+          'No LLM calls yet',
+          running
+            ? `Apps instrumented with the OpenTelemetry GenAI conventions, such as OpenLLMetry or the OpenAI and Anthropic instrumentations, send their LLM calls, tool executions, and agent runs to ${endpoint ?? 'the receiver'}.`
+            : 'Start the OpenTelemetry receiver, then run an app instrumented with the GenAI conventions.',
+          running ? [] : [start],
+        ),
+      );
       elements.aiCallRows.replaceChildren();
       actions.rail?.('AI calls', []);
       return;
