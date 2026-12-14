@@ -2,6 +2,7 @@
 // that most affect debugging: a service name, low-cardinality span names, the
 // HTTP route, error status on failed requests, current attribute names, and
 // units kept out of metric names.
+import { plural } from './counts';
 import type { AttrValue, Span } from './otel/otlp';
 
 export type TelemetryCode =
@@ -56,7 +57,6 @@ const ERROR = 2;
 
 const has = (attributes: Record<string, AttrValue>, key: string) =>
   Object.hasOwn(attributes, key) && attributes[key] !== null && attributes[key] !== '';
-const plural = (count: number, word: string) => `${count.toLocaleString()} ${word}${count === 1 ? '' : 's'}`;
 
 interface Tally {
   count: number;

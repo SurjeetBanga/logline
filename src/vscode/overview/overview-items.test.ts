@@ -12,14 +12,12 @@ import {
   ERROR_GROUPS_SHOWN,
   FAILED_REQUESTS_SHOWN,
   RUNNABLES_SHOWN,
-  ageText,
   attentionRows,
   durationText,
   errorTitle,
   md,
   runDetail,
   runRows,
-  shortCount,
   urlText,
 } from './overview-items';
 
@@ -86,34 +84,13 @@ const request = (operation: string, extra: Partial<OverviewRequestStat> = {}): O
   ...extra,
 });
 
-test('shortCount abbreviates thousands and millions', () => {
-  assert.equal(shortCount(950), '950');
-  assert.equal(shortCount(1200), '1.2k');
-  assert.equal(shortCount(256000), '256k');
-  assert.equal(shortCount(1_300_000), '1.3M');
-});
-
-test('ageText is coarse and never negative', () => {
-  assert.equal(ageText(NOW - 30_000, NOW), 'now');
-  assert.equal(ageText(NOW + 5000, NOW), 'now');
-  assert.equal(ageText(NOW - 4 * 60_000, NOW), '4m');
-  assert.equal(ageText(NOW - 2 * 3_600_000, NOW), '2h');
-  assert.equal(ageText(NOW - 3 * 86_400_000, NOW), '3d');
-});
-
-test('durationText gives seconds, minutes, and hours', () => {
+test('durations, addresses, and Markdown are written short and safe for a row', () => {
   assert.equal(durationText(12_000), '12s');
   assert.equal(durationText(4 * 60_000), '4m');
   assert.equal(durationText(2 * 3_600_000), '2h');
   assert.equal(durationText(-5), '0s');
-});
-
-test('urlText drops the scheme and a trailing slash', () => {
   assert.equal(urlText('http://localhost:5173/'), 'localhost:5173');
   assert.equal(urlText('https://example.com/app'), 'example.com/app');
-});
-
-test('md escapes the characters Markdown reads', () => {
   assert.equal(md('a*b_c'), 'a\\*b\\_c');
   assert.equal(md('[x](y)'), '\\[x\\]\\(y\\)');
   assert.equal(md('plain'), 'plain');
@@ -140,31 +117,19 @@ test('runRows shows a running run with its address and actions, and leaves its e
   });
 });
 
-test('runRows shows an ended failed run with rerun and no stop', () => {
-  const [row] = runRows(
-    view({
-      run: {
-        runs: [run({ state: 'exited', exitCode: 1, endedAt: NOW, canRerun: true, canStop: true })],
-        runnables: [],
-      },
-    }),
-  );
-  assert.equal(row.description, 'exited 1');
-  assert.deepEqual(row.icon, { id: 'error', color: 'errorForeground' });
-  assert.deepEqual(row.actions, { rerun: { type: 'rerun', id: 'dev' } });
-});
-
-test('runRows spins while a run is stopping', () => {
-  const [row] = runRows(view({ run: { runs: [run({ state: 'stopping', canStop: true })], runnables: [] } }));
-  assert.deepEqual(row.icon, { id: 'loading~spin' });
-  assert.equal(row.description, undefined);
-});
-
-test('runRows marks a run that exited 0 as done', () => {
-  const [row] = runRows(view({ run: { runs: [run({ state: 'exited', exitCode: 0, endedAt: NOW })], runnables: [] } }));
-  assert.equal(row.description, 'done');
-  assert.deepEqual(row.icon, { id: 'check' });
-  assert.deepEqual(row.actions, {});
+test("a run's icon and description say how it stands: failed with Rerun, stopping, or done", () => {
+  const only = (extra: Partial<OverviewRun>) => runRows(view({ run: { runs: [run(extra)], runnables: [] } }))[0];
+  const failed = only({ state: 'exited', exitCode: 1, endedAt: NOW, canRerun: true, canStop: true });
+  assert.equal(failed.description, 'exited 1');
+  assert.deepEqual(failed.icon, { id: 'error', color: 'errorForeground' });
+  assert.deepEqual(failed.actions, { rerun: { type: 'rerun', id: 'dev' } }, 'no Stop once ended');
+  const stopping = only({ state: 'stopping', canStop: true });
+  assert.deepEqual(stopping.icon, { id: 'loading~spin' });
+  assert.equal(stopping.description, undefined);
+  const done = only({ state: 'exited', exitCode: 0, endedAt: NOW });
+  assert.equal(done.description, 'done');
+  assert.deepEqual(done.icon, { id: 'check' });
+  assert.deepEqual(done.actions, {});
 });
 
 test('a run row tooltip carries the run detail', () => {
@@ -290,23 +255,20 @@ test('attentionRows shows a fix that is under way with its agent and a spinner',
   }
 });
 
-test('attentionRows shows a fixed fix with review and dismiss', () => {
-  const [row] = attentionRows(view({ fixes: [fix({ phase: 'fixed', events: 40, errors: 0 })] }));
-  assert.equal(row.label, 'Fixed: boom');
-  assert.equal(row.description, 'not seen in 40 events, no other errors');
-  assert.deepEqual(row.icon, { id: 'pass', color: 'testing.iconPassed' });
-  assert.deepEqual(row.actions, {
+test('a fix that settled says how: Fixed with Review, or Not fixed with Send back, each with Dismiss', () => {
+  const [fixed] = attentionRows(view({ fixes: [fix({ phase: 'fixed', events: 40, errors: 0 })] }));
+  assert.equal(fixed.label, 'Fixed: boom');
+  assert.equal(fixed.description, 'not seen in 40 events, no other errors');
+  assert.deepEqual(fixed.icon, { id: 'pass', color: 'testing.iconPassed' });
+  assert.deepEqual(fixed.actions, {
     review: { type: 'fix', id: 'f1', action: 'changes' },
     dismiss: { type: 'fix', id: 'f1', action: 'dismiss' },
   });
-});
-
-test('attentionRows shows a failing fix with send back and dismiss', () => {
-  const [row] = attentionRows(view({ fixes: [fix({ phase: 'failing', occurrences: 3 })] }));
-  assert.equal(row.label, 'Not fixed: boom');
-  assert.equal(row.description, 'happened 3 more times in api');
-  assert.deepEqual(row.icon, { id: 'error', color: 'errorForeground' });
-  assert.deepEqual(row.actions, {
+  const [failing] = attentionRows(view({ fixes: [fix({ phase: 'failing', occurrences: 3 })] }));
+  assert.equal(failing.label, 'Not fixed: boom');
+  assert.equal(failing.description, 'happened 3 more times in api');
+  assert.deepEqual(failing.icon, { id: 'error', color: 'errorForeground' });
+  assert.deepEqual(failing.actions, {
     sendBack: { type: 'fix', id: 'f1', action: 'again' },
     dismiss: { type: 'fix', id: 'f1', action: 'dismiss' },
   });
@@ -322,19 +284,16 @@ test('attentionRows lists an error group once, as its fix', () => {
   );
 });
 
-test('attentionRows caps error groups and counts the rest', () => {
+test('error groups are capped and the rest counted, a group shown as its fix counting once', () => {
   const groups = Array.from({ length: 6 }, (_, i) => group(`g${i}`));
   const rows = attentionRows(view({ errorGroups: groups, errorGroupCount: 6 }));
   assert.equal(rows.length, ERROR_GROUPS_SHOWN + 1);
   assert.equal(rows[ERROR_GROUPS_SHOWN].label, '3 more in Analyze');
   assert.deepEqual(rows[ERROR_GROUPS_SHOWN].request, { type: 'command', command: 'showErrors' });
-});
-
-test('attentionRows counts the overflow correctly when a group is shown as its fix', () => {
-  const groups = Array.from({ length: 5 }, (_, i) => group(`g${i}`));
-  const rows = attentionRows(view({ fixes: [fix({ message: 'error g0' })], errorGroups: groups, errorGroupCount: 5 }));
-  assert.equal(rows.length, 1 + ERROR_GROUPS_SHOWN + 1);
-  assert.equal(rows.at(-1)!.label, '1 more in Analyze');
+  const five = Array.from({ length: 5 }, (_, i) => group(`g${i}`));
+  const withFix = attentionRows(view({ fixes: [fix({ message: 'error g0' })], errorGroups: five, errorGroupCount: 5 }));
+  assert.equal(withFix.length, 1 + ERROR_GROUPS_SHOWN + 1);
+  assert.equal(withFix.at(-1)!.label, '1 more in Analyze');
 });
 
 test('an error row shows its count, source, new marker, and a fix action', () => {
@@ -370,7 +329,7 @@ test('errorTitle keeps what tells an error apart, and the tooltip keeps the mess
   assert.ok(row.tooltip!(NOW).startsWith(md(message)));
 });
 
-test('attentionRows lists failing requests with a trace action only when there is a trace', () => {
+test('failing requests are listed with a trace action only when there is a trace, capped with the rest counted', () => {
   const rows = attentionRows(
     view({
       requests: {
@@ -392,13 +351,10 @@ test('attentionRows lists failing requests with a trace action only when there i
   assert.deepEqual(rows[0].actions, { trace: { type: 'showRequest', operation: 'GET /a', trace: true } });
   assert.equal(rows[1].description, 'errors');
   assert.equal(rows[1].actions, undefined);
-});
-
-test('attentionRows caps failing requests and counts the overflow', () => {
   const list = Array.from({ length: 4 }, (_, i) => request(`GET /${i}`, { status: 500 }));
-  const rows = attentionRows(view({ requests: { list, total: 4, failed: 4, slow: 0 } }));
-  assert.equal(rows.length, FAILED_REQUESTS_SHOWN + 1);
-  assert.equal(rows.at(-1)!.label, '2 more in Analyze');
+  const capped = attentionRows(view({ requests: { list, total: 4, failed: 4, slow: 0 } }));
+  assert.equal(capped.length, FAILED_REQUESTS_SHOWN + 1);
+  assert.equal(capped.at(-1)!.label, '2 more in Analyze');
 });
 
 test('attentionRows lists only status problems, with a request when they have an action', () => {
