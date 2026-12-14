@@ -332,10 +332,22 @@ test('an Ask agent workflow shares everything when nothing is shared, then hands
   assert.match(h.messages.at(-1)!, /The prompt was copied/);
 });
 
-test('reproducing a production error needs a connection agents may fetch from', async () => {
+test('reproducing a production error needs a connection with a log table first', async () => {
   const h = harness({ copilot: true });
   assert.equal(await h.investigator.ask('reproduce-prod'), undefined);
-  assert.match(h.messages[0], /Allow agents to fetch from a connection first/);
+  assert.match(h.messages[0], /Connect a log service, or a database with a log table, first: Add logs → Remote/);
+  assert.doesNotMatch(h.messages[0], /Connections agents may fetch from/, 'Sharing lists none to allow yet');
+  assert.equal(h.chats.length, 0);
+});
+
+test('reproducing a production error needs a connection agents may fetch from', async () => {
+  const connections = [{ id: 'staging', label: 'Datadog · staging', type: 'datadog', agents: false }];
+  const h = harness({ copilot: true, connections });
+  assert.equal(await h.investigator.ask('reproduce-prod'), undefined);
+  assert.match(
+    h.messages[0],
+    /Allow agents to fetch from a connection first: AI tab → Sharing → Connections agents may fetch from/,
+  );
   assert.equal(h.chats.length, 0);
 });
 
