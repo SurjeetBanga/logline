@@ -2,7 +2,7 @@ import type { DoctorAction, DoctorFindingView, Snapshot } from '../../protocol/m
 import type { EventScope } from '../event-scope';
 import type { WebviewApi } from '../types';
 import { icon } from './details';
-import { cardButton, create, infoCard } from '../dom';
+import { cardButton, create, infoCard, type Elements } from '../dom';
 
 const GROUPS: { codes: string[]; title: string }[] = [
   { codes: ['secret'], title: 'Secrets in logs' },
@@ -64,22 +64,26 @@ export const DOCTOR_ACTION_TITLES = {
 /**
  * The Issues chip in the status bar and the list of findings it opens, so what log doctor reports in the
  * Problems panel is also visible next to the logs.
- *
- * @param hostActionTaken Runs after a finding in the tab asks the host to act, such as showing its events.
  */
 export function createDoctor(
-  button: HTMLButtonElement,
-  count: HTMLElement,
-  panel: HTMLElement,
-  list: HTMLElement,
+  elements: Pick<Elements, 'issuesChip' | 'doctorCount' | 'doctorView' | 'doctorList'>,
   api: WebviewApi,
   scope: EventScope,
-  hostActionTaken: (action: DoctorAction) => void,
-  showExample: (id: number) => void = () => undefined,
-  showTrace: (traceId: string) => void = () => undefined,
-  /** Runs when log doctor turns on or off, or its count changes. */
-  stateChanged: (enabled: boolean, total: number) => void = () => undefined,
+  {
+    hostActionTaken,
+    showExample,
+    showTrace,
+    stateChanged,
+  }: {
+    /** Runs after a finding in the tab asks the host to act, such as showing its events. */
+    hostActionTaken: (action: DoctorAction) => void;
+    showExample: (id: number) => void;
+    showTrace: (traceId: string) => void;
+    /** Runs when log doctor turns on or off, or its count changes. */
+    stateChanged: (enabled: boolean, total: number) => void;
+  },
 ) {
+  const { issuesChip: button, doctorCount: count, doctorView: panel, doctorList: list } = elements;
   // The host sends the list only when it changes; this is the revision on screen.
   let revision: number | undefined;
   let findings: DoctorFindingView[] = [];

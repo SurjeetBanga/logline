@@ -20,21 +20,35 @@ export function createEventPane(
   state: ViewerState,
   api: WebviewApi,
   scope: EventScope,
-  table: ReturnType<typeof createTable>,
-  inspector: ReturnType<typeof createInspector>,
-  formatTimestamp: (event: LogEvent) => string | undefined,
-  search: { query(): string; setQuery(query: string, notify?: boolean): void },
-  inspection: { showContext(id: number): void; handleDetailAction(event: Event): void },
-  traceView: { show(traceId: string): void },
-  /** Runs a finding's button; false when the click was not on one. */
-  doctor: { handleAction(event: Event): boolean },
-  saveState: () => void,
-  /** A source's name, by its id. */
-  sourceLabel: (id: string) => string,
-  /** Charts a search over time in Analyze. */
-  chart: (query: string) => void,
-  /** Pins an event or unpins it, and whether it is pinned. */
-  pins: { toggle(event: LogEvent | undefined, id: number): boolean; pinned(id: number): boolean },
+  {
+    table,
+    inspector,
+    formatTimestamp,
+    search,
+    inspection,
+    traceView,
+    doctor,
+    saveState,
+    sourceLabel,
+    chart,
+    pins,
+  }: {
+    table: ReturnType<typeof createTable>;
+    inspector: ReturnType<typeof createInspector>;
+    formatTimestamp: (event: LogEvent) => string | undefined;
+    search: { query(): string; setQuery(query: string, notify?: boolean): void };
+    inspection: { showContext(id: number): void; handleDetailAction(event: Event): void };
+    traceView: { show(traceId: string): void };
+    /** Runs a finding's button; false when the click was not on one. */
+    doctor: { handleAction(event: Event): boolean };
+    saveState: () => void;
+    /** A source's name, by its id. */
+    sourceLabel: (id: string) => string;
+    /** Charts a search over time in Analyze. */
+    chart: (query: string) => void;
+    /** Pins an event or unpins it, and whether it is pinned. */
+    pins: { toggle(event: LogEvent | undefined, id: number): boolean; pinned(id: number): boolean };
+  },
 ) {
   const picks = createPicks(elements.logs, elements.logsView, state, api, scope, table, () => inspector.close('event'));
   scope.click(elements.logs, (event) => {

@@ -19,14 +19,23 @@ export function createAnalysisView(
   state: ViewerState,
   api: WebviewApi,
   scope: EventScope,
-  views: { active(): string; show(view: 'logs' | 'analysis'): void },
-  search: { query(): string; setQuery(query: string, notify?: boolean): void },
-  selectSource: (id: string) => void,
-  /** A source's name, by its id. */
-  sourceLabel: (id: string) => string,
-  save: () => void,
-  /** Shows an operation's requests in the Requests tab, with its slowest trace when it has one. */
-  openRequests: (operation: string, traceId?: string) => void,
+  {
+    views,
+    search,
+    selectSource,
+    sourceLabel,
+    save,
+    openRequests,
+  }: {
+    views: { active(): string; show(view: 'logs' | 'analysis'): void };
+    search: { query(): string; setQuery(query: string, notify?: boolean): void };
+    selectSource: (id: string) => void;
+    /** A source's name, by its id. */
+    sourceLabel: (id: string) => string;
+    save: () => void;
+    /** Shows an operation's requests in the Requests tab, with its slowest trace when it has one. */
+    openRequests: (operation: string, traceId?: string) => void;
+  },
 ) {
   /** What the line above Analyze says: a note, such as why a filter was not added, stays until the next request. */
   let status: 'loading' | 'ready' | 'note' | 'error' = 'loading';

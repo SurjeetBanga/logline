@@ -125,14 +125,22 @@ export function createConnectionBar(
   state: ViewerState,
   api: WebviewApi,
   scope: EventScope,
-  query: () => string,
-  saveState: () => void,
-  /** Compare a run of the connection with local runs. */
-  compare: (baselineServerId: string, baselineSessionId: string) => void,
-  /** Replace the filter, such as with a service chosen in the list, keeping what is typed in the box when asked. */
-  setQuery: (query: string, keepDraft?: boolean) => void,
-  /** Apply a filter typed but not yet entered; false when it is not valid. */
-  applyPending: () => boolean = () => true,
+  {
+    query,
+    saveState,
+    compare,
+    setQuery,
+    applyPending = () => true,
+  }: {
+    query: () => string;
+    saveState: () => void;
+    /** Compare a run of the connection with local runs. */
+    compare: (baselineServerId: string, baselineSessionId: string) => void;
+    /** Replace the filter, such as with a service chosen in the list, keeping what is typed in the box when asked. */
+    setQuery: (query: string, keepDraft?: boolean) => void;
+    /** Apply a filter typed but not yet entered; false when it is not valid. */
+    applyPending?: () => boolean;
+  },
 ) {
   // Shorter than `api.postMessage` at each of this module's many requests, once minified.
   const post: WebviewApi['postMessage'] = (request) => api.postMessage(request);
