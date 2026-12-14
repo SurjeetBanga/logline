@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { displayText } from '../../core/display-text';
-import { Element, viewer, aiCallsReply, aiCallReply, sent } from '../../test/webview-harness';
+import { Element, viewer, aiCallsReply, aiCallReply, clickOn, sent } from '../../test/webview-harness';
 
 test('the AI calls tab lists calls with totals and opens a conversation with its tool results', () => {
   const { get, app, dom, receive, messages } = viewer();
@@ -36,7 +36,7 @@ test('the AI calls tab lists calls with totals and opens a conversation with its
   railButtonOf(get, 'section:calls').listeners.get('click')!();
   assert.equal(get('aiCallsView').dataset.section, 'calls');
   assert.equal(get('aiSection').hidden, true);
-  receive({
+  const none = {
     type: 'aiCalls',
     aiCalls: {
       calls: [],
@@ -51,11 +51,20 @@ test('the AI calls tab lists calls with totals and opens a conversation with its
       models: [],
       tools: [],
     },
-  });
-  assert.match(get('aiCallsStatus').textContent, /^No LLM calls yet\. .* to http:\/\/127\.0\.0\.1:4318\.$/);
+  };
+  receive(none);
+  const card = () => get('aiCallsTiles').children[0];
+  assert.equal(card().children[0].children[0].textContent, 'No LLM calls yet');
+  assert.match(card().children[0].children[1].textContent, / to http:\/\/127\.0\.0\.1:4318\.$/);
+  assert.equal(card().children.length, 1, 'no Receive OpenTelemetry while the receiver runs');
   assert.equal(get('aiCallsControls').hidden, true, 'filters wait for calls to filter');
   assert.equal(get('aiCallsTable').hidden, true);
   snapshot({});
+  receive(none);
+  const start = card().children[1].children[0];
+  assert.equal(start.textContent, 'Receive OpenTelemetry');
+  get('aiCallsTiles').listeners.get('click')!(clickOn('[data-action="otlp"]', start));
+  assert.deepEqual(sent(messages).at(-1), { type: 'toggleOtlp', enabled: true });
   assert.equal(app.views.active(), 'aiCalls', 'stopping the receiver leaves the tab where it is');
   snapshot({ aiCalls: { calls: 3, revision: 1 } });
   assert.equal(railButtonOf(get, 'section:calls').querySelector('.rail-meta')?.textContent, '3');
