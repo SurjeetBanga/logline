@@ -194,7 +194,7 @@ export function createAiTab(
       ...row,
       detail: (sharing && readLine(row.name, data!, now)) || row.detail,
     }));
-    const agents = create('div', 'share-agent-list');
+    const agents = create('div', 'share-agent-list ai-list');
     agents.append(
       ...agentElements(
         rows,

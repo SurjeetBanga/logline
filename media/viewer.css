@@ -5111,6 +5111,66 @@ td[data-column]:focus-visible {
   border-color: var(--focus);
   color: var(--link);
 }
+/* Sharing in the AI tab: a card that says what is shared and from where, then the agents and connections as lists. */
+.ai-share-title {
+  font-weight: 600;
+}
+.ai-card[data-phase='sharing'] .ai-pill {
+  color: var(--ok-text);
+}
+.ai-card[data-phase='off'] .ai-pill {
+  color: var(--desc);
+}
+.ai-share-sources {
+  display: grid;
+  flex: 1 0 100%;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 4px 24px;
+  margin-top: 2px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+  font-size: 12px;
+}
+.ai-share-source {
+  display: contents;
+}
+.ai-share-source-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ai-share-count {
+  color: var(--desc);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.ai-section .ai-heading {
+  margin-top: 8px;
+}
+.share-agent-list.ai-list {
+  gap: 0;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+}
+.ai-list > * {
+  min-height: 40px;
+  padding: 6px 10px;
+}
+.ai-list > * + * {
+  border-top: 1px solid var(--line);
+}
+.ai-list .share-agent-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.ai-list .share-agent-state::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
 .view-bar-actions > .update-button {
   flex: none;
   padding: 2px 10px;

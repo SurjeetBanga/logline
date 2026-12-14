@@ -78,39 +78,64 @@ export function fixCards(fixes: OverviewFix[]): HTMLElement[] {
   });
 }
 
-/** What is shared and since when, each source with its runs, or that nothing is. */
+const plural = (count: number, word: string) => `${count.toLocaleString()} ${count === 1 ? word : `${word}s`}`;
+
+/** A card with a pill for its state, a title with a line under it, and its actions. */
+function statusCard(phase: string, pill: string, title: string, meta: string, ...buttons: HTMLElement[]): HTMLElement {
+  const card = create('div', 'ai-card ai-share-card');
+  card.dataset.phase = phase;
+  const text = create('div', 'ai-card-text');
+  text.append(create('div', 'ai-share-title', title), create('div', 'ai-card-meta', meta));
+  const actions = create('span', 'ai-actions');
+  actions.append(...buttons);
+  card.append(create('span', 'ai-pill', pill), text, actions);
+  return card;
+}
+
+/** What is shared and since when, each source with its runs and events, or that nothing is. */
 export function sharingSummary(data: AiData): HTMLElement[] {
   const sharing = data.agentSharing;
   if (!sharing?.active)
     return [
-      empty(
-        'Nothing is shared. Share your logs, or hand an agent a task with Ask agent, and the agents below can read them, redacted and read-only.',
-        action('share', 'Start sharing', 'Share everything captured in this window with agents'),
+      statusCard(
+        'off',
+        'Off',
+        'Nothing is shared',
+        'Share your logs, or hand an agent a task with Ask agent, and the agents below can read them, redacted and read-only.',
+        action('share', 'Start sharing', 'Share everything captured in this window with agents', '', true),
       ),
     ];
   const runs = sharing.sources.reduce((sum, source) => sum + (source.runs?.length ?? source.sessions), 0);
+  const events = sharing.sources.reduce((sum, source) => sum + source.events, 0);
   const since = data.agentAsk?.sharedAt;
   const what =
     sharing.scope === 'selected'
-      ? `Sharing ${runs.toLocaleString()} ${runs === 1 ? 'run' : 'runs'}; later commands stay private`
-      : 'Sharing everything captured in this window, and what comes next';
-  const list = create('ul', 'ai-sources');
-  for (const source of sharing.sources) {
-    const count = source.runs?.length ?? source.sessions;
-    list.append(
-      create(
-        'li',
-        '',
-        `${source.label} · ${count.toLocaleString()} ${count === 1 ? 'run' : 'runs'} · ${source.events.toLocaleString()} events`,
-      ),
-    );
-  }
-  const actions = create('span', 'ai-actions');
-  actions.append(
+      ? `${plural(runs, 'run')} picked; later commands stay private`
+      : 'Everything captured in this window, and what comes next';
+  const meta = [since !== undefined ? `Since ${clock(since)}` : '', plural(runs, 'run'), plural(events, 'event')];
+  const card = statusCard(
+    'sharing',
+    'Sharing',
+    what,
+    meta.filter(Boolean).join(' · '),
     action('scope', 'Change scope', 'Choose what agents can read, in Ask agent'),
     action('stop', 'Stop sharing', 'Stop sharing logs with agents'),
   );
-  return [create('p', 'ai-line', `${what}${since !== undefined ? ` · since ${clock(since)}` : ''}`), list, actions];
+  if (sharing.sources.length) {
+    const list = create('div', 'ai-share-sources');
+    for (const source of sharing.sources) {
+      const count = source.runs?.length ?? source.sessions;
+      const row = create('div', 'ai-share-source');
+      row.append(
+        create('span', 'ai-share-source-name', source.label),
+        create('span', 'ai-share-count', plural(count, 'run')),
+        create('span', 'ai-share-count', plural(source.events, 'event')),
+      );
+      list.append(row);
+    }
+    card.append(list);
+  }
+  return [card];
 }
 
 /**
@@ -120,7 +145,7 @@ export function sharingSummary(data: AiData): HTMLElement[] {
 export function connectionRows(connections: NonNullable<AiData['connections']>): HTMLElement[] {
   const mapped = connections.filter((connection) => connection.mapped);
   if (!mapped.length) return [];
-  const list = create('div', 'share-agent-list');
+  const list = create('div', 'share-agent-list ai-list');
   for (const connection of mapped) {
     const row = create('div', 'share-connection');
     const allow = action(
