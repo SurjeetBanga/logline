@@ -192,6 +192,11 @@ function start(context: vscode.ExtensionContext): { provider: LogsProvider } {
       }),
       share: (sourceIds, anchor, sessionIds, chooseRuns) =>
         logController.shareWithAgent(sourceIds, anchor, sessionIds, chooseRuns),
+      sharesRun: (sourceId, sessionId) => logController.agentAccess.sharesRun(sourceId, sessionId),
+      addRuns: (runs) => {
+        logController.agentAccess.addRuns(runs);
+        logController.notifications.send({ type: 'update' });
+      },
       openChat: (prompt) => logController.openChat(prompt, 'investigation prompt'),
       showQuery: (query) => logController.showQuery(query),
       connect: (agent, after) => logController.connectAgent(agent, after),

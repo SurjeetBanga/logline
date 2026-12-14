@@ -56,8 +56,16 @@ export function createViewer(api: WebviewApi) {
   const state = new ViewerState(saved);
   elements.search.value = saved.query ?? '';
   const { popovers, createPopover } = createPopovers(scope);
-  // The AI tab is made further down; Agents and connections opens it on Sharing only once clicked.
-  const sharePanel = createSharePanel(elements, api, scope, createPopover, () => aiTab.show('sharing', true));
+  // The AI tab and the search are made further down: Agents and connections opens the tab on Sharing once clicked,
+  // and a workflow reads the applied search when chosen.
+  const sharePanel = createSharePanel(
+    elements,
+    api,
+    scope,
+    createPopover,
+    () => aiTab.show('sharing', true),
+    () => search.query(),
+  );
   const tabRail = createTabRail(elements, state, scope, {
     saveState: () => saveState(),
     collapsedChanged: () => rail.applyCollapsed(),
@@ -349,74 +357,31 @@ export function createViewer(api: WebviewApi) {
     }
   };
   scope.listen(window, 'message', onMessage);
+  type Route<K> = (data: Extract<HostMessage, { type: K }>) => void;
+  // Messages for one part of the panel go straight to it. Update is pushed by the extension whenever retained data or
+  // status actually changes, coalesced on its side, so an idle server costs nothing here.
+  const routes: { [K in HostMessage['type']]?: Route<K> } = {
+    connectionForm: (data) => connectionTab.receive(data),
+    feedbackResult: (data) => feedback.receive(data),
+    feedbackPreview: (data) => feedback.preview(data),
+    guideStatus: (data) => updateGuideStatus(data),
+    update: () => request(),
+    serversChanged: () => request(true),
+    context: (data) => inspection.receiveContext(data),
+    trace: (data) => traceView.receive(data.trace, data.by),
+    traces: (data) => traceList.receive(data),
+    span: (data) => traceView.receiveSpan(data),
+    metrics: (data) => metricList.receive(data.metrics),
+    metricQuery: (data) => metricQuery.receive(data),
+    metricNames: (data) => metricQuery.receiveNames(data),
+    compare: (data) => compareView.receive(data),
+    connectionPreview: (data) => connectionBar.receivePreview(data),
+    connectionServices: (data) => connectionBar.receiveServices(data),
+  };
+
   function receive(data: HostMessage) {
-    if (data.type === 'connectionForm') {
-      connectionTab.receive(data);
-      return;
-    }
-    if (data.type === 'feedbackResult') {
-      feedback.receive(data);
-      return;
-    }
-    if (data.type === 'feedbackPreview') {
-      feedback.preview(data);
-      return;
-    }
-    if (data.type === 'guideStatus') {
-      updateGuideStatus(data);
-      return;
-    }
-    // Pushed by the extension whenever retained data or status actually
-    // changes, coalesced on its side. This replaces polling on a fixed
-    // interval, so an idle server costs nothing here.
-    if (data.type === 'update') {
-      request();
-      return;
-    }
-    if (data.type === 'serversChanged') {
-      request(true);
-      return;
-    }
-    if (data.type === 'context') {
-      inspection.receiveContext(data);
-      return;
-    }
-    if (data.type === 'trace') {
-      traceView.receive(data.trace, data.by);
-      return;
-    }
-    if (data.type === 'traces') {
-      traceList.receive(data);
-      return;
-    }
-    if (data.type === 'span') {
-      traceView.receiveSpan(data);
-      return;
-    }
-    if (data.type === 'metrics') {
-      metricList.receive(data.metrics);
-      return;
-    }
-    if (data.type === 'metricQuery') {
-      metricQuery.receive(data);
-      return;
-    }
-    if (data.type === 'metricNames') {
-      metricQuery.receiveNames(data);
-      return;
-    }
-    if (data.type === 'compare') {
-      compareView.receive(data);
-      return;
-    }
-    if (data.type === 'connectionPreview') {
-      connectionBar.receivePreview(data);
-      return;
-    }
-    if (data.type === 'connectionServices') {
-      connectionBar.receiveServices(data);
-      return;
-    }
+    const route = routes[data.type] as Route<HostMessage['type']> | undefined;
+    if (route) return route(data);
     if (aiTab.receive(data)) return;
     if (data.type === 'details') {
       // A pinned event the logs no longer hold cannot be opened.

@@ -62,14 +62,15 @@ export type RowItem<E extends { timestampMs?: number }> = E | { marker: Marker }
 /**
  * The rows with the markers placed among them by time. `rows` are in display order, oldest first or, with
  * `newestFirst`, newest first. A marker goes after the last row at or before its time (above it, newest first).
- * One older than every row is left out, as its place is on an older page; one newer than every row is drawn at
- * the newest end only when `atNewest`, since otherwise rows after it exist on another page.
+ * One older than every row is drawn at the oldest end only when `atOldest`, and one newer than every row at the
+ * newest end only when `atNewest`, since otherwise its place is among rows on another page.
  */
 export function placeMarkers<E extends { timestampMs?: number }>(
   rows: readonly E[],
   markers: readonly Marker[],
   newestFirst: boolean,
   atNewest: boolean,
+  atOldest = false,
 ): RowItem<E>[] {
   if (!markers.length || !rows.length) return rows as RowItem<E>[];
   const count = rows.length;
@@ -91,7 +92,7 @@ export function placeMarkers<E extends { timestampMs?: number }>(
       if (times[middle] <= marker.at) low = middle + 1;
       else high = middle;
     }
-    if (low === 0 || (low === count && !atNewest)) continue;
+    if ((low === 0 && !atOldest) || (low === count && !atNewest)) continue;
     (slots.get(low) ?? slots.set(low, []).get(low)!).push(marker);
   }
   if (!slots.size) return rows as RowItem<E>[];

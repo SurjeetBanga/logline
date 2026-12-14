@@ -137,15 +137,15 @@ export class AiUsageStatus implements vscode.Disposable {
     if (!this.item) return;
     const calls = this.sources.calls();
     if (this.app?.calls !== calls) this.app = { calls, usage: appUsage(calls) };
+    const copilot = this.sources.copilot?.();
     const text = this.sources.config.get('aiUsage.enabled', true)
-      ? aiUsageText(this.usage, this.app.usage, this.claudeUsage)
+      ? aiUsageText(this.usage, this.app.usage, this.claudeUsage, copilot)
       : '';
     if (!text) {
       if (this.shown !== undefined) this.item.hide();
       this.shown = undefined;
       return;
     }
-    const copilot = this.sources.copilot?.();
     const tooltip = aiUsageTooltip(this.usage, this.app.usage, {
       codex: this.codex,
       ...(this.sources.claudeReader ? { claude: this.claude, claudeUsage: this.claudeUsage } : {}),

@@ -10,7 +10,7 @@ import {
 import { fromAgentSession } from '../../core/agents/agent-session';
 import { groupErrors } from '../../core/log-analysis';
 import type { LogStore } from '../../core/log-store';
-import type { SessionSummary } from '../../core/types';
+import type { LogEvent, SessionSummary } from '../../core/types';
 import {
   agentsWithSkills,
   copilotAvailable,
@@ -32,6 +32,12 @@ export type InvestigateAgent = 'copilot' | Agent | 'copy';
  */
 export type InvestigateFrom = (typeof INVESTIGATE_FROM)[number];
 
+/** A run of a source, `*` for the events a source logged outside any run. */
+export interface SharedRun {
+  sourceId: string;
+  sessionId: string;
+}
+
 export interface InvestigatorSources {
   store: Pick<LogStore, 'find' | 'eventsAfter' | 'all' | 'newestFirst'>;
   runs(): Iterable<SessionSummary>;
@@ -41,6 +47,10 @@ export interface InvestigatorSources {
    * anchor, its run alone; with runs, those runs; with none, everything, or the runs chosen.
    */
   share(sourceIds: string[], anchor?: number, sessionIds?: string[], chooseRuns?: boolean): Promise<void>;
+  /** Whether agents may read a run's events, `*` for those logged outside any run. */
+  sharesRun(sourceId: string, sessionId: string): boolean;
+  /** Add runs to a share of chosen runs, keeping the share agents already read. */
+  addRuns(runs: readonly SharedRun[]): void;
   /** Open Copilot's chat with a prompt. */
   openChat(prompt: string): Promise<boolean>;
   showQuery(query: string): Promise<void>;
@@ -386,11 +396,7 @@ export class Investigator implements vscode.Disposable {
       return undefined;
     }
     target = { ...target, serverId: target.serverId ?? event.serverId };
-    const status = await this.shareRuns(
-      target.serverId ? [target.serverId] : [],
-      [event.sessionId ?? '*'],
-      target.eventId,
-    );
+    const status = await this.shareRuns(runsOf([{ ...event, serverId: target.serverId }]), target.eventId);
     if (!status) return undefined;
     const chosen = await this.handOff(
       agent,
@@ -440,9 +446,7 @@ export class Investigator implements vscode.Disposable {
       void vscode.window.showInformationMessage('Logline: Those rows are no longer in the retained logs.');
       return undefined;
     }
-    const sourceIds = [...new Set(events.map((event) => event.serverId).filter((id) => id !== undefined))];
-    const runs = [...new Set(events.map((event) => event.sessionId ?? '*'))];
-    const status = await this.shareRuns(sourceIds, runs);
+    const status = await this.shareRuns(runsOf(events));
     if (!status) return undefined;
     const picked = events.map((event) => ({ id: event.id, level: String(event.level), message: errorLine(event) }));
     return this.handOff(
@@ -453,26 +457,20 @@ export class Investigator implements vscode.Disposable {
   }
 
   /**
-   * Share what an agent needs to read, unless it is shared already: with an anchor, its run alone, otherwise the
-   * runs given; while only some runs are shared, these are added. Resolves to the share, or undefined without one.
+   * Share the runs an agent needs to read, unless they are shared already: with nothing shared, with an anchor its
+   * run alone, otherwise those runs; while only some runs are shared, these are added to the share. Resolves to the
+   * share once every run is in it, or undefined.
    */
-  private async shareRuns(
-    sourceIds: string[],
-    sessionIds: string[],
-    anchor?: number,
-  ): Promise<AgentShareStatus | undefined> {
-    let status = this.sources.shareStatus();
-    const shared = () => sourceIds.every((id) => status.sources.some((source) => source.id === id));
-    if (sourceIds.length && !(status.active && shared())) {
-      if (!status.active) await this.sources.share(sourceIds, anchor, anchor === undefined ? sessionIds : undefined);
-      else if (status.scope !== 'all') {
-        // Add the runs to what is shared already, so the agent can read the events it starts from.
-        const ids = new Set([...status.sources.map((source) => source.id), ...sourceIds]);
-        await this.sources.share([...ids], undefined, [...sharedRunIds(status), ...sessionIds]);
-      }
-      status = this.sources.shareStatus();
-    }
-    return status.active && status.shareId && shared() ? status : undefined;
+  private async shareRuns(runs: readonly SharedRun[], anchor?: number): Promise<AgentShareStatus | undefined> {
+    const unshared = () => runs.filter((run) => !this.sources.sharesRun(run.sourceId, run.sessionId));
+    const missing = unshared();
+    if (missing.length && !this.sources.shareStatus().active) {
+      const sourceIds = [...new Set(runs.map((run) => run.sourceId))];
+      const sessionIds = anchor === undefined ? [...new Set(runs.map((run) => run.sessionId))] : undefined;
+      await this.sources.share(sourceIds, anchor, sessionIds);
+    } else if (missing.length) this.sources.addRuns(missing);
+    const status = this.sources.shareStatus();
+    return status.active && status.shareId && !unshared().length ? status : undefined;
   }
 
   /**
@@ -668,6 +666,14 @@ export class Investigator implements vscode.Disposable {
       'palette',
     );
   }
+}
+
+/** The runs events came from, once each, leaving out events with no source. */
+function runsOf(events: readonly Pick<LogEvent, 'serverId' | 'sessionId'>[]): SharedRun[] {
+  const runs = new Map<string, SharedRun>();
+  for (const { serverId, sessionId = '*' } of events)
+    if (serverId) runs.set(`${serverId}\0${sessionId}`, { sourceId: serverId, sessionId });
+  return [...runs.values()];
 }
 
 /** The runs a share holds, by id. */

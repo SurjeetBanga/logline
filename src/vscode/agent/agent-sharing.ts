@@ -240,14 +240,15 @@ export class AgentSharing {
     } else {
       const choices = this.host.agentAccess.availableRuns().filter((run) => !ids.length || ids.includes(run.sourceId));
       if (runs.length) {
+        // `*` is what the sources given logged outside any run, which is not a run to choose.
         const selected = choices.filter((run) => runs.includes(run.id));
-        if (runs.some((id) => !selected.some((run) => run.id === id))) {
+        if (runs.some((id) => id !== '*' && !selected.some((run) => run.id === id))) {
           await vscode.window.showInformationMessage(
             'Logline: The selected command run is no longer available. Select a current command run to share.',
           );
           return;
         }
-        ids = [...new Set(selected.map((run) => run.sourceId))];
+        ids = [...new Set([...selected.map((run) => run.sourceId), ...(runs.includes('*') ? ids : [])])];
       } else {
         if (!choices.length) {
           await vscode.window.showInformationMessage(

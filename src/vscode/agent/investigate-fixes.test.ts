@@ -44,6 +44,7 @@ function harness(options: Options = {}) {
     fake.vscode,
     () => require('./investigate') as typeof import('./investigate'),
   );
+  const sharedRuns = new Set(['api:run-1']);
   const investigator = new Investigator({
     store,
     runs: () => runs,
@@ -55,6 +56,8 @@ function harness(options: Options = {}) {
       sources: [{ id: 'api', runs: [{ id: 'run-1' }] }] as never,
     }),
     share: async () => undefined,
+    sharesRun: (sourceId, sessionId) => sharedRuns.has(`${sourceId}:${sessionId}`),
+    addRuns: (runs) => runs.forEach((run) => sharedRuns.add(`${run.sourceId}:${run.sessionId}`)),
     openChat: async () => true,
     showQuery: async (query) => {
       queries.push(query);

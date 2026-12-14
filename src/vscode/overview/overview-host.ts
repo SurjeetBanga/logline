@@ -34,8 +34,6 @@ export interface OverviewLookups {
   url(serverId: string): string | undefined;
   /** An operation the Requests section lists. */
   request(operation: string): RecentRequest | undefined;
-  /** The one source every listed error of a group came from, by its key; none when they came from several. */
-  errorSource(key: string): string | undefined;
 }
 
 /** What each overview button runs. */
@@ -163,9 +161,8 @@ export function runOverviewRequest(
       // The search box names the group, and the rail selects its source when all of it came from one.
       const query = group.query ?? `id:${group.sampleIds[group.sampleIds.length - 1]}`;
       const name = `Error: ${errorTitle(group.message)}`;
-      const source = lookups.errorSource?.(group.key);
-      return source
-        ? controller.showSource(source, undefined, query, name)
+      return group.serverId
+        ? controller.showSource(group.serverId, undefined, query, name)
         : controller.showQuery(query, undefined, name);
     }
     case 'investigateError': {
@@ -198,7 +195,6 @@ export interface OverviewErrors {
   ids(): readonly number[];
 }
 
-/** The overview of this window's Logline. */
 /** Today's AI usage as the status bar item reads it, and hears when it was read again. */
 export interface OverviewAiUsage {
   latest(): { codex: CodexUsage; claude: ClaudeUsage; codexOn: boolean; claudeOn: boolean };
@@ -226,11 +222,7 @@ export function controllerOverview(
   aiUsage?: OverviewAiUsage,
 ): OverviewHost {
   // Grouping reads every retained error, so it is done again only when they change.
-  /** The source of a group's newest sample, and whether every sample came from it. */
-  type From = { serverId?: string; server?: string; only: boolean };
-  let grouped:
-    | { mark: string; groups: ErrorGroup[]; perRun: Map<string, number>; count: number; from: Map<string, From> }
-    | undefined;
+  let grouped: { mark: string; groups: ErrorGroup[]; perRun: Map<string, number>; count: number } | undefined;
   const read = () => {
     const ids = errors.ids();
     const mark = `${ids.length}:${ids[0]}:${ids[ids.length - 1]}`;
@@ -239,16 +231,7 @@ export function controllerOverview(
       const events = ids.flatMap((id) => controller.store.find(id) ?? []).filter((event) => !fromAgentSession(event));
       const perRun = new Map<string, number>();
       for (const { sessionId } of events) if (sessionId) perRun.set(sessionId, (perRun.get(sessionId) ?? 0) + 1);
-      const groups = groupErrors(events);
-      // Where each group's errors came from, read from its last sample while the events are at hand.
-      const byId = new Map(events.map((event) => [event.id, event]));
-      const from = new Map<string, From>();
-      for (const group of groups) {
-        const event = byId.get(group.sampleIds[group.sampleIds.length - 1] ?? -1);
-        const only = group.sampleIds.every((id) => byId.get(id)?.serverId === event?.serverId);
-        if (event) from.set(group.key, { serverId: event.serverId, server: event.server, only });
-      }
-      grouped = { mark, groups, perRun, count: events.length, from };
+      grouped = { mark, groups: groupErrors(events), perRun, count: events.length };
     }
     return grouped;
   };
@@ -300,11 +283,11 @@ export function controllerOverview(
         maxBytes: stats.maxBytes,
         errors: read().count,
         errorGroups: errorGroups(),
-        errorSource: (group) => {
-          const from = read().from.get(group.key);
-          const runnable = from?.serverId ? listed.find((item) => item.id === from.serverId) : undefined;
-          return runnable?.name ?? from?.server ?? from?.serverId;
-        },
+        errorSource: ({ serverId }) =>
+          serverId &&
+          (listed.find((item) => item.id === serverId)?.name ??
+            servers.find((server) => server.id === serverId)?.label ??
+            serverId),
         servers,
         events: (serverId) => store.serverEventCount(serverId),
         connections,
@@ -352,10 +335,6 @@ export function controllerOverview(
         runnables,
         url: (id) => shownUrls.get(id),
         request: (operation) => requests.find(operation),
-        errorSource: (key) => {
-          const from = read().from.get(key);
-          return from?.only ? from.serverId : undefined;
-        },
       }),
     opened: () => {
       if (counted) return;

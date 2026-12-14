@@ -128,9 +128,16 @@ test('an error group is shown or investigated only when the overview lists it', 
 test('an error group from one source selects it in the rail, and the search box names the group', async () => {
   const { object, calls } = controller();
   const groups = () => [
-    { key: 'a', message: 'Error: connect ECONNREFUSED 127.0.0.1:5432', count: 3, sampleIds: [4], query: 'q' },
+    {
+      key: 'a',
+      message: 'Error: connect ECONNREFUSED 127.0.0.1:5432',
+      count: 3,
+      sampleIds: [4],
+      query: 'q',
+      serverId: 'dev',
+    },
   ];
-  await runOverviewRequest(object, { type: 'showError', key: 'a' }, { errorGroups: groups, errorSource: () => 'dev' });
+  await runOverviewRequest(object, { type: 'showError', key: 'a' }, { errorGroups: groups });
   assert.deepEqual(calls, ['showSource:dev::q:Error: ECONNREFUSED 127.0.0.1:5432']);
 });
 

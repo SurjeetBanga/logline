@@ -49,9 +49,10 @@ class RowsProvider implements vscode.TreeDataProvider<OverviewRow> {
 
   constructor(private readonly now: () => number) {}
 
-  set(rows: OverviewRow[]): void {
+  /** Keep the newest rows, which tooltips read; redraw only when `redraw`, as what is shown changed. */
+  set(rows: OverviewRow[], redraw = true): void {
     this.rows = rows;
-    this.changed.fire();
+    if (redraw) this.changed.fire();
   }
 
   getChildren(element?: OverviewRow): OverviewRow[] {
@@ -73,9 +74,10 @@ class RowsProvider implements vscode.TreeDataProvider<OverviewRow> {
     return item;
   }
 
-  // Tooltips are made as they are shown, so ages are read then.
+  // Tooltips are made as they are shown, from the newest row with that id, so ages and counts are read then.
   resolveTreeItem(item: vscode.TreeItem, row: OverviewRow): vscode.TreeItem {
-    if (row.tooltip) item.tooltip = new vscode.MarkdownString(row.tooltip(this.now()));
+    const tooltip = (this.rows.find((current) => current.id === row.id) ?? row).tooltip;
+    if (tooltip) item.tooltip = new vscode.MarkdownString(tooltip(this.now()));
     return item;
   }
 
@@ -209,9 +211,8 @@ export class OverviewTrees implements vscode.Disposable {
       const rows = PARTS[part](view);
       // Tooltips are functions, so the rows are compared by what they show and run.
       const text = JSON.stringify(rows);
-      if (text === this.sent[part]) continue;
+      this.providers[part].set(rows, text !== this.sent[part]);
       this.sent[part] = text;
-      this.providers[part].set(rows);
     }
     this.agents?.update(view.ai);
     if (this.sharing !== view.ai.sharing.active) {

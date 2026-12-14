@@ -46,6 +46,8 @@ export interface ErrorGroup {
   isNew?: boolean;
   /** A search that finds this group's events, when its message has enough literal text. */
   query?: string;
+  /** The source every one of the group's events came from; none when they came from several. */
+  serverId?: string;
 }
 export interface LogPattern {
   key: string;
@@ -292,10 +294,17 @@ function errorGroupList(events: LogEvent[], options: AnalysisOptions, limit: num
   // message whose whitespace its template collapses: both shape the group's search.
   const templates = new Map<string, Set<string>>();
   const spaced = new Set<string>();
+  // The one source each group's events came from so far, or null once they came from two.
+  const sources = new Map<string, string | null>();
+  const addSource = (key: string, source: string | null | undefined) => {
+    const known = sources.get(key);
+    sources.set(key, known === undefined || known === source ? (source ?? null) : null);
+  };
   for (const event of events) {
     const message = firstLine(String(event.message ?? event.raw ?? ''));
     if (!message || !isErrorEvent(event)) continue;
     const { key, location } = errorFingerprint(event, message);
+    addSource(key, event.serverId);
     const group = groups.get(key) ?? {
       key,
       message,
@@ -330,6 +339,7 @@ function errorGroupList(events: LogEvent[], options: AnalysisOptions, limit: num
     if (group.last !== undefined) owner.last = Math.max(owner.last ?? group.last, group.last);
     owner.trend = owner.trend!.map((value, index) => value + group.trend![index]);
     if (spaced.has(key)) spaced.add(owner.key);
+    addSource(owner.key, sources.get(key));
     groups.delete(key);
   }
   let fresh = 0;
@@ -345,6 +355,7 @@ function errorGroupList(events: LogEvent[], options: AnalysisOptions, limit: num
         pattern: patternText(group.message),
         isNew: firstSeenLate(group.first, from, to),
         query: groupQuery([...templates.get(group.key)!], spaced.has(group.key)),
+        ...(sources.get(group.key) ? { serverId: sources.get(group.key)! } : {}),
       })),
   };
 }

@@ -111,6 +111,19 @@ test('sharing an event grants its exact run without opening a picker', async (t)
   assert.equal(choices.length, 0);
 });
 
+test('sharing runs that include events logged outside any run grants those too, without a picker', async (t) => {
+  const controller = setup(t);
+  controller.store.add({ level: 'info', id: 1, serverId: 'api', sessionId: 'a', message: 'first' });
+  controller.store.add({ level: 'info', id: 2, serverId: 'api', message: 'no run' });
+  controller.store.add({ level: 'info', id: 3, serverId: 'web', sessionId: 'w', message: 'other' });
+  await controller.shareWithAgent(['api'], undefined, ['a', '*']);
+  assert.equal(notices.length, 0, 'no "no longer available" notice');
+  assert.equal(controller.agentAccess.sharesRun('api', 'a'), true);
+  assert.equal(controller.agentAccess.sharesRun('api', '*'), true);
+  assert.equal(controller.agentAccess.sharesRun('web', 'w'), false);
+  assert.equal(choices.length, 0);
+});
+
 test('share all confirms once and starts without a run picker, even before capture', async (t) => {
   const controller = setup(t);
   await controller.handleMessage(() => {}, { type: 'shareWithAgent' });

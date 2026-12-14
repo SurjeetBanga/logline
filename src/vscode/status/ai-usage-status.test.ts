@@ -244,5 +244,6 @@ test("the hover shows Copilot's tokens of today, and a change to them is redrawn
   state.copilot = { tokens: 48_000 };
   await status.refresh();
   assert.match(item.tooltip!.value, /\| Copilot \| \| 48k tok \|/);
+  assert.match(item.text, /48k tok/, 'the total counts every agent the hover lists');
   status.dispose();
 });
