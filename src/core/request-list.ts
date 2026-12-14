@@ -83,26 +83,18 @@ interface Unit {
   services: string[];
 }
 
-/** Whether a log's request id can name a request: text up to 256 characters without control characters. */
+/** Whether a log's request id can open its request: text up to 256 characters without control characters. */
 export function isRequestId(value: string | undefined): value is string {
   return value !== undefined && /^[^\p{Cc}]{1,256}$/u.test(value);
 }
 
-/** Whether a trace id can name a trace: letters, digits, `_` and `-`, as OpenTelemetry and most tracers write it. */
+/** Whether a trace id can open a trace: letters, digits, `_` and `-`, as OpenTelemetry and most tracers write it. */
 export function isTraceId(value: string | undefined): value is string {
   return value !== undefined && /^[A-Za-z0-9_-]{1,128}$/.test(value);
 }
 
-/** Reads a field, leaving out a value that cannot name a request, so every request listed can be opened. */
-const reader = (field: string, valid: (value: string | undefined) => value is string) => {
-  const read = textReader(field);
-  return (event: LogEvent) => {
-    const value = read(event);
-    return valid(value) ? value : undefined;
-  };
-};
-const traceIdOf = reader('traceId', isTraceId);
-const requestIdOf = reader('requestId', isRequestId);
+const traceIdOf = textReader('traceId');
+const requestIdOf = textReader('requestId');
 
 /** The request a span's name gives, such as `GET /orders/{id}`, for a trace whose logs name none. */
 function spanOperation(name: string): string | undefined {
@@ -217,9 +209,10 @@ export class RequestIndex {
       if (named) {
         const status = unit?.namedStatus ?? unit?.status;
         const error = errorsOf(unit, trace) > 0;
+        const traceId = trace?.traceId ?? (isTraceId(unit?.traceId) ? unit.traceId : undefined);
         tracker.addRequest(named, error, status, requestDuration(unit, trace), {
           id: unit?.namedId ?? unit?.firstId ?? -1,
-          ...((unit?.traceId ?? trace?.traceId) ? { traceId: unit?.traceId ?? trace?.traceId } : {}),
+          ...(traceId ? { traceId } : {}),
         });
       }
       if (operation === undefined || named === operation) chosen.push({ unit, trace, start });
@@ -273,12 +266,13 @@ function entry(unit: Unit | undefined, trace: TraceSummary | undefined): Request
   const start = trace?.startMs ?? (unit && Number.isFinite(unit.start) ? unit.start : undefined);
   const durationMs = requestDuration(unit, trace);
   const status = unit?.namedStatus ?? unit?.status;
-  const traceId = unit?.traceId ?? trace?.traceId;
+  // Logs group by whatever ids they carry; a request opens by one only if the panel can ask for it, else by its log.
+  const traceId = trace?.traceId ?? (isTraceId(unit?.traceId) ? unit.traceId : undefined);
   const services = trace?.services ?? unit?.services ?? [];
   const service = trace?.service ?? services[0];
   return {
     ...(traceId ? { traceId } : {}),
-    ...(unit?.requestId ? { requestId: unit.requestId } : {}),
+    ...(isRequestId(unit?.requestId) ? { requestId: unit.requestId } : {}),
     ...(unit ? { eventId: unit.namedId ?? unit.firstId } : {}),
     ...(operation ? { operation } : {}),
     name: operation ?? trace?.name ?? unit?.message ?? '',
