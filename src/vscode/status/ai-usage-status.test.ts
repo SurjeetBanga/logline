@@ -58,7 +58,7 @@ function setup(
     calls: [] as GenAiCall[],
     polls: 0,
     fail: false,
-    copilot: undefined as { tokens: number; sessions: number } | undefined,
+    copilot: undefined as { tokens: number } | undefined,
   };
   const status = new AiUsageStatus({
     config: {
@@ -237,12 +237,12 @@ test('turning on Claude Code usage with nothing read yet is still announced', as
   status.dispose();
 });
 
-test("the hover shows Copilot's sessions of today, and a change to them is redrawn", async () => {
+test("the hover shows Copilot's tokens of today, and a change to them is redrawn", async () => {
   const { status, state } = setup({ tokens: 0, limits: [limit(23)] });
   await status.refresh();
   assert.doesNotMatch(item.tooltip!.value, /Copilot/);
-  state.copilot = { tokens: 48_000, sessions: 2 };
+  state.copilot = { tokens: 48_000 };
   await status.refresh();
-  assert.match(item.tooltip!.value, /\| Copilot \| 2 sessions \| 48k tok \|/);
+  assert.match(item.tooltip!.value, /\| Copilot \| \| 48k tok \|/);
   status.dispose();
 });

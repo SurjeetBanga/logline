@@ -246,10 +246,7 @@ export function aiUsageTooltip(usage: CodexUsage, app: AppUsage, options: AiUsag
   const claude = options.claudeUsage;
   if (claude?.tokens) rows.push(`| Claude Code | | ${shortCount(claude.tokens)} tok |`);
   const copilot = options.copilot;
-  if (copilot)
-    rows.push(
-      `| Copilot | ${copilot.sessions} ${copilot.sessions === 1 ? 'session' : 'sessions'} | ${shortCount(copilot.tokens)} tok |`,
-    );
+  if (copilot) rows.push(`| Copilot | | ${shortCount(copilot.tokens)} tok |`);
   if (app.calls) rows.push(`| This app | ${callsText(app.calls)} | ${shortCount(app.tokens)} tok |`);
   const lines = ['**AI usage today**'];
   if (rows.length) lines.push(['| | | |', '|:--|:--|--:|', ...rows].join('\n'));
