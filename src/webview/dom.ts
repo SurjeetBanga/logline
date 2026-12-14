@@ -389,6 +389,17 @@ export function cardButton(text: string, title: string, primary = false): HTMLBu
 }
 
 /**
+ * Shows a view's card for having nothing yet in `container`, built again only when `key`, what the card says,
+ * changed: a list refreshed every few seconds keeps the same card, and focus on its button.
+ */
+export function showCard(container: HTMLElement, key: string, build: () => HTMLElement): void {
+  container.hidden = false;
+  if (container.dataset.card === key) return;
+  container.dataset.card = key;
+  container.replaceChildren(build());
+}
+
+/**
  * Set a view's status line. While a card under it says the view has nothing yet, with `card`, the line keeps the
  * card's title for screen readers to announce, and is not shown a second time.
  */
