@@ -42,7 +42,8 @@ function setup(enabled: boolean, pollBytes?: number) {
     now: () => clock.now,
     ...(pollBytes ? { pollBytes } : {}),
   });
-  const clock = { now: NOW };
+  // Files are stamped with the real time, so the clock starts when the test does, not when the module loaded.
+  const clock = { now: Date.now() };
   capture.folders = () => [folder];
   capture.chatSessions = () => chatDir;
   const jsonl = (...entries: unknown[]) => entries.map((entry) => JSON.stringify(entry)).join('\n') + '\n';

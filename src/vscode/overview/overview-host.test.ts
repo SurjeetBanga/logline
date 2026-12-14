@@ -105,7 +105,7 @@ test('Add logs offers the ways to bring logs in and runs the one chosen', async 
   assert.deepEqual(fake.commands.executed, []);
 });
 
-test('an error group is shown or investigated only when the overview lists it', async () => {
+test('an error group is shown or handed to an agent only when Needs attention lists it', async () => {
   const { object, calls } = controller();
   const group = (key: string, extra = {}) => ({ key, message: `boom ${key}`, count: 3, sampleIds: [4, 9], ...extra });
   const groups = () => [group('a', { query: '"boom a"', location: 'src/a.ts:1' }), group('b')];
@@ -141,7 +141,7 @@ test('an error group from one source selects it in the rail, and the search box 
   assert.deepEqual(calls, ['showSource:dev::q:Error: ECONNREFUSED 127.0.0.1:5432']);
 });
 
-test('the overview groups the retained errors, again only when they change, and leaves agent sources out', async () => {
+test('Needs attention groups the retained errors, again only when they change, and leaves agent sources out', async () => {
   const { LogsController } = withVscode(
     fake.vscode,
     () => require('../logs-controller') as typeof import('../logs-controller'),
@@ -361,7 +361,7 @@ test('showRequest shows only a listed operation, its trace when asked and it has
   assert.deepEqual(calls, ['showQuery:path:/orders/*', 'showTrace:abc', 'showQuery:path:/plain', 'showQuery:id:9']);
 });
 
-test('the overview lists the requests the store took, and showRequest opens a listed one', async () => {
+test('Needs attention lists the requests the store took, and showRequest opens a listed one', async () => {
   const { LogsController } = withVscode(
     fake.vscode,
     () => require('../logs-controller') as typeof import('../logs-controller'),

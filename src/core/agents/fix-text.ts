@@ -1,4 +1,4 @@
-import { shortCount } from './agent-panel';
+import { plural, shortCount } from '../counts';
 
 /** Where an error handed to an agent stands, as the Overview, the fix banner, and the AI tab say it. */
 export interface FixProgress {
@@ -13,8 +13,6 @@ export interface FixProgress {
   errors?: number;
   occurrences?: number;
 }
-
-const plural = (count: number, one: string) => `${count.toLocaleString()} ${count === 1 ? one : `${one}s`}`;
 
 /** What a fix is doing now, or what the run after the change showed, in one line. */
 export function fixLine(fix: FixProgress): string {

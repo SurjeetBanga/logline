@@ -1,4 +1,5 @@
 import type { OverviewAgentSession, OverviewAi } from '../../protocol/overview';
+import { ageText, shortCount } from '../counts';
 
 // What the Agents view shows, worked out the same way in the page and in the editor: which sessions the
 // filter and the search let through, grouped by agent with each agent's token use, and the summary its
@@ -35,21 +36,6 @@ export function readFilter(value: unknown): AgentFilter {
 
 /** Whether the filter hides anything; the sort is not a filter. */
 export const filtering = (filter: AgentFilter) => filter.hiddenAgents.length > 0 || filter.activeOnly;
-
-/** `128`, `1.2k`, `48k`, `3.9M`. */
-export function shortCount(n: number): string {
-  if (n < 1000) return String(Math.round(n));
-  return n < 1_000_000 ? `${(n / 1000).toFixed(n < 10_000 ? 1 : 0)}k` : `${(n / 1e6).toFixed(1)}M`;
-}
-
-/** How long from `from` to `to`, coarsely: now, 5m, 2h, 3d. */
-export function ageText(from: number, to: number): string {
-  const ms = Math.max(0, to - from);
-  if (ms < 60_000) return 'now';
-  if (ms < 3_600_000) return `${Math.floor(ms / 60_000)}m`;
-  if (ms < 86_400_000) return `${Math.floor(ms / 3_600_000)}h`;
-  return `${Math.floor(ms / 86_400_000)}d`;
-}
 
 /** When a session was last active, as people say it: now, 5m ago, yesterday. */
 export function lastActive(at: number, now: number): string {

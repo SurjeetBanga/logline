@@ -1,4 +1,5 @@
-import { ageText, lastActive, modelText, sessionTotal, shortCount } from '../../core/agents/agent-panel';
+import { lastActive, modelText, sessionTotal } from '../../core/agents/agent-panel';
+import { ageText, plural, shortCount } from '../../core/counts';
 import { fixLine, fixPhase } from '../../core/agents/fix-text';
 import type { OverviewAgentSession, OverviewFix } from '../../protocol/overview';
 import type { Snapshot } from '../../protocol/messages';
@@ -67,8 +68,6 @@ export function fixCards(fixes: OverviewFix[]): HTMLElement[] {
     return card;
   });
 }
-
-const plural = (count: number, word: string) => `${count.toLocaleString()} ${count === 1 ? word : `${word}s`}`;
 
 /** What is shared and since when, each source with its runs and events, or that nothing is. */
 export function sharingSummary(data: AiData): HTMLElement[] {

@@ -1,3 +1,4 @@
+import { plural } from '../../core/counts';
 import * as vscode from 'vscode';
 import { counted, type Usage } from '../usage';
 import { SENSITIVE_LABELS, uncaughtExceptionVariable, type SourceSensitive } from '../../core/log-findings';
@@ -123,7 +124,6 @@ export function siteFindings(
 ): Finding[] {
   if (mode === 'off' || !stats.hits) return [];
   const findings: Finding[] = [];
-  const plural = (count: number, word: string) => `${count.toLocaleString()} ${word}${count === 1 ? '' : 's'}`;
   for (const { value, count } of stats.sensitive?.values() ?? []) {
     const where = value.path === 'message' ? 'in its message' : `in field ${value.path}`;
     findings.push({

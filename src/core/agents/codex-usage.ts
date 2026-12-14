@@ -1,3 +1,4 @@
+import { shortCount } from '../counts';
 import type { ClaudeUsage } from './claude-usage';
 import type { CopilotToday } from './copilot-usage';
 import { summarizeGenAiCalls, type GenAiCall } from '../otel/gen-ai';
@@ -121,12 +122,6 @@ export interface AppUsage {
 export function appUsage(calls: readonly GenAiCall[]): AppUsage {
   const summary = summarizeGenAiCalls(calls, 0);
   return { calls: summary.modelCalls, tokens: summary.inputTokens + summary.outputTokens };
-}
-
-/** `128`, `1.2k`, `48k`, `3.9M`: a count short enough for the status bar. */
-export function shortCount(n: number): string {
-  if (n < 1000) return String(Math.round(n));
-  return n < 1_000_000 ? `${(n / 1000).toFixed(n < 10_000 ? 1 : 0)}k` : `${(n / 1e6).toFixed(1)}M`;
 }
 
 /** The pie glyph for a percentage: `scripts/build-icons.mjs` draws one for every 5%. */

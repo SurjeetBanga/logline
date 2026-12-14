@@ -1,3 +1,4 @@
+import { plural } from '../../core/counts';
 import type { RequestEntry, RequestList } from '../../core/request-list';
 import { operationCells, operationHead, sortOperations, type OperationSort } from '../analysis/operations';
 import type { Elements } from '../dom';
@@ -19,7 +20,6 @@ export function requestKey(request: RequestEntry): string {
 
 const failed = (request: RequestEntry) => request.errors > 0 || (request.status ?? 0) >= 500;
 const slow = (request: RequestEntry) => (request.durationMs ?? 0) >= SLOW_MS;
-const plural = (count: number, word: string) => `${count.toLocaleString()} ${word}${count === 1 ? '' : 's'}`;
 
 /** Focuses the element of `selector` whose `data-<key>` is `value`, after a redraw replaced the one with focus. */
 function refocus(container: HTMLElement, selector: string, key: string, value: string | undefined) {

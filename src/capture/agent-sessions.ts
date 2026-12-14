@@ -12,7 +12,7 @@ import {
   type AgentSessionInfo,
   type AgentTokens,
 } from '../core/agents/agent-session';
-import { shortCount } from '../core/agents/codex-usage';
+import { shortCount } from '../core/counts';
 import type { Settings } from '../core/settings';
 import type { SessionSummary } from '../core/types';
 import type { Ingestion } from './ingestion';
