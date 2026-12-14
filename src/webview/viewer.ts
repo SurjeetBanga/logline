@@ -280,8 +280,10 @@ export function createViewer(api: WebviewApi) {
     state,
     scope,
     () => search.query(),
-    // Rows come back with their rule; the filter stays as it is.
+    // Rows come back with their rule; the filter stays as it is. The same rows with new rules are shown at once, as a
+    // new filter's are: neither held while the pointer is on the table, nor skipped for having the same ids.
     () => {
+      state.lastRows = undefined;
       table.invalidateRows();
       saveState();
       requestInteraction();
@@ -493,7 +495,10 @@ export function createViewer(api: WebviewApi) {
     }
     // Opened here rather than with the rest of the snapshot, which a stale generation skips below.
     if (data.openConnectionForm) connectionTab.open(data.openConnectionForm);
-    if (receiveOtlp(data)) traceList.receiverChanged();
+    if (receiveOtlp(data)) {
+      traceList.receiverChanged();
+      aiTab.aiCalls.receiverChanged();
+    }
     const otlpRunning = receiver().running;
     doctor.receive(data.doctor);
     changesAvailable = data.changes !== undefined;

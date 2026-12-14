@@ -22,6 +22,11 @@ All notable changes to Logline are documented in this file.
 - **Sharing with agents is quieter and lasts**: sharing no longer shows a notice; the **Agents** view shows it. Once you share everything in a workspace, a reloaded or reopened window of it shares again from its start until you choose **Stop sharing**. Adding or removing workspace folders, or trusting the workspace, no longer stops it (a share of chosen runs still ends).
 - **A fuller Agents view**: a search across the view matches session titles, models, and agents as you type, with the matches marked. Chips keep only **Active** sessions (those working in the last 10 minutes) or hide an agent, and **Recent** or **Most tokens** sorts them; the chips and sort are remembered for the workspace, and a line says what they hide, with **Clear**. Each agent shows today's tokens (Claude Code with the share read from cache) and, for Codex, a bar for each plan limit with the percent used and when it resets, yellow from 75% and red from 90%. Each session shows its title and tokens, then its model, such as `Opus 4.5`, when it was last active, and a bar of its tokens against the largest session in the agent's colour, with a green dot while active; up to five per agent, then **Show N more**. Choosing a session shows its run in the Logs panel. The sharing line opens the Logs panel's **Share** panel, **Set up** shows only while no agent is set up, and **All sessions in Logs** ends the list; the view's title has no buttons of its own.
 
+### Fixes
+
+- A highlight added or removed colors the Logs table's rows at once. It waited for the next log line to arrive, or, with the pointer on the table, for the pointer to rest for two seconds.
+- The search box in the Logs panel's tab row no longer sits on the line under the tabs.
+
 ## 1.26.1 — 2026-12-08
 
 ### Changes

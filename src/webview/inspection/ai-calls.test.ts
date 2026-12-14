@@ -1,7 +1,16 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { displayText } from '../../core/display-text';
-import { Element, viewer, aiCallsReply, aiCallReply, clickOn, sent } from '../../test/webview-harness';
+import {
+  Element,
+  viewer,
+  aiCallsReply,
+  aiCallReply,
+  clickOn,
+  clock,
+  railSnapshot,
+  sent,
+} from '../../test/webview-harness';
 
 test('the AI calls tab lists calls with totals and opens a conversation with its tool results', () => {
   const { get, app, dom, receive, messages } = viewer();
@@ -57,14 +66,21 @@ test('the AI calls tab lists calls with totals and opens a conversation with its
   assert.equal(card().children[0].children[0].textContent, 'No LLM calls yet');
   assert.match(card().children[0].children[1].textContent, / to http:\/\/127\.0\.0\.1:4318\.$/);
   assert.equal(card().children.length, 1, 'no Receive OpenTelemetry while the receiver runs');
+  assert.equal(get('aiCallsStatus').textContent, 'No LLM calls yet', 'the status announces the empty list');
   assert.equal(get('aiCallsControls').hidden, true, 'filters wait for calls to filter');
   assert.equal(get('aiCallsTable').hidden, true);
+  // The receiver stopping changes the card at once, without another list from the host.
   snapshot({});
-  receive(none);
   const start = card().children[1].children[0];
   assert.equal(start.textContent, 'Receive OpenTelemetry');
+  assert.match(card().children[0].children[1].textContent, /^Start the OpenTelemetry receiver/);
+  assert.equal(get('aiCallsStatus').textContent, 'No LLM calls yet · the OpenTelemetry receiver is stopped');
   get('aiCallsTiles').listeners.get('click')!(clickOn('[data-action="otlp"]', start));
   assert.deepEqual(sent(messages).at(-1), { type: 'toggleOtlp', enabled: true });
+  snapshot({ otlp: { running: true, endpoint: 'http://127.0.0.1:4318' } });
+  assert.equal(card().children.length, 1, 'the button goes once the receiver starts');
+  assert.match(card().children[0].children[1].textContent, / to http:\/\/127\.0\.0\.1:4318\.$/);
+  snapshot({});
   assert.equal(app.views.active(), 'aiCalls', 'stopping the receiver leaves the tab where it is');
   snapshot({ aiCalls: { calls: 3, revision: 1 } });
   assert.equal(railButtonOf(get, 'section:calls').querySelector('.rail-meta')?.textContent, '3');
@@ -485,6 +501,15 @@ test('the AI calls rail narrows the list by model and kind, shows only errors, a
   get('aiCallsFilter').value = 'get_weather';
   get('aiCallsFilter').listeners.get('input')!();
   assert.deepEqual(rows(), ['s2']);
+  assert.match(get('aiCallsStatus').textContent, / · 1 match · /);
+  // The filter and the rail narrow together, and a rail choice keeps the filter.
+  railButtonOf(get, 'model:gpt-4o').listeners.get('click')!();
+  assert.deepEqual(rows(), []);
+  railButtonOf(get, 'all').listeners.get('click')!();
+  assert.deepEqual(rows(), ['s2']);
+  get('aiCallsFilter').value = 'GET_weather  agent';
+  get('aiCallsFilter').listeners.get('input')!();
+  assert.deepEqual(rows(), ['s2'], 'every word matches, whatever its case');
   get('aiCallsFilter').value = '';
   get('aiCallsFilter').listeners.get('input')!();
   // With no calls there is nothing in the rail.
@@ -529,4 +554,95 @@ test('choosing a model in the AI calls rail replaces the totals with that model�
   assert.deepEqual(tiles()[1], ['Tokens', '100 → 20', 'input → output']);
   railButtonOf(get, 'model:claude-sonnet').listeners.get('click')!();
   assert.equal(tiles().length, 4, 'clearing the model brings the totals back');
+});
+
+test('a conversation shows reasoning, cut parts, tool results, failed tool runs, and the tools on offer', () => {
+  const { get, receive } = aiCallsViewer();
+  get('aiCallRows').listeners.get('click')!({ target: get('aiCallRows').children[0] });
+  const long = 'x'.repeat(700);
+  const reply = aiCallReply('s3', ['s3']);
+  reply.detail.messages = [
+    { role: 'tools', parts: [{ kind: 'tool_definition', name: 'get_weather', value: '{ "type": "object" }' }, {}] },
+    { role: 'tools', parts: [{ kind: 'tool_definition', name: 'lookup', value: '{}' }] },
+    { role: 'user', parts: [{ kind: 'text', text: 'Paris?', truncated: true }] },
+    {
+      role: 'assistant',
+      parts: [
+        { kind: 'reasoning', text: long, truncated: true },
+        { kind: 'tool_call', name: 'get_weather', id: 'c1', value: '{}' },
+        { kind: 'tool_result', name: 'get_weather', value: '{ "high": 14 }' },
+        { kind: 'tool_result', value: '{}' },
+        { kind: 'blob', value: 'raw' },
+        { kind: 'blob' },
+      ],
+    },
+  ] as never[];
+  reply.detail.toolRuns = {
+    c1: {
+      spanId: 's2',
+      tool: 'get_weather',
+      durationMs: 180,
+      error: true,
+      errorMessage: 'timeout',
+      result: 'gave up',
+      truncated: true,
+    },
+  } as never;
+  receive(reply);
+  const [tools, oneTool, user, response] = get('aiCallTranscript').children;
+  assert.equal(tools.children[0].children[0].textContent, '2 tools available');
+  assert.equal(tools.children[0].children[1].children[0].textContent, 'get_weather');
+  assert.equal(tools.children[0].children[2].children[0].textContent, 'tool', 'a tool without a name still shows');
+  assert.equal(oneTool.children[0].children[0].textContent, '1 tool available');
+  // A text part cut short says so under its text.
+  assert.deepEqual(
+    user.children[1].children.map((part) => part.textContent),
+    ['Paris?', 'Showing the first 16 KB.'],
+  );
+  const [, reasoning, tool, result, unnamed, other, empty] = response.children;
+  assert.equal(reasoning.children[0].textContent, 'Reasoning');
+  assert.equal(reasoning.open, false, 'a long part starts collapsed');
+  assert.equal(reasoning.children.at(-1)!.textContent, 'Showing the first 16 KB.');
+  assert.equal(tool.children[0].textContent, 'Tool call get_weather · failed · 180 ms');
+  assert.match(tool.className, /ai-failed/);
+  assert.deepEqual(
+    tool.children.slice(1).map((part) => part.textContent),
+    ['{}', 'Result · timeout', 'gave up', 'Showing the first 16 KB.'],
+  );
+  assert.equal(result.children[0].textContent, 'Tool result get_weather');
+  assert.equal(result.open, true, 'a short part starts open');
+  assert.equal(unnamed.children[0].textContent, 'Tool result');
+  assert.equal(other.children[0].textContent, 'Part');
+  assert.equal(other.open, false, 'a part Logline does not know starts collapsed');
+  assert.equal(empty.children[1].textContent, '');
+});
+
+test('an AI call no longer retained says so', () => {
+  const { get, receive } = aiCallsViewer();
+  get('aiCallRows').listeners.get('click')!({ target: get('aiCallRows').children[0] });
+  receive({ type: 'aiCall', traceId: 't1', spanId: 's3', detail: undefined });
+  assert.equal(get('aiCallStatus').textContent, 'This call is no longer retained.');
+});
+
+test('the shown LLM calls ask again as calls arrive, at most every five seconds, and only while shown', () => {
+  const t = viewer({}, { snapshot: { aiCalls: { calls: 3, revision: 1 } } });
+  const time = clock(t.runtime, t.timers);
+  t.get('aiCalls').listeners.get('click')!();
+  t.receive(aiCallsReply());
+  const asked = () => sent(t.messages).filter((message) => message.type === 'aiCalls').length;
+  const snapshot = (revision: number) => () =>
+    t.receive({ ...railSnapshot, aiCalls: { calls: 3 + revision, revision } });
+  const before = asked();
+  assert.equal(time.fireNew(snapshot(2)), 1, 'new calls ask again');
+  assert.equal(time.delays.at(-1), 5000, 'asked just now, so it waits the interval out');
+  assert.equal(asked(), before + 1);
+  t.receive(aiCallsReply());
+  assert.equal(time.fireNew(snapshot(2)), 0, 'the same calls ask nothing');
+  // A refresh due once another view shows asks nothing.
+  const timers = new Set(t.timers.keys());
+  snapshot(3)();
+  const fire = t.timers.get([...t.timers.keys()].find((key) => !timers.has(key))!)!;
+  t.get('logsTab').listeners.get('click')!();
+  fire();
+  assert.equal(asked(), before + 1, 'leaving the tab cancels the refresh');
 });
