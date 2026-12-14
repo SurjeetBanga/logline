@@ -30,7 +30,7 @@ import { SessionRegistry } from './session-registry';
 const NOW = Date.now();
 const iso = (offsetSeconds: number) => new Date(NOW - 60_000 + offsetSeconds * 1000).toISOString();
 
-function setup(enabled: boolean, pollBytes?: number) {
+function setup(enabled: boolean, pollBytes?: number, ignoreCase = true) {
   const root = mkdtempSync(join(tmpdir(), 'logline-agents-'));
   const folder = join(root, 'shop');
   const claudeDir = join(root, 'claude');
@@ -48,6 +48,7 @@ function setup(enabled: boolean, pollBytes?: number) {
     codexDir,
     copilotDir,
     now: () => clock.now,
+    ignoreCase,
     ...(pollBytes ? { pollBytes } : {}),
   });
   // Files are stamped with the real time, so the clock starts when the test does, not when the module loaded.
@@ -190,6 +191,21 @@ test('sessions in every Claude Code folder are read, whatever case the folder is
     await t.capture.poll();
     assert.equal(t.registry.records.size, 2);
     assert.equal(t.store.all().length, 4);
+  } finally {
+    t.cleanup();
+  }
+});
+
+test('where folder names keep their case, a session in a folder named in another case is not read', async () => {
+  const t = setup(true, undefined, false);
+  try {
+    writeFileSync(
+      t.claudeFile('x.jsonl', claudeProjectDir(t.folder).toUpperCase()),
+      t.jsonl(...claudeSession(t.folder.toUpperCase())),
+    );
+    writeFileSync(t.claudeFile('y.jsonl'), t.jsonl(...claudeSession(t.folder.toUpperCase())));
+    await t.capture.poll();
+    assert.equal(t.store.all().length, 0);
   } finally {
     t.cleanup();
   }

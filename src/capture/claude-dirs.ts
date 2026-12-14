@@ -23,25 +23,31 @@ export function namedClaudeDirs({ env = process.env, extensionEnv, named }: Clau
   return dirs.map((dir) => dir.trim()).filter(Boolean);
 }
 
+/** A copy kept aside, such as `~/.claude.bak` or `~/.claude-backup-2`, not an account: its sessions are old ones. */
+const BACKUP = /[-_.](bak|backups?|old|orig|copy|tmp|temp|save|saved)([-_.]?\d+)?$/i;
+
 /**
  * Every folder Claude Code keeps sessions in on this machine: those named, `~/.claude`, and any
  * `~/.claude-<name>` (or `.claude_<name>`, `.claude.<name>`) beside it, as kept for each account when
- * `CLAUDE_CONFIG_DIR` is set per account. Only folders with a `projects` folder are listed, each once even
+ * `CLAUDE_CONFIG_DIR` is set per account, other than a backup copy (which is still read when named). Only folders with a `projects` folder are listed, each once even
  * when reached through a link.
  */
 export async function claudeConfigDirs(named: readonly string[] = [], home = homedir()): Promise<string[]> {
   const candidates = [...named.map((dir) => resolve(home, dir.replace(/^~(?=$|[\\/])/, home))), join(home, '.claude')];
   for (const name of (await listFolder(home)).sort())
-    if (/^\.claude[-_.]./.test(name)) candidates.push(join(home, name));
+    if (/^\.claude[-_.]./.test(name) && !BACKUP.test(name)) candidates.push(join(home, name));
   const dirs: string[] = [];
   const seen = new Set<string>();
   for (const dir of candidates) {
     try {
-      if (!(await fs.stat(join(dir, 'projects'))).isDirectory()) continue;
-      const real = await fs.realpath(dir);
+      const projects = join(dir, 'projects');
+      if (!(await fs.stat(projects)).isDirectory()) continue;
+      // Two folders sharing one `projects` folder through a link are read once. The folder is named with its links
+      // resolved, so its session files keep their names whichever of the folders leading to it is listed first.
+      const real = await fs.realpath(projects);
       if (seen.has(real)) continue;
       seen.add(real);
-      dirs.push(dir);
+      dirs.push(await fs.realpath(dir));
     } catch {
       /* not there */
     }

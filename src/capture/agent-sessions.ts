@@ -49,6 +49,8 @@ export interface AgentHint {
 
 export interface AgentSessionsOptions {
   codexDir?: string;
+  /** Whether folder names ignore case, as on Windows and macOS; on Linux, `/work/Shop` is another project. */
+  ignoreCase?: boolean;
   copilotDir?: string;
   now?: () => number;
   /** The most one poll reads; for tests. */
@@ -334,12 +336,13 @@ export class AgentSessionCapture {
       }
     };
     // Claude Code files sessions by folder; a session begun in a subfolder has the folder's name as its prefix.
-    // Case is ignored: on Windows, VS Code names the drive `c:` where Claude Code has `C:`.
-    const names = folders.map((folder) => claudeProjectDir(folder).toLowerCase());
+    // Case is ignored where the file system ignores it: on Windows, VS Code names the drive `c:` where Claude Code has `C:`.
+    const fold = (name: string) => (this.ignoreCase ? name.toLowerCase() : name);
+    const names = folders.map((folder) => fold(claudeProjectDir(folder)));
     for (const dir of await this.claudeDirs()) {
       const projects = join(dir, 'projects');
       for (const project of await listFolder(projects)) {
-        const key = project.toLowerCase();
+        const key = fold(project);
         const exact = names.includes(key);
         if (!exact && !names.some((name) => key.startsWith(`${name}-`))) continue;
         for (const name of await listFolder(join(projects, project)))
@@ -390,6 +393,10 @@ export class AgentSessionCapture {
   }
 
   /** The open folders, each as named and with its links resolved. */
+  private get ignoreCase(): boolean {
+    return this.options.ignoreCase ?? (process.platform === 'win32' || process.platform === 'darwin');
+  }
+
   private async resolveFolders(): Promise<string[]> {
     const folders = this.folders();
     this.realFolders.clear();
@@ -403,7 +410,7 @@ export class AgentSessionCapture {
 
   /** Whether `cwd` is in an open folder, as named or with its links resolved. */
   private inFolder(cwd: string): boolean {
-    return this.withReal(this.folders()).some((folder) => within(cwd, folder));
+    return this.withReal(this.folders()).some((folder) => within(cwd, folder, this.ignoreCase));
   }
 
   private async cwdOf(agent: AgentName, file: string): Promise<string | undefined> {

@@ -1959,8 +1959,9 @@
               "type": "string"
             },
             "default": [],
+            "scope": "machine",
             "order": 5,
-            "markdownDescription": "More folders where Claude Code keeps its sessions, as `CLAUDE_CONFIG_DIR` names them, such as `~/work/claude`. Logline already reads `~/.claude`, any `~/.claude-<name>` folder, and the folder `CLAUDE_CONFIG_DIR` names in VS Code's environment or in the Claude Code extension's `claudeCode.environmentVariables`."
+            "markdownDescription": "More folders where Claude Code keeps its sessions, as `CLAUDE_CONFIG_DIR` names them, such as `~/work/claude`. Logline already reads `~/.claude`, any `~/.claude-<name>` folder, and the folder `CLAUDE_CONFIG_DIR` names in VS Code's environment or in the Claude Code extension's `claudeCode.environmentVariables`. Workspace settings cannot change this."
           }
         }
       }

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -34,14 +34,21 @@ test("every folder with Claude Code's projects is found once: named, ~/.claude, 
     // No projects folder: Claude Code never ran with it.
     mkdirSync(join(home, '.claude-empty'));
     writeFileSync(join(home, '.claude.json'), '{}');
-    // A link to a folder already found is not read twice.
+    // Copies kept aside are not accounts.
+    claude(join(home, '.claude.bak'));
+    claude(join(home, '.claude-backup-2'));
+    // A link to a folder already found is not read twice, nor is a folder whose projects link to another's.
     symlinkSync(join(home, '.claude-code'), join(home, '.claude-alias'), 'dir');
+    mkdirSync(join(home, '.claude-shared'));
+    symlinkSync(join(home, '.claude', 'projects'), join(home, '.claude-shared', 'projects'), 'dir');
 
+    const real = (dir: string) => realpathSync(dir);
     assert.deepEqual(await claudeConfigDirs(['~/.claude-github', join(root, 'elsewhere'), '~/missing'], home), [
-      join(home, '.claude-github'),
-      join(root, 'elsewhere'),
-      join(home, '.claude'),
-      join(home, '.claude-alias'),
+      real(join(home, '.claude-github')),
+      real(join(root, 'elsewhere')),
+      real(join(home, '.claude')),
+      // Named with its link resolved, whichever name was found first.
+      real(join(home, '.claude-code')),
     ]);
     assert.deepEqual(await claudeConfigDirs([], join(root, 'nobody')), []);
   } finally {
