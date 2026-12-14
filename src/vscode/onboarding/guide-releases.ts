@@ -15,6 +15,32 @@ export interface GuideRelease {
 
 export const GUIDE_RELEASES: GuideRelease[] = [
   {
+    version: '1.27.0',
+    date: '2026-12-14',
+    highlights: [
+      {
+        title: 'Run, Needs attention, and Agents',
+        text: 'The side bar is three VS Code views. Run lists what the workspace can run, with each run’s state and address in place; Needs attention lists the largest error groups with Fix, failing requests, and fixes handed to an agent; Agents shows each agent’s sessions and tokens.',
+        section: 'capture',
+      },
+      {
+        title: 'Ask agent',
+        text: 'Ask agent leads with tasks to hand an agent, such as Fix errors in view or Why is this slow?, sharing first when nothing is shared. Pick several rows and Send to agent, and follow each fix in the AI tab.',
+        section: 'share',
+      },
+      {
+        title: 'Requests from plain logs',
+        text: 'The Requests tab lists each operation your app served, such as GET /orders/*, with its count, errors, p50, and p95, from logs that name a method and path or share a request id, with no OpenTelemetry needed.',
+        section: 'traces',
+      },
+      {
+        title: 'Follow a value, and mark moments',
+        text: 'Right-click a cell and choose Color by this value to tint every row with it. Add marker, or m, draws a divider at the current time, and saving a file or running something again adds one.',
+        section: 'search',
+      },
+    ],
+  },
+  {
     version: '1.26.0',
     date: '2026-12-08',
     highlights: [

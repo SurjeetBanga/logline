@@ -54,6 +54,7 @@ export const GUIDE_SECTIONS: GuideSection[] = [
     id: 'traces',
     title: 'Requests and AI calls',
     summary: 'See the requests your app served and follow one across services, and read what it asks the model.',
+    isNew: true,
   },
   {
     id: 'compare',
@@ -471,7 +472,7 @@ export const GUIDE_CARDS: GuideCard[] = [
     section: 'traces',
     title: 'See Codex and Claude Code usage',
     where: ['VS Code status bar', 'Logline icon'],
-    text: 'The Logline icon on the right of the VS Code status bar opens the Logs panel. Turn on Codex usage and it shows how much of Codex’s plan limit is used, with each limit, when it resets, and today’s tokens on hover; Show Claude Code Usage adds Claude Code’s tokens of today. Session files are read on this machine only.',
+    text: 'The item with the Logline icon on the right of the VS Code status bar shows today’s tokens across your agents, and opens the Agents view. Turn on Codex usage and it adds how much of Codex’s plan limit is used, with each limit and when it resets on hover; Show Claude Code Usage adds Claude Code’s tokens of today. Session files are read on this machine only.',
     command: 'logline.enableCodexUsage',
     docs: 'ai-usage-in-the-status-bar',
   },
