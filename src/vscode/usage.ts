@@ -17,6 +17,7 @@ import {
   sanitizeUsage,
   USAGE_EVENTS,
   type Milestone,
+  type OverviewAction,
   type PanelAction,
   type SearchOperator,
   type UsageEnvironment,
@@ -181,6 +182,7 @@ export class Usage implements vscode.Disposable {
   private readonly startedAt: number;
   private readonly terminalsChecked = new Set<string>();
   private readonly actions = new Set<PanelAction>();
+  private readonly overviewActions = new Set<OverviewAction>();
   private inspected = 0;
   private emptySearches = 0;
   private summarySource?: UsageSummarySource;
@@ -477,6 +479,14 @@ export class Usage implements vscode.Disposable {
     if (this.actions.has(action)) return;
     this.actions.add(action);
     this.record('panel_action', { action });
+  }
+
+  /** Something done in the side bar's views or from the AI usage item: one event a session for each kind. */
+  overviewAction(action: OverviewAction): void {
+    this.touch();
+    if (this.overviewActions.has(action)) return;
+    this.overviewActions.add(action);
+    this.record('overview_action', { action });
   }
 
   /**

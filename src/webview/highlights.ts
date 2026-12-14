@@ -77,8 +77,8 @@ export function createHighlights(
   changed: () => void,
   /** A rule's color changed; rows are drawn again. */
   recolored: () => void,
-  /** A rule was added, for usage counts. */
-  added: () => void,
+  /** A rule was added, for usage counts: a search, or a cell's value. */
+  added: (byValue: boolean) => void,
 ) {
   /** Why a query cannot become a rule, or undefined when it can. */
   function problem(input: string): string | undefined {
@@ -106,7 +106,7 @@ export function createHighlights(
     state.highlights.push({ ...rule, color } as HighlightRule);
     render();
     changed();
-    added();
+    added(rule.kind === 'value');
   }
   function add(input: string): string | undefined {
     const error = problem(input);

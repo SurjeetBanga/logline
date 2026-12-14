@@ -55,7 +55,7 @@ test('the AI tab opens on a fix, else what is shared, else the LLM calls, else F
   assert.equal(defaultSection({ agentSharing: sharing as never }, 3), 'sharing');
   assert.equal(defaultSection({ agentSharing: { ...sharing, active: false } as never }, 3), 'calls');
   assert.equal(defaultSection(undefined, 0), 'fixes');
-  const { get, app, savedStates } = viewer({}, { snapshot: { ...railSnapshot, agentSharing: sharing } });
+  const { get, app, savedStates, messages } = viewer({}, { snapshot: { ...railSnapshot, agentSharing: sharing } });
   get('aiCalls').listeners.get('click')!();
   assert.equal(app.views.active(), 'aiCalls');
   assert.equal(get('aiCallsView').dataset.section, 'sharing');
@@ -65,6 +65,11 @@ test('the AI tab opens on a fix, else what is shared, else the LLM calls, else F
   // The section chosen is remembered, and wins over what the data suggests.
   railButton(get, 'section:fixes').listeners.get('click')!();
   assert.equal(get('aiCallsView').dataset.section, 'fixes');
+  assert.deepEqual(
+    messages.filter((message) => message.type === 'panelAction').map((message) => message.action),
+    ['ai_fixes'],
+    'a section chosen in the rail is counted; the one the tab opened on is not',
+  );
   assert.equal(savedStates.at(-1)?.aiSection, 'fixes');
   const reopened = viewer(
     { view: 'aiCalls', aiSection: 'fixes' },
