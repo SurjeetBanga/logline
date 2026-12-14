@@ -100,6 +100,95 @@ body {
 .activity svg.mark.on circle {
   fill: #d7d7d7;
 }
+.side {
+  flex: none;
+  width: var(--side-width, 320px);
+  display: flex;
+  flex-direction: column;
+  background: var(--side);
+  border-right: 1px solid var(--line);
+}
+.side[hidden] {
+  display: none;
+}
+.side-title {
+  flex: none;
+  height: 35px;
+  display: flex;
+  align-items: center;
+  padding: 0 20px;
+  font-size: 11px;
+  letter-spacing: 0.02em;
+}
+.view {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  border-top: 1px solid var(--line);
+}
+.view.grow {
+  flex: 1;
+  min-height: 0;
+}
+.view-head {
+  margin: 0;
+  height: 22px;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding-left: 4px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+.chevron {
+  width: 16px;
+  height: 16px;
+  background: no-repeat center / 10px
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath d='M2 3.5l3 3 3-3' fill='none' stroke='%23cccccc' stroke-width='1.2'/%3E%3C/svg%3E");
+}
+.tree {
+  list-style: none;
+  margin: 0 0 6px;
+  padding: 0;
+}
+.tree li {
+  height: 22px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 12px 0 20px;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.tree svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.2;
+}
+.tree .label {
+  flex: none;
+  max-width: 62%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tree .description {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--dim);
+  font-size: 12px;
+}
+.agents {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  border: 0;
+  background: var(--side);
+}
 .main {
   flex: 1;
   min-width: 0;

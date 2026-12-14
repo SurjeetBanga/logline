@@ -62,10 +62,11 @@ Run your app the way you already do: in a terminal, with F5, as a task, in Docke
 ![The Logline views in the side bar: what is running, what needs attention, and the agent sessions](media/readme/overview.webp)
 
 The **Logline** icon in the Activity Bar opens three views beside your code. **Run** starts what the workspace can run and shows each run: running, failed, or done, its local address, and its errors. **Needs attention** lists your largest groups of errors, each one click from its logs or from an agent with **Fix**, fixes an agent is working on, failing requests, and anything of Logline's that needs attention, with its fix. **Agents**, folded at the bottom, shows whether you share logs and each agent session that worked in this workspace, with its tokens. Choose a run, an error, or a session to see its logs.
+
 ## Get started
 
 1. Install Logline in **VS Code 1.99+** from the [Marketplace](https://marketplace.visualstudio.com/items?itemName=surjeetbanga.logline). In Cursor, Windsurf, or Kiro, install it from [Open VSX](https://open-vsx.org/extension/surjeetbanga/logline).
-2. Open the **Logs** panel. Run your app in a terminal as usual, or press F5, and its output appears: terminal capture is on by default. On a remote host such as a Codespace, click **Capture off** in the panel's status bar first.
+2. Open the **Logs** panel. Start your app from **Run** in the Logline side bar, in a terminal as usual, or with F5, and its output appears: terminal capture is on by default. On a remote host such as a Codespace, click **Capture off** in the panel's status bar first.
 3. Type `level:error` in the search box and press **Enter**. Click an event to open it beside the list, with everything about it.
 
 New to it? The Logs panel welcomes you with ways to get logs in, and offers a one-minute tour once your first logs arrive, which **More actions → Take the tour** replays, and **More actions → Help** opens the guide. To try it without your own app, import [samples/demo-logs.jsonl](samples/demo-logs.jsonl) with **Logline: Import Logs**, or run the [checkout sample](samples/README.md#checkout-demo).
@@ -75,11 +76,11 @@ New to it? The Logs panel welcomes you with ways to get logs in, and offers a on
 | | |
 | --- | --- |
 | **Save and run servers** | Save commands with **Manage servers**, start them with the workspace, and convert VS Code tasks to captured ones. |
-| **Search tools** | Field and value autocomplete, include or exclude a value from any cell, saved searches that can be watched for new matches, highlight rules that color matching rows, pinned events, and surrounding logs from the same run. |
+| **Search tools** | Field and value autocomplete, include or exclude a value from any cell, saved searches that can be watched for new matches, highlight rules that color matching rows or every row with one value, such as a `requestId`, markers between rows at a save or a restart, pinned events, and surrounding logs from the same run. |
 | **Export** | JSONL, JSON, CSV, or Markdown for AI tools, redacted by default. |
 | **Retention** | Keeps the newest logs within a memory budget you set, optionally written to disk. |
 | **Where it lives** | The Logs sit in the panel, the secondary side bar (VS Code 1.104 or later), or an editor tab: **Logline: Open Logs in Side Bar**, **in Panel**, or **in New Tab**. |
-| **Outside the panel** | A status bar item counts captured logs and errors, the Logline icon on the right opens the Logs panel and can show how much of Codex's plan limit is used and Claude Code's tokens of today, a notification says when a run logs errors while the panel is hidden, and **Open in Logline** shows a `.log` or `.jsonl` file. |
+| **Outside the panel** | A status bar item counts captured logs and errors, another shows today's tokens across your agents and Codex's fullest plan limit, and opens the **Agents** view, a notification says when a run logs errors while the panel is hidden, and **Open in Logline** shows a `.log` or `.jsonl` file. |
 | **Troubleshooting** | The check mark in the Logs panel's status bar opens a Status panel for capture, the OpenTelemetry receiver, agents, log issues, and memory, and **Logline: Show Status** shows what is on, off, or broken, with the fix. |
 | **Feedback** | **More actions → Send feedback…** suggests a feature or votes on what to build next. |
 
