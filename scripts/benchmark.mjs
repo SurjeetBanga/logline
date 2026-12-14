@@ -112,6 +112,7 @@ const WEIGHTS = {
   query: 2,
   'suggest-live': 2,
   snapshot: 2,
+  'snapshot-highlight': 2,
 };
 
 const results = {};
@@ -945,6 +946,18 @@ timed('snapshot', 'Live snapshot of the newest page', async () => {
   const { sources, buildSnapshot } = await snapshotSources();
   return () => buildSnapshot({ type: 'snapshot' }, sources);
 });
+// Adding, removing, or recoloring a highlight asks for the newest page again, with each row's rule.
+timed(
+  'snapshot-highlight',
+  'Snapshot of the newest page with 3 highlight rules',
+  async () => {
+    const { sources, buildSnapshot } = await snapshotSources();
+    const highlights = ['level:error', 'timeout', { field: 'requestId', value: 'req-3' }];
+    return () => buildSnapshot({ type: 'snapshot', highlights }, sources);
+  },
+  // Declared further down, with the sizes; the baseline has no such case yet.
+  { baselineOnly: true },
+);
 
 // WatchStatus (src/vscode/status/watch-status.ts) needs vscode, so this runs its loop: every event that arrived since
 // the last look is tested against the filter of each watched saved search.

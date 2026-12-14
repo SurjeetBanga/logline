@@ -215,3 +215,36 @@ test('right-click Color by this value adds a value rule that takes the next colo
   assert.equal(get('cellFilterColor').disabled, true);
   assert.match(get('cellFilterReason').textContent, /already colored/);
 });
+
+test('a rule added or removed colors the rows as soon as they come back, even under the pointer', () => {
+  const { get, messages, receive } = viewer();
+  const answer = (highlight?: number) =>
+    receive({
+      type: 'snapshot',
+      requestId: snapshotRequests(messages).at(-1)!.requestId,
+      generation: 1,
+      newest: 100,
+      status: 'Running',
+      command: 'node server',
+      running: true,
+      total: 100,
+      retained: 100,
+      discarded: 0,
+      bytes: 1000,
+      maxBytes: 10000,
+      truncated: 0,
+      events: [{ id: 42, message: 'timeout', level: 'error', timestamp: '12:00', stream: 'stderr', highlight }],
+      columns: [],
+      page: 0,
+      pages: 1,
+      matched: 100,
+    });
+  // The pointer is on the table, as after choosing Highlight value on a row: the same rows come back with their rule.
+  get('viewport').listeners.get('pointerenter')!();
+  addTyped(get, 'timeout');
+  answer(0);
+  assert.equal(eventRow(get, 42).dataset.hl, 'yellow', 'the rows are not held for the pointer to rest');
+  clickList(get, '.highlight-remove', get('highlightList').children[0].querySelector('.highlight-remove')!);
+  answer(undefined);
+  assert.equal(eventRow(get, 42).dataset.hl, undefined);
+});

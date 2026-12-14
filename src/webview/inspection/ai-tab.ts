@@ -177,13 +177,21 @@ export function createAiTab(
     const next = JSON.stringify([name, basis(name, now)]);
     if (next === signature) return;
     signature = next;
-    elements.aiCallsStatus.textContent = SECTIONS[name][2];
+    elements.aiCallsStatus.textContent = emptyStatus(name) ?? SECTIONS[name][2];
     const focused = (document.activeElement as HTMLElement | null)?.dataset?.key;
     elements.aiSection.replaceChildren(...content(name, now));
     if (focused)
       [...elements.aiSection.querySelectorAll<HTMLElement>('[data-key]')]
         .find((node) => node.dataset.key === focused)
         ?.focus();
+  }
+
+  /** What the status announces while a section has nothing to list, as its card says; else nothing. */
+  function emptyStatus(name: AiSection): string | undefined {
+    if (name === 'fixes') return data?.agentAsk?.fixes?.length ? undefined : 'No fixes yet';
+    if (name !== 'sessions' || !sessions) return undefined;
+    if (!sessions.enabled) return 'Agent sessions are off';
+    return sessions.sessions.length ? undefined : 'No agent sessions yet';
   }
 
   function content(name: AiSection, now: number): HTMLElement[] {

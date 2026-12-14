@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { Element, railSnapshot, sent, viewer } from '../../test/webview-harness';
+import { Element, aiCallsReply, railSnapshot, sent, viewer } from '../../test/webview-harness';
 import { defaultSection, fixMeta } from './ai-sections';
 
 const fix = (extra: Record<string, unknown> = {}) => ({
@@ -114,6 +114,7 @@ test('Fixes shows each error handed to an agent with where it stands, and acts o
   const [title, line] = get('aiSection').children[0].children[0].children;
   assert.equal(title.textContent, 'No fixes yet');
   assert.match(line.textContent, /^Choose Fix on an error row, or Ask agent → Fix errors in view/);
+  assert.equal(get('aiCallsStatus').textContent, 'No fixes yet', 'the status announces the empty list');
 });
 
 test('a fix says where it came from, its agent, when it started and settled, and what it is doing', () => {
@@ -223,11 +224,13 @@ test('Agent sessions lists each session with its tokens and calls, and opens its
   assert.equal(get('aiSection').children[0].textContent, 'Loading…');
   receive({ type: 'agentSessions', enabled: false, sessions: [] });
   assert.ok(texts(get('aiSection')).includes('Agent sessions are off'));
+  assert.equal(get('aiCallsStatus').textContent, 'Agent sessions are off', 'the status announces why none show');
   assert.equal(railButton(get, 'section:sessions').querySelector('.rail-meta')?.textContent, 'Off');
   press(get, 'Show agent sessions…');
   assert.deepEqual(sent(messages).at(-1), { type: 'showAgentSessions' });
   receive({ type: 'agentSessions', enabled: true, sessions: [] });
   assert.ok(texts(get('aiSection')).includes('No agent sessions yet'));
+  assert.equal(get('aiCallsStatus').textContent, 'No agent sessions yet');
   const session = {
     id: 'run-b',
     serverId: 'api',
@@ -248,6 +251,7 @@ test('Agent sessions lists each session with its tokens and calls, and opens its
     ['Fix checkout', 'Claude Code', '48k', '31', '2', 'now'],
   );
   assert.match(row.children[4].className, /ai-failed/, 'failed calls stand out');
+  assert.match(get('aiCallsStatus').textContent, /^Claude Code, Codex, and Copilot sessions/);
   let prevented = false;
   get('aiSection').listeners.get('keydown')!({ key: 'Enter', target: row, preventDefault: () => (prevented = true) });
   assert.equal(prevented, true);
@@ -302,4 +306,18 @@ test('a call opened from elsewhere shows among the LLM calls, whatever section w
   assert.equal(dom.body.dataset.inspector, 'aiCall');
   railButton(get, 'section:fixes').listeners.get('click')!();
   assert.equal(dom.body.dataset.inspector, undefined, 'another section closes the call');
+});
+
+test('Sharing opened from Ask agent replaces the LLM calls and closes the call shown', () => {
+  const { get, dom, receive } = viewer(
+    { aiSection: 'calls' },
+    { snapshot: { ...railSnapshot, aiCalls: { calls: 3, revision: 1 } } },
+  );
+  get('aiCalls').listeners.get('click')!();
+  receive(aiCallsReply());
+  get('aiCallRows').listeners.get('click')!({ target: get('aiCallRows').children[0] });
+  assert.equal(dom.body.dataset.inspector, 'aiCall');
+  get('shareSettings').listeners.get('click')!();
+  assert.equal(get('aiCallsView').dataset.section, 'sharing');
+  assert.equal(dom.body.dataset.inspector, undefined, 'the call closes with its list');
 });

@@ -70,6 +70,8 @@ export function createAiCalls(
   /** The kind of call chosen in the rail; none shows every kind. */
   let kind: GenAiCall['kind'] | undefined;
   let errorsOnly = false;
+  /** Each call's words the filter matches, lowercased once per summary rather than once per keystroke. */
+  let searchText = new WeakMap<GenAiCall, string>();
 
   // The empty list's Receive OpenTelemetry, drawn again with each summary, so it is handled here once.
   scope.click(elements.aiCallsTiles, (event) => {
@@ -138,7 +140,10 @@ export function createAiCalls(
     event.preventDefault();
     openRow(event.target);
   });
-  scope.listen(elements.aiCallsFilter, 'input', render);
+  // Typing narrows the rows only: the totals and the rail follow the rail's choice, not the filter.
+  scope.listen(elements.aiCallsFilter, 'input', () => {
+    if (summary?.total) renderRows(summary);
+  });
   scope.click(elements.aiCallTrace, () => {
     if (current) actions.showTrace(current.traceId);
   });
@@ -162,7 +167,13 @@ export function createAiCalls(
   function receive(list: GenAiSummary) {
     pending = false;
     summary = list;
+    searchText = new WeakMap();
     if (actions.listVisible()) render();
+  }
+
+  /** The receiver started or stopped: the empty list's card says how to start it, or where to send calls. */
+  function receiverChanged() {
+    if (summary && !summary.total && actions.listVisible()) render();
   }
 
   function receiveCall(message: { traceId: string; spanId: string; detail?: GenAiCallDetail }) {
@@ -182,10 +193,14 @@ export function createAiCalls(
       if (kind && call.kind !== kind) return false;
       if (errorsOnly && !call.error) return false;
       if (!terms.length) return true;
-      const text = [call.name, call.model, call.tool, call.agent, call.provider, call.service, call.operation]
-        .filter(Boolean)
-        .join(' ')
-        .toLowerCase();
+      let text = searchText.get(call);
+      if (text === undefined) {
+        text = [call.name, call.model, call.tool, call.agent, call.provider, call.service, call.operation]
+          .filter(Boolean)
+          .join(' ')
+          .toLowerCase();
+        searchText.set(call, text);
+      }
       return terms.every((term) => text.includes(term));
     });
   }
@@ -260,8 +275,10 @@ export function createAiCalls(
     elements.aiCallsTable.hidden = empty;
     if (empty) {
       const { running, endpoint } = actions.receiver();
-      elements.aiCallsStatus.textContent =
-        'LLM calls, tool executions, and agent runs your app sends over OpenTelemetry';
+      // The status is announced, so it says there is nothing yet, and why, as the card does.
+      elements.aiCallsStatus.textContent = running
+        ? 'No LLM calls yet'
+        : 'No LLM calls yet · the OpenTelemetry receiver is stopped';
       const start = action('otlp', 'Receive OpenTelemetry', 'Start the OpenTelemetry receiver', '', true);
       elements.aiCallsTiles.replaceChildren(
         infoCard(
@@ -280,17 +297,22 @@ export function createAiCalls(
     if (model !== undefined && !summary.models.some((totals) => totals.model === model)) model = undefined;
     if (kind !== undefined && !kindCounts(summary).some(([name, , count]) => name === kind && count > 0))
       kind = undefined;
-    const rows = shown(summary.calls);
-    elements.aiCallsStatus.textContent =
-      `${whole.format(summary.total)} AI ${summary.total === 1 ? 'call' : 'calls'}` +
-      (summary.errors ? ` · ${whole.format(summary.errors)} failed` : '') +
-      (summary.total > summary.calls.length ? ` · newest ${whole.format(summary.calls.length)} listed` : '') +
-      (rows.length < summary.calls.length ? ` · ${whole.format(rows.length)} match` : '') +
-      (model !== undefined ? ` · ${model} only` : '') +
-      ' · Choose one to read its conversation';
     const chosen = summary.models.find((totals) => totals.model === model);
     elements.aiCallsTiles.replaceChildren(...(chosen ? modelTiles(chosen) : tiles(summary)));
     actions.rail?.('AI calls', railItems(summary));
+    renderRows(summary);
+  }
+
+  /** The calls the rail and the filter leave, and the status that counts them. */
+  function renderRows(list: GenAiSummary) {
+    const rows = shown(list.calls);
+    elements.aiCallsStatus.textContent =
+      `${whole.format(list.total)} AI ${list.total === 1 ? 'call' : 'calls'}` +
+      (list.errors ? ` · ${whole.format(list.errors)} failed` : '') +
+      (list.total > list.calls.length ? ` · newest ${whole.format(list.calls.length)} listed` : '') +
+      (rows.length < list.calls.length ? ` · ${whole.format(rows.length)} match` : '') +
+      (model !== undefined ? ` · ${model} only` : '') +
+      ' · Choose one to read its conversation';
     elements.aiCallRows.replaceChildren(...rows.map(callRow));
   }
 
@@ -368,6 +390,7 @@ export function createAiCalls(
     close,
     update,
     receive,
+    receiverChanged,
     receiveCall,
   };
 }

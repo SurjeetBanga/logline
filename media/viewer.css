@@ -501,9 +501,11 @@ body > header {
   padding: 0 14px;
   border-bottom: 1px solid var(--line);
 }
+/* The tabs fill the row's height, so the chosen tab's underline sits on the divider however tall the row. */
 .view-tabs {
   display: flex;
   align-items: stretch;
+  align-self: stretch;
   gap: 2px;
   min-width: 0;
 }
@@ -1239,9 +1241,9 @@ body:not([data-view='compare']):not([data-view='traces']):not([data-view='aiCall
   overflow-x: auto;
   scrollbar-width: thin;
   overscroll-behavior-x: contain;
-  /* Between the tabs and the actions: the search box takes the room the two leave. */
+  /* Between the tabs and the actions: the search box takes the room the two leave, clear of the divider under it. */
   flex: 1 1 320px;
-  margin: 3px 0;
+  margin: 5px 0;
 }
 /* A panel too narrow for tabs, search, and actions in one row gives the search a row of its own. */
 @media (max-width: 1099.98px) {
@@ -4100,9 +4102,6 @@ td[data-column]:focus-visible {
 .ai-sources {
   padding-left: 16px;
 }
-.ai-empty .ai-actions {
-  margin-top: 8px;
-}
 .ai-tiles {
   margin-bottom: 4px;
 }
@@ -5139,7 +5138,8 @@ td[data-column]:focus-visible {
   min-width: 92px;
   text-align: center;
 }
-.ai-failed {
+/* Only the failed count is red, not the session's row. */
+.ai-sessions-table .ai-failed {
   color: var(--error-text);
 }
 .ai-card[data-phase='sharing'] .ai-pill {
