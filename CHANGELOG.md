@@ -25,6 +25,7 @@ All notable changes to Logline are documented in this file.
 
 ### Fixes
 
+- Regular expression searches keep working in a long session. After some thousands of different patterns, such as a regular expression typed a key at a time in many searches, every one was reported as *Unsupported or invalid regular expression syntax* until the window was reloaded.
 - A highlight added or removed colors the Logs table's rows at once. It waited for the next log line to arrive, or, with the pointer on the table, for the pointer to rest for two seconds.
 - The search box in the Logs panel's tab row no longer sits on the line under the tabs.
 

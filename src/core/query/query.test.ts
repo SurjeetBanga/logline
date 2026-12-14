@@ -261,3 +261,14 @@ test('textReader finds an id under a field or its aliases, as text', () => {
   assert.equal(requestId(withFields({ tags: 'env:prod' })), undefined);
   assert.equal(requestId({ id: 1, message: '' } as LogEvent), undefined);
 });
+
+test('a regular expression no query holds is freed, so searches keep compiling after thousands of patterns', async () => {
+  // RE2's WebAssembly heap is fixed; without freeing, it is full after about 9,000 short patterns.
+  for (let i = 0; i < 12_000; i++) {
+    parseQuery(`/timeout.${i}/`);
+    // Patterns are freed after garbage collection, which runs between tasks.
+    if (i % 500 === 0) await new Promise(setImmediate);
+  }
+  assert.equal(queryError('/timeout/'), undefined);
+  assert.equal(matchesQuery(event, parseQuery('/time+out/i')), true);
+});

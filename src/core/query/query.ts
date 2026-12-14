@@ -121,6 +121,10 @@ interface CompiledRegex {
 // so the last few patterns are kept compiled. Their lastIndex is reset before each use.
 const compiledRegexes = new Map<string, CompiledRegex>();
 const COMPILED_REGEXES = 32;
+// RE2 compiles a pattern into WebAssembly memory that garbage collection never frees, and the module stops
+// working once its fixed heap is full, after some thousands of patterns. A pattern dropped from the cache may
+// still be used by a query held elsewhere, so it is freed only once nothing holds its RE2.
+const freeRegex = new FinalizationRegistry<{ delete(): void }>((wrapper) => wrapper.delete());
 
 function compileRegex(source: string, flags: string): CompiledRegex {
   const key = `${flags}/${source}`;
@@ -128,7 +132,9 @@ function compileRegex(source: string, flags: string): CompiledRegex {
   if (compiled) compiledRegexes.delete(key);
   else {
     try {
-      compiled = { regex: new RE2(source, flags), plan: planRegex(source, flags) };
+      const regex = new RE2(source, flags);
+      freeRegex.register(regex, (regex as unknown as { wrapper: { delete(): void } }).wrapper);
+      compiled = { regex, plan: planRegex(source, flags) };
     } catch {
       compiled = { regex: null, error: 'Unsupported or invalid regular expression syntax.' };
     }
