@@ -3,7 +3,6 @@ import { startOfDay } from './codex-usage';
 /** What Copilot's sessions spent today. */
 export interface CopilotToday {
   tokens: number;
-  sessions: number;
 }
 
 /** Of a session, what Copilot's usage of today is counted from. */
@@ -24,5 +23,5 @@ export function copilotToday(sessions: readonly SessionSpend[], now: number): Co
   );
   if (today.length === 0) return undefined;
   const tokens = today.reduce((sum, session) => sum + session.tokens.input + session.tokens.output, 0);
-  return { tokens, sessions: today.length };
+  return { tokens };
 }
