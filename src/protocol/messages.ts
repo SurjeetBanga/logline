@@ -53,8 +53,8 @@ export interface AboutInfo {
   system: string;
 }
 /** A button in the About dialog. */
-export type AboutAction = 'whatsNew' | 'sponsor' | 'author' | 'github' | 'issue' | 'copy';
-const ABOUT_ACTIONS: readonly AboutAction[] = ['whatsNew', 'sponsor', 'author', 'github', 'issue', 'copy'];
+export type AboutAction = 'whatsNew' | 'author' | 'github' | 'issue' | 'copy';
+const ABOUT_ACTIONS: readonly AboutAction[] = ['whatsNew', 'author', 'github', 'issue', 'copy'];
 
 /** The buttons of an empty Logs panel: ways to get logs in, and for a terminal that cannot be read, what to do. */
 export const EMPTY_ACTIONS = ['capture', 'openFile', 'connection', 'agent', 'runCommand', 'shellDocs'] as const;

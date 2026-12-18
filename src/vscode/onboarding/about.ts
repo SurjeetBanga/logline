@@ -4,7 +4,6 @@ import type { AboutAction, AboutInfo } from '../../protocol/messages';
 
 const REPOSITORY = 'https://github.com/SurjeetBanga/logline';
 const LINKS: Record<Exclude<AboutAction, 'whatsNew' | 'copy'>, string> = {
-  sponsor: 'https://github.com/sponsors/SurjeetBanga',
   author: 'https://github.com/SurjeetBanga',
   github: REPOSITORY,
   issue: `${REPOSITORY}/issues/new`,

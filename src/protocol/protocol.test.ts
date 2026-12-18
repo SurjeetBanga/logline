@@ -358,11 +358,12 @@ test('a panel failure keeps only a known error type, a flag, and positions in ra
 });
 
 test('About dialog actions are a known button, and carry nothing else', () => {
-  assert.deepEqual(parseViewRequest({ type: 'aboutAction', action: 'sponsor' }), {
+  assert.deepEqual(parseViewRequest({ type: 'aboutAction', action: 'github' }), {
     type: 'aboutAction',
-    action: 'sponsor',
+    action: 'github',
   });
   assert.equal(parseViewRequest({ type: 'aboutAction', action: 'rm -rf' }), undefined);
+  assert.equal(parseViewRequest({ type: 'aboutAction', action: 'sponsor' }), undefined, 'a button since removed');
   assert.deepEqual(
     parseViewRequest({ type: 'aboutAction', action: 'copy', info: { version: '1.20.0', editor: 'x', system: 'y' } }),
     { type: 'aboutAction', action: 'copy' },

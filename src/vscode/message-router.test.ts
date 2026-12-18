@@ -466,7 +466,7 @@ test('About Logline in More actions runs the same command as the Command Palette
 test('a button in the About dialog opens its page, the release notes, or copies the details', async () => {
   const info = { version: '1.20.0', editor: 'Visual Studio Code 1.99.0', system: 'Darwin arm64 25.0.0' };
   calls.length = 0;
-  await handleMessage(services() as any, () => undefined, { type: 'aboutAction', action: 'sponsor' });
+  await handleMessage(services() as any, () => undefined, { type: 'aboutAction', action: 'author' });
   await handleMessage(services() as any, () => undefined, { type: 'aboutAction', action: 'whatsNew' });
   await handleMessage({ ...services(), about: () => info } as any, () => undefined, {
     type: 'aboutAction',
@@ -475,7 +475,7 @@ test('a button in the About dialog opens its page, the release notes, or copies 
   assert.deepEqual(
     calls.map(({ name, value }) => [name, value]),
     [
-      ['open', 'https://github.com/sponsors/SurjeetBanga'],
+      ['open', 'https://github.com/SurjeetBanga'],
       ['command', 'logline.showWhatsNew'],
       ['clipboard', 'Logline 1.20.0\nVisual Studio Code 1.99.0\nDarwin arm64 25.0.0'],
       ['info', 'Copied Logline version details.'],

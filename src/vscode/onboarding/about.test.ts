@@ -30,9 +30,8 @@ test('About Logline shows the version, the editor, and the system, and copies th
 
 test('each link in the About dialog opens its own page', async () => {
   done.length = 0;
-  for (const action of ['sponsor', 'author', 'github', 'issue'] as const) await runAboutAction(action);
+  for (const action of ['author', 'github', 'issue'] as const) await runAboutAction(action);
   assert.deepEqual(done, [
-    ['open', 'https://github.com/sponsors/SurjeetBanga'],
     ['open', 'https://github.com/SurjeetBanga'],
     ['open', 'https://github.com/SurjeetBanga/logline'],
     ['open', 'https://github.com/SurjeetBanga/logline/issues/new'],

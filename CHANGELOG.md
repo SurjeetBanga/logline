@@ -2,6 +2,16 @@
 
 All notable changes to Logline are documented in this file.
 
+## Unreleased
+
+### Changes
+
+- **About Logline** no longer has a **Sponsor Logline** button, and the Marketplace listing no longer links to GitHub Sponsors.
+
+### Fixes
+
+- The close button of **About Logline** is centered in its circle. It was a text `×`, which sat off center in some fonts.
+
 ## 1.27.1 — 2026-12-14
 
 ### Fixes
