@@ -55,13 +55,14 @@ test('versions compare by number, and anything that is not one is never newer', 
   for (const version of ['', 'latest', '1.20', '1.20.0-beta']) assert.equal(isNewer(version, '1.19.1'), false);
 });
 
-test('only someone without automatic updates, who still checks for them, gets the notice', () => {
+test('everyone who still checks for updates gets the notice, whether or not the editor updates by itself', () => {
   const wants = (autoUpdate: unknown, autoCheckUpdates: unknown = true) =>
     wantsUpdateNotice((key) => (key === 'autoUpdate' ? autoUpdate : autoCheckUpdates));
-  for (const on of ['on', true, 'onlyEnabledExtensions', undefined, 'a value from a later editor'])
-    assert.equal(wants(on), false, `${String(on)} updates by itself, or is not known to be off`);
-  for (const off of ['off', false, 'onlySelectedExtensions']) assert.equal(wants(off), true, String(off));
+  for (const auto of ['on', true, 'onlyEnabledExtensions', undefined, 'off', false, 'onlySelectedExtensions'])
+    assert.equal(wants(auto), true, String(auto));
+  assert.equal(wants('on', undefined), true, 'checks are on unless turned off');
   assert.equal(wants('off', false), false, 'checks turned off stay off');
+  assert.equal(wants('on', false), false, 'checks turned off stay off');
 });
 
 test('a store answer gives its version, and a surprising one gives nothing', () => {
@@ -73,14 +74,21 @@ test('a store answer gives its version, and a surprising one gives nothing', () 
   assert.equal(storeVersion('{"results":[]}', true), undefined);
 });
 
-test('with automatic updates on, the store is never asked and no button shows', async () => {
+test('with update checks off, the store is never asked and no button shows', async () => {
   const { check, asked } = setup('1.20.0', { available: '1.20.0' });
-  fake.settings.set('extensions.autoUpdate', 'on');
+  fake.settings.set('extensions.autoCheckUpdates', false);
   check.start();
   check.dispose();
   assert.equal(await check.check(), false);
   assert.equal(asked(), 0);
   assert.equal(check.status(), undefined);
+});
+
+test('with automatic updates on, the button still shows, since the editor checks only every few hours', async () => {
+  const { check } = setup();
+  fake.settings.set('extensions.autoUpdate', 'on');
+  assert.equal(await check.check(), true);
+  assert.deepEqual(check.status(), { version: '1.20.0', state: 'available' });
 });
 
 test('the button goes from Update through installing to Reload, and reloads', async () => {

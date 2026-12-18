@@ -1,6 +1,6 @@
 # Privacy and usage data
 
-Logline keeps the logs it captures on your machine. Apart from what you share with an agent or fetch from a connection you added, and an [update check](#update-checks) if your editor does not update extensions automatically, the only thing it sends is **anonymous usage counts**, so the people who build it can see which features are used, where they are slow, and where they fail.
+Logline keeps the logs it captures on your machine. Apart from what you share with an agent or fetch from a connection you added, and an [update check](#update-checks), the only thing it sends is **anonymous usage counts**, so the people who build it can see which features are used, where they are slow, and where they fail.
 
 ## What is sent
 
@@ -62,7 +62,7 @@ With usage counts off, or if sending fails, the form offers a GitHub issue inste
 
 ## Update checks
 
-If `extensions.autoUpdate` is off and `extensions.autoCheckUpdates` is on, Logline asks the store your editor installs from (the Visual Studio Marketplace or Open VSX) for its newest version, at most once a day, or hourly while the store does not answer, so it can show an **Update** button in the Logs panel when an update is out. The request names only the extension, and carries no anonymous ID or usage data. The store sees the request as it does your editor's own update checks. With automatic updates on, or update checks off, Logline makes no such request.
+Unless `extensions.autoCheckUpdates` is off, Logline asks the store your editor installs from (the Visual Studio Marketplace or Open VSX) for its newest version, at most once a day, or hourly while the store does not answer, so it can show an **Update** button in the Logs panel when an update is out. The request names only the extension, and carries no anonymous ID or usage data. The store sees the request as it does your editor's own update checks. With update checks off, Logline makes no such request.
 
 ## Where it goes
 
