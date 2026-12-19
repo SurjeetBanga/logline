@@ -36,15 +36,12 @@ export function isNewer(candidate: string, current: string): boolean {
 }
 
 /**
- * Only for someone whose editor will not update Logline by itself, and who has
- * not turned off checking for updates: everyone else needs no notice, and a
- * person who turned checks off should not get one from Logline instead.
+ * For everyone who has not turned off checking for updates. An editor that updates by itself still checks only
+ * every few hours, and keeps running the old version until the window reloads, so the button gets a fix to people
+ * sooner. A person who turned checks off should not get one from Logline instead.
  */
 export function wantsUpdateNotice(setting: (key: string) => unknown): boolean {
-  const auto = setting('autoUpdate');
-  // The editor's own test for "off", from old values to current ones: anything else, even a future value, gets no notice.
-  const off = auto === 'off' || auto === false || auto === 'onlySelectedExtensions';
-  return off && setting('autoCheckUpdates') !== false;
+  return setting('autoCheckUpdates') !== false;
 }
 
 function fetchText(url: string, body?: string): Promise<string | undefined> {
@@ -106,8 +103,7 @@ const latestFromStore: LatestVersion = async (appName) => {
 };
 
 /**
- * Keeps an Update button in the Logs panel for someone without automatic updates
- * while a newer Logline is out: Update, then Updating, then Reload.
+ * Keeps an Update button in the Logs panel while a newer Logline is out: Update, then Updating, then Reload.
  */
 export class UpdateCheck implements vscode.Disposable {
   private timer?: ReturnType<typeof setTimeout>;
