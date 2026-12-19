@@ -581,7 +581,7 @@ Choose an item to run its fix, or **Copy status** for a bug report.
 
 ## Updates
 
-Your editor updates Logline by itself unless you turned that off. With `extensions.autoUpdate` off, and `extensions.autoCheckUpdates` on, Logline checks for a new version at most once a day, or hourly while the store does not answer, and an **Update** button appears at the top of the Logs panel while one is out. Pressing it installs the update, and the button then becomes **Reload**. It checks the store your editor installs from, sending only the extension's name. See [PRIVACY.md](../PRIVACY.md#update-checks).
+Your editor updates Logline by itself unless you turned that off, but it checks only every few hours and keeps running the old version until the window reloads. So, unless `extensions.autoCheckUpdates` is off, Logline also checks for a new version at most once a day, or hourly while the store does not answer, and an **Update** button appears at the top of the Logs panel while one is out. Pressing it installs the update, or finds it already installed, and the button then becomes **Reload**. It checks the store your editor installs from, sending only the extension's name. See [PRIVACY.md](../PRIVACY.md#update-checks).
 
 ## Usage data
 
