@@ -129,7 +129,7 @@ test('the guide marks only unopened sections New, and tells the host when one is
   const guide = new GuidePanel({ extensionUri: Uri.file(process.cwd()) }, async () => undefined, {
     progress: () => ({ captured: false, searched: false, shared: false }),
     reveal: () => undefined,
-    newSections: () => ['search'],
+    newSections: () => ['settings'],
     sectionSeen: (id) => seen.push(id),
   });
   guide.open();
@@ -138,11 +138,11 @@ test('the guide marks only unopened sections New, and tells the host when one is
   };
   assert.deepEqual(
     data.sections.filter((section) => section.isNew).map((section) => section.id),
-    ['search'],
+    ['settings'],
     'a new section already opened is not marked',
   );
-  lastPanel!.receive({ type: 'sectionSeen', section: 'search' });
+  lastPanel!.receive({ type: 'sectionSeen', section: 'settings' });
   lastPanel!.receive({ type: 'sectionSeen', section: 42 });
-  assert.deepEqual(seen, ['search']);
+  assert.deepEqual(seen, ['settings']);
   guide.dispose();
 });
