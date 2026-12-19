@@ -29,7 +29,6 @@ test('About Logline is a dialog in the panel with the version, links, and a copy
   assert.equal(get('aboutSystem').textContent, 'Darwin arm64 25.0.0');
   for (const [id, action] of [
     ['aboutWhatsNew', 'whatsNew'],
-    ['aboutSponsor', 'sponsor'],
     ['aboutAuthor', 'author'],
     ['aboutGithub', 'github'],
     ['aboutIssue', 'issue'],

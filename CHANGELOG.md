@@ -7,6 +7,11 @@ All notable changes to Logline are documented in this file.
 ### Changes
 
 - The **Update** button at the top of the Logs panel now shows for everyone when a newer Logline is out, not only when automatic updates are off. An editor that updates by itself checks only every few hours and keeps running the old version until the window reloads, so the button gets a new version to you sooner: it installs the update, or finds it already installed, then becomes **Reload**. Turning off `extensions.autoCheckUpdates` still turns it off. See [PRIVACY.md](PRIVACY.md#update-checks).
+- **About Logline** no longer has a **Sponsor Logline** button, and the Marketplace listing no longer links to GitHub Sponsors.
+
+### Fixes
+
+- The close button of **About Logline** is centered in its circle. It was a text `×`, which sat off center in some fonts.
 
 ## 1.27.1 — 2026-12-14
 

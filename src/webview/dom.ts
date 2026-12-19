@@ -139,7 +139,6 @@ const BUTTONS = [
   'breakOnLogs',
   'aboutClose',
   'aboutWhatsNew',
-  'aboutSponsor',
   'aboutAuthor',
   'aboutGithub',
   'aboutIssue',

@@ -93,7 +93,6 @@ export function createMenus(elements: Elements, api: WebviewApi, scope: EventSco
       system: elements.aboutSystem,
       buttons: {
         whatsNew: elements.aboutWhatsNew,
-        sponsor: elements.aboutSponsor,
         author: elements.aboutAuthor,
         github: elements.aboutGithub,
         issue: elements.aboutIssue,
