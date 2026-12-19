@@ -36,7 +36,6 @@ export const GUIDE_SECTIONS: GuideSection[] = [
     id: 'capture',
     title: 'Capture',
     summary: 'Bring a terminal, command, task, debug session, or app into the Logs panel.',
-    isNew: true,
   },
   {
     id: 'connections',
@@ -44,7 +43,7 @@ export const GUIDE_SECTIONS: GuideSection[] = [
     summary:
       'Search production logs in Datadog, CloudWatch, Loki, Elasticsearch, Cloud Logging, GitHub Actions, Postgres, MySQL and Aurora, MongoDB, or SQLite next to your local runs. Every connection is read-only.',
   },
-  { id: 'search', title: 'Search', summary: 'Turn a noisy stream into the few events you need.', isNew: true },
+  { id: 'search', title: 'Search', summary: 'Turn a noisy stream into the few events you need.' },
   {
     id: 'inspect',
     title: 'Inspect and analyze',
@@ -54,7 +53,6 @@ export const GUIDE_SECTIONS: GuideSection[] = [
     id: 'traces',
     title: 'Requests and AI calls',
     summary: 'See the requests your app served and follow one across services, and read what it asks the model.',
-    isNew: true,
   },
   {
     id: 'compare',
@@ -65,12 +63,12 @@ export const GUIDE_SECTIONS: GuideSection[] = [
     id: 'share',
     title: 'Ask agents',
     summary: 'Hand Copilot, Claude Code, or Codex a task, and let them read what you choose, redacted and read-only.',
-    isNew: true,
   },
   {
     id: 'settings',
     title: 'Settings and memory',
     summary: 'Keep memory bounded, redact what you export, and see what Logline is doing.',
+    isNew: true,
   },
 ];
 
@@ -586,6 +584,13 @@ export const GUIDE_CARDS: GuideCard[] = [
     command: 'logline.openLogsInSideBar',
     setting: 'logline.preferredLocation',
     docs: 'where-the-logs-open',
+  },
+  {
+    section: 'settings',
+    title: 'Updates',
+    where: ['Logs panel', 'Update'],
+    text: 'When a newer Logline is out, an Update button appears at the top of the Logs panel, even if your editor updates extensions by itself. It installs the update, then becomes Reload. Turning off extensions.autoCheckUpdates turns it off.',
+    docs: 'updates',
   },
   {
     section: 'settings',

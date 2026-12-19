@@ -15,6 +15,17 @@ export interface GuideRelease {
 
 export const GUIDE_RELEASES: GuideRelease[] = [
   {
+    version: '1.28.0',
+    date: '2026-12-18',
+    highlights: [
+      {
+        title: 'Update from the Logs panel',
+        text: 'When a newer Logline is out, an Update button appears at the top of the Logs panel, even if your editor updates extensions by itself, so a fix reaches you without waiting for the editor’s next check or a reload. It installs the update, then becomes Reload.',
+        section: 'settings',
+      },
+    ],
+  },
+  {
     version: '1.27.0',
     date: '2026-12-14',
     highlights: [
