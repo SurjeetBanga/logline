@@ -374,13 +374,7 @@ function start(context: vscode.ExtensionContext): { provider: LogsProvider } {
     store: agentController.store,
     generation: () => agentController.state.generation,
     searches: () => agentController.searches.savedSearches(),
-    panelVisible: () => surfaces.visible,
-    show: (id) => agentController.applySearch(id),
-    unwatch: (id) => {
-      if (agentController.searches.setWatch(id, false)) agentController.notifications.notify();
-    },
     changed: () => agentController.notifications.notify(),
-    nudged: (step) => usage?.record('nudge', { kind: 'watch', step }),
   });
   const captured = new CaptureStatus({
     watched: () => watch.total,
