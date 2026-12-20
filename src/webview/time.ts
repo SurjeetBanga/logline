@@ -1,11 +1,9 @@
+import { zoneOption } from '../core/time-zone';
 import type { LogEvent } from '../core/types';
 import type { ViewerState } from './state';
 
 /** The `timeZone` option for the display setting; `local` or none uses the machine's. */
-export function timeZoneOption(displayTimezone: string): { timeZone?: string } {
-  if (displayTimezone === 'utc') return { timeZone: 'UTC' };
-  return displayTimezone && displayTimezone !== 'local' ? { timeZone: displayTimezone } : {};
-}
+export const timeZoneOption = zoneOption;
 
 /** A formatted time without its fraction, which some locales set off with a comma. */
 export function withoutFraction(time: string): string {

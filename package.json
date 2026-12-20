@@ -1454,15 +1454,14 @@
           "logline.timezone": {
             "type": "string",
             "default": "local",
-            "enum": [
+            "examples": [
               "local",
-              "utc"
+              "utc",
+              "America/New_York",
+              "Europe/London",
+              "Asia/Kolkata"
             ],
-            "enumDescriptions": [
-              "Use the computer's local timezone.",
-              "Display all timestamps in UTC."
-            ],
-            "description": "Timezone used to display log timestamps.",
+            "markdownDescription": "Timezone used to display log timestamps: `local` for the computer's own, `utc`, or any IANA time zone, such as `America/New_York`, `Europe/Berlin`, or `Asia/Kolkata`. A name Logline does not know uses `local`.",
             "order": 3
           },
           "logline.columns": {

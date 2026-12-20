@@ -256,7 +256,7 @@ A request's level follows its status unless the line names one: 500 or more is a
 
 Log4j2 JsonLayout output is supported directly: the `timeMillis` field is read as the event timestamp, and MDC values nested under `contextMap` are flattened so they're searchable like any other field.
 
-The timezone setting supports Local and UTC.
+`logline.timezone` shows times in the computer's own zone (`local`), in `utc`, or in any IANA time zone, such as `America/New_York` or `Asia/Kolkata`; a name Logline does not know uses `local`. A connection search names its time window in the same zone.
 
 Click a column's name to sort by that field and click it again to reverse the direction; the arrow shows the active direction. Drag its grip to rearrange columns, or drag the divider at its right edge to resize. Payload fields also have an `×` remove control, and **View → Columns** restores them. Column widths and order are saved per webview. Rows keep a single-line preview, and are as tall as the editor's list rows; click an event to read its full contents in the inspector. An error or fatal row has a red mark at its left edge, and a warning a yellow one. In a narrow panel, such as a side bar, the **Source** column gives way first, then field columns, then the **Level** column, so the message keeps the room, and the time is then shown to the second.
 
@@ -666,7 +666,7 @@ Settings are grouped the same way in the Settings editor (**More actions → Set
 | --- | --- | --- |
 | `logline.preferredLocation` | `panel` | Where **Show Logs** opens the Logs: `panel`, `secondarySideBar` (VS Code 1.104 or later), or `editor`. See [Where the Logs open](#where-the-logs-open). |
 | `logline.newestFirst` | `true` | Show the newest logs at the top of the Logs panel. Turn off for terminal order, with the newest at the bottom. |
-| `logline.timezone` | `local` | `local` or `utc` for displayed timestamps. |
+| `logline.timezone` | `local` | The zone of displayed timestamps: `local`, `utc`, or an IANA time zone such as `Europe/Berlin`. |
 | `logline.columns` | `[]` | Preferred table columns. Empty auto-detects common fields. |
 | `logline.indentation` | `2` | Spaces used when formatting JSON in the inspector (1 to 8). |
 | `logline.refreshIntervalMs` | `500` | Minimum time between Logs panel updates. The panel refreshes as soon as new data arrives rather than on a fixed poll, so this only caps how often that happens during a heavy burst of log lines (100 to 5,000). |
