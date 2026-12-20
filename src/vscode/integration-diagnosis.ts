@@ -82,8 +82,7 @@ export class IntegrationDiagnosis {
   async diagnose(terminal: DiagnosedTerminal): Promise<Diagnosis> {
     const known = this.found.get(terminal);
     if (known) return known;
-    const shellPath =
-      terminal.state?.shell ?? terminal.creationOptions?.shellPath ?? this.options.defaultShell?.() ?? undefined;
+    const shellPath = terminalShell(terminal, this.options.defaultShell?.());
     const shell = shellKind(shellPath, this.platform) as ShellFamily;
     const settingOff = this.options.settingOff?.() ?? settingIsOff();
     const powershell =
@@ -122,4 +121,19 @@ export function settingIsOff(): boolean {
   return (
     vscode.workspace.getConfiguration?.('terminal.integrated')?.get?.<boolean>('shellIntegration.enabled') === false
   );
+}
+
+const POWERSHELL = /(^|[\\/])(pwsh|powershell)(\.exe)?$/i;
+
+/**
+ * The program a terminal runs: the shell VS Code detected in it, except that VS Code names Windows PowerShell and
+ * PowerShell 7 alike `pwsh`, so for PowerShell the executable the terminal started, else the default shell, says which.
+ */
+export function terminalShell(terminal: DiagnosedTerminal, defaultShell: string | undefined): string | undefined {
+  const kind = terminal.state?.shell;
+  const named = terminal.creationOptions?.shellPath;
+  if (kind && !POWERSHELL.test(kind)) return kind;
+  if (named && (!kind || POWERSHELL.test(named))) return named;
+  if (kind && defaultShell && POWERSHELL.test(defaultShell)) return defaultShell;
+  return kind ?? named ?? defaultShell;
 }

@@ -4,7 +4,7 @@ import { fakeVscode } from '../test/vscode-fake';
 import { withVscode } from '../test/vscode-mock';
 
 const fake = fakeVscode();
-const { IntegrationDiagnosis, settingIsOff } = withVscode(
+const { IntegrationDiagnosis, settingIsOff, terminalShell } = withVscode(
   fake.vscode,
   () => require('./integration-diagnosis') as typeof import('./integration-diagnosis'),
 );
@@ -35,7 +35,7 @@ function diagnosis(output: string | Error = PROBE, settingOff = false) {
 
 test('PowerShell is asked without its profile, once for each PowerShell, and its policy named', async () => {
   const { found, runs } = diagnosis();
-  const terminal = { state: { shell: 'powershell.exe' } };
+  const terminal = { state: { shell: 'pwsh' }, creationOptions: { shellPath: 'powershell.exe' } };
   const result = await found.diagnose(terminal);
   assert.equal(result.cause, 'execution_policy');
   assert.equal(result.shell, 'powershell');
@@ -44,7 +44,7 @@ test('PowerShell is asked without its profile, once for each PowerShell, and its
   assert.equal(runs[0].file, 'powershell.exe');
   assert.equal(found.of(terminal), result, 'kept for the terminal');
   assert.equal(await found.diagnose(terminal), result);
-  await found.diagnose({ state: { shell: 'POWERSHELL.EXE' } });
+  await found.diagnose({ creationOptions: { shellPath: 'POWERSHELL.EXE' } });
   assert.equal(runs.length, 1, 'the same PowerShell is asked once');
   await found.diagnose({});
   assert.equal(runs.length, 2, 'a terminal that names no shell is the default shell');
@@ -95,4 +95,26 @@ test('the setting is off only when it says false', () => {
   fake.settings.set('terminal.integrated.shellIntegration.enabled', false);
   assert.equal(settingIsOff(), true);
   fake.settings.clear();
+});
+
+test("the PowerShell asked is the terminal's own executable, as VS Code names Windows PowerShell pwsh too", () => {
+  const windows = 'C:\\WINDOWS\\System32\\WindowsPowerShell\\v1.0\\powershell.exe';
+  assert.equal(
+    terminalShell({ state: { shell: 'pwsh' }, creationOptions: { shellPath: 'powershell.exe' } }, windows),
+    'powershell.exe',
+  );
+  assert.equal(
+    terminalShell({ state: { shell: 'pwsh' } }, windows),
+    windows,
+    'the default shell says which PowerShell',
+  );
+  assert.equal(terminalShell({ state: { shell: 'pwsh' } }, 'C:\\Windows\\System32\\cmd.exe'), 'pwsh');
+  assert.equal(terminalShell({ state: { shell: 'bash' } }, windows), 'bash');
+  assert.equal(
+    terminalShell({ state: { shell: 'gitbash' }, creationOptions: { shellPath: 'C:\\x\\pwsh.exe' } }, windows),
+    'gitbash',
+    'a shell started inside another is the one judged',
+  );
+  assert.equal(terminalShell({}, windows), windows);
+  assert.equal(terminalShell({}, undefined), undefined);
 });

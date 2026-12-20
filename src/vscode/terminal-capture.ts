@@ -11,6 +11,7 @@ import type { SessionRegistry } from '../capture/session-registry';
 import type { IntegrationCause } from '../core/integration-cause';
 import type { ShellFamily } from '../core/shell-integration';
 import { shellKind } from './agent/agent-setup';
+import { terminalShell } from './integration-diagnosis';
 
 type TerminalLike = Pick<vscode.Terminal, 'name'> & {
   shellIntegration?: vscode.TerminalShellIntegration;
@@ -184,9 +185,7 @@ export class TerminalCapture {
     if (!this.enabled) return { state: 'off', detail: 'Terminal capture is off', active, failed };
     // Terminals whose shell integration never started: the empty Logs panel says so, whatever else is going on.
     const blind = [...this.unintegrated].filter((terminal) => !this.ignored.has(terminal)) as TerminalLike[];
-    const shell = blind.length
-      ? (shellKind(blind[0].state?.shell ?? blind[0].creationOptions?.shellPath) as ShellFamily)
-      : undefined;
+    const shell = blind.length ? (shellKind(terminalShell(blind[0], vscode.env?.shell)) as ShellFamily) : undefined;
     const found = blind.length ? this.cause?.(blind[0]) : undefined;
     const unreadable = shell
       ? {
@@ -308,7 +307,7 @@ export class TerminalCapture {
     const check = setTimeout(() => {
       this.checks.delete(check);
       if (!this.enabled || this.disposed || terminal.exitStatus || this.ignored.has(object)) return;
-      const shell = terminal.state?.shell ?? terminal.creationOptions?.shellPath;
+      const shell = terminalShell(terminal, vscode.env?.shell);
       this.checked?.(!!terminal.shellIntegration, shell);
       if (terminal.shellIntegration) return;
       this.counts.unintegrated++;
@@ -324,7 +323,7 @@ export class TerminalCapture {
   private integratedLate(terminal: TerminalLike | undefined): void {
     if (!terminal || !this.unintegrated.delete(terminal as object)) return;
     this.counts.late++;
-    this.checked?.(true, terminal.state?.shell ?? terminal.creationOptions?.shellPath, true);
+    this.checked?.(true, terminalShell(terminal, vscode.env?.shell), true);
     this.state.notify();
   }
 
