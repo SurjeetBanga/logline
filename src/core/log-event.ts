@@ -2,6 +2,7 @@ import type { LogEvent } from './types';
 import { isPlainCrash, plainHeadline } from './errors/exceptions';
 import { parseLogfmt } from './logfmt';
 import { matchTextFormat } from './text-formats';
+import { matchParsers, type TextParser } from './text-parsers';
 import { terminalLevel } from './terminal-level';
 import { displayText } from './display-text';
 
@@ -31,7 +32,17 @@ const IGNORED_FIELDS = new Set([
 const MAX_FIELDS = 120;
 type JsonObject = Record<string, unknown>;
 
-export function parseLogLine(line: string, stream: string, id: number, receivedAt: Date): LogEvent {
+/**
+ * One captured line as an event. `parsers` are the parsing rules for the line's source: the first that
+ * matches a plain-text line reads it, ahead of logfmt and the formats Logline knows.
+ */
+export function parseLogLine(
+  line: string,
+  stream: string,
+  id: number,
+  receivedAt: Date,
+  parsers?: readonly TextParser[],
+): LogEvent {
   const trimmed = stripAnsi(line).trim();
   let value: unknown;
   if (looksLikeJson(trimmed)) {
@@ -41,23 +52,26 @@ export function parseLogLine(line: string, stream: string, id: number, receivedA
       value = undefined;
     }
   }
+  // A joined stack trace keeps every frame in `raw`; its row shows the first
+  // line, or the error line of a Node crash block rather than its `path:line`.
+  const multiline = value === undefined && trimmed.includes('\n');
+  const headline = multiline ? plainHeadline(trimmed) : trimmed;
+  const custom = value === undefined && parsers?.length ? matchParsers(parsers, headline, receivedAt) : undefined;
   // Plain-text lines in logfmt carry the same level/msg/time keys as JSON
   // logs, so they share the field, level and timestamp handling below while
   // staying non-JSON for details, exports and exception extraction.
   const object: JsonObject | undefined =
     value && typeof value === 'object' && !Array.isArray(value)
       ? (value as JsonObject)
-      : value === undefined
+      : value === undefined && !custom
         ? parseLogfmt(trimmed)
         : undefined;
   const severity = readValue(object, 'level', 'severity', 'log.level', 'severityText', 'SeverityText');
   const severityNumber = readValue(object, 'severityNumber', 'SeverityNumber');
-  // A joined stack trace keeps every frame in `raw`; its row shows the first
-  // line, or the error line of a Node crash block rather than its `path:line`.
-  const multiline = value === undefined && trimmed.includes('\n');
-  const headline = multiline ? plainHeadline(trimmed) : trimmed;
   // Other plain text may be in a format common enough to know: an access log, or a logger's default output.
-  const text = object === undefined && value === undefined ? matchTextFormat(headline, receivedAt, trimmed) : undefined;
+  const text =
+    custom ??
+    (object === undefined && value === undefined ? matchTextFormat(headline, receivedAt, trimmed) : undefined);
   const level =
     severity === undefined && typeof severityNumber === 'number' && severityNumber >= 1 && severityNumber <= 24
       ? LEVELS[Math.floor((severityNumber - 1) / 4)]

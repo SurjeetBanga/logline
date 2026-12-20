@@ -68,6 +68,7 @@ import type { FeedbackOpen } from '../core/feedback';
 import type { UpdateCheck } from './onboarding/update-check';
 import type { PanelMarkers } from './markers';
 import { sendFeedback } from './onboarding/feedback';
+import { applyParsers } from './text-parsers';
 
 export { SHARE_ON_START_KEY } from './agent/agent-sharing';
 export { agentCallQuery } from './agent/agent-session-actions';
@@ -305,10 +306,12 @@ export class LogsController {
         this.connections.refresh();
         this.notifications.send({ type: 'update' });
       }
+      if (event.affectsConfiguration('logline.parsers')) applyParsers(this.config, this.ingestion);
       if (event.affectsConfiguration('logline.otlp.enabled')) this.otel.settingChanged();
       if (event.affectsConfiguration('logline.otlp')) void this.otel.sync();
     });
     if (this.config.get('otlp.enabled', false)) void this.otel.sync();
+    applyParsers(this.config, this.ingestion);
   }
   snapshot(request: Extract<ViewRequest, { type: 'snapshot' }>, surface?: SurfaceId) {
     this.terminalCapture.pruneStale();
