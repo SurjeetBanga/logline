@@ -199,9 +199,8 @@ export const AGENT_ONBOARDING_STEPS = [
   'failed_share',
 ] as const;
 export type AgentOnboardingStep = (typeof AGENT_ONBOARDING_STEPS)[number];
-/** A notification Logline raised on its own: errors caught while the panel was hidden, an offer to capture a dev server, or that capture is on. */
+/** A notification Logline raised on its own: an offer to capture a dev server, that capture is on, or a watched search's matches. */
 export const NUDGE_KINDS = [
-  'errors',
   'capture_offer',
   'capture_notice',
   'browser_offer',
@@ -316,7 +315,6 @@ export const INVESTIGATE_FROM = [
   'row',
   'selection',
   'workflow',
-  'notification',
 ] as const;
 /** The workflows Ask agent starts, by their MCP prompt names. */
 export const ASK_WORKFLOW_NAMES = ['triage', 'verify', 'slow-request', 'reproduce-prod'] as const;

@@ -414,7 +414,6 @@ export class Investigator implements vscode.Disposable {
     query?: string,
     chooseRuns = false,
     agent?: InvestigateAgent,
-    from: 'workflow' | 'notification' = 'workflow',
   ): Promise<InvestigateAgent | undefined> {
     let status = this.sources.shareStatus();
     const allowed = (status.connections ?? []).filter((connection) => connection.agents).map((item) => item.label);
@@ -434,7 +433,7 @@ export class Investigator implements vscode.Disposable {
     if (!status.active || !status.shareId) return undefined;
     const context = { shareId: status.shareId, runs: sharedRunIds(status), query, connections: allowed };
     return this.handOff(agent, (skill) => workflowPrompt(workflow, { ...context, skill: skill(workflow) }), {
-      from,
+      from: 'workflow',
       workflow,
       what: 'the request',
     });
@@ -504,7 +503,7 @@ export class Investigator implements vscode.Disposable {
       await vscode.env.clipboard.writeText(text);
       const host = hostAgent();
       void vscode.window.showInformationMessage(
-        `Logline: The ${how.from === 'workflow' || how.from === 'notification' || how.from === 'selection' ? '' : 'investigation '}prompt was copied. Paste it into ${host ? `${host.name}'s` : "your agent's"} chat; agents connected to Logline can read the shared logs.`,
+        `Logline: The ${how.from === 'workflow' || how.from === 'selection' ? '' : 'investigation '}prompt was copied. Paste it into ${host ? `${host.name}'s` : "your agent's"} chat; agents connected to Logline can read the shared logs.`,
       );
     }
     return agent;
