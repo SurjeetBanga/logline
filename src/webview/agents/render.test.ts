@@ -311,6 +311,20 @@ test('a session click shows its run, and its tooltip describes it', () => {
   assert.equal(c[1], 'Codex');
 });
 
+test('a session with a cost shows it beside its tokens, and its tooltip breaks it down', () => {
+  const page = setup();
+  const cost = { total: 22.1, input: 1.65, output: 0.76, cacheRead: 6.14, cacheWrite: 13.55 };
+  const data = ai();
+  data.sessions[0] = { ...data.sessions[0], cost };
+  page.agents.render(message({ ...data, costNote: 'At API prices of 2026-12-19' }));
+  assert.match(page.textOf(page.need('session:a')), /1\.5k · ≈ \$22/);
+  assert.deepEqual(page.need('session:a').title.split('\n').slice(3, 5), [
+    'Cost ≈ $22 at API prices of 2026-12-19',
+    '$1.65 in · $0.76 out · $6.14 cache reads · $14 cache writes',
+  ]);
+  assert.doesNotMatch(page.textOf(page.need('session:b')), /≈/);
+});
+
 test('sessions show their model, age, tokens, and the active dot', () => {
   const page = setup();
   page.agents.render(message());

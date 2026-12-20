@@ -4155,6 +4155,11 @@ td[data-column]:focus-visible {
 .ai-calls-table th:nth-child(6) {
   width: 110px;
 }
+.ai-calls-table th.ai-cost-head,
+.ai-sessions-table th.ai-cost-head {
+  width: 80px;
+  text-align: right;
+}
 .ai-sessions-table th:nth-child(2) {
   width: 130px;
 }

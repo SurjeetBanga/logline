@@ -77,5 +77,5 @@ test("Codex's newest session gives its limits even when it was not used today", 
 
 test('a missing folder is no trouble', async () => {
   const { codexDir } = setup();
-  assert.deepEqual(await new CodexUsageReader({ codexDir }).poll(), { tokens: 0, limits: [] });
+  assert.deepEqual(await new CodexUsageReader({ codexDir }).poll(), { tokens: 0, limits: [], models: {} });
 });

@@ -1,5 +1,6 @@
 import type { GenAiCall, GenAiCallDetail, GenAiMessage, GenAiPart, GenAiSummary } from '../../core/otel/gen-ai';
-import { roleTitle } from '../../core/otel/gen-ai';
+import { callTokens, roleTitle } from '../../core/otel/gen-ai';
+import { costOf, dollars, pricesNote, pricing, type CostSettings, type Pricing } from '../../core/model-prices';
 import type { Snapshot } from '../../protocol/messages';
 import type { Elements } from '../dom';
 import { cell, create, infoCard, setStatus } from '../dom';
@@ -19,6 +20,33 @@ const compact = new Intl.NumberFormat(undefined, { notation: 'compact', maximumF
 const whole = new Intl.NumberFormat();
 // What the summary names model calls without a model; matches `summarizeGenAi`.
 const UNKNOWN_MODEL = 'unknown model';
+
+/** What a model call or a model's calls cost; nothing for a model with no price, or without tokens. */
+export function modelCost(
+  totals: Pick<GenAiCall, 'model' | 'inputTokens' | 'outputTokens' | 'cachedTokens' | 'cacheWriteTokens'>,
+  costs: Pricing,
+): number | undefined {
+  if (!costs.show || (totals.inputTokens === undefined && totals.outputTokens === undefined)) return undefined;
+  const price = costs.price(totals.model);
+  return price ? costOf(callTokens(totals), price) : undefined;
+}
+
+/** `cost:>0.01`, `cost:<1`, `cost:0`: a search term that compares a call's cost, in US dollars. */
+const COST_TERM = /^cost:(>=|<=|>|<|=)?(\d*\.?\d+)$/;
+function costMatches(term: string, cost: number | undefined): boolean {
+  const [, op = '>=', value] = COST_TERM.exec(term) ?? [];
+  if (cost === undefined || value === undefined) return false;
+  const limit = Number(value);
+  return op === '>'
+    ? cost > limit
+    : op === '<'
+      ? cost < limit
+      : op === '<='
+        ? cost <= limit
+        : op === '='
+          ? cost === limit
+          : cost >= limit;
+}
 
 function tokens(value: number | undefined, short = false): string {
   if (value === undefined) return '–';
@@ -72,6 +100,14 @@ export function createAiCalls(
   let errorsOnly = false;
   /** Each call's words the filter matches, lowercased once per summary rather than once per keystroke. */
   let searchText = new WeakMap<GenAiCall, string>();
+  /** How costs are worked out, from the settings the snapshot carries. */
+  let costs = pricing();
+  let costKey = '{}';
+  // A model with no price links to the setting that gives one.
+  scope.click(elements.aiCallsTiles, (event) => {
+    if ((event.target as HTMLElement).closest('[data-action="prices"]'))
+      api.postMessage({ type: 'config', setting: 'logline.aiUsage.prices' });
+  });
 
   // The empty list's Receive OpenTelemetry, drawn again with each summary, so it is handled here once.
   scope.click(elements.aiCallsTiles, (event) => {
@@ -157,8 +193,14 @@ export function createAiCalls(
   scope.click(elements.aiCallPrevious, () => step(-1));
   scope.click(elements.aiCallNext, () => step(1));
 
-  /** The snapshot's call count: keeps the shown list current. */
-  function update(calls: Snapshot['aiCalls']) {
+  /** The snapshot's call count and cost settings: keep the shown list current. */
+  function update(calls: Snapshot['aiCalls'], settings?: CostSettings) {
+    const key = JSON.stringify(settings ?? {});
+    if (key !== costKey) {
+      costKey = key;
+      costs = pricing(settings);
+      if (summary && actions.listVisible()) render();
+    }
     const changed = calls?.revision !== revision;
     revision = calls?.revision;
     if (changed && actions.listVisible()) refreshSoon();
@@ -193,6 +235,7 @@ export function createAiCalls(
       if (kind && call.kind !== kind) return false;
       if (errorsOnly && !call.error) return false;
       if (!terms.length) return true;
+      if (terms.some((term) => COST_TERM.test(term) && !costMatches(term, modelCost(call, costs)))) return false;
       let text = searchText.get(call);
       if (text === undefined) {
         text = [call.name, call.model, call.tool, call.agent, call.provider, call.service, call.operation]
@@ -201,7 +244,7 @@ export function createAiCalls(
           .toLowerCase();
         searchText.set(call, text);
       }
-      return terms.every((term) => text.includes(term));
+      return terms.every((term) => COST_TERM.test(term) || text.includes(term));
     });
   }
 
@@ -230,9 +273,11 @@ export function createAiCalls(
         key: `model:${totals.model}`,
         label: totals.model,
         status: totals.provider,
-        meta: totals.errors
-          ? `${whole.format(totals.errors)} failed · ${whole.format(totals.calls)}`
-          : whole.format(totals.calls),
+        meta: [
+          ...(totals.errors ? [`${whole.format(totals.errors)} failed`] : []),
+          ...(costs.show ? [costLabel(modelCost(totals, costs))] : []),
+          whole.format(totals.calls),
+        ].join(' · '),
         selected: model === totals.model,
         title: model === totals.model ? 'Show every call' : `Show only ${totals.model} calls, with its totals`,
         // Choosing the chosen model again shows every call. A model's calls are all model calls, so it replaces a kind.
@@ -300,7 +345,7 @@ export function createAiCalls(
     if (kind !== undefined && !kindCounts(summary).some(([name, , count]) => name === kind && count > 0))
       kind = undefined;
     const chosen = summary.models.find((totals) => totals.model === model);
-    elements.aiCallsTiles.replaceChildren(...(chosen ? modelTiles(chosen) : tiles(summary)));
+    elements.aiCallsTiles.replaceChildren(...(chosen ? modelTiles(chosen, costs) : tiles(summary, costs)));
     actions.rail?.('AI calls', railItems(summary));
     renderRows(summary);
   }
@@ -317,6 +362,8 @@ export function createAiCalls(
         (model !== undefined ? ` · ${model} only` : '') +
         ' · Choose one to read its conversation',
     );
+    elements.aiCallsCostHead.hidden = !costs.show;
+    elements.aiCallsCostHead.title = `What the call's tokens cost. ${pricesNote(costs)}.`;
     elements.aiCallRows.replaceChildren(...rows.map(callRow));
   }
 
@@ -351,6 +398,10 @@ export function createAiCalls(
       cell(formatDuration(call.durationMs), 'trace-duration'),
       finish,
     );
+    if (costs.show) {
+      const cost = modelCost(call, costs);
+      row.append(cell(call.kind === 'model' ? costLabel(cost) : '', 'ai-tokens'));
+    }
     return row;
   }
 
@@ -366,6 +417,7 @@ export function createAiCalls(
       formatDuration(call.durationMs),
       (call.inputTokens !== undefined || call.outputTokens !== undefined) &&
         `${tokens(call.inputTokens)} in${call.cachedTokens ? ` (${tokens(call.cachedTokens)} cached)` : ''} → ${tokens(call.outputTokens)} out`,
+      call.kind === 'model' && costs.show && costLabel(modelCost(call, costs)),
       call.finishReasons?.length && `finish ${call.finishReasons.join(', ')}`,
       call.error && `failed${call.errorMessage ? `: ${call.errorMessage}` : ''}`,
     ]
@@ -411,7 +463,34 @@ function tile(label: string, value: string, detail?: string) {
   return element;
 }
 
-function tiles(summary: GenAiSummary): HTMLElement[] {
+/** A cost as a list shows it: `≈ $0.047`, or `no price` for a model the price table does not know. */
+const costLabel = (cost: number | undefined) => (cost === undefined ? 'no price' : `≈ ${dollars(cost)}`);
+
+/** The Cost tile: every priced model's calls, and how many models have no price, with a link to give one. */
+function costTile(models: GenAiSummary['models'], costs: Pricing): HTMLElement[] {
+  if (!costs.show || !models.length) return [];
+  let total = 0;
+  let unpriced = 0;
+  for (const totals of models) {
+    const cost = modelCost(totals, costs);
+    if (cost === undefined) unpriced++;
+    else total += cost;
+  }
+  const element = tile(
+    'Cost',
+    unpriced === models.length ? 'no price' : `≈ ${dollars(total)}`,
+    unpriced ? `${whole.format(unpriced)} ${unpriced === 1 ? 'model has' : 'models have'} no price` : pricesNote(costs),
+  );
+  element.title = pricesNote(costs);
+  if (unpriced) {
+    const link = action('prices', 'Add a price', 'Set prices for models in logline.aiUsage.prices');
+    link.classList.add('tile-link');
+    element.append(link);
+  }
+  return [element];
+}
+
+function tiles(summary: GenAiSummary, costs: Pricing): HTMLElement[] {
   const modelErrors = summary.models.reduce((sum, model) => sum + model.errors, 0);
   const toolErrors = summary.tools.reduce((sum, tool) => sum + tool.errors, 0);
   const cached = summary.inputTokens ? Math.round((summary.cachedTokens / summary.inputTokens) * 100) : 0;
@@ -430,6 +509,7 @@ function tiles(summary: GenAiSummary): HTMLElement[] {
       ? [tile('Latency', `p50 ${formatDuration(summary.p50Ms)}`, `p95 ${formatDuration(summary.p95Ms!)}`)]
       : []),
     tile('Tool calls', whole.format(summary.toolCalls), toolErrors ? `${whole.format(toolErrors)} failed` : undefined),
+    ...costTile(summary.models, costs),
   ];
 }
 
@@ -443,7 +523,7 @@ function kindCounts(summary: GenAiSummary): [GenAiCall['kind'], string, number][
 }
 
 /** One model's totals, shown in place of every call's while the rail narrows the list to it. */
-function modelTiles(model: GenAiSummary['models'][number]): HTMLElement[] {
+function modelTiles(model: GenAiSummary['models'][number], costs: Pricing): HTMLElement[] {
   const cached = model.inputTokens ? Math.round((model.cachedTokens / model.inputTokens) * 100) : 0;
   return [
     tile(model.model, whole.format(model.calls), model.errors ? `${whole.format(model.errors)} failed` : 'calls'),
@@ -453,6 +533,7 @@ function modelTiles(model: GenAiSummary['models'][number]): HTMLElement[] {
       cached ? `${cached}% of input cached` : 'input → output',
     ),
     tile('Latency', `p50 ${formatDuration(model.p50Ms)}`, `p95 ${formatDuration(model.p95Ms)}`),
+    ...costTile([model], costs),
   ];
 }
 

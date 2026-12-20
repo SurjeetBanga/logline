@@ -443,4 +443,21 @@ test('agentUsage carries only the agents whose usage is read, once they used som
   assert.deepEqual(agentUsage(usage(false, true)), { claude: { tokens: 100, cachedShare: 0.5 } });
   assert.equal(agentUsage(usage(true, true, 0)), undefined, 'nothing used yet');
   assert.equal(agentUsage(usage(false, false)), undefined);
+  // While costs are shown, today's tokens of a priced model carry their cost.
+  const { pricing } = require('../../core/model-prices') as typeof import('../../core/model-prices');
+  const opus = { 'claude-opus-5-5': { input: 1e6, output: 0, cacheRead: 0, cacheWrite: 0, cacheWrite1h: 0 } };
+  const priced = {
+    latest: () => ({
+      codex: { tokens: 5, limits: [], models: { unknown: opus['claude-opus-5-5'] } },
+      claude: { tokens: 1e6, cachedShare: 0, models: opus },
+      codexOn: true,
+      claudeOn: true,
+    }),
+    onDidRead: () => ({ dispose() {} }),
+  };
+  assert.deepEqual(agentUsage(priced, pricing()), {
+    codex: { tokens: 5, limits: [] },
+    claude: { tokens: 1e6, cachedShare: 0, cost: 4 },
+  });
+  assert.equal(agentUsage(priced, pricing({ showCost: false }))?.claude?.cost, undefined);
 });

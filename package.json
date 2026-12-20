@@ -168,6 +168,11 @@
         "category": "Logline"
       },
       {
+        "command": "logline.openReadablePowershell",
+        "title": "Open PowerShell (Logline)",
+        "category": "Logline"
+      },
+      {
         "command": "logline.followFile",
         "title": "Follow Log File",
         "category": "Logline"
@@ -566,6 +571,15 @@
         "when": "editorTextFocus && !editorReadonly"
       }
     ],
+    "terminal": {
+      "profiles": [
+        {
+          "id": "logline.powershell",
+          "title": "PowerShell (Logline)",
+          "icon": "terminal-powershell"
+        }
+      ]
+    },
     "menus": {
       "view/title": [
         {
@@ -597,6 +611,10 @@
         }
       ],
       "commandPalette": [
+        {
+          "command": "logline.openReadablePowershell",
+          "when": "isWindows"
+        },
         {
           "command": "logline.removeInsertedLogsInFile",
           "when": "editorIsOpen"
@@ -1944,10 +1962,72 @@
             "order": 3,
             "markdownDescription": "Read the session files Claude Code keeps under `~/.claude/projects`, and in each folder `CLAUDE_CONFIG_DIR` names (see `#logline.claudeConfigDirs#`), to show today's tokens and how much of their input came from the prompt cache. Claude Code does not record its plan limits there. Nothing that is read leaves this machine."
           },
+          "logline.aiUsage.showCost": {
+            "type": "boolean",
+            "default": true,
+            "order": 4,
+            "markdownDescription": "Show what tokens cost in US dollars beside them: in the status bar, the Agents view, and the AI tab. Costs are estimates at the providers' published API prices, or yours (see `#logline.aiUsage.prices#` and `#logline.aiUsage.discount#`). Plans such as Claude Max, ChatGPT Pro, or Copilot bill differently, so for them a cost is what the same tokens would cost on the API."
+          },
+          "logline.aiUsage.prices": {
+            "type": "object",
+            "default": {},
+            "order": 5,
+            "markdownDescription": "Your own prices, in US dollars per million tokens, by model, such as `{ \"claude-opus-5-5\": { \"input\": 3.2, \"output\": 16, \"cacheRead\": 0.16 } }`. A price here is used as it is, in place of the published one, and is how a model the bundled prices do not know gets a cost. `input` and `output` are needed; `cacheRead`, `cacheWrite`, and `cacheWrite1h` (an hour's cache write) default to the input price. Model names may be written as providers and agents write them, such as `claude-opus-4.8` or a Bedrock model id.",
+            "additionalProperties": {
+              "type": "object",
+              "required": [
+                "input",
+                "output"
+              ],
+              "properties": {
+                "input": {
+                  "type": "number",
+                  "minimum": 0,
+                  "description": "Input tokens, per million."
+                },
+                "output": {
+                  "type": "number",
+                  "minimum": 0,
+                  "description": "Output tokens, per million."
+                },
+                "cacheRead": {
+                  "type": "number",
+                  "minimum": 0,
+                  "description": "Input read from the prompt cache, per million."
+                },
+                "cacheWrite": {
+                  "type": "number",
+                  "minimum": 0,
+                  "description": "Input written to the prompt cache, per million: for five minutes on Claude."
+                },
+                "cacheWrite1h": {
+                  "type": "number",
+                  "minimum": 0,
+                  "description": "Input written to Claude's prompt cache for an hour, per million."
+                }
+              }
+            }
+          },
+          "logline.aiUsage.discount": {
+            "type": [
+              "number",
+              "object"
+            ],
+            "default": 0,
+            "order": 6,
+            "markdownDescription": "A percentage off the published prices, such as a negotiated discount: one number for every provider, such as `15`, or one by provider, such as `{ \"anthropic\": 20, \"openai\": 10, \"*\": 5 }`, where `*` is every other provider. It does not apply to prices you set in `#logline.aiUsage.prices#`.",
+            "minimum": 0,
+            "maximum": 100,
+            "additionalProperties": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 100
+            }
+          },
           "logline.agentSessions.enabled": {
             "type": "boolean",
             "default": false,
-            "order": 4,
+            "order": 7,
             "markdownDescription": "Show the sessions of Claude Code, Codex, and GitHub Copilot (Chat and CLI) that worked in this workspace as logs, under an **Agents** source: each prompt, tool call (with its command, file, outcome, and duration), and reply is a line, beside your app's logs. Logline reads the transcripts the agents keep on this machine, from the last day; nothing that is read leaves it unless you share it with an agent."
           },
           "logline.claudeConfigDirs": {
@@ -1957,7 +2037,7 @@
             },
             "default": [],
             "scope": "machine",
-            "order": 5,
+            "order": 8,
             "markdownDescription": "More folders where Claude Code keeps its sessions, as `CLAUDE_CONFIG_DIR` names them, such as `~/work/claude`. Logline already reads `~/.claude`, any `~/.claude-<name>` folder, and the folder `CLAUDE_CONFIG_DIR` names in VS Code's environment or in the Claude Code extension's `claudeCode.environmentVariables`. Workspace settings cannot change this."
           }
         }

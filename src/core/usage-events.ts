@@ -206,6 +206,7 @@ export const NUDGE_KINDS = [
   'browser_offer',
   'no_integration',
   'watch',
+  'default_profile',
 ] as const;
 export type NudgeKind = (typeof NUDGE_KINDS)[number];
 export const NUDGE_STEPS = ['shown', 'accepted', 'never', 'dismissed'] as const;
@@ -314,6 +315,7 @@ export const INVESTIGATE_FROM = [
   'row',
   'selection',
   'workflow',
+  'notification',
 ] as const;
 /** The workflows Ask agent starts, by their MCP prompt names. */
 export const ASK_WORKFLOW_NAMES = ['triage', 'verify', 'slow-request', 'reproduce-prod'] as const;

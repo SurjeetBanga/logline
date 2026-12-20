@@ -96,6 +96,7 @@ test("the item sits on the right and shows Codex's limit, with the colours of th
   assert.deepEqual((item.tooltip!.isTrusted as { enabledCommands: string[] }).enabledCommands, [
     'logline.enableCodexUsage',
     'logline.enableClaudeUsage',
+    'workbench.action.openSettings',
   ]);
   // A poll that changes nothing leaves the item alone.
   await status.refresh();

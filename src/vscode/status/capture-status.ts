@@ -18,6 +18,7 @@ const SEEN_GROUPS_MAX = 2000;
 const DISMISSALS_MAX = 2;
 
 const SHOW_COMMAND = 'logline.showCaptured';
+const ASK_AGENT = 'Ask Agent';
 /** The query that shows what the count counts: errors, not those of agent sessions, which the count leaves out too. */
 export const ERRORS_QUERY = APP_ERRORS_QUERY;
 
@@ -36,6 +37,10 @@ export interface CaptureStatusSources {
   memento: Pick<vscode.Memento, 'get' | 'update'>;
   entered?: () => void;
   nudged?: (step: NudgeStep) => void;
+  /** Whether an agent is connected to Logline, so the errors can be handed to it. */
+  agentReady?(): boolean;
+  /** Hand the errors to an agent, sharing them first when nothing is shared. */
+  askAgent?(): Promise<unknown>;
   now?: () => number;
 }
 
@@ -209,13 +214,19 @@ export class CaptureStatus implements vscode.Disposable {
     this.lastNudge = now;
     const count = runs.reduce((sum, run) => sum + run.errors, 0);
     const from = runs.length === 1 && runs[0].label ? ` from ${runs[0].label}` : '';
+    // An agent set up to read the logs rarely gets asked to: the errors are the moment to offer it.
+    const ask = this.sources.askAgent && this.sources.agentReady?.() ? ASK_AGENT : undefined;
     nudged?.('shown');
     const answer = await vscode.window.showInformationMessage(
-      `Logline caught ${count} error${count === 1 ? '' : 's'}${from}.`,
+      `Logline caught ${count} error${count === 1 ? '' : 's'}${from}.${ask ? ' Your agent can read them and find the cause.' : ''}`,
+      ...(ask ? [ask] : []),
       'Show Errors',
       "Don't Show Again",
     );
-    if (answer === 'Show Errors') {
+    if (answer === ASK_AGENT) {
+      nudged?.('accepted');
+      await this.sources.askAgent?.();
+    } else if (answer === 'Show Errors') {
       nudged?.('accepted');
       await this.sources.showQuery(ERRORS_QUERY);
     } else if (answer === "Don't Show Again") {

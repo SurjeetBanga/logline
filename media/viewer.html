@@ -992,6 +992,9 @@
                 </div>
                 <div id="emptyActions" class="empty-actions" hidden>
                   <button id="emptyRunCommand" class="empty-primary" type="button">Run a command…</button>
+                  <button id="emptyPowershell" class="empty-primary" type="button" hidden>
+                    Open PowerShell (Logline)
+                  </button>
                   <button id="emptyShellDocs" type="button" hidden>How to fix it</button>
                   <button id="emptyCapture" type="button">Capture my terminals</button>
                   <button id="emptyOpenFile" type="button">Open a log file…</button>
@@ -1167,6 +1170,7 @@
                       <th title="Input tokens → output tokens">Tokens</th>
                       <th>Duration</th>
                       <th title="Why the model stopped">Finish</th>
+                      <th id="aiCallsCostHead" class="ai-cost-head" title="What the call's tokens cost" hidden>Cost</th>
                     </tr>
                   </thead>
                   <tbody id="aiCallRows"></tbody>

@@ -20,7 +20,7 @@ const { CaptureStatus, ERRORS_QUERY, ERROR_NUDGE_GAP_MS, ERROR_NUDGE_OFF_KEY, is
   () => require('./capture-status') as typeof import('./capture-status'),
 );
 
-function setup(options: { visible?: boolean; enabled?: boolean } = {}) {
+function setup(options: { visible?: boolean; enabled?: boolean; agent?: boolean } = {}) {
   fake.messages.clear();
   fake.commands.clear();
   fake.statusBar.available = true;
@@ -37,6 +37,7 @@ function setup(options: { visible?: boolean; enabled?: boolean } = {}) {
   const queries: string[] = [];
   const steps: string[] = [];
   let entered = 0;
+  let asked = 0;
   const status = new CaptureStatus({
     store,
     generation: () => state.generation,
@@ -48,13 +49,14 @@ function setup(options: { visible?: boolean; enabled?: boolean } = {}) {
     nudged: (step) => steps.push(step),
     watched: () => state.watched,
     now: () => state.now,
+    ...(options.agent === undefined ? {} : { agentReady: () => options.agent!, askAgent: async () => void asked++ }),
   });
   item = fake.statusBar.items.at(-1)!;
   let id = 0;
   const log = (level: string, sessionId = 'run-1', server = 'api', message = level) =>
     store.add({ id: ++id, level, serverId: server, server, sessionId, message });
   const settle = () => new Promise((resolve) => setImmediate(resolve));
-  return { status, store, state, stored, queries, steps, log, settle, entered: () => entered };
+  return { status, store, state, stored, queries, steps, log, settle, entered: () => entered, asked: () => asked };
 }
 
 test('the status text counts logs and errors, shortening large counts', () => {
@@ -381,4 +383,25 @@ test('new matches of watched searches are counted after the logs, and in the too
   h.status.refresh();
   assert.equal(item.text, '$(logline-mark) 2 logs · 1 error');
   h.status.dispose();
+});
+
+test('with an agent set up, the errors can be handed to it from the notification', async () => {
+  const h = setup({ agent: true });
+  fake.messages.answer = 'Ask Agent';
+  h.log('error');
+  h.status.refresh();
+  await h.settle();
+  assert.deepEqual(ui.asked, ['Logline caught 1 error from api. Your agent can read them and find the cause.']);
+  assert.deepEqual(fake.messages.buttons, ['Ask Agent', 'Show Errors', "Don't Show Again"]);
+  assert.equal(h.asked(), 1);
+  assert.deepEqual(h.steps, ['shown', 'accepted']);
+  assert.deepEqual(h.queries, [], 'the panel is not opened instead');
+  h.status.dispose();
+
+  const none = setup({ agent: false });
+  none.log('error');
+  none.status.refresh();
+  await none.settle();
+  assert.deepEqual(ui.asked, ['Logline caught 1 error from api.'], 'no agent, no offer');
+  none.status.dispose();
 });

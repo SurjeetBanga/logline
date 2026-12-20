@@ -257,6 +257,26 @@ test('Agent sessions lists each session with its tokens and calls, and opens its
   );
   assert.match(row.children[4].className, /ai-failed/, 'failed calls stand out');
   assert.match(get('aiCallsStatus').textContent, /^Claude Code, Codex, and Copilot sessions/);
+  // A session with a cost adds a Cost column at the end, and its tooltip breaks the cost down.
+  const cost = { total: 22.1, input: 1.65, output: 0.76, cacheRead: 6.14, cacheWrite: 13.55 };
+  receive({
+    type: 'agentSessions',
+    enabled: true,
+    sessions: [
+      { ...session, cost },
+      { ...session, id: 'run-c', agent: 'Copilot' },
+    ],
+    costNote: 'At API prices of 2026-12-19',
+  });
+  const priced = get('aiSection').children[0];
+  assert.equal(priced.children[0].children[0].children.at(-1)?.textContent, 'Cost');
+  const [first, second] = priced.children[1].children;
+  assert.deepEqual([first.children.at(-1)?.textContent, second.children.at(-1)?.textContent], ['≈ $22', '']);
+  assert.match(
+    first.title,
+    /\nCost ≈ \$22 at API prices of 2026-12-19\n\$1\.65 in · \$0\.76 out · \$6\.14 cache reads · \$14 cache writes\n/,
+  );
+  receive({ type: 'agentSessions', enabled: true, sessions: [session] });
   let prevented = false;
   get('aiSection').listeners.get('keydown')!({ key: 'Enter', target: row, preventDefault: () => (prevented = true) });
   assert.equal(prevented, true);

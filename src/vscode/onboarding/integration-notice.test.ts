@@ -55,3 +55,16 @@ test('the hint fits the shell', () => {
   assert.match(integrationHint('/bin/zsh'), /custom prompt/);
   assert.match(integrationHint(undefined), /custom prompt/);
 });
+
+test('a PowerShell that can be opened readable is offered first, and opens it', async () => {
+  reset('Open PowerShell (Logline)');
+  const steps: string[] = [];
+  const notice = new IntegrationNotice({ global: memento(), record: (step) => steps.push(step), fixable: () => true });
+  await notice.noIntegration('pwsh.exe');
+  assert.match(
+    ui.said[0],
+    /PowerShell \(Logline\) loads shell integration for its own terminal and changes no setting/,
+  );
+  assert.deepEqual(ui.commands, ['logline.openReadablePowershell']);
+  assert.deepEqual(steps, ['shown', 'accepted']);
+});

@@ -10,11 +10,13 @@ import {
   pieIcon,
   progressBar,
   readCodexLine,
+  todayCosts,
   windowLabel,
   type AppUsage,
   type CodexUsage,
 } from './codex-usage';
 import type { GenAiCall } from '../otel/gen-ai';
+import { pricing } from '../model-prices';
 
 // Local times, as the tally's day is the local day.
 const NOON = new Date(2026, 10, 15, 12).getTime();
@@ -42,7 +44,7 @@ test('a Codex token count gives the last turn and the plan limits', () => {
     secondary: { used_percent: 12, window_minutes: 10080, resets_at: seconds(resets) + 60 },
   };
   assert.deepEqual(readCodexLine(codexLine(NOON, 15672, limits)), [
-    { kind: 'tokens', at: NOON, tokens: 15672 },
+    { kind: 'tokens', at: NOON, tokens: 15672, input: 15662, cached: 0, output: 10 },
     { kind: 'limit', at: NOON, window: '5h', minutes: 300, usedPercent: 38, resetsAt: seconds(resets) * 1000 },
     {
       kind: 'limit',
@@ -62,7 +64,7 @@ test('a Codex token count gives the last turn and the plan limits', () => {
       rate_limits: { primary: { used_percent: 1 }, secondary: null },
     },
   });
-  assert.deepEqual(readCodexLine(partial), [{ kind: 'tokens', at: 0, tokens: 7 }]);
+  assert.deepEqual(readCodexLine(partial), [{ kind: 'tokens', at: 0, tokens: 7, input: 5, cached: 0, output: 2 }]);
   assert.deepEqual(readCodexLine('{"payload":{"type":"agent_message"}}'), []);
   assert.deepEqual(readCodexLine('{"payload":{"type":"other","note":"token_count"}}'), []);
   assert.deepEqual(readCodexLine('{"payload":{"type":"token_count"}}'), []);
@@ -86,6 +88,41 @@ test("the tally counts only today's tokens and starts again the next day", () =>
   assert.equal(tally.totals(tomorrow).tokens, 0);
   add(codexLine(tomorrow, 7), 'a', tomorrow);
   assert.equal(tally.totals(tomorrow).tokens, 7);
+});
+
+test('the tally keeps each turn by the model the session file last named, to price the day', () => {
+  const tally = new CodexUsageTally();
+  const add = (line: string, source = 'a') => {
+    for (const record of readCodexLine(line)) tally.add(record, source, NOON);
+  };
+  const turn = (model: string) => JSON.stringify({ timestamp: iso(NOON), type: 'turn_context', payload: { model } });
+  const usage = (input: number, cached: number, output: number) =>
+    JSON.stringify({
+      timestamp: iso(NOON),
+      type: 'event_msg',
+      payload: {
+        type: 'token_count',
+        info: { last_token_usage: { input_tokens: input, cached_input_tokens: cached, output_tokens: output } },
+      },
+    });
+  assert.deepEqual(readCodexLine(turn('gpt-5.3-codex')), [{ kind: 'model', at: NOON, model: 'gpt-5.3-codex' }]);
+  assert.deepEqual(readCodexLine(JSON.stringify({ type: 'turn_context', payload: {} })), []);
+  add(usage(10, 0, 1));
+  add(turn('gpt-5.3-codex'));
+  add(usage(100, 60, 5));
+  add(usage(100, 80, 5));
+  add(turn('gpt-5.5'), 'b');
+  add(usage(7, 0, 3), 'b');
+  assert.deepEqual(tally.totals(NOON).models, {
+    '': { input: 10, output: 1, cacheRead: 0, cacheWrite: 0, cacheWrite1h: 0 },
+    'gpt-5.3-codex': { input: 60, output: 10, cacheRead: 140, cacheWrite: 0, cacheWrite1h: 0 },
+    'gpt-5.5': { input: 7, output: 3, cacheRead: 0, cacheWrite: 0, cacheWrite1h: 0 },
+  });
+  // The model holds into the next day.
+  const tomorrow = NOON + 24 * 3600_000;
+  for (const record of readCodexLine(usage(1, 0, 1).replace(iso(NOON), iso(tomorrow))))
+    tally.add(record, 'b', tomorrow);
+  assert.deepEqual(Object.keys(tally.totals(tomorrow).models ?? {}), ['gpt-5.5']);
 });
 
 test('the tally keeps the newest reading of each limit window until it resets', () => {
@@ -122,7 +159,11 @@ test("the app's calls are counted with their tokens", () => {
     error: false,
     hasContent: false,
   });
-  assert.deepEqual(appUsage([call(40, 8), call(1, 1)]), { calls: 2, tokens: 50 });
+  assert.deepEqual(appUsage([call(40, 8), call(1, 1)]), {
+    calls: 2,
+    tokens: 50,
+    models: { 'unknown model': { input: 41, output: 9, cacheRead: 0, cacheWrite: 0 } },
+  });
   assert.deepEqual(appUsage([]), NO_APP);
 });
 
@@ -252,4 +293,46 @@ test("Copilot's tokens of today join the hover, without a session count", () => 
   assert.match(tooltip, /\| Copilot \| \| 48k tok \|/);
   assert.doesNotMatch(tooltip, /session/);
   assert.doesNotMatch(aiUsageTooltip({ tokens: 0, limits: [] }, NO_APP, options), /Copilot/);
+});
+
+test("today's cost joins the status text and the hover, with Copilot on its plan and where prices came from", () => {
+  const options = { codex: true, now: NOON, locale: 'en-US' };
+  const opus = { input: 1_000_000, output: 1_000_000, cacheRead: 0, cacheWrite: 0, cacheWrite1h: 0 };
+  // $4 + $20 for Claude Code, $1.75 + $14 for Codex, and $0.0003 for the app's call.
+  const claude = { tokens: 2_000_000, cachedShare: 0, models: { 'claude-opus-5-5': opus } };
+  const usage: CodexUsage = { tokens: 2_000_000, limits: [], models: { 'gpt-5.3-codex': opus } };
+  const app: AppUsage = { calls: 1, tokens: 300, models: { 'gpt-4o-mini': { input: 1000, output: 200 } } };
+  const costs = pricing();
+  const today = todayCosts(usage, app, claude, costs);
+  assert.deepEqual(
+    [today.claude, today.codex, today.app?.toFixed(5), today.total?.toFixed(2)],
+    [24, 15.75, '0.00027', '39.75'],
+  );
+  assert.equal(aiUsageText(usage, app, claude, undefined, today.total), '$(logline-mark) 4.0M tok  ≈ $40');
+  assert.equal(aiUsageText(usage, app, claude, undefined, 0.42), '$(logline-mark) 4.0M tok  ≈ $0.42');
+  const tooltip = aiUsageTooltip(usage, app, {
+    ...options,
+    claude: true,
+    claudeUsage: claude,
+    copilot: { tokens: 48_000 },
+    costs,
+  });
+  assert.match(tooltip, /\| Claude Code \| \| 2\.0M tok \| ≈ \$24 \|/);
+  assert.match(tooltip, /\| Copilot \| \| 48k tok \| plan \|/);
+  assert.match(tooltip, /\| This app \| 1 call \| 300 tok \| ≈ \$0\.00027 \|/);
+  assert.match(tooltip, /\*\*Today ≈ \$40\*\*/);
+  assert.match(tooltip, /At API prices of \d{4}-\d{2}-\d{2}\. Plans such as Claude Max/);
+  assert.match(tooltip, /\[Prices…\]\(command:workbench\.action\.openSettings\?/);
+  // A discount of the person's own says so; with costs off, nothing of them is shown.
+  assert.match(
+    aiUsageTooltip(usage, app, { ...options, claudeUsage: claude, costs: pricing({ discount: 20 }) }),
+    /At your prices and discounts/,
+  );
+  const off = pricing({ showCost: false });
+  assert.deepEqual(todayCosts(usage, app, claude, off), {});
+  assert.doesNotMatch(aiUsageTooltip(usage, app, { ...options, claudeUsage: claude, costs: off }), /≈|plan|Today/);
+  // A model with no price adds nothing, and with nothing priced there is no cost column.
+  const unknown: CodexUsage = { tokens: 10, limits: [], models: { 'some-model': opus } };
+  assert.deepEqual(todayCosts(unknown, NO_APP, undefined, costs), {});
+  assert.match(aiUsageTooltip(unknown, NO_APP, { ...options, costs }), /\| Codex \| {2}\| 10 tok \|$/m);
 });

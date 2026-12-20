@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
+  callTokens,
   genAiCallDetail,
   genAiMarkdown,
   genAiMessages,
@@ -74,6 +75,7 @@ test('a chat span in the current conventions reads as a model call with its conv
     'gen_ai.usage.input_tokens': 1204,
     'gen_ai.usage.output_tokens': 340,
     'gen_ai.usage.cache_read.input_tokens': 800,
+    'gen_ai.usage.cache_creation.input_tokens': 300,
     'gen_ai.response.finish_reasons': ['tool_calls'],
     // Recorded as JSON text, which the conventions allow when structured values are not supported.
     'gen_ai.system_instructions': JSON.stringify([{ type: 'text', content: 'You plan trips.' }]),
@@ -109,6 +111,7 @@ test('a chat span in the current conventions reads as a model call with its conv
       inputTokens: 1204,
       outputTokens: 340,
       cachedTokens: 800,
+      cacheWriteTokens: 300,
       finishReasons: ['tool_calls'],
       error: false,
       errorMessage: undefined,
@@ -127,6 +130,15 @@ test('a chat span in the current conventions reads as a model call with its conv
   assert.equal(messages[1].parts[0].text, 'What should I pack for Paris?');
   const call = messages[2].parts[1];
   assert.deepEqual([call.name, call.id, JSON.parse(call.value!)], ['get_weather', 'call_1', { city: 'Paris' }]);
+  // Priced, the cache reads and writes come out of the input they are part of.
+  assert.deepEqual(callTokens(readGenAiCall(chat)!), { input: 104, output: 340, cacheRead: 800, cacheWrite: 300 });
+  assert.deepEqual(callTokens({ inputTokens: 5, cachedTokens: 9 }), {
+    input: 0,
+    output: 0,
+    cacheRead: 9,
+    cacheWrite: 0,
+  });
+  assert.equal(summarizeGenAi([[TRACE, [chat]]]).models[0].cacheWriteTokens, 300);
 });
 
 test('long prompts survive ingest while other attributes are still cut, and stay out of table rows', () => {

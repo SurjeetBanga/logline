@@ -1,4 +1,5 @@
 import { spanDurationMs, type AttrValue, type Attributes, type Span } from './otlp';
+import type { PricedTokens } from '../model-prices';
 
 // Reads LLM calls, tool executions, and agent runs from spans that follow the
 // OpenTelemetry GenAI semantic conventions, plus the older forms many
@@ -29,6 +30,8 @@ export interface GenAiCall {
   outputTokens?: number;
   /** Input tokens served from the provider's cache, included in `inputTokens`. */
   cachedTokens?: number;
+  /** Input tokens written to the provider's cache, included in `inputTokens`. */
+  cacheWriteTokens?: number;
   finishReasons?: string[];
   error: boolean;
   errorMessage?: string;
@@ -65,6 +68,7 @@ export interface GenAiModelTotals {
   inputTokens: number;
   outputTokens: number;
   cachedTokens: number;
+  cacheWriteTokens: number;
   p50Ms: number;
   p95Ms: number;
 }
@@ -218,6 +222,9 @@ export function readGenAiCall(span: Span): GenAiCall | undefined {
       first(a, 'gen_ai.usage.output_tokens', 'gen_ai.usage.completion_tokens', 'llm.usage.completion_tokens'),
     ),
     cachedTokens: num(first(a, 'gen_ai.usage.cache_read.input_tokens', 'gen_ai.usage.cache_read_input_tokens')),
+    cacheWriteTokens: num(
+      first(a, 'gen_ai.usage.cache_creation.input_tokens', 'gen_ai.usage.cache_creation_input_tokens'),
+    ),
     finishReasons: finishReasons(a['gen_ai.response.finish_reasons']) ?? (flatFinish ? [flatFinish] : undefined),
     error: span.status.code === 2,
     errorMessage: span.status.message ?? str(a['error.type']),
@@ -502,6 +509,24 @@ export function summarizeGenAi(traces: Iterable<[string, readonly Span[]]>, limi
   return summarizeGenAiCalls(readGenAiCalls(traces), limit);
 }
 
+/**
+ * A call's or a model's tokens, each counted once, to price them: cache reads and writes are part of the input
+ * instrumentations report, so they are taken out of it. A write's cache lifetime is not reported, so it is priced as
+ * the shortest.
+ */
+export function callTokens(
+  call: Pick<GenAiCall, 'inputTokens' | 'outputTokens' | 'cachedTokens' | 'cacheWriteTokens'>,
+): PricedTokens {
+  const cacheRead = call.cachedTokens ?? 0;
+  const cacheWrite = call.cacheWriteTokens ?? 0;
+  return {
+    input: Math.max(0, (call.inputTokens ?? 0) - cacheRead - cacheWrite),
+    output: call.outputTokens ?? 0,
+    cacheRead,
+    cacheWrite,
+  };
+}
+
 /** Totals for calls already read, newest first, as `readGenAiCalls` returns them. */
 export function summarizeGenAiCalls(calls: readonly GenAiCall[], limit = 500): GenAiSummary {
   const models = new Map<string, GenAiModelTotals & { durations: number[] }>();
@@ -531,6 +556,7 @@ export function summarizeGenAiCalls(calls: readonly GenAiCall[], limit = 500): G
         inputTokens: 0,
         outputTokens: 0,
         cachedTokens: 0,
+        cacheWriteTokens: 0,
         p50Ms: 0,
         p95Ms: 0,
         durations: [],
@@ -540,6 +566,7 @@ export function summarizeGenAiCalls(calls: readonly GenAiCall[], limit = 500): G
       totals.inputTokens += call.inputTokens ?? 0;
       totals.outputTokens += call.outputTokens ?? 0;
       totals.cachedTokens += call.cachedTokens ?? 0;
+      totals.cacheWriteTokens += call.cacheWriteTokens ?? 0;
       totals.durations.push(call.durationMs);
       models.set(key, totals);
     } else if (call.kind === 'tool') {

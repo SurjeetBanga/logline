@@ -242,6 +242,20 @@ test('the one-step setup turns capture on, shares after the usual warning, and k
   assert.equal(later.agentAccess.status().active, false);
 });
 
+test('the setup for Copilot ends with a chat that holds the first prompt', async (t) => {
+  const controller = setup(t);
+  const prompts: string[] = [];
+  controller.openChat = async (prompt: string) => {
+    prompts.push(prompt);
+    return true;
+  };
+  fake.messages.answer = (notice) =>
+    notice.severity === 'warning' ? 'Share logs' : notice.buttons.includes('Ask Copilot') ? 'Ask Copilot' : undefined;
+  await controller.setUpForAgent({ kind: 'copilot', name: 'Copilot' });
+  assert.deepEqual(fake.messages.buttons, ['Ask Copilot', 'Copy Prompt']);
+  assert.deepEqual(prompts, ['Check the Logline logs for errors.']);
+});
+
 test('the setup asks for every window even after one window was shared, and widens a share of chosen runs', async (t) => {
   const controller = setup(t);
   // Sharing one window was agreed to before: that is not sharing every later one.

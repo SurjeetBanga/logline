@@ -5,6 +5,7 @@ import type { LogStore } from '../core/log-store';
 import { highlighter, highlightsUseChanges } from '../core/highlights';
 import { getField, parseQuery, usesChangedScope } from '../core/query/query';
 import type { Settings } from '../core/settings';
+import { costSettings } from './costs';
 import type { Marker } from '../core/markers';
 import type { LogEvent } from '../core/types';
 import type {
@@ -207,6 +208,7 @@ export function buildSnapshot(
         command: label,
       });
     }
+  const costs = costSettings(config);
   return {
     type: 'snapshot',
     ...result,
@@ -242,6 +244,7 @@ export function buildSnapshot(
     ...(spans?.revision ? { tracesRevision: spans.revision } : {}),
     ...(metrics?.size ? { metrics: { series: metrics.size, revision: metrics.revision } } : {}),
     ...(spans?.genAiCount ? { aiCalls: { calls: spans.genAiCount, revision: spans.genAiRevision ?? 0 } } : {}),
+    ...(Object.keys(costs).length ? { pricing: costs } : {}),
     ...(doctor ? { doctor } : {}),
     ...(agentClients?.length ? { agentClients } : {}),
     ...(agentAsk ? { agentAsk } : {}),

@@ -32,6 +32,8 @@ export interface AgentSessionsMessage {
   type: 'agentSessions';
   enabled: boolean;
   sessions: OverviewAgentSession[];
+  /** Where the sessions' costs' prices came from, while costs are shown. */
+  costNote?: string;
 }
 
 /** Sharing and fixing with agents, for the Ask agent button, the fix banner, and the AI tab. */

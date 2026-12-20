@@ -6,6 +6,7 @@ import type { ServerSummary, SessionRegistry } from '../capture/session-registry
 import type { ConnectionCategory, FormUpdate } from '../core/connections/connection-form';
 import type { ExceptionBlock } from '../core/errors/exceptions';
 import type { GenAiCallDetail, GenAiSummary } from '../core/otel/gen-ai';
+import type { CostSettings } from '../core/model-prices';
 import { ANALYSIS_CAPS, parseSeries, type AnalysisLimits, type SeriesSpec } from '../core/analysis-limits';
 import type { AnalysisResult } from '../core/log-analysis';
 import type { Marker } from '../core/markers';
@@ -24,6 +25,7 @@ import { RANGE_CHOICES, type ConnectionType } from '../core/connections/connecti
 import type { CompareRequest, CompareView } from './compare-messages';
 import type { MetricSeriesData } from '../core/query/metric-query';
 import { FEEDBACK_TEXT_LIMIT, type FeedbackOpen, type FeedbackRequest, type FeedbackResult } from '../core/feedback';
+import { EMPTY_ACTIONS, type EmptyAction } from './empty-actions';
 
 export interface Filter {
   query?: string;
@@ -55,10 +57,6 @@ export interface AboutInfo {
 /** A button in the About dialog. */
 export type AboutAction = 'whatsNew' | 'author' | 'github' | 'issue' | 'copy';
 const ABOUT_ACTIONS: readonly AboutAction[] = ['whatsNew', 'author', 'github', 'issue', 'copy'];
-
-/** The buttons of an empty Logs panel: ways to get logs in, and for a terminal that cannot be read, what to do. */
-export const EMPTY_ACTIONS = ['capture', 'openFile', 'connection', 'agent', 'runCommand', 'shellDocs'] as const;
-export type EmptyAction = (typeof EMPTY_ACTIONS)[number];
 
 export type ViewRequest =
   | ({
@@ -242,6 +240,8 @@ export interface Snapshot extends Stats {
     /** Open terminals without shell integration, whose commands cannot be captured, and the shell of the first. */
     unreadable?: number;
     shell?: ShellFamily;
+    /** A terminal of that shell can be opened in a form Logline reads: PowerShell (Logline). */
+    fixable?: boolean;
   };
   /** A filter requested from the editor, such as a log statement's CodeLens, applied once. */
   applyQuery?: string;
@@ -282,6 +282,8 @@ export interface Snapshot extends Stats {
   metrics?: { series: number; revision: number };
   /** Retained GenAI spans (model calls, tool executions, agent runs), and a revision that changes with spans. */
   aiCalls?: { calls: number; revision: number };
+  /** How the AI tab prices LLM calls, when a setting differs from the defaults. */
+  pricing?: CostSettings;
   /**
    * Log doctor findings, worst first, while log doctor is on. `findings` is
    * left out when the view already has this revision.
