@@ -1,4 +1,6 @@
 import type { AskWorkflow } from '../core/agent-asks';
+import { isHostClient } from '../core/agents/agent-connection';
+import type { AskAgent } from '../protocol/agent-messages';
 import type { AgentSetupView, Snapshot } from '../protocol/messages';
 import type { Elements } from './dom';
 import type { EventScope } from './event-scope';
@@ -20,6 +22,9 @@ type ShareElements = Pick<
   | 'statusAction'
   | 'shareSettings'
   | 'shareAsk'
+  | 'shareNext'
+  | 'shareNextText'
+  | 'shareNextStep'
   | 'fixBanner'
 >;
 
@@ -34,7 +39,7 @@ const WORKFLOWS: [AskWorkflow, string, string][] = [
 /** What each workflow's tooltip adds while nothing is shared. */
 const SHARES_FIRST = 'Shares what is chosen under Sharing first.';
 
-type ShareData = Pick<Snapshot, 'agentSharing' | 'agentClients' | 'connections' | 'agentAsk'>;
+type ShareData = Pick<Snapshot, 'agentSharing' | 'agentClients' | 'connections' | 'agentAsk' | 'agentSetup'>;
 
 /** What the Ask agent button says: Ask agent while nothing is shared; while sharing, which agent reads it. */
 export function askLabel(data: ShareData): { text: string; state: 'off' | 'on' | 'read' } {
@@ -44,15 +49,47 @@ export function askLabel(data: ShareData): { text: string; state: 'off' | 'on' |
   return { text: 'Shared', state: 'on' };
 }
 
+/** The step an agent is missing, as a button on its row. */
+export type AgentStep =
+  | { action: 'ask'; agent: AskAgent; label: string; title: string }
+  | { action: 'reload'; label: string; title: string }
+  | { action: 'connect'; agent: 'claude' | 'codex' | 'host'; label: string; title: string };
+
 export interface AgentRow {
   name: string;
   detail: string;
   state?: { text: string; tone: 'ready' | 'muted' };
-  connect?: 'claude' | 'codex';
+  connect?: 'claude' | 'codex' | 'host';
+  /** What it misses before it reads what is shared, once it is set up. */
+  step?: AgentStep;
+  /** Set up to read, Copilot included, but has not read what is shared. */
+  waiting?: boolean;
 }
 
-/** Each agent, with whether it can read what is shared and how to set it up when it cannot. */
-export function agentRows(setup: AgentSetupView | undefined, readers: string[] = []): AgentRow[] {
+const READING = { text: 'Reading', tone: 'ready' } as const;
+const RECENTLY = 'Read shared logs in the last few minutes';
+
+/** Hand the errors in view to an agent by name: a new session, for Claude Code and Codex, loads Logline. */
+function askStep(agent: AskAgent, name: string): AgentStep {
+  return agent === 'copy'
+    ? { action: 'ask', agent, label: 'Copy Prompt', title: `Copy a prompt to paste into ${name}'s chat` }
+    : {
+        action: 'ask',
+        agent,
+        label: `Ask ${name}`,
+        title:
+          agent === 'copilot'
+            ? 'Open Copilot in agent mode on the errors in view'
+            : `Open a new ${name} session on the errors in view; a new session loads Logline`,
+      };
+}
+
+/**
+ * Each agent, with whether it can read what is shared, and while it does not, the step it misses: set up, its MCP
+ * server registered, started by the agent since, and asked to read.
+ */
+export function agentRows(setup: AgentSetupView | undefined, readers: string[] = [], sharing = false): AgentRow[] {
+  const copilotReads = readers.includes('GitHub Copilot');
   const rows: AgentRow[] = [
     setup?.copilot === false
       ? {
@@ -60,43 +97,117 @@ export function agentRows(setup: AgentSetupView | undefined, readers: string[] =
           detail: 'Install GitHub Copilot Chat to use it',
           state: { text: 'Not installed', tone: 'muted' },
         }
-      : {
-          name: 'GitHub Copilot',
-          detail: readers.includes('GitHub Copilot')
-            ? 'Read shared logs in the last few minutes'
-            : 'Built in · reads shared logs from agent chat',
-          state: { text: readers.includes('GitHub Copilot') ? 'Reading' : 'Ready', tone: 'ready' },
-        },
+      : copilotReads
+        ? { name: 'GitHub Copilot', detail: RECENTLY, state: READING }
+        : {
+            name: 'GitHub Copilot',
+            detail: sharing
+              ? 'Reads shared logs when you ask it in agent mode'
+              : 'Built in · reads shared logs from agent chat',
+            state: { text: 'Ready', tone: 'ready' },
+            ...(sharing ? { step: askStep('copilot', 'Copilot'), waiting: true } : {}),
+          },
   ];
+  const host = setup?.host;
+  if (host) {
+    const stage = setup.stages?.[host];
+    if (readers.some((reader) => isHostClient(reader, host)))
+      rows.push({ name: host, detail: RECENTLY, state: READING });
+    else if (stage === 'not_started')
+      rows.push({
+        name: host,
+        detail: `Added · ${host} has not started Logline: turn it on in its MCP settings, or reload the window`,
+        state: { text: 'Not started', tone: 'muted' },
+        step: { action: 'reload', label: 'Reload Window', title: `Reload, which starts ${host}'s MCP servers again` },
+        waiting: sharing,
+      });
+    else if (stage === 'connected')
+      rows.push({
+        name: host,
+        detail: sharing ? "Connected · hasn't read yet" : 'Set up · reads what you share',
+        state: { text: 'Connected', tone: 'ready' },
+        ...(sharing ? { step: askStep('copy', host), waiting: true } : {}),
+      });
+    else rows.push({ name: host, detail: `Not set up in ${host} yet`, connect: 'host' });
+  }
   for (const [name, agent] of [
     ['Claude Code', 'claude'],
     ['Codex', 'codex'],
   ] as const) {
+    const stage = setup?.stages?.[name];
     if (setup && !setup.external)
       rows.push({
         name,
         detail: 'Turn on logline.externalAgents to connect it',
         state: { text: 'Off', tone: 'muted' },
       });
-    else if (readers.includes(name))
+    else if (readers.includes(name)) rows.push({ name, detail: RECENTLY, state: READING });
+    else if (stage === 'not_registered')
       rows.push({
         name,
-        detail: 'Read shared logs in the last few minutes',
-        state: { text: 'Reading', tone: 'ready' },
+        detail: 'Its skills are added, but its MCP server is not registered: the setup command did not finish',
+        state: { text: 'Not registered', tone: 'muted' },
+        step: { action: 'connect', agent, label: 'Set Up Again', title: `Register Logline's MCP server with ${name}` },
+        waiting: sharing,
       });
-    else if (setup?.connected.includes(name))
-      rows.push({ name, detail: 'Set up · reads what you share', state: { text: 'Connected', tone: 'ready' } });
+    else if (stage === 'not_started')
+      rows.push({
+        name,
+        detail: 'Set up · a new session loads Logline; one open before setup does not',
+        state: { text: 'Set up', tone: 'ready' },
+        ...(sharing ? { step: askStep(agent, name), waiting: true } : {}),
+      });
+    else if (stage === 'connected' || setup?.connected.includes(name))
+      rows.push({
+        name,
+        detail: sharing && stage === 'connected' ? "Connected · hasn't read yet" : 'Set up · reads what you share',
+        state: { text: 'Connected', tone: 'ready' },
+        ...(sharing ? { step: askStep(agent, name), waiting: true } : {}),
+      });
     else rows.push({ name, detail: 'Not set up in this editor yet', connect: agent });
   }
   return rows;
 }
 
-/** Each agent as a row: its name with a line under it, its state, and Connect… while it is not set up. */
+/**
+ * While sharing and no agent reads: the step to take first, from the agent set up most deliberately, the editor's
+ * own, then Claude Code and Codex, then Copilot; with none set up, connecting one.
+ */
+export function nextStep(rows: AgentRow[]): { agent: string; detail: string; step: AgentStep } | undefined {
+  if (rows.some((row) => row.state === READING)) return undefined;
+  const waiting = rows.filter((row) => row.waiting && row.step);
+  const first = waiting.find((row) => row.name !== 'GitHub Copilot') ?? waiting[0];
+  if (first) return { agent: first.name, detail: first.detail, step: first.step! };
+  const connect = rows.find((row) => row.connect);
+  return connect
+    ? {
+        agent: connect.name,
+        detail: 'No agent is set up to read what you share',
+        step: {
+          action: 'connect',
+          agent: connect.connect!,
+          label: `Connect ${connect.name}`,
+          title: `Register Logline's MCP server and skills with ${connect.name}`,
+        },
+      }
+    : undefined;
+}
+
+/** Take an agent's missing step: ask it about the errors in view, reload the window, or set it up. */
+export function postStep(api: WebviewApi, step: AgentStep, query = ''): void {
+  if (step.action === 'ask')
+    api.postMessage({ type: 'askAgent', workflow: 'triage', agent: step.agent, ...(query ? { query } : {}) });
+  else if (step.action === 'reload') api.postMessage({ type: 'reloadWindow' });
+  else api.postMessage({ type: 'connectAgent', agent: step.agent });
+}
+
+/** Each agent as a row: its name with a line under it, its state, and Connect… or its missing step. */
 export function agentElements(
   rows: AgentRow[],
   scope: EventScope,
-  connect: (agent: 'claude' | 'codex') => void,
+  connect: (agent: 'claude' | 'codex' | 'host') => void,
   connectText: (name: string) => string = () => 'Connect…',
+  step: (step: AgentStep) => void = (missing) => missing.action === 'connect' && connect(missing.agent),
 ): HTMLElement[] {
   return rows.map((row) => {
     const item = create('div', 'share-agent');
@@ -109,6 +220,12 @@ export function agentElements(
       const button = create('button', 'share-connect', connectText(row.name));
       button.title = `Register Logline's MCP server and skills with ${row.name}`;
       scope.click(button, () => connect(agent));
+      item.append(button);
+    } else if (row.step) {
+      const missing = row.step;
+      const button = create('button', 'share-connect', missing.label);
+      button.title = missing.title;
+      scope.click(button, () => step(missing));
       item.append(button);
     }
     return item;
@@ -213,6 +330,13 @@ export function createSharePanel(
     popover.close();
     post({ type: 'showStatus' });
   });
+  // While sharing and no agent reads, the step the likeliest agent misses.
+  let missing: AgentStep | undefined;
+  scope.click(elements.shareNextStep, () => {
+    if (!missing) return;
+    popover.close();
+    postStep(api, missing, appliedQuery());
+  });
   scope.click(elements.shareSettings, () => {
     popover.close();
     openSharing();
@@ -242,6 +366,14 @@ export function createSharePanel(
       elements.shareToggle.textContent = sharing ? 'Stop sharing' : 'Start sharing';
       elements.shareToggle.classList[sharing ? 'remove' : 'add']('primary');
       elements.shareMenuButton.classList[sharing ? 'add' : 'remove']('sharing');
+      const next = sharing ? nextStep(agentRows(data.agentSetup, data.agentClients, true)) : undefined;
+      missing = next?.step;
+      elements.shareNext.hidden = !next;
+      if (next) {
+        elements.shareNextText.textContent = `No agent has read yet. ${next.agent}: ${next.detail}.`;
+        elements.shareNextStep.textContent = next.step.label;
+        elements.shareNextStep.title = next.step.title;
+      }
     },
   };
 }

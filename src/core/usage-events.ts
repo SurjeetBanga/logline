@@ -450,6 +450,11 @@ export const USAGE_EVENTS: Record<string, Record<string, Rule>> = {
   nudge: { kind: oneOf(...NUDGE_KINDS), step: oneOf(...NUDGE_STEPS) },
   entry: { from: oneOf(...ENTRY_POINTS) },
   agent_connected: { client: oneOf(...AGENT_CLIENTS) },
+  /** What a check right after an agent was set up found: its server registered or not, and started or not. */
+  agent_check: {
+    agent: oneOf('host', 'claude', 'codex'),
+    result: oneOf('registered', 'failed', 'unknown', 'started', 'not_started'),
+  },
   agent_handshake: {
     client: oneOf(...AGENT_CLIENTS),
     matched: BOOL,

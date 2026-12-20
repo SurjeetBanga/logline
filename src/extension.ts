@@ -13,7 +13,14 @@ import { GUIDE_SECTIONS, latestGuideRelease } from './vscode/onboarding/guide-co
 import { registerAgentTools, runAgentTool } from './vscode/agent/agent-tools';
 import { AgentBridge, installMcpScript } from './vscode/agent/agent-bridge';
 import { AgentReachNotice } from './vscode/agent/agent-reach';
-import { copilotAvailable, readyAgents, refreshCopilot, refreshInstalledSkills } from './vscode/agent/agent-setup';
+import {
+  copilotAvailable,
+  hostAgent,
+  readyAgents,
+  refreshCopilot,
+  refreshInstalledSkills,
+} from './vscode/agent/agent-setup';
+import { AgentCheck } from './vscode/agent/agent-check';
 import { AgentOnboarding } from './vscode/agent/agent-onboarding';
 import { BROWSER_OFFER_DELAYS_MS, BrowserLauncher, BrowserOffer } from './vscode/browser';
 import { CaptureNotice } from './vscode/onboarding/capture-notice';
@@ -268,6 +275,17 @@ function start(context: vscode.ExtensionContext): { provider: LogsProvider } {
   // Claude Code, Codex, and other MCP clients reach shared logs through a local bridge.
   const agentController = controller;
   const reachNotice = new AgentReachNotice();
+  // Which agents set up have Logline registered, and have started its server since: the step each one misses.
+  const agentCheck = (controller.agentCheck = new AgentCheck({
+    global: context.globalState,
+    claudeDirs: () =>
+      namedClaudeDirs({
+        extensionEnv: vscode.workspace.getConfiguration('claudeCode').get('environmentVariables'),
+        named: agentController.config.get<unknown>('claudeConfigDirs', []),
+      }),
+    folders: () => (vscode.workspace.workspaceFolders ?? []).map((folder) => folder.uri.fsPath),
+    record: (agent, result) => usage?.record('agent_check', { agent, result }),
+  }));
   const bridge = (controller.agentBridge = new AgentBridge({
     run: (tool, input, token, client) =>
       runAgentTool(agentController.agentAccess, tool, input, token, { usage, client }),
@@ -279,6 +297,7 @@ function start(context: vscode.ExtensionContext): { provider: LogsProvider } {
     },
     // Whether logs were shared then: an agent that finds nothing shared has nothing to call a tool for.
     onHello: (hello) => {
+      agentCheck.started(hello.client, hostAgent()?.name);
       const shared = agentController.agentAccess.grant !== undefined;
       usage?.record('agent_handshake', {
         client: agentClient(hello.client),

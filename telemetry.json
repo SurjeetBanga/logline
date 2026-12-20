@@ -418,6 +418,20 @@
         "comment": "How long after, bucketed."
       }
     },
+    "surjeetbanga.logline/agent_check": {
+      "owner": "SurjeetBanga",
+      "comment": "What a check right after an agent was set up found, so the step that stops an agent reading is known.",
+      "agent": {
+        "classification": "SystemMetaData",
+        "purpose": "FeatureInsight",
+        "comment": "Which agent was set up: host (the editor's own), claude, or codex."
+      },
+      "result": {
+        "classification": "SystemMetaData",
+        "purpose": "FeatureInsight",
+        "comment": "registered, failed, or unknown for the command that registers Logline; started or not_started for the editor's own agent."
+      }
+    },
     "surjeetbanga.logline/agent_connected": {
       "owner": "SurjeetBanga",
       "comment": "An agent called Logline for the first time in a while; which kind of client.",

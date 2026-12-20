@@ -4,7 +4,7 @@ import type { Elements } from '../dom';
 import { create, setStatus } from '../dom';
 import type { EventScope } from '../event-scope';
 import type { createInspector } from '../inspector';
-import { agentElements, agentRows } from '../share-panel';
+import { agentElements, agentRows, postStep } from '../share-panel';
 import type { ViewerState } from '../state';
 import type { TabRailItem } from '../tab-rail';
 import type { WebviewApi } from '../types';
@@ -202,7 +202,7 @@ export function createAiTab(
     if (name === 'fixes') return fixCards(data?.agentAsk?.fixes ?? []);
     if (name === 'sessions') return sessionTable(sessions, now);
     const sharing = Boolean(data?.agentSharing?.active);
-    const rows = agentRows(data?.agentSetup, sharing ? data?.agentClients : []).map((row) => ({
+    const rows = agentRows(data?.agentSetup, sharing ? data?.agentClients : [], sharing).map((row) => ({
       ...row,
       detail: (sharing && readLine(row.name, data!, now)) || row.detail,
     }));
@@ -213,6 +213,7 @@ export function createAiTab(
         scope,
         (agent) => api.postMessage({ type: 'connectAgent', agent }),
         (name) => `Connect ${name}`,
+        (step) => postStep(api, step),
       ),
     );
     return [

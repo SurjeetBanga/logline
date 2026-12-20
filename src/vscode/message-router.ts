@@ -133,7 +133,7 @@ interface MessageServices {
   breakOnEvent(id: number): Promise<void>;
   breakOnQuery(query: string, levels: string[]): Promise<void>;
   doctorAction(action: DoctorAction, siteId?: string): Promise<void>;
-  connectAgent(agent?: 'claude' | 'codex'): Promise<void>;
+  connectAgent(agent?: 'claude' | 'codex' | 'host'): Promise<void>;
   showStatus(): Promise<void>;
   /** The details About Logline last showed, which its Copy button copies. */
   about?(): AboutInfo | undefined;
@@ -322,6 +322,9 @@ async function route(services: MessageServices, send: (message: HostMessage) => 
       return;
     case 'connectAgent':
       await services.connectAgent(msg.agent);
+      return;
+    case 'reloadWindow':
+      await vscode.commands.executeCommand('workbench.action.reloadWindow');
       return;
     case 'addMarker':
       services.markers?.add('Marker');
