@@ -201,6 +201,26 @@ timed('ingest', 'Parse and retain 10,000 JSON lines', async () => {
     }
   };
 });
+timed('ingest-text', 'Parse 10,000 plain-text lines, half in formats Logline knows', async () => {
+  const { parseLogLine } = await load('core/log-event.js');
+  const shapes = [
+    (i) =>
+      `127.0.0.1 - - [14/Sep/2026:12:00:${String(i % 60).padStart(2, '0')} +0000] "GET /api/${i} HTTP/1.1" 200 ${i}`,
+    (i) => `2026-09-14 12:00:00,${String(i % 1000).padStart(3, '0')} - app.orders - INFO - order ${i} shipped`,
+    (i) => `GET /api/items/${i} 200 ${i % 90}.5 ms - ${i}`,
+    (i) => `[12:00:00 WRN] retry ${i} of 5`,
+    (i) => `INFO:     127.0.0.1:5${i % 1000} - "GET /items/${i} HTTP/1.1" 200 OK`,
+    (i) => `Compiled module ${i} in ${i % 90} ms`,
+    (i) => `webpack ${i} built in ${i % 90} ms`,
+    (i) => `Server listening at http://localhost:${i}`,
+    (i) => `${i} files changed`,
+    (i) => `[nodemon] restarting due to changes in ${i}`,
+  ];
+  const lines = Array.from({ length: 10000 }, (_, i) => shapes[i % shapes.length](i));
+  return () => {
+    for (let i = 0; i < lines.length; i++) parseLogLine(lines[i], 'terminal', i + 1, receivedAt);
+  };
+});
 timed('frame', 'Frame 10,000 lines with stack traces and Compose prefixes', async () => {
   const { LinePipeline } = await load('capture/line-pipeline.js');
   const lines = Array.from({ length: 10000 }, (_, i) =>
