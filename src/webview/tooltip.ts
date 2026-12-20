@@ -17,7 +17,8 @@ const MAX_TEXT = 280;
  * appear, and to `aria-description` so screen readers still read it.
  *
  * A title of `Label\tvalue` lines is set out as a table, with any other line
- * as a note across it.
+ * as a note across it. On an element with `data-tip-heading`, the first line
+ * is the table's heading.
  */
 export function createTooltips(scope: EventScope) {
   const body = document.body;
@@ -64,7 +65,7 @@ export function createTooltips(scope: EventScope) {
 
   const cut = (text: string) => (text.length > MAX_TEXT ? `${text.slice(0, MAX_TEXT - 1)}…` : text);
 
-  function render(text: string) {
+  function render(text: string, heading: boolean) {
     const lines = text.split('\n');
     const facts = lines.filter((line) => line.includes('\t')).length;
     tip.classList.toggle('tooltip-facts', facts > 0);
@@ -73,10 +74,10 @@ export function createTooltips(scope: EventScope) {
       return;
     }
     tip.replaceChildren();
-    for (const line of lines) {
+    for (const [index, line] of lines.entries()) {
       const tab = line.indexOf('\t');
       if (tab < 0) {
-        const part = create('div', 'tooltip-note', cut(line));
+        const part = create('div', heading && index === 0 ? 'tooltip-heading' : 'tooltip-note', cut(line));
         tip.append(part);
         continue;
       }
@@ -90,7 +91,7 @@ export function createTooltips(scope: EventScope) {
     if (!element.isConnected || target !== element) return;
     const text = element.dataset.tip;
     if (!text) return;
-    render(text);
+    render(text, element.dataset.tipHeading !== undefined);
     tip.hidden = false;
     const anchor = element.getBoundingClientRect();
     const box = tip.getBoundingClientRect();

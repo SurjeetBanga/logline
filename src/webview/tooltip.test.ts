@@ -112,3 +112,24 @@ test('a title of labelled lines is set out as a table, with its note across it',
   assert.equal(tip.classes.has('tooltip-facts'), false, 'plain text stays plain');
   assert.equal(tip.textContent, 'Plain text.');
 });
+
+test('with data-tip-heading, the first line heads the table; without it, a first line is a note', (context) => {
+  const { tip, hover } = setup(context);
+  const row = new Fake();
+  row.dataset.tipHeading = '';
+  row.title = 'Fix login\nAgent\tCodex\nShow its run.';
+  hover(row);
+  assert.deepEqual(
+    tip.children.map((child) => [child.className, child.textContent]),
+    [
+      ['tooltip-heading', 'Fix login'],
+      ['tooltip-label', 'Agent'],
+      ['tooltip-value', 'Codex'],
+      ['tooltip-note', 'Show its run.'],
+    ],
+  );
+  const other = new Fake();
+  other.title = 'Fix login\nAgent\tCodex';
+  hover(other);
+  assert.equal(tip.children[0]!.className, 'tooltip-note');
+});

@@ -1,4 +1,4 @@
-import { costLines, costText, lastActive, modelText, sessionTotal } from '../../core/agents/agent-panel';
+import { costText, lastActive, sessionTip, sessionTotal } from '../../core/agents/agent-panel';
 import { ageText, plural, shortCount } from '../../core/counts';
 import { fixLine, fixPhase } from '../../core/agents/fix-text';
 import type { OverviewAgentSession, OverviewFix } from '../../protocol/overview';
@@ -195,13 +195,8 @@ export function sessionTable(
     row.dataset.action = 'session';
     row.dataset.value = session.id;
     row.dataset.key = `session:${session.id}`;
-    row.title = [
-      session.title,
-      [session.agent, modelText(session.model)].join(' · '),
-      `${shortCount(session.tokens.input)} in · ${shortCount(session.tokens.output)} out · ${shortCount(session.tokens.cached)} cached`,
-      ...(session.cost ? costLines(session.cost, sessions.costNote) : []),
-      'Show its run in Logs.',
-    ].join('\n');
+    row.dataset.tipHeading = '';
+    row.title = sessionTip(session, now, sessions.costNote, 'Show its run in Logs.');
     row.append(
       cell(session.title, 'trace-name'),
       cell(session.agent, 'ai-agent'),

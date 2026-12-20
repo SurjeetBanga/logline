@@ -5309,6 +5309,11 @@ td[data-column]:focus-visible {
 .tooltip-label ~ .tooltip-note {
   margin-top: 3px;
 }
+.tooltip-heading {
+  grid-column: 1 / -1;
+  margin-bottom: 2px;
+  font-weight: 600;
+}
 .tooltip-note {
   grid-column: 1 / -1;
   color: var(--vscode-descriptionForeground, #9d9d9d);

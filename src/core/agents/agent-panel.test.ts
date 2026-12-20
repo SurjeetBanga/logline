@@ -10,7 +10,6 @@ import {
   agentNames,
   agentPanel,
   agentSummary,
-  costLines,
   filtering,
   isActive,
   lastActive,
@@ -18,6 +17,7 @@ import {
   modelText,
   pricedSession,
   readFilter,
+  sessionTip,
   sessionTotal,
   shownSessions,
   type AgentFilter,
@@ -246,10 +246,10 @@ test("a session's tokens are priced by model, Copilot's never, and the cost is s
   assert.equal(pricedSession({ ...session('c'), models }, pricing({ showCost: false })).cost, undefined);
   assert.equal(pricedSession({ ...session('d'), models: { mystery: { input: 9, output: 9 } } }, costs).cost, undefined);
   assert.equal(pricedSession({ ...session('e'), models }, pricing({ discount: 50 })).cost?.total, 14.6);
-  assert.deepEqual(costLines(priced.cost!, 'At API prices of 2026-12-19'), [
-    'Cost ≈ $29 at API prices of 2026-12-19; some of its models have no price',
-    '$4.00 in · $20 out · $0.20 cache reads · $5.00 cache writes',
-  ]);
+  assert.match(
+    sessionTip(priced, NOW, 'At API prices of 2026-12-19'),
+    /\nAt API prices of 2026-12-19; some of its models have no price\.$/,
+  );
   const other = pricedSession({ ...session('f'), models: { 'claude-opus-5-5': { input: 1e6, output: 0 } } }, costs);
   assert.equal(agentSummary(ai([priced, other]), NO_FILTER, NOW), '2 sessions · 300 · ≈ $33 · not sharing');
   const usage = {
@@ -260,5 +260,39 @@ test("a session's tokens are priced by model, Copilot's never, and the cost is s
   assert.deepEqual(
     agents.map((agent) => agent.today),
     ['44.0M today · 50% cache · ≈ $31', '9 today · ≈ $0.50'],
+  );
+});
+
+test("a session's hover is its title, then a table of its usage, then where prices came from and what it does", () => {
+  const cost = { total: 22.1, input: 1.65, output: 0.76, cacheRead: 6.14, cacheWrite: 13.55 };
+  const busy = session('a', {
+    title: 'Fix login',
+    model: 'claude-opus-5-5',
+    tokens: { input: 1200, output: 300, cached: 90_000 },
+    cost,
+    toolCalls: 1234,
+    failedCalls: 2,
+  });
+  assert.equal(
+    sessionTip(busy, NOW, 'At API prices of 2026-12-19', 'Show its run in Logs.'),
+    [
+      'Fix login',
+      'Agent\tClaude Code',
+      'Model\tOpus 5.5',
+      'Tokens\t1.2k in · 300 out',
+      'Cached\t90k read from cache',
+      'Cost\t≈ $22',
+      '\t$1.65 in · $0.76 out',
+      '\t$6.14 cache reads · $14 cache writes',
+      'Tool calls\t1,234 · 2 failed',
+      'Active\t1m ago',
+      'At API prices of 2026-12-19.',
+      'Show its run in Logs.',
+    ].join('\n'),
+  );
+  // No model, cache, cost, failures, or activity: their rows are left out, not shown empty.
+  assert.equal(
+    sessionTip(session('b', { lastAt: undefined }), NOW),
+    ['Session b', 'Agent\tClaude Code', 'Tokens\t100 in · 50 out', 'Tool calls\t0'].join('\n'),
   );
 });

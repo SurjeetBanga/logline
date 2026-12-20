@@ -297,3 +297,48 @@ mark {
   color: inherit;
   border-radius: 2px;
 }
+
+/* Quick tooltips, styled like editor hovers: the same as the Logs panel's (viewer.css). */
+.tooltip {
+  position: fixed;
+  z-index: 1000;
+  max-width: 320px;
+  padding: 4px 8px;
+  border: 1px solid var(--vscode-editorHoverWidget-border, #454545);
+  border-radius: 3px;
+  background: var(--vscode-editorHoverWidget-background, #252526);
+  color: var(--vscode-editorHoverWidget-foreground, #ccc);
+  box-shadow: 0 2px 8px var(--vscode-widget-shadow, rgba(0, 0, 0, 0.36));
+  font-family: var(--vscode-font-family, system-ui, sans-serif);
+  font-size: 12px;
+  line-height: 1.4;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+}
+/* A tooltip of facts: labels in a column, values beside them, and any note across both. */
+.tooltip.tooltip-facts {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 3px 14px;
+  padding: 7px 10px;
+  white-space: normal;
+}
+.tooltip-label {
+  color: var(--vscode-descriptionForeground, #9d9d9d);
+}
+.tooltip-value {
+  font-variant-numeric: tabular-nums;
+}
+.tooltip-label ~ .tooltip-note {
+  margin-top: 3px;
+}
+.tooltip-heading {
+  grid-column: 1 / -1;
+  margin-bottom: 2px;
+  font-weight: 600;
+}
+.tooltip-note {
+  grid-column: 1 / -1;
+  color: var(--vscode-descriptionForeground, #9d9d9d);
+}

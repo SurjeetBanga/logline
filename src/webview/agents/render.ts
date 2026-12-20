@@ -1,7 +1,6 @@
 import { ageText, plural, shortCount } from '../../core/counts';
 import {
   agentPanel,
-  costLines,
   costText,
   filtering,
   isActive,
@@ -9,6 +8,7 @@ import {
   modelText,
   NO_FILTER,
   SESSIONS_PER_AGENT,
+  sessionTip,
   sessionTotal,
   type AgentFilter,
   type PanelAgent,
@@ -314,14 +314,8 @@ export function createAgents(
       ),
       el('span', 'l2', marked('muted meta', meta), meter(largest > 0 ? (total / largest) * 100 : 0, '', 'fill')),
     );
-    row.title = [
-      session.title,
-      [session.agent, session.model].filter(Boolean).join(' · '),
-      `${shortCount(session.tokens.input)} in · ${shortCount(session.tokens.output)} out · ${shortCount(session.tokens.cached)} cached`,
-      ...(session.cost ? costLines(session.cost, message?.ai.costNote) : []),
-      `${plural(session.toolCalls, 'tool call')}${session.failedCalls > 0 ? ` · ${session.failedCalls} failed` : ''}`,
-      'Show its run in the Logs panel.',
-    ].join('\n');
+    row.dataset.tipHeading = '';
+    row.title = sessionTip(session, at, message?.ai.costNote, 'Show its run in the Logs panel.');
     return row;
   }
 
