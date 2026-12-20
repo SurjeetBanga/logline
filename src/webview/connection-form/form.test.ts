@@ -74,7 +74,7 @@ class Node {
     this.append(...children);
   }
   focus() {}
-  private matches(selector: string): boolean {
+  matches(selector: string): boolean {
     if (selector.startsWith('#')) return this.id === selector.slice(1);
     if (selector.startsWith('.'))
       return selector
