@@ -2,6 +2,7 @@ import type { ContainerTag } from '../core/container-prefix';
 import { CrashLinker } from '../core/errors/crash-attach';
 import { parseLogLine } from '../core/log-event';
 import type { LogStore } from '../core/log-store';
+import type { TextParser } from '../core/text-parsers';
 import type { LogEvent } from '../core/types';
 
 export interface CaptureMetadata {
@@ -27,13 +28,40 @@ export function containerSource(serverId: string, tag: ContainerTag): { serverId
 export class Ingestion {
   sequence = 0;
   readonly crashes = new CrashLinker();
+  private parsers: readonly TextParser[] = [];
+  // The parsers for each source, by its id and name, found once rather than for every line.
+  private readonly sourceParsers = new Map<string, readonly TextParser[]>();
   constructor(
     readonly store: LogStore,
     private readonly persist: (raw: string) => void,
   ) {}
 
-  create(raw: string, stream: string, receivedAt = new Date()): LogEvent {
-    return parseLogLine(raw, stream, ++this.sequence, receivedAt);
+  /** Use these parsing rules from now on; lines already captured keep how they were read. */
+  setParsers(parsers: readonly TextParser[]): void {
+    for (const parser of this.parsers) parser.dispose();
+    this.parsers = parsers;
+    this.sourceParsers.clear();
+  }
+
+  create(
+    raw: string,
+    stream: string,
+    receivedAt = new Date(),
+    source?: { serverId: string; server: string },
+  ): LogEvent {
+    return parseLogLine(raw, stream, ++this.sequence, receivedAt, source && this.parsersFor(source));
+  }
+
+  private parsersFor({ serverId, server }: { serverId: string; server: string }): readonly TextParser[] {
+    if (!this.parsers.length) return this.parsers;
+    const key = `${serverId}\0${server}`;
+    let parsers = this.sourceParsers.get(key);
+    if (!parsers) {
+      if (this.sourceParsers.size >= 1000) this.sourceParsers.clear();
+      parsers = this.parsers.filter((parser) => parser.appliesTo(serverId, server));
+      this.sourceParsers.set(key, parsers);
+    }
+    return parsers;
   }
 
   commit(event: LogEvent, persist = false): void {
@@ -43,11 +71,11 @@ export class Ingestion {
 
   accept(raw: string, stream: string, metadata: CaptureMetadata): LogEvent | undefined {
     const tag = metadata.container;
+    const source = tag ? containerSource(metadata.serverId, tag) : metadata;
     // A timestamp printed by Docker stands in for the arrival time; one inside the payload still wins.
-    const event = this.create(raw, stream, tag?.time !== undefined ? new Date(tag.time) : undefined);
+    const event = this.create(raw, stream, tag?.time !== undefined ? new Date(tag.time) : undefined, source);
     if (metadata.jsonOnly && !event.isJson) return undefined;
     if (metadata.accept && !metadata.accept(event)) return undefined;
-    const source = tag ? containerSource(metadata.serverId, tag) : metadata;
     event.serverId = source.serverId;
     event.server = source.server;
     if (tag) {

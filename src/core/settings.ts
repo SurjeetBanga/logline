@@ -1,4 +1,5 @@
 import { normalizeConnections } from './connections/connections';
+import { MAX_PARSERS, type ParserSetting } from './text-parsers';
 import { normalizeTimeZone } from './time-zone';
 
 /** Read current settings at use time, so live configuration changes apply. */
@@ -55,6 +56,7 @@ export function normalizeSetting(key: string, value: unknown, fallback: unknown)
   if (Object.hasOwn(CHOICES, key)) return CHOICES[key].includes(value as string) ? value : fallback;
   if (key === 'servers') return normalizeServers(value);
   if (key === 'connections') return normalizeConnections(value);
+  if (key === 'parsers') return normalizeParsers(value);
   if (key === 'columns' || key === 'redactionFields') {
     if (!Array.isArray(value)) return fallback;
     const values = [...new Set(value.filter((item): item is string => typeof item === 'string' && item.length > 0))];
@@ -89,4 +91,33 @@ export function normalizeServers(value: unknown): import('./types').ServerConfig
       },
     ];
   });
+}
+
+/** The parsers a setting gives that have a name and a pattern, each name once; anything else is left out. */
+export function normalizeParsers(value: unknown): ParserSetting[] {
+  if (!Array.isArray(value)) return [];
+  const seen = new Set<string>();
+  const parsers: ParserSetting[] = [];
+  for (const item of value) {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) continue;
+    const { name, pattern, source, timeFormat, levels } = item as Record<string, unknown>;
+    if (typeof name !== 'string' || !name.trim() || typeof pattern !== 'string' || !pattern || seen.has(name)) continue;
+    seen.add(name);
+    const parser: ParserSetting = { name, pattern };
+    if (typeof source === 'string') parser.source = source;
+    else if (Array.isArray(source))
+      parser.source = source.filter((entry): entry is string => typeof entry === 'string');
+    if (typeof timeFormat === 'string') parser.timeFormat = timeFormat;
+    if (levels && typeof levels === 'object' && !Array.isArray(levels)) {
+      const words: Record<string, string | string[]> = {};
+      for (const [level, value] of Object.entries(levels as Record<string, unknown>)) {
+        if (typeof value === 'string') words[level] = value;
+        else if (Array.isArray(value)) words[level] = value.filter((word): word is string => typeof word === 'string');
+      }
+      parser.levels = words;
+    }
+    parsers.push(parser);
+    if (parsers.length >= MAX_PARSERS) break;
+  }
+  return parsers;
 }

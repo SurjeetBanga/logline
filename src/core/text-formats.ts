@@ -359,7 +359,7 @@ export function dateTime(text: string): number | undefined {
 }
 
 /** A time of day on the day the line arrived; a time well after arrival was the day before. */
-function clockTime(text: string, half: string | undefined, receivedAt: Date): number | undefined {
+export function clockTime(text: string, half: string | undefined, receivedAt: Date): number | undefined {
   const [clock, fraction = ''] = text.split(/[.,]/);
   let [hours, minutes, seconds] = clock.split(':').map(Number);
   if (half) {
@@ -373,7 +373,7 @@ function clockTime(text: string, half: string | undefined, receivedAt: Date): nu
   return date.getTime();
 }
 
-function accessTime(text: string): number | undefined {
+export function accessTime(text: string): number | undefined {
   const match = ACCESS_TIME.exec(text);
   if (!match) return undefined;
   const [, day, monthName, year, hours, minutes, seconds, zoneHours, zoneMinutes] = match;

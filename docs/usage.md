@@ -260,6 +260,30 @@ Log4j2 JsonLayout output is supported directly: the `timeMillis` field is read a
 
 Click a column's name to sort by that field and click it again to reverse the direction; the arrow shows the active direction. Drag its grip to rearrange columns, or drag the divider at its right edge to resize. Payload fields also have an `×` remove control, and **View → Columns** restores them. Column widths and order are saved per webview. Rows keep a single-line preview, and are as tall as the editor's list rows; click an event to read its full contents in the inspector. An error or fatal row has a red mark at its left edge, and a warning a yellow one. In a narrow panel, such as a side bar, the **Source** column gives way first, then field columns, then the **Level** column, so the message keeps the room, and the time is then shown to the second.
 
+### Parsing rules
+
+For plain-text logs in a format of your own, `logline.parsers` takes rules that read them. Each has a `name` and a `pattern`, a regular expression with named groups. A group named `time` (or `timestamp`) is the event's time, `level` (or `severity`) its level, and `message` (or `msg`) its message; every other group becomes a field, a number when it is one. A line keeps its raw text either way.
+
+```json
+"logline.parsers": [
+  {
+    "name": "orders",
+    "source": "orders-api",
+    "pattern": "^(?<time>\\S+ \\S+) (?<level>\\w+)\\s+\\[(?<thread>[^\\]]+)\\] (?<logger>\\S+) - (?<message>.*?)(?: in (?<durationMs>\\d+) ms)?$",
+    "levels": { "error": ["E", "ERR"], "warn": "W" }
+  }
+]
+```
+
+With that rule, `2026-12-20 10:01:02,114 WARN  [worker-3] OrderService - Order 8812 shipped in 214 ms` from the `orders-api` source becomes a warning at 10:01:02.114 with the message `Order 8812 shipped` and the fields `thread`, `logger`, and `durationMs`, so `durationMs:>200` finds it.
+
+- `source` names the sources a rule reads, as the **Sources** rail shows them or by id, with `*` for any text, such as `"api*"`, or a list of them. Case is ignored. A rule without one reads every source.
+- `timeFormat` says how the time is written, with the tokens `YYYY`, `YY`, `MMM` (such as `Dec`), `MM`, `M`, `DD`, `D`, `HH`, `H`, `hh`, `h`, `mm`, `ss`, `SSS` (any fraction of a second), `A` (AM or PM), and `Z` (`Z`, `+01:00`, or `+0100`), such as `DD/MM/YYYY HH:mm:ss.SSS`; or `epoch` for seconds and `epochMillis` for milliseconds since 1970. Without it, ISO 8601 and the forms loggers commonly print are recognized. A time without a zone is in the computer's zone, a time without a date is on the day the line arrived, and a time that cannot be read leaves the arrival time.
+- `levels` gives the words of the `level` group for each of `trace`, `debug`, `info`, `warn`, `error`, and `fatal`. Common names such as `WARNING`, `ERR`, or `INF` need no entry.
+
+The first rule that matches a line reads it, ahead of logfmt and the formats Logline knows; a JSON line is never read by a rule. Rules apply to lines captured after they change, not to lines already in the panel. A pattern runs on [RE2](https://github.com/google/re2/wiki/Syntax), which never backtracks, so no pattern can slow capture down by much; that means lookarounds and backreferences are not supported. A rule that cannot be used, such as one without named groups, is reported in a notification with **Open Settings**, and the others still apply.
+
+
 ## Analysis
 
 **Analyze** summarizes the retained logs that match the current filter, on the same rail and filter row as **Logs**: one line of figures for how many logs, how many are errors (with their share), p95 latency (with its peak and when, or p50 and p99), and how many error groups there are and how many are new; volume over time stacked by level (errors, warnings, and the rest), with unusual spikes marked by a dot; average and p95 latency on the same time axis beneath it; error groups; status codes; the most common values of fields such as source, service, and path; and log patterns, shown with their variable parts as `*` (`POST * completed in *`). Patterns and error groups show their share, a trend over the range, and a **New** badge when they first appeared in its last quarter. Error groups also show where the error was thrown and when it was first and last seen. While **Analyze** is open it analyzes again when logs arrive or are cleared, at most every five seconds, keeping your scroll position and focus; it waits while you are dragging out or holding a selected window on the volume chart, so the selection is not lost. If analysis fails, the tab says **Could not analyze these logs** and why.
@@ -654,6 +678,7 @@ Settings are grouped the same way in the Settings editor (**More actions → Set
 | `logline.source` | `both` | Capture `stdout`, `stderr`, or `both`. |
 | `logline.joinStackTraces` | `true` | Join plain-text stack trace lines into one event for new captures, followed files, and plain-text imports. |
 | `logline.containerPrefixes` | `auto` | Split Docker Compose and `kubectl logs --prefix` prefixes so each service is its own source; `off` keeps them in the message. |
+| `logline.parsers` | `[]` | Parsing rules for your own plain-text logs: a regular expression whose named groups become the time, level, message, and fields, for the sources you name. See [Parsing rules](#parsing-rules). |
 | `logline.maxLineLength` | `65536` | Maximum characters retained from one live log line or imported record (1,024 to 1,048,576). |
 | `logline.servers` | `[]` | Saved server commands listed as sources in the Logs panel. Each entry supports `cwd` (which expands `${workspaceFolder}`), `env`, `autoStart`, and `jsonOnly`. |
 | `logline.browser.requests` | `api` | Which requests of the browser Logline opens become logs: `api` (page loads, fetch and XHR calls, WebSockets, and failures), `all`, or `off`. |
