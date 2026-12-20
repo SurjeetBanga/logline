@@ -34,9 +34,10 @@ export class Runs extends Map<string, SessionSummary> {
 
 export class SessionRegistry {
   readonly records = new Runs();
-  clearCompleted(): void {
+  /** Drop the runs that have finished, but for those `keeps` holds on to. */
+  clearCompleted(keeps?: (record: SessionSummary) => boolean): void {
     for (const [id, record] of this.records)
-      if (record.status !== 'running' && record.status !== 'stopping') this.records.delete(id);
+      if (record.status !== 'running' && record.status !== 'stopping' && !keeps?.(record)) this.records.delete(id);
   }
   dependencyState(deps: string[], scope?: string): string {
     if (!deps.length) return 'none';

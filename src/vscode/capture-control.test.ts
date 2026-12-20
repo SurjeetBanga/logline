@@ -21,6 +21,31 @@ function setup(t: { after(fn: () => Promise<void>): void }) {
   return controller;
 }
 
+test("a clear drops the app's logs and finished runs, and keeps the agents' sessions", (t) => {
+  const controller = setup(t);
+  controller.store.add({ level: 'info', id: 1, serverId: 'api', server: 'API', sessionId: 'a', message: 'app' });
+  controller.store.add({
+    level: 'info',
+    id: 2,
+    serverId: 'agent:claude-code',
+    server: 'Claude Code',
+    sessionId: 'c',
+    message: 'agent',
+  });
+  for (const [id, serverId] of [
+    ['a', 'api'],
+    ['c', 'agent:claude-code'],
+  ])
+    controller.registry.records.set(id, { id, serverId, status: 'exited', startedAt: 0, events: 1 } as never);
+  controller.clear();
+  assert.deepEqual(
+    controller.store.all().map((event) => event.message),
+    ['agent'],
+  );
+  assert.deepEqual([...controller.registry.records.keys()], ['c']);
+  assert.equal(controller.registry.records.get('c')?.events, 1);
+});
+
 test('removing a source drops its logs, runs, and share, and says so', async (t) => {
   const controller = setup(t);
   controller.store.add({ level: 'info', id: 1, serverId: 'api', server: 'API', sessionId: 'a', message: 'one' });

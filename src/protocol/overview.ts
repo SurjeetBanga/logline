@@ -25,7 +25,7 @@ export interface OverviewSource {
   canStop?: boolean;
 }
 
-/** One agent session that worked in this workspace, with what it has spent since the logs were last cleared. */
+/** One agent session that worked in this workspace, with all it has spent. */
 export interface OverviewAgentSession {
   /** The session's run id, which the Logs panel shows. */
   id: string;

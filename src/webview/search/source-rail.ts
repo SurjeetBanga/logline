@@ -260,7 +260,7 @@ export function createSourceRail(
       rowActions.push(
         actionButton('stop', `Stop ${sourceName(server)}`, () => post({ type: 'stop', serverId: server.id })),
       );
-    // An agent's sessions can be read again from their start, such as after a clear.
+    // An agent's sessions can be read again from their start, such as after a run was removed.
     if (server.kind === 'agent')
       rowActions.push(
         actionButton('reload', `Read ${sourceName(server)}'s sessions again from their start`, () =>
@@ -430,7 +430,7 @@ export function createSourceRail(
       });
       wrapper.append(button);
       if (session.sourceKind === 'agent') {
-        // An agent session's transcript can be read again from its start, such as after a clear.
+        // An agent session's transcript can be read again from its start.
         const reload = actionButton('reload', 'Read this session again from its start', () =>
           post({ type: 'reloadAgentSessions', sessionId: session.id }),
         );

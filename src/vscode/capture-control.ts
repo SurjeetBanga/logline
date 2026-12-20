@@ -8,6 +8,7 @@ import type { ProcessRunner } from '../capture/process-runner';
 import type { RemoteSource } from '../capture/remote-source';
 import type { RuntimeState } from '../capture/runtime-state';
 import type { SessionRegistry } from '../capture/session-registry';
+import { fromAgentSession } from '../core/agents/agent-session';
 import type { LogStore } from '../core/log-store';
 import type { MetricStore } from '../core/otel/metrics';
 import type { SpanStore } from '../core/otel/traces';
@@ -49,15 +50,15 @@ export class CaptureControl {
   clear(): void {
     // A window sharing everything goes on with the same share; a share of chosen runs ends with its runs.
     this.host.agentAccess.cleared();
-    this.host.store.clear();
+    // Agent sessions are a record of the agents' work, not of the app being debugged, so a clear keeps them.
+    this.host.store.clearExcept(fromAgentSession);
     this.host.markers?.clear();
     this.host.ingestion.crashes.clear();
     this.host.spans.clear();
     this.host.metrics.clear();
     this.host.remote.clearResults();
     this.host.compare.unpin();
-    this.host.registry.clearCompleted();
-    this.host.agentSessions.cleared();
+    this.host.registry.clearCompleted(fromAgentSession);
     // A clear must also remove a completed import's status. Active capture is
     // intentionally retained, so keep its truthful running state instead.
     this.host.state.reset(this.isRunning());
@@ -130,7 +131,7 @@ export class CaptureControl {
     for (const record of records) {
       this.host.registry.records.delete(record.id);
       this.host.remote.forgetRun(record.id);
-      // A removed agent session leaves the Agents view and the usage counts, which a clear does not.
+      // A removed agent session leaves the Agents view and the usage counts, as a clear never takes it.
       this.host.agentSessions.forgetRun(record.id);
     }
     this.host.state.status = `Removed ${name}${removed ? ` and ${records.length === 1 ? 'its' : 'their'} ${removed.toLocaleString()} log${removed === 1 ? '' : 's'}` : ''}`;

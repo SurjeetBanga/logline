@@ -208,8 +208,8 @@ export class AgentSessionCapture {
   }
 
   /**
-   * The sessions that logged something, newest first, with all each has spent. Clear logs leaves them, as it clears
-   * logs, not usage; a session leaves once its transcript is deleted, or its run or source is removed.
+   * The sessions that logged something, newest first, with all each has spent. Clear logs leaves them and their logs;
+   * a session leaves once its transcript is deleted, or its run or source is removed.
    */
   sessionStats(): AgentSessionStat[] {
     return this.sessions()
@@ -301,7 +301,7 @@ export class AgentSessionCapture {
     if (cwd) record.cwd = cwd;
     Object.assign(record, sessionDetail(followed.parser.info));
     if (followed.parser.info.startedAt !== undefined) record.startedAt = followed.parser.info.startedAt;
-    // A run a clear or pruning removed comes back when its session logs again.
+    // A run pruning removed comes back when its session logs again.
     if (!this.registry.records.has(record.id)) {
       followed.listed = true;
       this.registry.records.set(record.id, record);
@@ -543,14 +543,6 @@ export class AgentSessionCapture {
     this.state.notify();
   }
 
-  /**
-   * The logs were cleared: each session goes on from where it was read to, so what was cleared does not come back,
-   * and its run counts only the logs shown from now on. What the session spent is usage, not logs, so it stays.
-   */
-  cleared(): void {
-    for (const followed of this.sessions()) followed.record.events = 0;
-  }
-
   /** A session's run was removed: it is read no more, and leaves the sessions listed and the usage counted. */
   forgetRun(id: string): void {
     for (const [file, followed] of [...this.followed, ...this.parked])
@@ -567,7 +559,7 @@ export class AgentSessionCapture {
   }
 
   /**
-   * Read sessions again from their start, such as after a clear: one run's, one
+   * Read sessions again from their start, such as after their logs were removed: one run's, one
    * agent's by its source, or, with neither, every session's, with removed
    * agents restored. Returns the runs read again; the caller drops their logs.
    */
