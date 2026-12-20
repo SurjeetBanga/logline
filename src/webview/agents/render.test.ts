@@ -299,16 +299,16 @@ test('a session click shows its run, and its tooltip describes it', () => {
     page.need('session:b').title,
     [
       'Refactor parser',
-      'Codex · gpt-5.1-codex',
-      '3.0k in · 1.0k out · 0 cached',
-      '5 tool calls · 2 failed',
+      'Agent\tCodex',
+      'Model\tgpt-5.1-codex',
+      'Tokens\t3.0k in · 1.0k out',
+      'Tool calls\t5 · 2 failed',
+      'Active\t2h ago',
       'Show its run in the Logs panel.',
     ].join('\n'),
   );
-  const a = page.need('session:a').title.split('\n');
-  assert.equal(a[3], '1 tool call');
-  const c = page.need('session:c').title.split('\n');
-  assert.equal(c[1], 'Codex');
+  assert.match(page.need('session:a').title, /\nTool calls\t1\n/);
+  assert.doesNotMatch(page.need('session:c').title, /Model/, 'a session with no model has no Model row');
 });
 
 test('a session with a cost shows it beside its tokens, and its tooltip breaks it down', () => {
@@ -318,10 +318,10 @@ test('a session with a cost shows it beside its tokens, and its tooltip breaks i
   data.sessions[0] = { ...data.sessions[0], cost };
   page.agents.render(message({ ...data, costNote: 'At API prices of 2026-12-19' }));
   assert.match(page.textOf(page.need('session:a')), /1\.5k · ≈ \$22/);
-  assert.deepEqual(page.need('session:a').title.split('\n').slice(3, 5), [
-    'Cost ≈ $22 at API prices of 2026-12-19',
-    '$1.65 in · $0.76 out · $6.14 cache reads · $14 cache writes',
-  ]);
+  assert.match(
+    page.need('session:a').title,
+    /\nCost\t≈ \$22\n\t\$1\.65 in · \$0\.76 out\n\t\$6\.14 cache reads · \$14 cache writes\n.*\nAt API prices of 2026-12-19\.\n/s,
+  );
   assert.doesNotMatch(page.textOf(page.need('session:b')), /≈/);
 });
 

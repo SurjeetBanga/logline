@@ -1,4 +1,4 @@
-import type { OverviewAgentSession, OverviewAi, SessionCost } from '../../protocol/overview';
+import type { OverviewAgentSession, OverviewAi } from '../../protocol/overview';
 import { ageText, shortCount } from '../counts';
 import { dollars, tokensCost, type ModelTokens, type Pricing } from '../model-prices';
 
@@ -87,20 +87,31 @@ export function pricedSession(
 export const costText = (cost: number) => `≈ ${dollars(cost)}`;
 
 /**
- * A session's cost as its tooltip gives it: the total with where its prices came from, then each kind of token's
- * share, as cache reads and writes make most of a long session's cost.
+ * A session's hover, the same in the AI tab and the Agents view: its title, then `Label\tvalue` lines, which the
+ * tooltip sets out as a table, of its agent and model, tokens, cost by kind of token (cache reads and writes make
+ * most of a long session's cost), tool calls, and when it was last active; then where the prices came from, and
+ * what choosing it does.
  */
-export function costLines(cost: SessionCost, note = ''): string[] {
-  const from = note ? ` ${note.charAt(0).toLowerCase()}${note.slice(1)}` : '';
+export function sessionTip(session: OverviewAgentSession, now: number, costNote = '', action = ''): string {
+  const { tokens, cost } = session;
+  const failed = session.failedCalls ? ` · ${session.failedCalls.toLocaleString()} failed` : '';
+  const prices = [costNote, cost?.partial ? 'some of its models have no price' : ''].filter(Boolean).join('; ');
   return [
-    `Cost ${costText(cost.total)}${from}${cost.partial ? '; some of its models have no price' : ''}`,
-    [
-      `${dollars(cost.input)} in`,
-      `${dollars(cost.output)} out`,
-      `${dollars(cost.cacheRead)} cache reads`,
-      `${dollars(cost.cacheWrite)} cache writes`,
-    ].join(' · '),
-  ];
+    session.title,
+    `Agent\t${session.agent}`,
+    session.model && `Model\t${modelText(session.model)}`,
+    `Tokens\t${shortCount(tokens.input)} in · ${shortCount(tokens.output)} out`,
+    tokens.cached > 0 && `Cached\t${shortCount(tokens.cached)} read from cache`,
+    cost && `Cost\t${costText(cost.total)}`,
+    cost && `\t${dollars(cost.input)} in · ${dollars(cost.output)} out`,
+    cost && `\t${dollars(cost.cacheRead)} cache reads · ${dollars(cost.cacheWrite)} cache writes`,
+    `Tool calls\t${session.toolCalls.toLocaleString()}${failed}`,
+    session.lastAt !== undefined && `Active\t${lastActive(session.lastAt, now)}`,
+    cost && prices && `${prices.charAt(0).toUpperCase()}${prices.slice(1)}.`,
+    action,
+  ]
+    .filter(Boolean)
+    .join('\n');
 }
 
 /** The cost of sessions, for those that have one; nothing when none does. */

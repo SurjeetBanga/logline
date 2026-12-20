@@ -274,7 +274,7 @@ test('Agent sessions lists each session with its tokens and calls, and opens its
   assert.deepEqual([first.children.at(-1)?.textContent, second.children.at(-1)?.textContent], ['≈ $22', '']);
   assert.match(
     first.title,
-    /\nCost ≈ \$22 at API prices of 2026-12-19\n\$1\.65 in · \$0\.76 out · \$6\.14 cache reads · \$14 cache writes\n/,
+    /\nCost\t≈ \$22\n\t\$1\.65 in · \$0\.76 out\n\t\$6\.14 cache reads · \$14 cache writes\n.*\nAt API prices of 2026-12-19\.\nShow its run in Logs\.$/s,
   );
   receive({ type: 'agentSessions', enabled: true, sessions: [session] });
   let prevented = false;
