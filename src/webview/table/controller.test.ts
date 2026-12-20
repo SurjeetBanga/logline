@@ -762,3 +762,80 @@ test('a field named like an object property stays empty on events without it', (
   assert.equal(text(1), 'kept');
   assert.equal(text(2), '');
 });
+
+const repeatedSnapshot = (receive: (message: Record<string, unknown>) => void) =>
+  receive({
+    type: 'snapshot',
+    generation: 1,
+    newest: 6,
+    status: 'Running',
+    running: true,
+    total: 6,
+    retained: 6,
+    discarded: 0,
+    bytes: 1000,
+    maxBytes: 10000,
+    truncated: 0,
+    events: [
+      { id: 1, level: 'info', message: 'start', timestampMs: 1000, serverId: 'api', stream: 'stdout' },
+      { id: 2, level: 'info', message: 'GET /health 200', timestampMs: 1500, serverId: 'api', stream: 'stdout' },
+      { id: 3, level: 'info', message: 'GET /health 200', timestampMs: 1600, serverId: 'api', stream: 'stdout' },
+      { id: 4, level: 'info', message: 'GET /health 200', timestampMs: 1700, serverId: 'api', stream: 'stdout' },
+      { id: 5, level: 'warn', message: 'slow', timestampMs: 4700, serverId: 'api', stream: 'stdout' },
+    ],
+    columns: [],
+    page: 0,
+    pages: 1,
+    matched: 5,
+  });
+
+test('repeated lines fold into one row with a count, and the inspector shows each of them', () => {
+  const { get, app, receive } = viewer();
+  repeatedSnapshot(receive);
+  const ids = () =>
+    get('logs')
+      .querySelectorAll('.event-row')
+      .map((row) => Number(row.dataset.id));
+  assert.deepEqual(ids(), [5, 4, 1]);
+  const folded = get('logs')
+    .querySelectorAll('.event-row')
+    .find((row) => row.dataset.id === '4')!;
+  assert.equal(folded.querySelector('.row-repeat')?.textContent, '×3');
+  assert.deepEqual(app.table.repeatOf(4)?.count, 3);
+  // Arrow keys move between the rows shown.
+  assert.equal(app.table.neighbor(1, 5)?.id, 4);
+  app.table.expandRepeat(4);
+  assert.deepEqual(ids(), [5, 4, 3, 2, 1]);
+  assert.equal(app.table.repeatOf(4), undefined);
+  // Turning the option off shows every row, and is remembered.
+  app.state.expandedRepeats.clear();
+  app.table.renderRows(app.table.events);
+  assert.deepEqual(ids(), [5, 4, 1]);
+  get('collapseRepeats').checked = false;
+  get('collapseRepeats').listeners.get('change')!();
+  assert.deepEqual(ids(), [5, 4, 3, 2, 1]);
+  assert.equal(app.state.persist('').keepRepeats, true);
+});
+
+test('Since previous adds a column after the time with each row’s gap', () => {
+  const { get, app, receive } = viewer();
+  repeatedSnapshot(receive);
+  const columns = () => get('head-row').children.map((header) => header.dataset.column);
+  assert.equal(columns().includes('base:since'), false);
+  get('showSince').checked = true;
+  get('showSince').listeners.get('change')!();
+  assert.deepEqual(columns().slice(0, 2), ['base:time', 'base:since']);
+  const since = (id: number) =>
+    get('logs')
+      .querySelectorAll('.event-row')
+      .find((row) => row.dataset.id === String(id))!
+      .children.find((cell) => cell.dataset.column === 'base:since')!;
+  assert.equal(since(4).textContent, '+500 ms', 'a folded run follows the row before its first');
+  assert.equal(since(5).textContent, '+3 s');
+  assert.match(since(5).className, /since-gap/);
+  assert.equal(since(1).textContent, '');
+  assert.equal(app.state.persist('').showSince, true);
+  get('showSince').checked = false;
+  get('showSince').listeners.get('change')!();
+  assert.equal(columns().includes('base:since'), false);
+});
