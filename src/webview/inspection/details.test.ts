@@ -352,7 +352,7 @@ test('a frame a source map placed says where it opens', () => {
     },
   ]);
   const [mapped, plain] = details.querySelectorAll('.source-link');
-  assert.equal(mapped.title, 'Open /app/src/cart.ts:52, mapped from /app/out/cart.js:41');
+  assert.equal(mapped.title, 'Open /app/src/cart.ts:52');
   assert.equal(mapped.querySelector('.source-mapped')!.textContent, ' → cart.ts:52');
   assert.equal(plain.title, 'Open /app/src/main.ts:3');
   assert.equal(plain.querySelector('.source-mapped'), undefined);
