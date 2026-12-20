@@ -200,13 +200,12 @@ export const AGENT_ONBOARDING_STEPS = [
   'failed_share',
 ] as const;
 export type AgentOnboardingStep = (typeof AGENT_ONBOARDING_STEPS)[number];
-/** A notification Logline raised on its own: an offer to capture a dev server, that capture is on, or a watched search's matches. */
+/** A notification Logline raised on its own: an offer to capture a dev server, or that capture is on. */
 export const NUDGE_KINDS = [
   'capture_offer',
   'capture_notice',
   'browser_offer',
   'no_integration',
-  'watch',
   'default_profile',
 ] as const;
 export type NudgeKind = (typeof NUDGE_KINDS)[number];
