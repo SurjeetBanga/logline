@@ -1,3 +1,3 @@
 # The commit whose performance no change may drift more than 15% above (see scripts/perf-compare.mjs).
 # Move it, in a pull request, to lock in a speedup or to accept a slowdown that buys something.
-1ccd1ea93e373c21129f0da5721db77a755fb726
+c392610dff50d502920ca147084c179aa701bb71
