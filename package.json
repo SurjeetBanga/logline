@@ -1339,13 +1339,82 @@
             "description": "Recognize container log prefixes in captured and imported plain-text output. Docker timestamps printed with `--timestamps` are used when the payload has none. Applies to new captures and imports.",
             "order": 6
           },
+          "logline.parsers": {
+            "type": "array",
+            "default": [],
+            "order": 7,
+            "markdownDescription": "Parsing rules for your own plain-text logs. Each has a `name` and a `pattern`, a regular expression whose named groups become the event's `time`, `level`, and `message` and fields such as `status` or `durationMs`; optionally a `source` (a source's name, with `*` for any text, or a list of them; every source when left out), a `timeFormat` such as `DD/MM/YYYY HH:mm:ss.SSS` or `epoch`, and `levels`, the words for each level, such as `{ \"error\": [\"E\", \"ERR\"] }`. The first that matches a line reads it, ahead of logfmt and the formats Logline knows. See [Parsing rules](https://github.com/SurjeetBanga/logline/blob/main/docs/usage.md#parsing-rules).",
+            "items": {
+              "type": "object",
+              "required": [
+                "name",
+                "pattern"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "description": "What the rule is called, in messages about it."
+                },
+                "pattern": {
+                  "type": "string",
+                  "description": "A regular expression with named groups, such as ^(?<time>\\S+) (?<level>\\w+) (?<message>.*)$. Groups named time, level, and message set those; others become fields. Lookarounds and backreferences are not supported."
+                },
+                "source": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  ],
+                  "description": "The sources it reads, by name as the Sources rail shows them or by id, with * for any text. Every source when left out."
+                },
+                "timeFormat": {
+                  "type": "string",
+                  "description": "How the time group is written: tokens such as YYYY, MM, MMM, DD, HH, hh, mm, ss, SSS, A, and Z, or epoch (seconds) or epochMillis. Left out, common forms such as ISO 8601 are recognized."
+                },
+                "levels": {
+                  "type": "object",
+                  "description": "The words of the level group for each level, such as { \"error\": [\"E\", \"ERR\"], \"warn\": \"W\" }. Common level names need no entry.",
+                  "additionalProperties": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      }
+                    ]
+                  },
+                  "propertyNames": {
+                    "enum": [
+                      "trace",
+                      "debug",
+                      "info",
+                      "warn",
+                      "error",
+                      "fatal"
+                    ]
+                  }
+                }
+              }
+            }
+          },
           "logline.maxLineLength": {
             "type": "integer",
             "default": 65536,
             "minimum": 1024,
             "maximum": 1048576,
             "description": "Maximum characters retained from one live log line or imported record.",
-            "order": 7
+            "order": 8
           },
           "logline.servers": {
             "type": "array",
@@ -1390,7 +1459,7 @@
                 "command"
               ]
             },
-            "order": 8,
+            "order": 9,
             "markdownDescription": "Commands Logline runs and captures, listed as sources in the Logs panel. Add and edit them with **More actions → Manage servers…**."
           },
           "logline.browser.requests": {
@@ -1401,7 +1470,7 @@
               "off"
             ],
             "default": "api",
-            "order": 9,
+            "order": 10,
             "markdownDescription": "Which network requests of the browser opened by **Logline: Open Browser with Capture** become logs. Each is one line with its method, address, status, and duration; headers, cookies, and bodies are never recorded.",
             "enumDescriptions": [
               "Page loads, fetch and XHR calls, WebSocket connections, and any request that failed.",
@@ -1412,14 +1481,14 @@
           "logline.browser.offer": {
             "type": "boolean",
             "default": true,
-            "order": 10,
+            "order": 11,
             "markdownDescription": "Offer **Open Browser with Capture** the first time a captured dev server, such as `npm run dev`, prints a local address, such as `http://localhost:5173`. Once answered, Logline does not ask again in that workspace."
           },
           "logline.browser.executable": {
             "type": "string",
             "default": "",
             "scope": "machine",
-            "order": 11,
+            "order": 12,
             "markdownDescription": "The browser **Logline: Open Browser with Capture** opens: the path of a Chrome, Edge, Chromium, or Brave executable. Empty uses the first of those that is installed. Workspace settings cannot change this."
           }
         }

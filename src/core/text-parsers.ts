@@ -1,0 +1,271 @@
+// Parsing rules people write for their own plain-text logs (`logline.parsers`): a regular expression
+// whose named groups become the event's time, level, message, and fields, for the sources it names.
+//
+// A pattern runs on every line of its sources, so it must never stall the extension host. RE2, which
+// never backtracks, decides whether a line matches; only a line it matched is read again with the
+// native expression of the same pattern, whose groups come back without RE2's slower extraction.
+import { RE2 } from 're2-wasm';
+import { accessTime, clockTime, dateTime, levelName, type TextFields, type TextMatch } from './text-formats';
+
+/** One parser as the setting gives it. */
+export interface ParserSetting {
+  name: string;
+  /** A regular expression with named groups, in JavaScript syntax. */
+  pattern: string;
+  /** The sources it applies to, by name or id, with `*` for any text; every source when left out. */
+  source?: string | string[];
+  /** How the `time` group is written, such as `DD/MM/YYYY HH:mm:ss`, or `epoch` or `epochMillis`. */
+  timeFormat?: string;
+  /** The words of the `level` group for each level, such as `{ "error": ["E", "ERR"] }`. */
+  levels?: Record<string, string | string[]>;
+}
+
+export interface TextParser {
+  readonly name: string;
+  /** Whether it applies to the source with this id and name. */
+  appliesTo(serverId: string | undefined, server: string | undefined): boolean;
+  match(line: string, receivedAt: Date): TextMatch | undefined;
+  /** Free the compiled pattern. */
+  dispose(): void;
+}
+
+export interface ParserProblem {
+  name: string;
+  problem: string;
+}
+
+const LEVELS = ['trace', 'debug', 'info', 'warn', 'error', 'fatal'];
+const TIME_GROUPS = new Set(['time', 'timestamp']);
+const LEVEL_GROUPS = new Set(['level', 'severity']);
+const MESSAGE_GROUPS = new Set(['message', 'msg']);
+const NUMBER = /^-?(?:0|[1-9]\d{0,14})(?:\.\d+)?$/;
+const GROUP_NAME = /\(\?<([A-Za-z_$][\w$]*)>/g;
+/** The most parsers a workspace may have, and the longest line one reads. */
+export const MAX_PARSERS = 50;
+const MAX_LINE = 8192;
+
+/** Compile the parsers a setting gives, and say what is wrong with any that cannot be used. */
+export function compileParsers(settings: readonly ParserSetting[]): {
+  parsers: TextParser[];
+  problems: ParserProblem[];
+} {
+  const parsers: TextParser[] = [];
+  const problems: ParserProblem[] = [];
+  for (const setting of settings.slice(0, MAX_PARSERS)) {
+    const result = compileParser(setting);
+    if ('problem' in result) problems.push({ name: setting.name, problem: result.problem });
+    else parsers.push(result);
+  }
+  return { parsers, problems };
+}
+
+/** The first parser's reading of a line, or undefined when none matches it. */
+export function matchParsers(parsers: readonly TextParser[], line: string, receivedAt: Date): TextMatch | undefined {
+  if (line.length > MAX_LINE) return undefined;
+  for (const parser of parsers) {
+    const match = parser.match(line, receivedAt);
+    if (match) return match;
+  }
+  return undefined;
+}
+
+function compileParser(setting: ParserSetting): TextParser | { problem: string } {
+  const groups = [...setting.pattern.matchAll(GROUP_NAME)].map((match) => match[1]);
+  if (!groups.length) return { problem: 'The pattern has no named groups, such as (?<status>\\d+).' };
+  let native: RegExp;
+  try {
+    native = new RegExp(setting.pattern, 'u');
+  } catch (error) {
+    return { problem: `The pattern is not a valid regular expression: ${(error as Error).message}` };
+  }
+  let safe: RE2;
+  try {
+    safe = new RE2(setting.pattern, 'u');
+  } catch {
+    return {
+      problem: 'The pattern uses lookarounds or backreferences, which Logline does not run on every line.',
+    };
+  }
+  const time = timeReader(setting.timeFormat);
+  if (typeof time === 'string') {
+    (safe as unknown as { wrapper: { delete(): void } }).wrapper.delete();
+    return { problem: time };
+  }
+  const levels = levelReader(setting.levels);
+  const sources = sourceMatcher(setting.source);
+  return {
+    name: setting.name,
+    appliesTo: (serverId, server) => !sources || sources(serverId) || sources(server),
+    match(line, receivedAt) {
+      if (!safe.test(line)) return undefined;
+      const found = native.exec(line)?.groups;
+      if (!found) return undefined;
+      const result: TextMatch = { format: setting.name, fields: {} };
+      for (const name of groups) {
+        const value = found[name];
+        if (value === undefined || value === '') continue;
+        if (TIME_GROUPS.has(name)) result.timeMs ??= time(value, receivedAt);
+        else if (LEVEL_GROUPS.has(name)) result.level ??= levels(value);
+        else if (MESSAGE_GROUPS.has(name)) result.message ??= value;
+        else addField(result.fields, name, value);
+      }
+      return result;
+    },
+    dispose: () => (safe as unknown as { wrapper: { delete(): void } }).wrapper.delete(),
+  };
+}
+
+function addField(fields: TextFields, name: string, value: string): void {
+  if (Object.hasOwn(fields, name)) return;
+  const typed = NUMBER.test(value) ? Number(value) : value;
+  if (name === '__proto__') Object.defineProperty(fields, name, { value: typed, enumerable: true, writable: true });
+  else fields[name] = typed;
+}
+
+/** Whether a source's name or id is one of these, ignoring case, with `*` for any text. */
+function sourceMatcher(source: string | string[] | undefined): ((name: string | undefined) => boolean) | undefined {
+  const names = (Array.isArray(source) ? source : source === undefined ? [] : [source]).filter((name) => name.trim());
+  if (!names.length) return undefined;
+  const patterns = names.map(
+    (name) =>
+      new RegExp(
+        `^${name
+          .trim()
+          .split('*')
+          .map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+          .join('.*')}$`,
+        'i',
+      ),
+  );
+  return (name) => name !== undefined && patterns.some((pattern) => pattern.test(name));
+}
+
+function levelReader(levels: ParserSetting['levels']): (word: string) => string | undefined {
+  const words = new Map<string, string>();
+  for (const [level, value] of Object.entries(levels ?? {})) {
+    const name = level.toLowerCase();
+    if (!LEVELS.includes(name)) continue;
+    for (const word of Array.isArray(value) ? value : [value]) words.set(String(word).toLowerCase(), name);
+  }
+  return (word) => {
+    const lower = word.trim().toLowerCase();
+    return words.get(lower) ?? levelName(lower) ?? (LEVELS.includes(lower) ? lower : undefined);
+  };
+}
+
+type TimeReader = (text: string, receivedAt: Date) => number | undefined;
+
+/** How to read the `time` group, or what is wrong with the format. */
+function timeReader(format: string | undefined): TimeReader | string {
+  const trimmed = format?.trim();
+  if (!trimmed || trimmed === 'auto') return autoTime;
+  if (trimmed === 'epoch') return (text) => epoch(text, 1000);
+  if (trimmed === 'epochMillis') return (text) => epoch(text, 1);
+  return tokenTime(trimmed);
+}
+
+function epoch(text: string, scale: number): number | undefined {
+  const value = Number(text);
+  return text.trim() && Number.isFinite(value) ? Math.round(value * scale) : undefined;
+}
+
+/** A time in any form Logline knows: ISO 8601 and loggers' variants, access-log times, a time of day, or epoch. */
+function autoTime(text: string, receivedAt: Date): number | undefined {
+  const value = text.trim();
+  if (/^\d{9,10}(?:\.\d+)?$/.test(value)) return epoch(value, 1000);
+  if (/^\d{12,13}$/.test(value)) return Number(value);
+  const clock = /^(\d\d:\d\d:\d\d(?:[.,]\d{1,9})?)(?: ([AP]M))?$/.exec(value);
+  if (clock) return clockTime(clock[1], clock[2], receivedAt);
+  const known = dateTime(value) ?? accessTime(value);
+  if (known !== undefined) return known;
+  const parsed = Date.parse(value);
+  return Number.isNaN(parsed) ? undefined : parsed;
+}
+
+const MONTH_NAMES = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+// Tokens of a time format, longest first so `MMM` is not read as `MM` and then `M`.
+const TOKENS: [string, string][] = [
+  ['YYYY', '(\\d{4})'],
+  ['YY', '(\\d\\d)'],
+  ['MMM', '([A-Za-z]{3})'],
+  ['MM', '(\\d\\d)'],
+  ['M', '(\\d\\d?)'],
+  ['DD', '(\\d\\d)'],
+  ['D', '(\\d\\d?)'],
+  ['HH', '(\\d\\d)'],
+  ['H', '(\\d\\d?)'],
+  ['hh', '(\\d\\d)'],
+  ['h', '(\\d\\d?)'],
+  ['mm', '(\\d\\d)'],
+  ['ss', '(\\d\\d)'],
+  ['SSS', '(\\d{1,9})'],
+  ['A', '([AaPp][Mm])'],
+  ['Z', '(Z|[+-]\\d\\d:?\\d\\d)'],
+];
+
+/** A reader for a format of tokens such as `DD/MM/YYYY HH:mm:ss.SSS Z`, or what is wrong with it. */
+function tokenTime(format: string): TimeReader | string {
+  const order: string[] = [];
+  let source = '';
+  for (let i = 0; i < format.length;) {
+    const token = TOKENS.find(([name]) => format.startsWith(name, i));
+    if (token) {
+      order.push(token[0]);
+      source += token[1];
+      i += token[0].length;
+    } else {
+      source += format[i].replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      i++;
+    }
+  }
+  if (!order.some((token) => ['HH', 'H', 'hh', 'h'].includes(token)))
+    return `The time format "${format}" has no hours: use HH, H, hh, or h, or epoch or epochMillis.`;
+  const pattern = new RegExp(`^${source}$`);
+  return (text, receivedAt) => {
+    const match = pattern.exec(text.trim());
+    if (!match) return undefined;
+    const parts: Record<string, string> = {};
+    order.forEach((token, index) => (parts[token] = match[index + 1]));
+    const year = parts.YYYY ? Number(parts.YYYY) : parts.YY ? 2000 + Number(parts.YY) : undefined;
+    const month = parts.MMM
+      ? MONTH_NAMES.indexOf(parts.MMM.toLowerCase())
+      : parts.MM || parts.M
+        ? Number(parts.MM ?? parts.M) - 1
+        : undefined;
+    const day = parts.DD || parts.D ? Number(parts.DD ?? parts.D) : undefined;
+    let hours = Number(parts.HH ?? parts.H ?? parts.hh ?? parts.h);
+    if (parts.A) hours = (hours % 12) + (parts.A.toLowerCase() === 'pm' ? 12 : 0);
+    const minutes = Number(parts.mm ?? 0);
+    const seconds = Number(parts.ss ?? 0);
+    const millis = parts.SSS ? Number(parts.SSS.slice(0, 3).padEnd(3, '0')) : 0;
+    if (month === -1 || hours > 23 || minutes > 59 || seconds > 59) return undefined;
+    const date = new Date(receivedAt);
+    if (parts.Z !== undefined) {
+      const utc = Date.UTC(
+        year ?? date.getUTCFullYear(),
+        month ?? date.getUTCMonth(),
+        day ?? date.getUTCDate(),
+        hours,
+        minutes,
+        seconds,
+        millis,
+      );
+      if (parts.Z === 'Z') return utc;
+      const sign = parts.Z[0] === '-' ? -1 : 1;
+      const [zoneHours, zoneMinutes] = [Number(parts.Z.slice(1, 3)), Number(parts.Z.slice(-2))];
+      return utc - sign * (zoneHours * 60 + zoneMinutes) * 60000;
+    }
+    if (year !== undefined) date.setFullYear(year, month ?? date.getMonth(), day ?? date.getDate());
+    else if (month !== undefined || day !== undefined) date.setMonth(month ?? date.getMonth(), day ?? date.getDate());
+    date.setHours(hours, minutes, seconds, millis);
+    // A time without a date that would be after the line arrived was written the day before.
+    if (
+      year === undefined &&
+      month === undefined &&
+      day === undefined &&
+      date.getTime() - receivedAt.getTime() > 3600000
+    )
+      date.setDate(date.getDate() - 1);
+    return Number.isNaN(date.getTime()) ? undefined : date.getTime();
+  };
+}
