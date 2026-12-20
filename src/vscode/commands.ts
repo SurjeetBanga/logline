@@ -6,6 +6,7 @@ import type { LogsController } from './logs-controller';
 import { convertTask } from './tasks/conversion';
 import { currentAbout } from './onboarding/about';
 import { showStatus } from './status/status';
+import { followSystemLog } from './system-log';
 import { counted, type Usage } from './usage';
 
 /** How much of an existing file Open in Logline reads before following it. */
@@ -140,6 +141,7 @@ export function registerCommands(
       );
       await vscode.commands.executeCommand('logline.showLogs');
     }),
+    registerCommand('logline.followSystemLog', () => followSystemLog(controller)),
     registerCommand('logline.addConnection', () => controller.connections.add()),
     registerCommand('logline.searchConnection', (id?: unknown) =>
       controller.connections.query(typeof id === 'string' ? id : undefined),

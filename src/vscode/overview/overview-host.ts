@@ -77,6 +77,11 @@ function runCommand(controller: LogsController, command: OverviewCommand, runnab
 const ADD_LOGS = [
   { label: 'Run Command', description: 'Run a command and capture its output', command: 'logline.runCommand' },
   { label: 'Follow Log File', description: 'Tail a file as it grows', command: 'logline.followFile' },
+  {
+    label: 'Follow System Log',
+    description: 'Event Log, journald, or the macOS log',
+    command: 'logline.followSystemLog',
+  },
   { label: 'Open Browser with Capture', description: 'Capture a browser', command: 'logline.openBrowser' },
   {
     label: 'Enable Terminal Capture',

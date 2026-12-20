@@ -240,12 +240,13 @@ test('message router dispatches every public action and preserves normalized inp
   assert.equal(fake.vscode.workspace.isTrusted, true);
 });
 
-test('message router follows a file through its command', async () => {
+test('message router follows a file or a system log through its command', async () => {
   calls.length = 0;
   await handleMessage(services() as any, () => undefined, { type: 'followFile', path: 'ignored' });
+  await handleMessage(services() as any, () => undefined, { type: 'followSystemLog' });
   assert.deepEqual(
     calls.filter((call) => call.name === 'command').map((call) => call.value),
-    ['logline.followFile'],
+    ['logline.followFile', 'logline.followSystemLog'],
   );
   assert.equal(
     calls.some((call) => call.name === 'commandArgs'),

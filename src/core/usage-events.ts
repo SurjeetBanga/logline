@@ -108,6 +108,7 @@ export const CAPTURE_KINDS = [
   'connection',
   'browser',
   'agent',
+  'system',
 ] as const;
 export const AGENT_TOOLS = [
   'logline_list_shared_sources',

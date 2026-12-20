@@ -15,6 +15,8 @@ export interface SessionServer {
   taskLabel?: string;
   sourceKind?: SourceKind;
   owned?: boolean;
+  /** Rewrites each line before it is framed and parsed, such as a system log's records as Logline's JSON. */
+  transformLine?: (line: string) => string;
 }
 
 export interface Session {
