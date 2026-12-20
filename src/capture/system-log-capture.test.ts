@@ -69,7 +69,8 @@ test(
   { skip, timeout: 60000 },
   async () => {
     const { store, runner } = setup();
-    const command = systemLogCommand(kind!, kind === 'eventlog' ? 'Application' : 'all', '', process.env.SystemRoot)!;
+    // A fresh Windows machine can have an empty Application log; System always has its own startup.
+    const command = systemLogCommand(kind!, kind === 'eventlog' ? 'System' : 'all', '', process.env.SystemRoot)!;
     runner.run(
       command.command,
       undefined,
