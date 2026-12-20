@@ -63,6 +63,28 @@ test('the AI tab is answered with the agent sessions, or that they are off', asy
     await agentRequest({ ...value, agentSessions: undefined }, { type: 'agentSessions' }).then((r) => r?.enabled),
     false,
   );
+  // With settings, each session is priced, its tokens by model stay here, and the reply says where prices came from.
+  const stat = {
+    id: 'r2',
+    agent: 'Claude Code',
+    models: { 'claude-opus-5-5': { input: 1e6, output: 0 } },
+  };
+  const settings = new Map<string, unknown>([['aiUsage.discount', 50]]);
+  const config = { get: <T>(key: string, fallback: T) => (settings.has(key) ? (settings.get(key) as T) : fallback) };
+  const priced = await agentRequest(
+    { ...value, config, agentSessions: { enabled: true, sessionStats: () => [stat] as never } },
+    { type: 'agentSessions' },
+  );
+  assert.deepEqual(priced?.sessions, [
+    { id: 'r2', agent: 'Claude Code', cost: { total: 2, input: 2, output: 0, cacheRead: 0, cacheWrite: 0 } },
+  ]);
+  assert.match(priced?.costNote ?? '', /^At your prices and discounts/);
+  settings.set('aiUsage.showCost', false);
+  const hidden = await agentRequest(
+    { ...value, config, agentSessions: { enabled: true, sessionStats: () => [stat] as never } },
+    { type: 'agentSessions' },
+  );
+  assert.deepEqual([hidden?.sessions, hidden?.costNote], [[{ id: 'r2', agent: 'Claude Code' }], undefined]);
 });
 
 test('each request goes to the investigator or the clipboard', async () => {

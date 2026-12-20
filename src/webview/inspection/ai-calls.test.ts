@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { displayText } from '../../core/display-text';
+import { PRICES_AS_OF } from '../../core/model-prices';
 import {
   Element,
   viewer,
@@ -141,6 +142,7 @@ test('the AI calls tab lists calls with totals and opens a conversation with its
       ['Tokens', '1,244 → 4,182', '50% of input cached'],
       ['Latency', 'p50 1.20 s', 'p95 1.20 s'],
       ['Tool calls', '1'],
+      ['Cost', '≈ $0.04', `At API prices of ${PRICES_AS_OF}`],
     ],
   );
   const rows = () => get('aiCallRows').children;
@@ -207,7 +209,7 @@ test('the AI calls tab lists calls with totals and opens a conversation with its
   assert.equal(get('inspectorTitle').title, 'chat gpt-4o\nTrace t1\nSpan s3');
   assert.equal(get('inspectorNav').children[0], get('aiCallNavigation'));
   assert.equal(get('inspectorBody').children[0], get('aiCallView'));
-  assert.equal(get('aiCallStatus').textContent, 'openai · 1.20 s · 40 in → 4,096 out');
+  assert.equal(get('aiCallStatus').textContent, 'openai · 1.20 s · 40 in → 4,096 out · ≈ $0.04');
   assert.equal(get('aiCallNavigation').hidden, false);
   assert.equal(get('aiCallPosition').textContent, '2 of 2');
   assert.equal(get('aiCallNext').disabled, true);
@@ -442,8 +444,8 @@ test('the AI calls rail narrows the list by model and kind, shows only errors, a
   );
   const parts = (key: string) =>
     ['.rail-name', '.rail-status', '.rail-meta'].map((name) => railButtonOf(get, key).querySelector(name)?.textContent);
-  assert.deepEqual(parts('model:claude-sonnet'), ['claude-sonnet', 'anthropic', '1 failed · 1']);
-  assert.deepEqual(parts('model:gpt-4o'), ['gpt-4o', 'openai', '1']);
+  assert.deepEqual(parts('model:claude-sonnet'), ['claude-sonnet', 'anthropic', '1 failed · no price · 1']);
+  assert.deepEqual(parts('model:gpt-4o'), ['gpt-4o', 'openai', '≈ $0.00039 · 1']);
   assert.equal(railButtonOf(get, 'all').attributes['aria-current'], 'true');
   assert.deepEqual(rows(), ['s3', 's2', 's1']);
   // A model.
@@ -541,19 +543,20 @@ test('choosing a model in the AI calls rail replaces the totals with that model�
   const tiles = () => get('aiCallsTiles').children.map((tile) => tile.children.map((part) => part.textContent));
   assert.deepEqual(
     tiles().map((tile) => tile[0]),
-    ['Model calls', 'Tokens', 'Latency', 'Tool calls'],
+    ['Model calls', 'Tokens', 'Latency', 'Tool calls', 'Cost'],
   );
   railButtonOf(get, 'model:gpt-4o').listeners.get('click')!();
   assert.deepEqual(tiles(), [
     ['gpt-4o', '1', 'calls'],
     ['Tokens', '100 → 20', '50% of input cached'],
     ['Latency', 'p50 900 ms', 'p95 1.10 s'],
+    ['Cost', '≈ $0.00039', `At API prices of ${PRICES_AS_OF}`],
   ]);
   railButtonOf(get, 'model:claude-sonnet').listeners.get('click')!();
   assert.deepEqual(tiles()[0], ['claude-sonnet', '1', '1 failed']);
   assert.deepEqual(tiles()[1], ['Tokens', '100 → 20', 'input → output']);
   railButtonOf(get, 'model:claude-sonnet').listeners.get('click')!();
-  assert.equal(tiles().length, 4, 'clearing the model brings the totals back');
+  assert.equal(tiles().length, 5, 'clearing the model brings the totals back');
 });
 
 test('a conversation shows reasoning, cut parts, tool results, failed tool runs, and the tools on offer', () => {
@@ -645,4 +648,48 @@ test('the shown LLM calls ask again as calls arrive, at most every five seconds,
   t.get('logsTab').listeners.get('click')!();
   fire();
   assert.equal(asked(), before + 1, 'leaving the tab cancels the refresh');
+});
+
+test('LLM calls show their cost, a model with no price offers to add one, cost: searches, and costs can be off', () => {
+  const { get, receive, messages } = aiCallsViewer();
+  const rows = () => get('aiCallRows').children;
+  assert.equal(get('aiCallsCostHead').hidden, false);
+  assert.deepEqual(
+    rows().map((row) => row.children.at(-1)?.textContent),
+    ['≈ $0.00045', '', 'no price'],
+    'a model call has a cost or no price, and a tool call has neither',
+  );
+  railButtonOf(get, 'model:claude-sonnet').listeners.get('click')!();
+  const cost = get('aiCallsTiles').children.at(-1)!;
+  assert.deepEqual(
+    cost.children.slice(0, 3).map((part) => part.textContent),
+    ['Cost', 'no price', '1 model has no price'],
+  );
+  const add = cost.children[3];
+  assert.equal(add.textContent, 'Add a price');
+  get('aiCallsTiles').listeners.get('click')!(clickOn('[data-action="prices"]', add));
+  assert.deepEqual(sent(messages).at(-1), { type: 'config', setting: 'logline.aiUsage.prices' });
+  railButtonOf(get, 'model:claude-sonnet').listeners.get('click')!();
+  const search = (value: string) => {
+    get('aiCallsFilter').value = value;
+    get('aiCallsFilter').listeners.get('input')!();
+    return rows().map((row) => row.dataset.spanId);
+  };
+  assert.deepEqual(search('cost:>0.0001'), ['s3']);
+  assert.deepEqual(search('cost:<0.0001'), []);
+  assert.deepEqual(search('cost:0.0003 gpt'), ['s3'], 'a bare amount is at least that much, beside other words');
+  search('');
+  // The person's price gives the model one, and turning costs off takes them away.
+  const snapshot = (pricing: unknown) =>
+    receive({ ...railSnapshot, aiCalls: { calls: 3, revision: 1 }, pricing } as never);
+  snapshot({ prices: { 'claude-sonnet': { input: 1000, output: 0 } } });
+  assert.equal(rows()[2].children.at(-1)?.textContent, '≈ $0.10');
+  assert.match(get('aiCallsCostHead').title, /At your prices and discounts/);
+  snapshot({ showCost: false });
+  assert.equal(get('aiCallsCostHead').hidden, true);
+  assert.equal(rows()[0].children.length, 6);
+  assert.equal(
+    get('aiCallsTiles').children.some((tile) => tile.children[0]?.textContent === 'Cost'),
+    false,
+  );
 });

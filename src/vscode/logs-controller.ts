@@ -288,7 +288,7 @@ export class LogsController {
       if (event.affectsConfiguration('logline.persistLogs') || event.affectsConfiguration('logline.maxDiskMb'))
         this.persistence.invalidate();
       // Display settings travel with snapshots; an idle view should still apply them now.
-      if (event.affectsConfiguration('logline.newestFirst') || event.affectsConfiguration('logline.timezone'))
+      if (['newestFirst', 'timezone', 'aiUsage'].some((key) => event.affectsConfiguration(`logline.${key}`)))
         this.notifications.notify();
       if (
         event.affectsConfiguration('logline.redactionFields') ||

@@ -10,12 +10,12 @@ import {
   exitCodeOf,
   headline,
   fromAgentSession,
-  sessionCost,
+  sessionTokens,
   tokensSnapshot,
   within,
   type AgentRecord,
 } from './agent-session';
-import { priceTable } from '../model-prices';
+import { priceTable, tokensCost } from '../model-prices';
 
 const T0 = Date.UTC(2026, 10, 15, 12, 0, 0);
 const iso = (offsetSeconds: number) => new Date(T0 + offsetSeconds * 1000).toISOString();
@@ -150,15 +150,19 @@ test('Claude Code: each reply is priced by its model, with cache writes for an h
     cacheWrite1h: 500_000,
   });
   const price = priceTable();
-  const total = sessionCost(parser.info, price);
+  const total = tokensCost(sessionTokens(parser.info), price);
   // Opus: 4 + 2 + 0.4 + 5 + 4; Haiku 4.5: 1.
   assert.equal(total.cost.toFixed(4), '16.4000');
   assert.equal(total.unpriced, 320);
 
   const since = tokensSnapshot(parser.info);
   feed(parser, reply('d', 'claude-opus-5-5', { input_tokens: 0, output_tokens: 1_000_000 }));
-  assert.equal(sessionCost(parser.info, price, since).cost.toFixed(4), '20.0000');
-  assert.deepEqual(sessionCost(parser.info, price, since).unpriced, 0);
+  assert.deepEqual(sessionTokens(parser.info, since), {
+    'claude-opus-5-5': { input: 0, output: 1_000_000, cacheRead: 0, cacheWrite: 0, cacheWrite1h: 0 },
+  });
+  const after = tokensCost(sessionTokens(parser.info, since), price);
+  assert.deepEqual([after.cost.toFixed(4), after.output.toFixed(4), after.unpriced], ['20.0000', '20.0000', 0]);
+  assert.equal(total.cacheWrite.toFixed(4), '9.0000');
 });
 
 test('Claude Code: meta lines, reminders, sidechains, and junk never become prompts', () => {
@@ -356,8 +360,8 @@ test('Codex: a session is priced by its model, its cached input at the cached pr
     },
   );
   // 1M at $1.75, 2M cached at $0.175, 0.1M out at $14.
-  assert.equal(sessionCost(parser.info, priceTable()).cost.toFixed(4), '3.5000');
-  assert.equal(sessionCost({ ...parser.info, model: undefined }, priceTable()).unpriced, 3_100_000);
+  assert.equal(tokensCost(sessionTokens(parser.info), priceTable()).cost.toFixed(4), '3.5000');
+  assert.equal(tokensCost(sessionTokens({ ...parser.info, model: undefined }), priceTable()).unpriced, 3_100_000);
 });
 
 test('a session never answers more tool calls than it can hold', () => {

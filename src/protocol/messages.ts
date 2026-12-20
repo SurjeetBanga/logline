@@ -6,6 +6,7 @@ import type { ServerSummary, SessionRegistry } from '../capture/session-registry
 import type { ConnectionCategory, FormUpdate } from '../core/connections/connection-form';
 import type { ExceptionBlock } from '../core/errors/exceptions';
 import type { GenAiCallDetail, GenAiSummary } from '../core/otel/gen-ai';
+import type { CostSettings } from '../core/model-prices';
 import { ANALYSIS_CAPS, parseSeries, type AnalysisLimits, type SeriesSpec } from '../core/analysis-limits';
 import type { AnalysisResult } from '../core/log-analysis';
 import type { Marker } from '../core/markers';
@@ -281,6 +282,8 @@ export interface Snapshot extends Stats {
   metrics?: { series: number; revision: number };
   /** Retained GenAI spans (model calls, tool executions, agent runs), and a revision that changes with spans. */
   aiCalls?: { calls: number; revision: number };
+  /** How the AI tab prices LLM calls, when a setting differs from the defaults. */
+  pricing?: CostSettings;
   /**
    * Log doctor findings, worst first, while log doctor is on. `findings` is
    * left out when the view already has this revision.

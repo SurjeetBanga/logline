@@ -37,10 +37,23 @@ export interface OverviewAgentSession {
   title: string;
   model?: string;
   tokens: { input: number; output: number; cached: number };
+  /** What its tokens cost, while costs are shown and some of its tokens have a price. */
+  cost?: SessionCost;
   toolCalls: number;
   failedCalls: number;
   /** When it last did something, in ms since the epoch. */
   lastAt?: number;
+}
+
+/** What a session's tokens cost in US dollars, in all and by kind. */
+export interface SessionCost {
+  total: number;
+  input: number;
+  output: number;
+  cacheRead: number;
+  cacheWrite: number;
+  /** Some of its tokens are of a model with no price, so the cost leaves them out. */
+  partial?: boolean;
 }
 
 /** What the AI usage section shows: the agent sessions and sharing. Today's tokens are in the status bar. */
@@ -57,10 +70,12 @@ export interface OverviewAi {
   /** Today's usage the status bar reads, for each agent whose reading is on. */
   usage?: {
     /** Codex's tokens of today and its plan limits that have not reset, shortest first. */
-    codex?: { tokens: number; limits: { window: string; usedPercent: number; resetsAt: number }[] };
+    codex?: { tokens: number; limits: { window: string; usedPercent: number; resetsAt: number }[]; cost?: number };
     /** Claude Code's tokens of today, and the share of its input read from the prompt cache, 0 to 1. */
-    claude?: { tokens: number; cachedShare: number };
+    claude?: { tokens: number; cachedShare: number; cost?: number };
   };
+  /** Where costs' prices came from, such as `At API prices of 2026-12-19`, while costs are shown. */
+  costNote?: string;
 }
 
 /** One group of retained errors, as Analyze groups them. */

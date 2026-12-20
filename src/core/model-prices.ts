@@ -130,19 +130,123 @@ function overridden(price: Partial<ModelPrice> | undefined): ModelPrice | undefi
   };
 }
 
-/** Builds the lookup once per change of the person's prices. */
-export function priceTable(overrides: PriceOverrides = {}): (model: string | undefined) => ModelPrice | undefined {
+/** A percentage off the bundled prices: one for every provider, or by provider (`anthropic`, `openai`, `*` for the rest). */
+export type PriceDiscount = number | Readonly<Record<string, number>>;
+
+/** Whose model a price table key is. */
+export function providerOf(key: string): 'anthropic' | 'openai' | undefined {
+  if (key.startsWith('claude-')) return 'anthropic';
+  return /^(?:gpt-|o\d|chatgpt-)/.test(key) ? 'openai' : undefined;
+}
+
+const percent = (value: unknown) => (finite(value) ? Math.min(100, value) : 0);
+
+/** What is left of a bundled price after the discount for its provider, as a share. */
+function discounted(discount: PriceDiscount | undefined, key: string): number {
+  if (discount === undefined) return 1;
+  if (typeof discount === 'number') return 1 - percent(discount) / 100;
+  const provider = providerOf(key);
+  const off = provider && Object.hasOwn(discount, provider) ? discount[provider] : discount['*'];
+  return 1 - percent(off) / 100;
+}
+
+const scaled = (price: ModelPrice, share: number): ModelPrice =>
+  share === 1
+    ? price
+    : {
+        input: price.input * share,
+        output: price.output * share,
+        cacheRead: price.cacheRead * share,
+        cacheWrite: price.cacheWrite * share,
+        cacheWrite1h: price.cacheWrite1h * share,
+      };
+
+/**
+ * Builds the lookup once per change of the person's prices. A price they set is used as it is; a bundled price has
+ * their discount for its provider taken off.
+ */
+export function priceTable(
+  overrides: PriceOverrides = {},
+  discount?: PriceDiscount,
+): (model: string | undefined) => ModelPrice | undefined {
   const own = new Map<string, ModelPrice>();
   for (const [name, price] of Object.entries(overrides)) {
     const parsed = overridden(price);
     if (parsed) own.set(modelKey(name), parsed);
   }
+  const bundled = (key: string) => {
+    const price = Object.hasOwn(PRICES, key) ? PRICES[key] : undefined;
+    return price && scaled(price, discounted(discount, key));
+  };
   return (model) => {
     if (!model) return undefined;
     const key = modelKey(model);
     // A Codex variant without a price of its own costs what its base model does.
     const base = key.replace(/-codex(?:-[a-z]+)?$/, '');
-    return own.get(key) ?? PRICES[key] ?? own.get(base) ?? PRICES[base];
+    return own.get(key) ?? bundled(key) ?? own.get(base) ?? bundled(base);
+  };
+}
+
+/** `logline.aiUsage.showCost`, `.prices`, and `.discount`, as read from the settings. */
+export interface CostSettings {
+  showCost?: boolean;
+  prices?: PriceOverrides;
+  discount?: PriceDiscount;
+}
+
+/** Cost settings read back from the editor or a message, with anything malformed dropped. */
+export function readCostSettings(showCost: unknown, prices: unknown, discount: unknown): CostSettings {
+  const settings: CostSettings = {};
+  if (showCost === false) settings.showCost = false;
+  if (prices && typeof prices === 'object' && !Array.isArray(prices)) {
+    const valid = Object.entries(prices as Record<string, unknown>).filter(
+      (entry): entry is [string, Partial<ModelPrice>] => overridden(entry[1] as Partial<ModelPrice>) !== undefined,
+    );
+    if (valid.length) settings.prices = Object.fromEntries(valid);
+  }
+  if (finite(discount) && discount > 0) settings.discount = Math.min(100, discount);
+  else if (discount && typeof discount === 'object' && !Array.isArray(discount)) {
+    const valid = Object.entries(discount as Record<string, unknown>).filter(
+      (entry): entry is [string, number] => finite(entry[1]) && entry[1] > 0,
+    );
+    if (valid.length) settings.discount = Object.fromEntries(valid.map(([key, value]) => [key, Math.min(100, value)]));
+  }
+  return settings;
+}
+
+/** How costs are worked out: whether they are shown, the lookup, and whether the person changed any price. */
+export interface Pricing {
+  show: boolean;
+  /** The person set a price or a discount. */
+  custom: boolean;
+  price: (model?: string) => ModelPrice | undefined;
+}
+
+export function pricing(settings: CostSettings = {}): Pricing {
+  return {
+    show: settings.showCost !== false,
+    custom: !!settings.prices || !!settings.discount,
+    price: priceTable(settings.prices, settings.discount),
+  };
+}
+
+/** Where a cost's prices came from, as a hover or a tooltip says it. */
+export function pricesNote(costs: Pick<Pricing, 'custom'>): string {
+  return costs.custom
+    ? `At your prices and discounts, and API prices of ${PRICES_AS_OF} for the rest`
+    : `At API prices of ${PRICES_AS_OF}`;
+}
+
+/** What each kind of token cost, in US dollars: cache writes of both lifetimes together. */
+export function costParts(
+  tokens: PricedTokens,
+  price: ModelPrice,
+): { input: number; output: number; cacheRead: number; cacheWrite: number } {
+  return {
+    input: (tokens.input * price.input) / 1_000_000,
+    output: (tokens.output * price.output) / 1_000_000,
+    cacheRead: ((tokens.cacheRead ?? 0) * price.cacheRead) / 1_000_000,
+    cacheWrite: ((tokens.cacheWrite ?? 0) * price.cacheWrite + (tokens.cacheWrite1h ?? 0) * price.cacheWrite1h) / 1_000_000,
   };
 }
 
@@ -164,19 +268,34 @@ export type ModelTokens = Readonly<Record<string, PricedTokens>>;
 const spent = (tokens: PricedTokens) =>
   tokens.input + tokens.output + (tokens.cacheRead ?? 0) + (tokens.cacheWrite ?? 0) + (tokens.cacheWrite1h ?? 0);
 
+/** What tokens cost, each kind apart, and how many of them are of a model with no price. */
+export interface TokensCost {
+  cost: number;
+  unpriced: number;
+  input: number;
+  output: number;
+  cacheRead: number;
+  /** Cache writes of both lifetimes. */
+  cacheWrite: number;
+}
+
 /** What tokens of several models cost, and how many of them are of a model with no price. */
-export function tokensCost(
-  models: ModelTokens,
-  price: (model?: string) => ModelPrice | undefined,
-): { cost: number; unpriced: number } {
-  let cost = 0;
-  let unpriced = 0;
+export function tokensCost(models: ModelTokens, price: (model?: string) => ModelPrice | undefined): TokensCost {
+  const total: TokensCost = { cost: 0, unpriced: 0, input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
   for (const [model, tokens] of Object.entries(models)) {
     const found = price(model);
-    if (found) cost += costOf(tokens, found);
-    else unpriced += spent(tokens);
+    if (!found) {
+      total.unpriced += spent(tokens);
+      continue;
+    }
+    const parts = costParts(tokens, found);
+    total.input += parts.input;
+    total.output += parts.output;
+    total.cacheRead += parts.cacheRead;
+    total.cacheWrite += parts.cacheWrite;
+    total.cost += parts.input + parts.output + parts.cacheRead + parts.cacheWrite;
   }
-  return { cost, unpriced };
+  return total;
 }
 
 /** Adds `tokens` to what `models` holds for `model`. */

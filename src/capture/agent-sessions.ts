@@ -11,7 +11,10 @@ import {
   type AgentName,
   type AgentSessionInfo,
   type AgentTokens,
+  sessionTokens,
+  tokensSnapshot,
 } from '../core/agents/agent-session';
+import type { ModelTokens } from '../core/model-prices';
 import { shortCount } from '../core/counts';
 import type { Settings } from '../core/settings';
 import type { SessionSummary } from '../core/types';
@@ -76,7 +79,7 @@ interface Followed {
 }
 
 /** What a run's detail counts. */
-export type AgentCounts = Pick<AgentSessionInfo, 'toolCalls' | 'failedCalls' | 'tokens'>;
+export type AgentCounts = Pick<AgentSessionInfo, 'toolCalls' | 'failedCalls' | 'tokens' | 'models' | 'model'>;
 
 /** One session's name and spending, as the overview lists it. */
 export interface AgentSessionStat {
@@ -89,6 +92,8 @@ export interface AgentSessionStat {
   title: string;
   model?: string;
   tokens: AgentTokens;
+  /** Its tokens by model, to price them. */
+  models: ModelTokens;
   toolCalls: number;
   failedCalls: number;
   /** When it last did something, in ms since the epoch. */
@@ -216,6 +221,7 @@ export class AgentSessionCapture {
             title: info.title ?? info.firstPrompt ?? server,
             ...(info.model ? { model: info.model } : {}),
             tokens: { input: tokens('input'), output: tokens('output'), cached: tokens('cached') },
+            models: sessionTokens(info, baseline),
             toolCalls: Math.max(0, info.toolCalls - (baseline?.toolCalls ?? 0)),
             failedCalls: Math.max(0, info.failedCalls - (baseline?.failedCalls ?? 0)),
             ...(info.lastAt !== undefined ? { lastAt: info.lastAt } : {}),
@@ -529,8 +535,8 @@ export class AgentSessionCapture {
    */
   cleared(): void {
     for (const followed of this.sessions()) {
-      const { toolCalls, failedCalls, tokens } = followed.parser.info;
-      followed.baseline = { toolCalls, failedCalls, tokens: { ...tokens } };
+      const { toolCalls, failedCalls } = followed.parser.info;
+      followed.baseline = { toolCalls, failedCalls, ...tokensSnapshot(followed.parser.info) };
       followed.record.events = 0;
       if (followed.listed) Object.assign(followed.record, sessionDetail(followed.parser.info, followed.baseline));
     }

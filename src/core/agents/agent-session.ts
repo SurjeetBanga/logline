@@ -5,7 +5,7 @@
 // and sharing treat an agent session like any other run.
 
 import { finishedTools, plainMessage, replayChatLine, replyText } from './copilot-chat';
-import { tokensCost, type ModelPrice, type PricedTokens } from '../model-prices';
+import type { ModelTokens, PricedTokens } from '../model-prices';
 
 export type AgentName = 'claude-code' | 'codex' | 'copilot';
 export const AGENT_LABELS: Record<AgentName, string> = {
@@ -88,23 +88,32 @@ export interface AgentSessionInfo {
 export type SessionTokens = Pick<AgentSessionInfo, 'tokens' | 'model' | 'models'>;
 
 /**
- * What a session's tokens cost at API prices, after `since` when given, and how many of them have no price. Claude
- * Code's are priced by the model of each reply; other agents' by the session's model, with no charge for cache writes.
+ * A session's tokens by the model that spent them, after `since` when given, to price them. Claude Code's are by the
+ * model of each reply, with cache writes apart; other agents' are all the session's model's, with no cache writes.
  */
-export function sessionCost(
-  info: SessionTokens,
-  price: (model?: string) => ModelPrice | undefined,
-  since?: SessionTokens,
-): { cost: number; unpriced: number } {
-  const total = (session: SessionTokens) => {
-    if (session.models && Object.keys(session.models).length) return tokensCost(session.models, price);
+export function sessionTokens(info: SessionTokens, since?: SessionTokens): ModelTokens {
+  const of = (session: SessionTokens): Record<string, Required<PricedTokens>> => {
+    if (session.models && Object.keys(session.models).length) return session.models;
     const { input, output, cached } = session.tokens;
-    return tokensCost({ [session.model ?? '']: { input, output, cacheRead: cached } }, price);
+    return { [session.model ?? '']: { input, output, cacheRead: cached, cacheWrite: 0, cacheWrite1h: 0 } };
   };
-  const now = total(info);
+  const now = of(info);
   if (!since) return now;
-  const before = total(since);
-  return { cost: Math.max(0, now.cost - before.cost), unpriced: Math.max(0, now.unpriced - before.unpriced) };
+  const before = of(since);
+  const after: Record<string, PricedTokens> = {};
+  for (const [model, tokens] of Object.entries(now)) {
+    const earlier = Object.hasOwn(before, model) ? before[model] : undefined;
+    const left = (key: keyof PricedTokens) => Math.max(0, tokens[key] - (earlier?.[key] ?? 0));
+    const part = {
+      input: left('input'),
+      output: left('output'),
+      cacheRead: left('cacheRead'),
+      cacheWrite: left('cacheWrite'),
+      cacheWrite1h: left('cacheWrite1h'),
+    };
+    if (part.input || part.output || part.cacheRead || part.cacheWrite || part.cacheWrite1h) after[model] = part;
+  }
+  return after;
 }
 
 /** A copy of a session's tokens, to count from later. */

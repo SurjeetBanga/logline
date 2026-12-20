@@ -1,6 +1,19 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { costOf, dollars, modelKey, priceTable } from './model-prices';
+import {
+  PRICES_AS_OF,
+  addTokens,
+  costOf,
+  costParts,
+  dollars,
+  modelKey,
+  priceTable,
+  pricesNote,
+  pricing,
+  providerOf,
+  readCostSettings,
+  tokensCost,
+} from './model-prices';
 
 test('a model is found under the names providers and agents give it', () => {
   assert.deepEqual(
@@ -84,4 +97,63 @@ test('a cost shows enough digits to compare and none that look precise', () => {
     '$1.2k',
     '$12k',
   ]);
+});
+
+test('a discount comes off the published prices, by provider or for all, but not off prices the person set', () => {
+  const all = priceTable({}, 25)('claude-opus-5-5')!;
+  assert.deepEqual(all, { input: 3, output: 15, cacheRead: 0.15000000000000002, cacheWrite: 3.75, cacheWrite1h: 6 });
+  const price = priceTable({ 'gpt-5.2': { input: 1, output: 2 } }, { anthropic: 50, '*': 10 });
+  assert.equal(price('claude-sonnet-5-5')?.output, 5);
+  assert.equal(price('gpt-5.5')?.output, 27, 'the rest take the * discount');
+  assert.equal(price('gpt-5.2')?.output, 2, 'a price the person set is used as it is');
+  assert.equal(priceTable({}, { anthropic: 50 })('gpt-5.5')?.output, 30, 'without *, other providers pay in full');
+  assert.equal(priceTable({}, 150)('claude-opus-5-5')?.output, 0, 'a discount is at most everything');
+  assert.deepEqual(['claude-x', 'gpt-5', 'o3', 'chatgpt-4o-latest', 'gemini-3'].map(providerOf), [
+    'anthropic',
+    'openai',
+    'openai',
+    'openai',
+    undefined,
+  ]);
+});
+
+test('cost settings keep what is valid, and say where prices came from', () => {
+  assert.deepEqual(readCostSettings(true, {}, 0), {});
+  assert.deepEqual(readCostSettings(false, null, -5), { showCost: false });
+  assert.deepEqual(
+    readCostSettings(
+      undefined,
+      { good: { input: 1, output: 2 }, bad: { input: 1 }, worse: 'x' },
+      { anthropic: 120, openai: 'x', x: 0 },
+    ),
+    { prices: { good: { input: 1, output: 2 } }, discount: { anthropic: 100 } },
+  );
+  assert.deepEqual(readCostSettings(undefined, [], 15), { discount: 15 });
+  const shown = pricing();
+  assert.deepEqual([shown.show, shown.custom], [true, false]);
+  assert.equal(pricesNote(shown), `At API prices of ${PRICES_AS_OF}`);
+  assert.deepEqual([pricing({ discount: 5 }).custom, pricing({ showCost: false }).show], [true, false]);
+  assert.match(
+    pricesNote(pricing({ prices: { a: { input: 1, output: 1 } } })),
+    /^At your prices and discounts, and API prices of/,
+  );
+});
+
+test('a cost is given by kind of token, and tokens of an unpriced model are counted apart', () => {
+  const opus = priceTable()('claude-opus-5-5')!;
+  assert.deepEqual(costParts({ input: 1e6, output: 1e6, cacheRead: 1e6, cacheWrite: 1e6, cacheWrite1h: 1e6 }, opus), {
+    input: 4,
+    output: 20,
+    cacheRead: 0.2,
+    cacheWrite: 13,
+  });
+  const total = tokensCost(
+    { 'claude-opus-5-5': { input: 1e6, output: 0 }, mystery: { input: 5, output: 5, cacheRead: 5 } },
+    priceTable(),
+  );
+  assert.deepEqual(total, { cost: 4, unpriced: 15, input: 4, output: 0, cacheRead: 0, cacheWrite: 0 });
+  const models = {};
+  addTokens(models, 'm', { input: 1, output: 2 });
+  addTokens(models, 'm', { input: 1, output: 2, cacheRead: 3, cacheWrite: 4, cacheWrite1h: 5 });
+  assert.deepEqual(models, { m: { input: 2, output: 4, cacheRead: 3, cacheWrite: 4, cacheWrite1h: 5 } });
 });

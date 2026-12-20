@@ -1,5 +1,9 @@
 import type { AgentAskView, AgentRequest, AgentSessionsMessage } from '../../protocol/agent-messages';
 import type { OverviewAgentSession } from '../../protocol/overview';
+import { pricedSession } from '../../core/agents/agent-panel';
+import { pricesNote, pricing, type ModelTokens } from '../../core/model-prices';
+import type { Settings } from '../../core/settings';
+import { currentPricing } from '../costs';
 import type { Investigator } from './investigate';
 
 export interface AgentAskHost {
@@ -8,7 +12,9 @@ export interface AgentAskHost {
     sharedSince(): number | undefined;
     recentReads(): { agent: string; at: number }[];
   };
-  agentSessions?: { readonly enabled: boolean; sessionStats(): OverviewAgentSession[] };
+  agentSessions?: { readonly enabled: boolean; sessionStats(): (OverviewAgentSession & { models?: ModelTokens })[] };
+  /** The settings that say how sessions' costs are shown. */
+  config?: Settings;
   transfer: { copyEvents(ids: readonly number[]): Promise<void> };
 }
 
@@ -28,6 +34,9 @@ export function agentAskView(host: AgentAskHost): AgentAskView | undefined {
   return Object.keys(view).length ? view : undefined;
 }
 
+/** How sessions are priced: without settings, not at all. */
+const costs = (config: Settings | undefined) => (config ? currentPricing(config) : pricing({ showCost: false }));
+
 /**
  * The panel's requests to start a workflow, send or copy picked rows, act on a fix, or list the agent sessions,
  * which is answered with them.
@@ -37,12 +46,16 @@ export async function agentRequest(
   msg: Exclude<AgentRequest, { type: 'investigate' }>,
 ): Promise<AgentSessionsMessage | undefined> {
   const investigator = host.investigator;
-  if (msg.type === 'agentSessions')
+  if (msg.type === 'agentSessions') {
+    const enabled = host.agentSessions?.enabled ?? false;
+    const prices = costs(host.config);
     return {
       type: 'agentSessions',
-      enabled: host.agentSessions?.enabled ?? false,
-      sessions: host.agentSessions?.enabled ? host.agentSessions.sessionStats() : [],
+      enabled,
+      sessions: enabled ? host.agentSessions!.sessionStats().map((stat) => pricedSession(stat, prices)) : [],
+      ...(prices.show ? { costNote: pricesNote(prices) } : {}),
     };
+  }
   if (msg.type === 'copyEvents') await host.transfer.copyEvents(msg.ids);
   else if (!investigator) return undefined;
   else if (msg.type === 'askAgent')
