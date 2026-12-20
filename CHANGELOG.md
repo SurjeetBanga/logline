@@ -2,6 +2,12 @@
 
 All notable changes to Logline are documented in this file.
 
+## Unreleased
+
+### Changes
+
+- PowerShell terminals that Logline could not read can now be captured. When PowerShell's execution policy blocks scripts, VS Code's shell integration does not start, so its output never reached Logline, and the panel could only suggest **Run Command**. The new **PowerShell (Logline)** terminal profile, in the terminal's profile list and as **Logline: Open PowerShell (Logline)**, starts the same PowerShell with VS Code's shell integration loaded under an execution policy for that process only, so no setting or policy changes. The empty Logs panel and the notice about a terminal Logline cannot read offer it first, and once a terminal it opened can be read, Logline asks once whether to use it for new terminals. See [the usage guide](docs/usage.md#capture-and-live-tail).
+
 ## 1.28.0 — 2026-12-18
 
 ### Changes

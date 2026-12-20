@@ -630,7 +630,17 @@ test('an empty panel says when capture is on but a terminal cannot be read, and 
     get(button).listeners.get('click')!();
     assert.deepEqual(JSON.parse(JSON.stringify(messages.at(-1))), { type: 'emptyAction', action });
   }
-  snapshot(0, { unreadable: 2, shell: 'cmd' });
+  assert.equal(get('emptyPowershell').hidden, true, 'nothing to open in its place unless the editor can');
+  // Where a PowerShell Logline can read can be opened, it leads.
+  snapshot(0, { unreadable: 1, shell: 'powershell', fixable: true });
+  assert.equal(get('emptyPowershell').hidden, false);
+  assert.match(get('emptyUnreadableDetail').textContent, /Open PowerShell \(Logline\).*changes no setting/);
+  assert.equal(get('emptyRunCommand').classList.contains('empty-primary'), false);
+  get('emptyPowershell').listeners.get('click')!();
+  assert.deepEqual(JSON.parse(JSON.stringify(messages.at(-1))), { type: 'emptyAction', action: 'powershell' });
+  snapshot(0, { unreadable: 2, shell: 'cmd', fixable: true });
+  assert.equal(get('emptyPowershell').hidden, true, 'only for PowerShell');
+  assert.equal(get('emptyRunCommand').classList.contains('empty-primary'), true);
   assert.equal(get('emptyUnreadableTitle').textContent, "Capture is on, but Logline can't read 2 of your terminals.");
   // Once something is captured, the panel is no longer empty, whatever the terminals.
   snapshot(5, { unreadable: 1, shell: 'powershell' });
