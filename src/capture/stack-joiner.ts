@@ -19,6 +19,9 @@ const TRACEBACK = /^Traceback \(most recent call last\):/;
 const CHAINED =
   /^(?:During handling of the above exception, another exception occurred:|The above exception was the direct cause of the following exception:)/;
 const INDENTED = /^\s+\S/;
+// `info: Microsoft.Hosting.Lifetime[14]`: ASP.NET Core's console logger prints the message, and any
+// exception, on the indented lines after this header.
+const DOTNET_HEADER = /^(?:trce|dbug|info|warn|fail|crit): \S+\[\d+\]\s*$/;
 // The final line of a Python traceback: `ValueError: bad input`, `KeyboardInterrupt`.
 const PYTHON_RAISE = /^[A-Za-z_][\w.]*(?:Error|Exception|Exit|Interrupt|Warning|Iteration)\b/;
 // What Node prints after a crash's frames: the error's own properties
@@ -55,7 +58,15 @@ const isJson = (line: string) => {
  * line by line exactly as before.
  */
 type Mode =
-  'trace' | 'traceback' | 'node-source' | 'node-caret' | 'node-error' | 'node-message' | 'node-tail' | 'properties';
+  | 'trace'
+  | 'traceback'
+  | 'node-source'
+  | 'node-caret'
+  | 'node-error'
+  | 'node-message'
+  | 'node-tail'
+  | 'properties'
+  | 'dotnet';
 
 interface Held<M> {
   text: string;
@@ -125,7 +136,13 @@ export class StackJoiner<M = undefined> {
       lines: 1,
       trace: false,
       meta,
-      mode: TRACEBACK.test(plain) ? 'traceback' : crash ? 'node-source' : 'trace',
+      mode: TRACEBACK.test(plain)
+        ? 'traceback'
+        : crash
+          ? 'node-source'
+          : DOTNET_HEADER.test(plain)
+            ? 'dotnet'
+            : 'trace',
       tentative: crash ? [{ text: line, truncated, meta }] : undefined,
     };
     this.schedule();
@@ -206,6 +223,9 @@ function next<M>(held: Held<M>, line: string): Mode | undefined {
     case 'properties':
       if (CLOSES_PROPERTIES.test(line)) return 'trace';
       return INDENTED.test(line) ? 'properties' : undefined;
+    // The message and exception of an ASP.NET Core log, indented under its header.
+    case 'dotnet':
+      return INDENTED.test(line) ? 'dotnet' : undefined;
   }
   if (looksStructured(line)) return undefined;
   if (held.node && !line.trim()) return 'node-tail';

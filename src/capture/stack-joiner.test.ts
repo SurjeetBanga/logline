@@ -416,3 +416,26 @@ test('stack joiner: a truncated line, and the metadata of each line, reach the o
     fuzz(300),
   );
 });
+
+test('an ASP.NET Core log keeps its indented message and exception with its header', () => {
+  assert.deepEqual(
+    join([
+      'info: Microsoft.Hosting.Lifetime[14]',
+      '      Now listening on: http://localhost:5000',
+      'fail: Microsoft.AspNetCore.Server.Kestrel[13]',
+      '      Connection id "0HN1" request failed',
+      '      System.InvalidOperationException: boom',
+      '         at App.Handler.Run() in C:\\src\\Handler.cs:line 12',
+      'warn: App.Startup[0]',
+      'Done.',
+      '    indented, but after a line that is not a header',
+    ]),
+    [
+      'info: Microsoft.Hosting.Lifetime[14]\n      Now listening on: http://localhost:5000',
+      'fail: Microsoft.AspNetCore.Server.Kestrel[13]\n      Connection id "0HN1" request failed\n      System.InvalidOperationException: boom\n         at App.Handler.Run() in C:\\src\\Handler.cs:line 12',
+      'warn: App.Startup[0]',
+      'Done.',
+      '    indented, but after a line that is not a header',
+    ],
+  );
+});

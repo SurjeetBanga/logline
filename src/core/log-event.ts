@@ -1,6 +1,7 @@
 import type { LogEvent } from './types';
 import { isPlainCrash, plainHeadline } from './errors/exceptions';
 import { parseLogfmt } from './logfmt';
+import { matchTextFormat } from './text-formats';
 import { terminalLevel } from './terminal-level';
 import { displayText } from './display-text';
 
@@ -55,19 +56,25 @@ export function parseLogLine(line: string, stream: string, id: number, receivedA
   // line, or the error line of a Node crash block rather than its `path:line`.
   const multiline = value === undefined && trimmed.includes('\n');
   const headline = multiline ? plainHeadline(trimmed) : trimmed;
+  // Other plain text may be in a format common enough to know: an access log, or a logger's default output.
+  const text = object === undefined && value === undefined ? matchTextFormat(headline, receivedAt, trimmed) : undefined;
   const level =
     severity === undefined && typeof severityNumber === 'number' && severityNumber >= 1 && severityNumber <= 24
       ? LEVELS[Math.floor((severityNumber - 1) / 4)]
-      : normalizeLevel(
+      : (text?.level ??
+        normalizeLevel(
           severity as string | number | undefined,
           stream,
           stream === 'terminal' || stream === 'file' || (stream === 'import' && value === undefined)
             ? plainLevel(headline, multiline ? trimmed : undefined)
             : undefined,
-        );
-  const message = getMessage(object, value, headline);
-  const timestampInfo = getTimestamp(object, receivedAt);
-  const fields = object ? extractFields(object) : {};
+        ));
+  const message = text?.message || getMessage(object, value, headline);
+  const timestampInfo =
+    text?.timeMs !== undefined
+      ? { text: formatTime(new Date(text.timeMs)), ms: text.timeMs }
+      : getTimestamp(object, receivedAt);
+  const fields = object ? extractFields(object) : text ? text.fields : {};
   return {
     id,
     timestamp: timestampInfo.text,
@@ -336,10 +343,16 @@ function extractFields(object: JsonObject): Record<string, string | number | boo
 
 // Skips JSON.parse (and its exception overhead) for the common case of a plain
 // text line, without changing behavior for any line JSON.parse would accept.
+// A JSON text is an object, array, or string closed at its end, or one number: a line such as
+// `127.0.0.1 - - [...]`, `[12:00:00 INF] ...`, or `3 files changed` is never tried.
 function looksLikeJson(text: string): boolean {
   if (!text) return false;
   const code = text.charCodeAt(0);
-  if (code === 123 /* { */ || code === 91 /* [ */ || code === 34 /* " */ || code === 45 /* - */) return true;
-  if (code >= 48 && code <= 57 /* 0-9 */) return true;
+  const last = text.charCodeAt(text.length - 1);
+  if (code === 123 /* { */) return last === 125; /* } */
+  if (code === 91 /* [ */) return last === 93; /* ] */
+  if (code === 34 /* " */) return last === 34 && text.length > 1;
+  if (code === 45 /* - */ || (code >= 48 && code <= 57) /* 0-9 */) return JSON_NUMBER.test(text);
   return text === 'true' || text === 'false' || text === 'null';
 }
+const JSON_NUMBER = /^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?$/;

@@ -237,6 +237,23 @@ Format handling covers [ECS](https://www.elastic.co/docs/reference/ecs/logging/n
 
 Plain-text lines in [logfmt](https://brandur.org/logfmt), such as `time=2026-10-03T10:00:00Z level=warn msg="slow query" durationMs=212`, become structured events: `level`, `msg`, and `time` work as they do in JSON, and the remaining keys become searchable, sortable fields. Pure numbers are stored as numbers, so `durationMs:>200` works. A line counts as logfmt only when every token is a `key=value` pair and there are at least two pairs, so ordinary text containing `=` stays plain text.
 
+Other plain-text lines in a format common enough to know get a time, a level, and fields too, while their raw text stays as it was. The time in the line becomes the event's time; a time of day without a date is read on the day the line arrived, or the day before when that would be later than the line arrived, and a time without a zone in the computer's zone. The message loses the time and level the row already shows, and lines with neither stay as they are.
+
+| Format | Example | Fields |
+| --- | --- | --- |
+| Apache and Nginx access logs, common and combined; Python's `http.server` | `203.0.113.9 - - [20/Dec/2026:10:01:02 +0000] "GET /orders HTTP/1.1" 503 2326 "-" "curl/8.4"` | `clientIp`, `user`, `method`, `path`, `protocol`, `status`, `bytes`, `referrer`, `userAgent` |
+| Django's development server | `[20/Dec/2026 10:01:02] "GET /api HTTP/1.1" 200 1234` | `method`, `path`, `protocol`, `status`, `bytes` |
+| Express (morgan `dev` and `tiny`) and Next.js | `GET /api/users 200 12.3 ms - 1234`, `GET /dashboard 500 in 1245ms` | `method`, `path`, `status`, `durationMs`, `bytes` |
+| uvicorn and Python's default | `INFO:     127.0.0.1:52341 - "GET /items HTTP/1.1" 200 OK`, `WARNING:root:cache is cold` | `logger`, and an access line's `clientIp`, `method`, `path`, `status` |
+| A time, then a level: Python logging, Logback, Log4j, Serilog, Laravel, and most loggers' defaults | `2026-12-20 10:01:02,114 - app.orders - INFO - shipped`, `10:01:02.114 [main] WARN com.example.App - slow`, `[10:01:02 INF] listening` | `logger`, `thread`, `environment` |
+| Spring Boot | `2026-12-20T10:01:02.114Z  INFO 12345 --- [orders] [main] c.e.Application : Started` | `pid`, `service`, `thread`, `logger` |
+| Ruby's Logger and Rails | `I, [2026-12-20T10:01:02.114 #1234]  INFO -- : [<request id>] Started GET "/orders" for 127.0.0.1`, `Completed 500 Internal Server Error in 87ms` | `pid`, `logger`, `requestId`, `method`, `path`, `clientIp`, `status`, `durationMs` |
+| ASP.NET Core's console | `info: Microsoft.Hosting.Lifetime[14]` with the message on the indented line under it | `category`, `eventId` |
+| Go's standard logger | `2026/12/20 10:01:02 listening on :8080` | none: the time only |
+| syslog | `Dec 20 10:01:02 web-1 nginx[812]: worker exited` | `host`, `service`, `pid` |
+
+A request's level follows its status unless the line names one: 500 or more is an error and 400 or more a warning. A level is read only in upper case, such as `INFO`, or in brackets or before a colon, such as `[info]` or `info:`, so a line such as `2026-12-20 10:01:02 error connecting` keeps `error connecting` as its message. Lines Logline does not recognize stay as they were.
+
 Log4j2 JsonLayout output is supported directly: the `timeMillis` field is read as the event timestamp, and MDC values nested under `contextMap` are flattened so they're searchable like any other field.
 
 The timezone setting supports Local and UTC.
