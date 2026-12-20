@@ -2,6 +2,12 @@
 
 All notable changes to Logline are documented in this file.
 
+## Unreleased
+
+### Changes
+
+- An agent you set up for Logline is now one click from your errors. Few agents that could read the logs were ever asked to. The notification about errors caught while the Logs panel is hidden offers **Ask Agent** when an agent is set up, which hands the errors to it to find their cause, sharing the logs first when nothing is shared. And the one-step setup for Copilot ends with **Ask Copilot**, which opens Copilot's chat in agent mode with the first prompt filled in, beside **Copy Prompt**.
+
 ## 1.28.0 — 2026-12-18
 
 ### Changes
