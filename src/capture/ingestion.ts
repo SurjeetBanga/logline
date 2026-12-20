@@ -1,6 +1,6 @@
 import type { ContainerTag } from '../core/container-prefix';
 import { CrashLinker } from '../core/errors/crash-attach';
-import { parseLogLine } from '../core/log-event';
+import { formatLabel, parseLogLine } from '../core/log-event';
 import type { LogStore } from '../core/log-store';
 import type { TextParser } from '../core/text-parsers';
 import type { LogEvent } from '../core/types';
@@ -50,6 +50,12 @@ export class Ingestion {
     source?: { serverId: string; server: string },
   ): LogEvent {
     return parseLogLine(raw, stream, ++this.sequence, receivedAt, source && this.parsersFor(source));
+  }
+
+  /** The plain-text format an event's fields were read from, by the rules for its source. */
+  formatOf(event: LogEvent): string | undefined {
+    if (event.isJson || event.raw === undefined) return undefined;
+    return formatLabel(event.raw, this.parsersFor({ serverId: event.serverId ?? '', server: event.server ?? '' }));
   }
 
   private parsersFor({ serverId, server }: { serverId: string; server: string }): readonly TextParser[] {

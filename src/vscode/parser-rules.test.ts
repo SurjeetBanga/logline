@@ -1,0 +1,87 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { Ingestion } from '../capture/ingestion';
+import { LogSiteIndex, extractLogSites } from '../core/code/log-sites';
+import { LogStore } from '../core/log-store';
+import { compileParsers } from '../core/text-parsers';
+import { fakeVscode } from '../test/vscode-fake';
+import { withVscode } from '../test/vscode-mock';
+
+const fake = fakeVscode();
+const { ParserRules } = withVscode(fake.vscode, () => require('./parser-rules') as typeof import('./parser-rules'));
+
+function rules() {
+  const store = new LogStore();
+  const ingestion = new Ingestion(store, () => {});
+  const logSites = new LogSiteIndex();
+  const capture = (line: string, server = 'api') =>
+    ingestion.accept(line, 'terminal', { serverId: server, server, sessionId: 'run' });
+  return { store, ingestion, logSites, capture, rules: new ParserRules({ store, ingestion, logSites }) };
+}
+
+test('a preview reads the newest plain-text lines of the source the form was opened from', () => {
+  const { capture, rules: parserRules } = rules();
+  capture('took 12ms');
+  capture('{"msg":"json is never read"}');
+  capture('took 40ms\n    at frame (a.js:1:1)');
+  capture('took 99ms', 'web');
+  const preview = parserRules.preview({ name: 't', pattern: '^took (?<durationMs>\\d+)ms$' }, 'took 5ms', 'api');
+  assert.equal(preview.total, 2);
+  assert.equal(preview.matched, 2, 'a joined trace is read by its first line');
+  assert.deepEqual(preview.groups, [{ name: 'durationMs', start: 5, end: 6 }]);
+  assert.equal(parserRules.preview({ name: 't', pattern: '^took (?<d>\\d+)ms$' }, 'took 5ms').total, 3);
+});
+
+test('a saved rule goes to the workspace settings, replacing one of the same name', async () => {
+  fake.settings.clear();
+  fake.workspace.folders = ['/work'];
+  const { rules: parserRules } = rules();
+  fake.settings.set(
+    'logline.parsers',
+    [
+      { name: 'old', pattern: '(?<a>.)' },
+      { name: 'mine', pattern: '(?<b>.)' },
+    ],
+    'workspace',
+  );
+  const saved = await parserRules.save({ name: 'mine', pattern: '(?<c>.)', source: 'api' });
+  assert.deepEqual(saved, {
+    ok: true,
+    text: 'Updated "mine" in your workspace settings. It reads lines captured from now on.',
+  });
+  assert.deepEqual(fake.settings.get('logline.parsers'), [
+    { name: 'old', pattern: '(?<a>.)' },
+    { name: 'mine', pattern: '(?<c>.)', source: 'api' },
+  ]);
+  assert.equal(fake.settings.updates.at(-1)?.scope, 'workspace');
+  // Without a workspace, the user's settings.
+  fake.workspace.folders = undefined;
+  assert.match(
+    (await parserRules.save({ name: 'new', pattern: '(?<d>.)' })).text,
+    /^Saved "new" in your user settings/,
+  );
+  assert.equal(fake.settings.updates.at(-1)?.scope, 'global');
+  fake.settings.writeError = new Error('read-only');
+  assert.deepEqual(await parserRules.save({ name: 'x', pattern: '(?<e>.)' }), {
+    ok: false,
+    text: 'Could not save the rule: read-only',
+  });
+  fake.settings.clear();
+});
+
+test('a statement’s newest line opens the form, and the inspector names the rule that read a line', () => {
+  const { capture, logSites, ingestion, rules: parserRules } = rules();
+  const [site] = extractLogSites('src/orders.ts', 'logger.info(`order ${id} shipped in ${ms} ms`);');
+  logSites.setFile('src/orders.ts', [site]);
+  capture('order 1 shipped in 20 ms');
+  const newest = capture('order 2 shipped in 31 ms');
+  assert.deepEqual(parserRules.forSite(site.id), {
+    sample: 'order 2 shipped in 31 ms',
+    serverId: 'api',
+    source: 'api',
+  });
+  assert.equal(parserRules.forSite('missing'), undefined);
+  assert.equal(parserRules.formatOf(newest!), undefined);
+  ingestion.setParsers(compileParsers([{ name: 'orders', pattern: '^order (?<order>\\d+) ' }]).parsers);
+  assert.equal(parserRules.formatOf(newest!), 'Parsing rule "orders"');
+});

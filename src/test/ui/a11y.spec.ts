@@ -174,6 +174,33 @@ test('the About dialog', async ({ openPanel }) => {
   await audit(panel.page, 'the About dialog');
 });
 
+test('Parse lines like this…, with its sample marked and a preview', async ({ openPanel }) => {
+  const panel = await openPanel();
+  const sample = '2026-12-20 10:01:02 WARN slow query';
+  await panel.post({ type: 'parserForm', sample, serverId: 'api', source: 'api' });
+  const dialog = panel.page.getByRole('dialog', { name: 'Parse lines like this' });
+  await expect(dialog).toBeVisible();
+  const pattern = await panel.page.locator('#parserPattern').inputValue();
+  await panel.post({
+    type: 'parserPreview',
+    pattern,
+    names: ['time', 'level', 'message'],
+    groups: [
+      { name: 'time', start: 0, end: 19 },
+      { name: 'level', start: 20, end: 24 },
+      { name: 'message', start: 25, end: 35 },
+    ],
+    matched: 1,
+    total: 2,
+    rows: [
+      { text: sample, matched: true, values: { time: 1797760862000, level: 'warn', message: 'slow query' } },
+      { text: 'Compiled in 2 s', matched: false, values: {} },
+    ],
+  });
+  await expect(panel.page.locator('#parserCount')).toHaveText('Matches 1 of 2 recent lines');
+  await audit(panel.page, 'Parse lines like this');
+});
+
 test('the status panel and the Issues view', async ({ openPanel }) => {
   const findings = [
     { siteId: 's1', code: 'secret', severity: 'error', message: 'Logged a bearer token', file: 'src/a.ts', line: 3 },

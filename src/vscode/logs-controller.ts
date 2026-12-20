@@ -69,6 +69,7 @@ import type { UpdateCheck } from './onboarding/update-check';
 import type { PanelMarkers } from './markers';
 import { sendFeedback } from './onboarding/feedback';
 import { applyParsers } from './text-parsers';
+import { ParserRules } from './parser-rules';
 
 export { SHARE_ON_START_KEY } from './agent/agent-sharing';
 export { agentCallQuery } from './agent/agent-session-actions';
@@ -158,6 +159,7 @@ export class LogsController {
   readonly sensitiveScanner = new SensitiveScanner();
   /** From captured events to the log statements that wrote them. */
   private readonly siteLinks = new LogSiteLinks(this);
+  private readonly parserRules = new ParserRules(this);
   /** Editor integration for log statements; attached at activation. */
   lens?: LogLens;
   /** Debugger breakpoints driven by logs; attached at activation. */
@@ -485,6 +487,7 @@ export class LogsController {
         agentCall: (id, action) => this.agentCall(id, action),
         toggleTerminalCapture: async (enabled) => void (await this.toggleTerminalCapture(enabled)),
         detailLinks: (event) => this.detailLinks(event),
+        parserRules: this.parserRules,
         openLogSite: (id) => this.openLogSite(id),
         traceView: (traceId, by) => this.traceView(traceId, by),
         requestList: (operation) => this.telemetry.requestList(operation),

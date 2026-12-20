@@ -287,6 +287,10 @@ With that rule, `2026-12-20 10:01:02,114 WARN  [worker-3] OrderService - Order 8
 
 The first rule that matches a line reads it, ahead of logfmt and the formats Logline knows; a JSON line is never read by a rule. Rules apply to lines captured after they change, not to lines already in the panel. A pattern runs on [RE2](https://github.com/google/re2/wiki/Syntax), which never backtracks, so no pattern can slow capture down by much; that means lookarounds and backreferences are not supported. A rule that cannot be used, such as one without named groups, is reported in a notification with **Open Settings**, and the others still apply.
 
+You can also write a rule without editing settings. Open a plain-text event and choose **Parse lines like this…** in the inspector, or **Parse its lines…** on a log doctor `unstructured` finding in the **Issues** view, which opens it with that statement's newest line. The form suggests a pattern from the line, with its leading time, level, and bracketed parts as groups and the rest as the message. As you edit it, the sample line marks each group in its own color, and a preview reads the source's recent plain-text lines with the rule: **Matches 182 of 200 recent lines** and a table of what each group read, with lines it does not match dimmed. **Applies to** chooses the source the event came from or all sources. **Time format** and **Level words**, such as `error: E, ERR; warn: W`, are optional. **Save to workspace settings** adds the rule to `logline.parsers` (to your user settings when no folder is open), replacing a rule of the same name.
+
+An event read by a known format or a rule says which in the inspector, such as *Parsed as Access log* or *Parsed as Parsing rule "orders"*.
+
 
 ## Analysis
 

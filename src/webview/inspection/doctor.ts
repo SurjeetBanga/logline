@@ -25,7 +25,7 @@ export function siteLabel(file: string, line: number): string {
 }
 
 /** What a finding's buttons do; `example` is handled in the panel, the rest by the host. */
-type PanelAction = DoctorAction | 'example' | 'trace';
+type PanelAction = DoctorAction | 'example' | 'trace' | 'parse';
 
 /** A button that acts on a finding. */
 export function doctorButton(action: PanelAction, label: string, title: string, siteId?: string): HTMLButtonElement {
@@ -58,6 +58,7 @@ export function feedbackButtons(code: string): HTMLElement {
 export const DOCTOR_ACTION_TITLES = {
   fix: 'Open the statement and show its quick fixes: lower the level, pass the exception, ignore the finding, or fix it with Copilot',
   showEvents: 'Filter the Logs panel to the events this statement logged',
+  parse: 'Write a parsing rule that reads this statement’s lines into fields, until it logs them as fields',
   open: 'Open the log statement in the editor',
 };
 
@@ -174,6 +175,10 @@ export function createDoctor(
     actions.append(
       doctorButton('fix', 'Fix…', DOCTOR_ACTION_TITLES.fix, finding.siteId),
       doctorButton('showEvents', 'Show events', DOCTOR_ACTION_TITLES.showEvents, finding.siteId),
+      // Values formatted into text can still be read as fields, with a parsing rule for its lines.
+      ...(finding.code === 'unstructured'
+        ? [doctorButton('parse', 'Parse its lines…', DOCTOR_ACTION_TITLES.parse, finding.siteId)]
+        : []),
       voted.has(finding.code) ? thanks() : feedbackButtons(finding.code),
     );
     row.append(location, message, actions);
@@ -232,6 +237,10 @@ export function createDoctor(
     }
     if (action === 'trace') {
       showTrace(target.dataset.traceId!);
+      return true;
+    }
+    if (action === 'parse') {
+      if (target.dataset.siteId) api.postMessage({ type: 'parserForSite', siteId: target.dataset.siteId });
       return true;
     }
     api.postMessage({

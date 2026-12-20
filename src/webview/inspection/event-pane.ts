@@ -32,6 +32,7 @@ export function createEventPane(
     sourceLabel,
     chart,
     pins,
+    parse,
   }: {
     table: ReturnType<typeof createTable>;
     inspector: ReturnType<typeof createInspector>;
@@ -48,6 +49,8 @@ export function createEventPane(
     chart: (query: string) => void;
     /** Pins an event or unpins it, and whether it is pinned. */
     pins: { toggle(event: LogEvent | undefined, id: number): boolean; pinned(id: number): boolean };
+    /** Opens Parse lines like this… for a sample line from a source. */
+    parse: (request: { sample: string; serverId?: string; source?: string }) => void;
   },
 ) {
   const picks = createPicks(elements.logs, elements.logsView, state, api, scope, table, () => inspector.close('event'));
@@ -134,6 +137,16 @@ export function createEventPane(
       expand.closest('.detail-repeat')?.remove();
       return;
     }
+    if (target.closest('.parse-button')) {
+      const event = table.selectedEvent();
+      const sample = state.selectedDetailText?.split(/\r?\n/, 1)[0].trim();
+      if (sample)
+        parse({
+          sample,
+          ...(event?.serverId ? { serverId: event.serverId, source: sourceLabel(event.serverId) } : {}),
+        });
+      return;
+    }
     const pin = target.closest<HTMLElement>('.pin-button');
     if (pin) {
       if (!pin.dataset.unavailable) pins.toggle(table.selectedEvent(), state.selected!);
@@ -195,6 +208,16 @@ export function createEventPane(
     );
     pin.ariaPressed = String(pinned);
     const leading = [context, pin, ...agentCallActions(id, event)];
+    // A plain-text event can teach Logline its format.
+    if (event && !event.isJson && state.selectedDetailText)
+      leading.push(
+        eventAction(
+          'parse-button',
+          'code',
+          'Parse lines like this…',
+          'Write a parsing rule that reads lines like this one into fields',
+        ),
+      );
     const body: Node[] = [];
     const repeat = table.repeatOf(id);
     if (repeat) {
@@ -223,6 +246,9 @@ export function createEventPane(
         renderEventFields(selectedFields()),
       ),
     );
+    // Which format its fields were read from, above everything else.
+    if (state.selectedLinks.format)
+      body.unshift(create('p', 'detail-format', `Parsed as ${state.selectedLinks.format}`));
     if (!state.cellHintDismissed) {
       const hint = create('p', 'detail-hint');
       const dismiss = create('button', 'dismiss-hint', 'Got it');

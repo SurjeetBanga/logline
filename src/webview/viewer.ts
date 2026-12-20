@@ -40,6 +40,7 @@ import { createTimestampFormatter } from './time';
 import type { WebviewApi } from './types';
 import { createViews, isTabName, tabOf, type TabName, type ViewName } from './views';
 import { createViewUsage } from './view-usage';
+import { createParserForm } from './parser-form';
 
 /**
  * The Logs panel: creates its parts, connects them to each other, and hands each message from the
@@ -350,6 +351,9 @@ export function createViewer(api: WebviewApi) {
   const routes: { [K in HostMessage['type']]?: Route<K> } = {
     connectionForm: (data) => connectionTab.receive(data),
     feedbackResult: (data) => feedback.receive(data),
+    parserForm: (data) => parserForm.open(data),
+    parserPreview: (data) => parserForm.receivePreview(data),
+    parserSaved: (data) => parserForm.receiveSaved(data),
     feedbackPreview: (data) => feedback.preview(data),
     guideStatus: (data) => updateGuideStatus(data),
     update: () => request(),
@@ -597,6 +601,7 @@ export function createViewer(api: WebviewApi) {
     sourceLabel,
     chart: (query) => viewUsage.via('inspector', () => chartOverTime(query)),
     pins,
+    parse: (request) => parserForm.open(request),
   });
   scope.click(elements.searchChart, () => viewUsage.via('search', () => chartOverTime(search.query())));
 
@@ -620,6 +625,26 @@ export function createViewer(api: WebviewApi) {
   updateCopyResultsControl();
 
   const [actionsMenu, addMenu, feedback, about, updateGuideStatus] = createMenus(elements, api, scope, createPopover);
+  const parserForm = createParserForm(
+    {
+      dialog: elements.parserDialog,
+      form: elements.parserForm,
+      cancel: elements.parserCancel,
+      name: elements.parserName,
+      source: elements.parserSource,
+      sample: elements.parserSample,
+      pattern: elements.parserPattern,
+      problem: elements.parserProblem,
+      timeFormat: elements.parserTimeFormat,
+      levels: elements.parserLevels,
+      count: elements.parserCount,
+      preview: elements.parserPreview,
+      status: elements.parserStatus,
+      save: elements.parserSave,
+    },
+    api,
+    scope,
+  );
   createFilterActions(elements, state, api, scope, popovers, search, hasActiveFilter);
   const [statusPanel, receiveOtlp, renderStatus, renderMemory, statusIssues, updateUpdateButton, receiver] =
     createStatusBar(elements, api, scope, numberFormat, sharePanel, createPopover, openIssues);

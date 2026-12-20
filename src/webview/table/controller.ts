@@ -761,6 +761,7 @@ export function createTable(
       crash: data.crash,
       attachedTo: data.attachedTo,
       error: data.error,
+      format: data.format,
     };
     return true;
   }

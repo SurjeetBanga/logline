@@ -156,6 +156,18 @@ const RAILS_COMPLETED = /^Completed (\d{3}) .*? in (\d+(?:\.\d+)?)ms\b/;
 // `[0b5a7c2e-...] message`: the request id Rails tags each line with.
 const REQUEST_TAG = /^\[([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\] (.*)$/;
 
+/** What each format is called in the inspector. */
+export const FORMAT_LABELS: Record<string, string> = {
+  access: 'Access log',
+  timestamped: 'Time and level',
+  clock: 'Time and level',
+  ruby: 'Ruby Logger',
+  level: 'Level prefix',
+  syslog: 'syslog',
+  request: 'Request line',
+  dotnet: 'ASP.NET Core console',
+};
+
 /** Recognize a plain-text line, or undefined. `full` is the whole event when lines were joined. */
 export function matchTextFormat(line: string, receivedAt: Date, full = line): TextMatch | undefined {
   const first = line.charCodeAt(0);
