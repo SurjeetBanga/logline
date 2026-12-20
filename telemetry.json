@@ -387,7 +387,7 @@
       "from": {
         "classification": "SystemMetaData",
         "purpose": "FeatureInsight",
-        "comment": "One of: analyze, inspector, editor, palette, again, overview, row, selection, workflow, or notification."
+        "comment": "One of: analyze, inspector, editor, palette, again, overview, row, selection, or workflow."
       },
       "ci": {
         "classification": "SystemMetaData",
@@ -1117,7 +1117,7 @@
       "kind": {
         "classification": "SystemMetaData",
         "purpose": "FeatureInsight",
-        "comment": "One of: errors, capture_offer, capture_notice, browser_offer, no_integration, watch, default_profile."
+        "comment": "One of: capture_offer, capture_notice, browser_offer, no_integration, watch, default_profile."
       },
       "step": {
         "classification": "SystemMetaData",
