@@ -221,6 +221,25 @@ timed('ingest-text', 'Parse 10,000 plain-text lines, half in formats Logline kno
     for (let i = 0; i < lines.length; i++) parseLogLine(lines[i], 'terminal', i + 1, receivedAt);
   };
 });
+timed('ingest-rules', 'Parse 10,000 plain-text lines with a parsing rule, nine in ten matching', async () => {
+  const { parseLogLine } = await load('core/log-event.js');
+  const { compileParsers } = await load('core/text-parsers.js');
+  const { parsers } = compileParsers([
+    {
+      name: 'orders',
+      pattern:
+        '^(?<time>\\S+ \\S+) (?<level>\\w+)\\s+\\[(?<thread>[^\\]]+)\\] (?<logger>\\S+) - (?<message>.*?)(?: in (?<durationMs>\\d+) ms)?$',
+    },
+  ]);
+  const lines = Array.from({ length: 10000 }, (_, i) =>
+    i % 10
+      ? `2026-09-14 12:00:00,${String(i % 1000).padStart(3, '0')} INFO  [worker-${i % 8}] OrderService - Order ${i} shipped in ${i % 300} ms`
+      : `Compiled module ${i} in ${i % 90} ms`,
+  );
+  return () => {
+    for (let i = 0; i < lines.length; i++) parseLogLine(lines[i], 'terminal', i + 1, receivedAt, parsers);
+  };
+});
 timed('frame', 'Frame 10,000 lines with stack traces and Compose prefixes', async () => {
   const { LinePipeline } = await load('capture/line-pipeline.js');
   const lines = Array.from({ length: 10000 }, (_, i) =>

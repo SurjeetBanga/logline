@@ -256,13 +256,37 @@ A request's level follows its status unless the line names one: 500 or more is a
 
 Log4j2 JsonLayout output is supported directly: the `timeMillis` field is read as the event timestamp, and MDC values nested under `contextMap` are flattened so they're searchable like any other field.
 
-The timezone setting supports Local and UTC.
+`logline.timezone` shows times in the computer's own zone (`local`), in `utc`, or in any IANA time zone, such as `America/New_York` or `Asia/Kolkata`; a name Logline does not know uses `local`. A connection search names its time window in the same zone.
 
 Click a column's name to sort by that field and click it again to reverse the direction; the arrow shows the active direction. Drag its grip to rearrange columns, or drag the divider at its right edge to resize. Payload fields also have an `×` remove control, and **View → Columns** restores them. Column widths and order are saved per webview. Rows keep a single-line preview, and are as tall as the editor's list rows; click an event to read its full contents in the inspector. An error or fatal row has a red mark at its left edge, and a warning a yellow one. In a narrow panel, such as a side bar, the **Source** column gives way first, then field columns and **Since previous**, then the **Level** column, so the message keeps the room, and the time is then shown to the second.
 
 Consecutive rows with the same message, level, and source fold into one row, the newest, with a count such as `×37` before its message, so a burst of the same line takes one row. Its time is the newest one's. Opening it shows **Repeated 37 times** with the first and last times in the inspector, and **Show all 37** shows each of its rows again. Rows fold only in time order, not while the table is sorted by a column. Turn it off with **View → Rows → Collapse repeated lines**; the choice is saved with the panel.
 
 **View → Rows → Show time since previous row** adds a **Since previous** column after **Time**: how long after the row before, in time order, each row was logged, such as `+2 ms`, `+1.204 s`, or `+3 m 12 s`. A gap of a second or more is shown in bold, so pauses stand out. A folded row shows the time since the row before its first repeat, and the oldest row of a page has none.
+
+### Parsing rules
+
+For plain-text logs in a format of your own, `logline.parsers` takes rules that read them. Each has a `name` and a `pattern`, a regular expression with named groups. A group named `time` (or `timestamp`) is the event's time, `level` (or `severity`) its level, and `message` (or `msg`) its message; every other group becomes a field, a number when it is one. A line keeps its raw text either way.
+
+```json
+"logline.parsers": [
+  {
+    "name": "orders",
+    "source": "orders-api",
+    "pattern": "^(?<time>\\S+ \\S+) (?<level>\\w+)\\s+\\[(?<thread>[^\\]]+)\\] (?<logger>\\S+) - (?<message>.*?)(?: in (?<durationMs>\\d+) ms)?$",
+    "levels": { "error": ["E", "ERR"], "warn": "W" }
+  }
+]
+```
+
+With that rule, `2026-12-20 10:01:02,114 WARN  [worker-3] OrderService - Order 8812 shipped in 214 ms` from the `orders-api` source becomes a warning at 10:01:02.114 with the message `Order 8812 shipped` and the fields `thread`, `logger`, and `durationMs`, so `durationMs:>200` finds it.
+
+- `source` names the sources a rule reads, as the **Sources** rail shows them or by id, with `*` for any text, such as `"api*"`, or a list of them. Case is ignored. A rule without one reads every source.
+- `timeFormat` says how the time is written, with the tokens `YYYY`, `YY`, `MMM` (such as `Dec`), `MM`, `M`, `DD`, `D`, `HH`, `H`, `hh`, `h`, `mm`, `ss`, `SSS` (any fraction of a second), `A` (AM or PM), and `Z` (`Z`, `+01:00`, or `+0100`), such as `DD/MM/YYYY HH:mm:ss.SSS`; or `epoch` for seconds and `epochMillis` for milliseconds since 1970. Without it, ISO 8601 and the forms loggers commonly print are recognized. A time without a zone is in the computer's zone, a time without a date is on the day the line arrived, and a time that cannot be read leaves the arrival time.
+- `levels` gives the words of the `level` group for each of `trace`, `debug`, `info`, `warn`, `error`, and `fatal`. Common names such as `WARNING`, `ERR`, or `INF` need no entry.
+
+The first rule that matches a line reads it, ahead of logfmt and the formats Logline knows; a JSON line is never read by a rule. Rules apply to lines captured after they change, not to lines already in the panel. A pattern runs on [RE2](https://github.com/google/re2/wiki/Syntax), which never backtracks, so no pattern can slow capture down by much; that means lookarounds and backreferences are not supported. A rule that cannot be used, such as one without named groups, is reported in a notification with **Open Settings**, and the others still apply.
+
 
 ## Analysis
 
@@ -658,6 +682,7 @@ Settings are grouped the same way in the Settings editor (**More actions → Set
 | `logline.source` | `both` | Capture `stdout`, `stderr`, or `both`. |
 | `logline.joinStackTraces` | `true` | Join plain-text stack trace lines into one event for new captures, followed files, and plain-text imports. |
 | `logline.containerPrefixes` | `auto` | Split Docker Compose and `kubectl logs --prefix` prefixes so each service is its own source; `off` keeps them in the message. |
+| `logline.parsers` | `[]` | Parsing rules for your own plain-text logs: a regular expression whose named groups become the time, level, message, and fields, for the sources you name. See [Parsing rules](#parsing-rules). |
 | `logline.maxLineLength` | `65536` | Maximum characters retained from one live log line or imported record (1,024 to 1,048,576). |
 | `logline.servers` | `[]` | Saved server commands listed as sources in the Logs panel. Each entry supports `cwd` (which expands `${workspaceFolder}`), `env`, `autoStart`, and `jsonOnly`. |
 | `logline.browser.requests` | `api` | Which requests of the browser Logline opens become logs: `api` (page loads, fetch and XHR calls, WebSockets, and failures), `all`, or `off`. |
@@ -670,7 +695,7 @@ Settings are grouped the same way in the Settings editor (**More actions → Set
 | --- | --- | --- |
 | `logline.preferredLocation` | `panel` | Where **Show Logs** opens the Logs: `panel`, `secondarySideBar` (VS Code 1.104 or later), or `editor`. See [Where the Logs open](#where-the-logs-open). |
 | `logline.newestFirst` | `true` | Show the newest logs at the top of the Logs panel. Turn off for terminal order, with the newest at the bottom. |
-| `logline.timezone` | `local` | `local` or `utc` for displayed timestamps. |
+| `logline.timezone` | `local` | The zone of displayed timestamps: `local`, `utc`, or an IANA time zone such as `Europe/Berlin`. |
 | `logline.columns` | `[]` | Preferred table columns. Empty auto-detects common fields. |
 | `logline.indentation` | `2` | Spaces used when formatting JSON in the inspector (1 to 8). |
 | `logline.refreshIntervalMs` | `500` | Minimum time between Logs panel updates. The panel refreshes as soon as new data arrives rather than on a fixed poll, so this only caps how often that happens during a heavy burst of log lines (100 to 5,000). |
