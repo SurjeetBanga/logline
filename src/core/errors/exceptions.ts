@@ -1,5 +1,6 @@
 import type { LogEvent } from '../types';
 import { displayText } from '../display-text';
+import { mappable, parseScriptLocation, sourceMaps } from './source-maps';
 
 export interface SourceLocation {
   file: string;
@@ -8,7 +9,10 @@ export interface SourceLocation {
 }
 export interface ExceptionLine {
   text: string;
+  /** Where the frame's code is written: the printed location, or through a source map the source it was built from. */
   source?: SourceLocation;
+  /** The compiled location the frame printed, when a source map gave `source`. */
+  compiled?: SourceLocation;
 }
 export interface ExceptionBlock {
   title: string;
@@ -88,8 +92,22 @@ export function parseSourceLocation(text: string): SourceLocation | undefined {
 const EXCEPTION_KEY =
   /"(?:err|error|exception|thrown|cause|rootCause|stack|stack_trace|stackTrace|stacktrace|extendedStackTrace|exception\.[A-Za-z]+)"\s*:/;
 
+/**
+ * One line of a stack: its printed location, mapped to source when a loaded
+ * source map covers it. Script URLs are read only from browser capture, whose
+ * browser loaded them; elsewhere a URL is no frame Logline can open.
+ */
+function stackLine(text: string, scripts: boolean): ExceptionLine {
+  const printed = parseSourceLocation(text);
+  if (!sourceMaps.active) return { text, source: printed };
+  const located = printed ?? (scripts ? parseScriptLocation(text) : undefined);
+  const mapped = located && mappable(located.file) ? sourceMaps.map(located) : undefined;
+  return mapped ? { text, source: mapped, compiled: located } : { text, source: printed };
+}
+
 export function extractExceptions(event: LogEvent): ExceptionBlock[] {
   if (!event.raw) return [];
+  const scripts = event.stream === 'browser';
   const blocks: ExceptionBlock[] = [];
   let remaining = 64 * 1024;
   const add = (title: string, text: string) => {
@@ -99,7 +117,7 @@ export function extractExceptions(event: LogEvent): ExceptionBlock[] {
     const lines = clipped
       .split(/\r?\n/)
       .slice(0, 300)
-      .map((text) => ({ text, source: parseSourceLocation(text) }));
+      .map((text) => stackLine(text, scripts));
     if (clipped.length < text.length || clipped.split(/\r?\n/).length > 300)
       lines.push({ text: '[Exception preview truncated]', source: undefined });
     blocks.push({ title: title.slice(0, 512), lines });

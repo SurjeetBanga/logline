@@ -176,6 +176,11 @@ function exceptionSection(id: number, exception: ExceptionBlock, blockIndex: num
       element.dataset.block = String(blockIndex);
       element.dataset.line = String(lineIndex);
       element.title = `Open ${line.source.file}:${line.source.line}`;
+      // A compiled frame a source map placed: say where it opens, as the printed text names the compiled file.
+      if (line.compiled) {
+        const name = line.source.file.split(/[\\/]/).pop();
+        element.append(create('span', 'source-mapped', ` → ${name}:${line.source.line}`));
+      }
     }
     stack.append(element);
   });

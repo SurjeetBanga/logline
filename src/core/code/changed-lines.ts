@@ -1,4 +1,5 @@
 import { extractExceptions } from '../errors/exceptions';
+import { sourceMaps } from '../errors/source-maps';
 import { eventLocation, type LogSiteIndex } from './log-sites';
 import type { LogEvent } from '../types';
 
@@ -141,7 +142,7 @@ export class ChangeScope {
 
   /** Changes whenever an event already tested could now answer differently. */
   get version(): string {
-    return `${this.changes.version}.${this.sites?.version ?? 0}`;
+    return `${this.changes.version}.${this.sites?.version ?? 0}.${sourceMaps.version}`;
   }
 
   matches(event: LogEvent): boolean {
