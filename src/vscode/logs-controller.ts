@@ -60,6 +60,7 @@ import type { GitChanges } from './editor/git-changes';
 import type { LogLens } from './editor/log-lens';
 import { LogSiteLinks } from './editor/log-site-links';
 import type { AgentBridge } from './agent/agent-bridge';
+import type { AgentCheck } from './agent/agent-check';
 import type { DetectedAgent } from './agent/agent-onboarding';
 import { parseQuery } from '../core/query/query';
 import { queryFeatures } from '../core/usage-events';
@@ -172,6 +173,8 @@ export class LogsController {
   investigator?: Investigator;
   /** Carries tool calls from Claude Code, Codex, and other MCP clients; attached at activation. */
   agentBridge?: AgentBridge;
+  /** Whether each agent set up has Logline registered and started, attached with the bridge. */
+  agentCheck?: AgentCheck;
   /** The open Logs views, which requests from the editor go to. */
   surfaces?: LogsSurfaces;
   /** What the next snapshot carries to the Logs panel. */
@@ -611,7 +614,7 @@ export class LogsController {
     this.sharing.stopSharing();
   }
   /** Register Logline with Claude Code, Codex, or another MCP client; resolves whether the user went ahead. */
-  connectAgent(agent?: 'claude' | 'codex', after?: string): Promise<boolean> {
+  connectAgent(agent?: 'claude' | 'codex' | 'host', after?: string): Promise<boolean> {
     return this.sharing.connectAgent(agent, after);
   }
   /** Whether agents read this window's logs now, or every window shares from its start. */

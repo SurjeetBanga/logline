@@ -9,11 +9,16 @@ import type { Usage } from '../usage';
 import { AgentAccessError, type AgentLogAccess } from './agent-access';
 import type { AgentBridge } from './agent-bridge';
 import { AGENT_FIRST_PROMPT, detectAgent, setupSummary, type DetectedAgent } from './agent-onboarding';
+import type { AgentStage, Registered } from '../../core/agents/agent-connection';
+import type { AgentCheck } from './agent-check';
 import {
+  type Agent,
+  AGENT_NAMES,
   agentLaunch,
   agentsWithSkills,
   connectAgent,
   copilotAvailable,
+  hostAgent,
   readyAgents,
   shellKind,
   type AgentSetup,
@@ -37,6 +42,8 @@ export interface SharingHost {
   readonly notifications: ViewNotifications;
   readonly usage?: Usage;
   readonly agentBridge?: AgentBridge;
+  /** Whether each agent set up has Logline registered and started, attached with the bridge. */
+  readonly agentCheck?: AgentCheck;
   toggleTerminalCapture(enabled: boolean): Promise<boolean>;
   /** Opens Copilot chat with a prompt, or copies it: `openChat` below. */
   openChat(prompt: string, what?: string): Promise<boolean>;
@@ -60,23 +67,48 @@ export class AgentSharing {
     private readonly workspaceState?: vscode.Memento,
   ) {}
 
-  private agentSetupCache?: { at: number; connected: string[] };
-  /** Which agents can read shared logs. The skills folders are read at most every 10 seconds, not per snapshot. */
+  private agentSetupCache?: {
+    at: number;
+    connected: string[];
+    registered: Partial<Record<Agent, Registered>>;
+    host?: { name: string; setUp: boolean };
+  };
+  /**
+   * Which agents can read shared logs, and the stage each one set up is at. The skills folders and the agents'
+   * configurations are read at most every 10 seconds, not per snapshot.
+   */
   agentSetup(): AgentSetupView {
     const now = Date.now();
-    if (!this.agentSetupCache || now - this.agentSetupCache.at > 10_000)
-      this.agentSetupCache = { at: now, connected: agentsWithSkills() };
+    const check = this.host.agentCheck;
+    if (!this.agentSetupCache || now - this.agentSetupCache.at > 10_000) {
+      const connected = agentsWithSkills();
+      const registered: Partial<Record<Agent, Registered>> = {};
+      for (const agent of ['claude', 'codex'] as const)
+        if (check && connected.includes(AGENT_NAMES[agent])) registered[agent] = check.registered(agent);
+      const found = hostAgent();
+      const host = found && { name: found.name, setUp: readyAgents(found, []).includes('host') };
+      this.agentSetupCache = { at: now, connected, registered, ...(host ? { host } : {}) };
+    }
+    const { connected, registered, host } = this.agentSetupCache;
+    const stages: Record<string, AgentStage> = {};
+    if (check) {
+      for (const agent of ['claude', 'codex'] as const)
+        stages[AGENT_NAMES[agent]] = check.stage(agent, connected.includes(AGENT_NAMES[agent]), registered[agent]);
+      if (host) stages[host.name] = check.stage('host', host.setUp, 'unknown');
+    }
     return {
       external: this.host.agentBridge?.running ?? false,
       copilot: copilotAvailable(),
-      connected: this.agentSetupCache.connected,
+      connected,
+      ...(check ? { stages } : {}),
+      ...(host ? { host: host.name } : {}),
     };
   }
   /**
    * Register Logline with Claude Code, Codex, or another MCP client; the Share panel or Fix names the agent, and
    * `after` what happens next. Resolves whether it went ahead: added, or its command run or copied.
    */
-  async connectAgent(agent?: 'claude' | 'codex', after?: string): Promise<boolean> {
+  async connectAgent(agent?: 'claude' | 'codex' | 'host', after?: string): Promise<boolean> {
     const { outcome } = await this.connect(agent, after);
     return outcome === 'added' || outcome === 'terminal' || outcome === 'copied';
   }
@@ -90,7 +122,7 @@ export class AgentSharing {
       this.host.usage?.record('agent_setup', { ...setup });
       return setup;
     }
-    const setup = await connectAgent(agentLaunch(mcpScriptPath()), undefined, agent, after);
+    const setup = await connectAgent(agentLaunch(mcpScriptPath()), undefined, agent, after, this.host.agentCheck);
     this.host.usage?.record('agent_setup', { ...setup });
     this.agentSetupCache = undefined;
     return setup;

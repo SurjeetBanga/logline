@@ -59,7 +59,7 @@ export async function agentRequest(
   if (msg.type === 'copyEvents') await host.transfer.copyEvents(msg.ids);
   else if (!investigator) return undefined;
   else if (msg.type === 'askAgent')
-    await investigator.ask(msg.workflow, msg.query, msg.chooseRuns, msg.copy ? 'copy' : undefined);
+    await investigator.ask(msg.workflow, msg.query, msg.chooseRuns, msg.copy ? 'copy' : msg.agent);
   else if (msg.type === 'sendEvents') await investigator.sendEvents(msg.ids);
   else if (msg.action === 'show') await investigator.showFix(msg.id);
   else if (msg.action === 'again') await investigator.fixAgain(msg.id);

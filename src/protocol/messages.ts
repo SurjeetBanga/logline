@@ -1,3 +1,4 @@
+import type { AgentStage } from '../core/agents/agent-connection';
 import { isAgentName, type AgentName } from '../core/agents/agent-session';
 import type { IntegrationCause } from '../core/integration-cause';
 import type { ShellFamily } from '../core/shell-integration';
@@ -98,7 +99,9 @@ export type ViewRequest =
   | { type: 'doctorFeedback'; code: string; helpful: boolean }
   /** The panel tour ended: finished, or skipped. */
   | { type: 'tourEnded'; finished: boolean }
-  | { type: 'connectAgent'; agent?: 'claude' | 'codex' }
+  | { type: 'connectAgent'; agent?: 'claude' | 'codex' | 'host' }
+  /** Reload the window, which starts the editor's own agent's MCP servers again. */
+  | { type: 'reloadWindow' }
   | { type: 'agentHint'; action: 'show' | 'dismiss'; agent: AgentHintView['agent'] }
   | { type: 'showAgentSessions' }
   | UsageRequest
@@ -325,6 +328,10 @@ export interface AgentSetupView {
   copilot: boolean;
   /** Agents with Logline's skills installed, which Connect set up: `Claude Code`, `Codex`. */
   connected: string[];
+  /** By agent name, how far each one got: set up, its server registered, and started by the agent since. */
+  stages?: Record<string, AgentStage>;
+  /** The agent built into this editor, such as `Cursor`, when Logline runs in one. */
+  host?: string;
 }
 /**
  * A table row: the event with its displayed fields, plus what the row links
@@ -625,7 +632,7 @@ export function parseViewRequest(value: unknown): ViewRequest | undefined {
         chooseRuns: msg.chooseRuns === true,
       };
     case 'connectAgent':
-      return msg.agent === 'claude' || msg.agent === 'codex'
+      return msg.agent === 'claude' || msg.agent === 'codex' || msg.agent === 'host'
         ? { type: msg.type, agent: msg.agent }
         : { type: msg.type };
     case 'stopSharing':
@@ -634,6 +641,7 @@ export function parseViewRequest(value: unknown): ViewRequest | undefined {
     case 'showSideBar':
     case 'showAbout':
     case 'installUpdate':
+    case 'reloadWindow':
       return { type: msg.type };
     case 'aboutAction':
       return ABOUT_ACTIONS.includes(msg.action as AboutAction)

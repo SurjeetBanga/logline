@@ -20,15 +20,38 @@ interface Answers {
   button?: string;
 }
 
+/** A check that answers as told, and says what it was asked. */
+function fakeCheck(registration: { result: 'registered' | 'failed' | 'unknown'; exitCode?: number }, started = false) {
+  const calls: string[] = [];
+  return {
+    calls,
+    check: {
+      setUp: (agent: string) => calls.push(`setUp ${agent}`),
+      found: (agent: string, result: string) => calls.push(`${agent} ${result}`),
+      waitForStart: async () => started,
+      watchRegistration: async () => registration,
+    } as unknown as import('./agent-check').AgentCheck,
+  };
+}
+
 /** Connect Agent with a VS Code that answers its picker and dialog, in a home folder of its own. */
-async function connect(answers: Answers, host?: { name: string; file: string }) {
+async function connect(
+  answers: Answers,
+  host?: { name: string; file: string },
+  check?: import('./agent-check').AgentCheck,
+  /** The answer to the notice after the setup. */
+  after?: string,
+) {
   const fake = fakeVscode();
   fake.prompts.pick = (items: { label: string }[]) => items.find((item) => item.label === answers.agent);
   // Only the confirmation dialog is answered; other notices are closed.
-  fake.messages.answer = (notice) => (notice.modal ? answers.button : undefined);
+  fake.messages.answer = (notice) =>
+    notice.modal ? answers.button : notice.severity === 'warning' ? after : undefined;
   delete require.cache[require.resolve('./agent-setup')];
   const { connectAgent } = withVscode(fake.vscode, () => require('./agent-setup') as typeof import('./agent-setup'));
-  await connectAgent(launch, host);
+  await connectAgent(launch, host, undefined, undefined, check);
+  // What the check found is said once it settles.
+  await new Promise((resolve) => setImmediate(resolve));
   const terminal = fake.terminals.at(-1);
   return {
     offered: fake.prompts.labels,
@@ -36,6 +59,7 @@ async function connect(answers: Answers, host?: { name: string; file: string }) 
     info: fake.messages.notices.info.filter((notice) => !notice.modal).map((notice) => notice.message),
     warnings: fake.messages.warnings,
     terminal: terminal && { name: terminal.name, sent: terminal.sent, shown: terminal.shown },
+    commands: fake.commands.executed,
   };
 }
 
@@ -209,4 +233,49 @@ test('shellQuote and promptCommand quote a prompt for each shell', () => {
   assert.equal(promptCommand('claude', 'Cannot read "id"', 'powershell'), "claude 'Cannot read ''id'''");
   assert.equal(promptCommand('codex', 'at 100% "%PATH%"', 'cmd'), `codex "at 100 percent ' percentPATH percent'"`);
   assert.equal(promptCommand('claude', 'say "hi" 100%', 'posix'), `claude 'say "hi" 100%'`);
+});
+
+test('a registration that succeeded says so; one that failed says so, with the terminal and the command', async () => {
+  await inHome(async () => {
+    const ok = fakeCheck({ result: 'registered' });
+    const added = await connect({ agent: 'Codex', button: 'Run in Terminal' }, undefined, ok.check);
+    assert.match(added.info[0], /^Logline is added to Codex\. Restart the agent/);
+    assert.deepEqual(ok.calls, ['setUp codex', 'codex registered']);
+
+    const bad = fakeCheck({ result: 'failed', exitCode: 127 });
+    const failed = await connect(
+      { agent: 'Claude Code', button: 'Run in Terminal' },
+      undefined,
+      bad.check,
+      'Copy Command',
+    );
+    assert.deepEqual(failed.info, [], 'no next step for a setup that did not take');
+    assert.match(failed.warnings[0], /^Adding Logline to Claude Code failed \(exit code 127\)\. The terminal says why/);
+    assert.match(failed.clipboard!, /^claude mcp add /, 'Copy Command copies it to run by hand');
+    assert.deepEqual(bad.calls, ['setUp claude', 'claude failed']);
+
+    const unsure = fakeCheck({ result: 'unknown' });
+    const quiet = await connect({ agent: 'Codex', button: 'Run in Terminal' }, undefined, unsure.check);
+    assert.match(quiet.info[0], /^Restart the agent/, 'as before when the command could not be followed');
+  });
+});
+
+test("the editor's agent that does not start Logline is said, with Reload Window", async () => {
+  await inHome(async (home) => {
+    const host = { name: 'Cursor', file: join(home, '.cursor', 'mcp.json') };
+    const waiting = fakeCheck({ result: 'unknown' }, false);
+    const seen = await connect({ agent: 'Cursor agent', button: 'Add Server' }, host, waiting.check, 'Reload Window');
+    assert.match(seen.info[0], /^Added Logline to /);
+    assert.match(
+      seen.warnings[0],
+      /^Cursor's agent has not started Logline's server yet\. If its MCP settings list logline as off/,
+    );
+    assert.deepEqual(seen.commands, ['workbench.action.reloadWindow']);
+    assert.deepEqual(waiting.calls, ['setUp host', 'host not_started']);
+
+    const started = fakeCheck({ result: 'unknown' }, true);
+    const quiet = await connect({ agent: 'Cursor agent', button: 'Add Server' }, host, started.check);
+    assert.deepEqual(quiet.warnings, []);
+    assert.deepEqual(started.calls, ['setUp host', 'host started']);
+  });
 });

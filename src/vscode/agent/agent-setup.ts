@@ -3,6 +3,7 @@ import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import * as vscode from 'vscode';
 import { AGENT_WORKFLOWS, skillFile, skillName } from '../../protocol/agent-workflows';
+import type { AgentCheck } from './agent-check';
 
 /** How an MCP client starts the Logline server: VS Code's own runtime, so Node.js need not be installed. */
 export interface AgentLaunch {
@@ -16,7 +17,7 @@ export function agentLaunch(script: string, runtime = process.execPath): AgentLa
 }
 
 export type Agent = 'claude' | 'codex';
-const AGENT_NAMES: Record<Agent, string> = { claude: 'Claude Code', codex: 'Codex' };
+export const AGENT_NAMES: Record<Agent, string> = { claude: 'Claude Code', codex: 'Codex' };
 
 const EXTENSIONS: Record<Agent, string> = { claude: 'anthropic.claude-code', codex: 'openai.chatgpt' };
 
@@ -273,8 +274,17 @@ export function hostLaunch(launch: AgentLaunch): AgentLaunch {
   return { ...launch, args: [...launch.args, '--workspace', '${workspaceFolder}'] };
 }
 
+const RELOAD = 'Reload Window';
+const SHOW_TERMINAL = 'Show Terminal';
+const COPY_COMMAND = 'Copy Command';
+
 /** Add Logline to the editor's own agent by editing its MCP configuration file. */
-async function connectHost(host: HostAgent, base: AgentLaunch, after: string): Promise<AgentSetup['outcome']> {
+async function connectHost(
+  host: HostAgent,
+  base: AgentLaunch,
+  after: string,
+  check?: AgentCheck,
+): Promise<AgentSetup['outcome']> {
   const launch = hostLaunch(base);
   const choice = await vscode.window.showInformationMessage(
     `Add Logline to ${host.name}'s agent?`,
@@ -303,6 +313,19 @@ async function connectHost(host: HostAgent, base: AgentLaunch, after: string): P
     return 'failed';
   }
   void vscode.window.showInformationMessage(`Added Logline to ${host.file}. ${after}`);
+  if (check) {
+    check.setUp('host');
+    // The editor's agent starts its servers itself: one that does not yet is turned off, or waits for a reload.
+    void check.waitForStart('host').then(async (started) => {
+      check.found('host', started ? 'started' : 'not_started');
+      if (started) return;
+      const answer = await vscode.window.showWarningMessage(
+        `${host.name}'s agent has not started Logline's server yet. If its MCP settings list logline as off, turn it on; reloading the window also starts it.`,
+        RELOAD,
+      );
+      if (answer === RELOAD) await vscode.commands.executeCommand('workbench.action.reloadWindow');
+    });
+  }
   return 'added';
 }
 
@@ -324,6 +347,8 @@ export async function connectAgent(
   chosen?: Agent | 'host',
   /** What to say once the agent is added, in place of the usual next step. */
   next?: string,
+  /** Checks that the setup took, and remembers when it was made. */
+  check?: AgentCheck,
 ): Promise<AgentSetup> {
   const picked =
     chosen && (chosen !== 'host' || host)
@@ -366,7 +391,7 @@ export async function connectAgent(
     next ??
     'Restart the agent so it loads Logline, then choose Ask agent in the Logs panel. Agents read only what you share, always redacted.';
   if (picked.agent === 'host') {
-    return { agent: 'host', outcome: await connectHost(host!, launch, after) };
+    return { agent: 'host', outcome: await connectHost(host!, launch, after, check) };
   }
   if (!picked.agent) {
     await vscode.env.clipboard.writeText(mcpConfiguration(launch));
@@ -392,7 +417,7 @@ export async function connectAgent(
         `It also adds the skills ${AGENT_WORKFLOWS.map(skillName).join(', ')} to ${skills}, so ${name} can verify a change, triage errors, and explain slow requests from your logs.`,
     },
     'Run in Terminal',
-    'Copy Command',
+    COPY_COMMAND,
   );
   if (!choice) return { agent: picked.agent, outcome: 'cancelled' };
   let installed: string[] = [];
@@ -402,16 +427,38 @@ export async function connectAgent(
     void vscode.window.showWarningMessage(`Logline could not add its skills to ${skills}: ${(error as Error).message}`);
   }
   const example = installed.length ? ` Try ${skillCommand(picked.agent, installed[0])} after a change.` : '';
-  if (choice === 'Copy Command') {
+  const agent = picked.agent;
+  check?.setUp(agent);
+  if (choice === COPY_COMMAND) {
     await vscode.env.clipboard.writeText(command);
     void vscode.window.showInformationMessage(
       `Copied. Run it in a terminal to add Logline to ${name}. ${after}${example}`,
     );
-    return { agent: picked.agent, outcome: 'copied' };
+    return { agent, outcome: 'copied' };
   }
   const terminal = vscode.window.createTerminal({ name: `Logline · ${name}` });
   terminal.show();
   terminal.sendText(command);
-  void vscode.window.showInformationMessage(`${after}${example}`);
-  return { agent: picked.agent, outcome: 'terminal' };
+  if (!check) {
+    void vscode.window.showInformationMessage(`${after}${example}`);
+    return { agent, outcome: 'terminal' };
+  }
+  // Said once the command has run: a command that failed, such as one whose CLI is not found, says so.
+  void check.watchRegistration(agent, terminal).then(async ({ result, exitCode }) => {
+    check.found(agent, result);
+    if (result !== 'failed') {
+      void vscode.window.showInformationMessage(
+        `${result === 'registered' ? `Logline is added to ${name}. ` : ''}${after}${example}`,
+      );
+      return;
+    }
+    const answer = await vscode.window.showWarningMessage(
+      `Adding Logline to ${name} failed (exit code ${exitCode}). The terminal says why; ${name} must be installed, as a CLI or as its VS Code extension.`,
+      SHOW_TERMINAL,
+      COPY_COMMAND,
+    );
+    if (answer === SHOW_TERMINAL) terminal.show();
+    else if (answer === COPY_COMMAND) await vscode.env.clipboard.writeText(command);
+  });
+  return { agent, outcome: 'terminal' };
 }

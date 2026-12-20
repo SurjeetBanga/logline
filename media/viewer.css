@@ -5128,6 +5128,23 @@ td[data-column]:focus-visible {
 .share-note {
   margin: 0;
 }
+/* While sharing and no agent reads: the step the likeliest agent misses, with its button. */
+.share-next {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+}
+.share-next[hidden] {
+  display: none;
+}
+.share-next .share-hint {
+  flex: 1;
+  min-width: 0;
+}
+.share-next button {
+  flex: none;
+}
 .share-choose {
   align-self: flex-start;
 }

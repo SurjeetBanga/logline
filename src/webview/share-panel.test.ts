@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { viewer } from '../test/webview-harness';
+import { agentRows, nextStep } from './share-panel';
 
 const snapshot = {
   type: 'snapshot',
@@ -193,4 +194,86 @@ test('the Share panel sets what agents read, starts and stops sharing, and links
   get('sharePanel').hidden = false;
   get('shareSettings').listeners.get('click')!();
   assert.equal(get('sharePanel').hidden, true, 'Agents and connections closes the panel');
+});
+
+test('each agent says the step it misses, from set up to read, with a button for it', () => {
+  const setup = (stages: Record<string, string>, extra: Record<string, unknown> = {}) =>
+    ({ external: true, copilot: true, connected: ['Claude Code', 'Codex'], stages, ...extra }) as never;
+  const rows = agentRows(setup({ 'Claude Code': 'not_registered', Codex: 'not_started' }), [], true);
+  assert.deepEqual(
+    rows.map((row) => [row.name, row.state?.text, row.step?.label]),
+    [
+      ['GitHub Copilot', 'Ready', 'Ask Copilot'],
+      ['Claude Code', 'Not registered', 'Set Up Again'],
+      ['Codex', 'Set up', 'Ask Codex'],
+    ],
+  );
+  assert.match(rows[1].detail, /MCP server is not registered/);
+  assert.match(rows[2].detail, /a new session loads Logline/);
+  assert.deepEqual(rows[2].step, {
+    action: 'ask',
+    agent: 'codex',
+    label: 'Ask Codex',
+    title: 'Open a new Codex session on the errors in view; a new session loads Logline',
+  });
+
+  const idle = agentRows(setup({ 'Claude Code': 'connected', Codex: 'not_started' }), [], false);
+  assert.deepEqual(
+    idle.map((row) => [row.name, row.state?.text, row.step?.label]),
+    [
+      ['GitHub Copilot', 'Ready', undefined],
+      ['Claude Code', 'Connected', undefined],
+      ['Codex', 'Set up', undefined],
+    ],
+    'nothing to ask while nothing is shared',
+  );
+
+  const cursor = (stage?: string, readers: string[] = []) =>
+    agentRows(setup(stage ? { Cursor: stage } : {}, { host: 'Cursor', connected: [] }), readers, true)[1];
+  assert.equal(cursor('not_started').step?.label, 'Reload Window');
+  assert.match(cursor('not_started').detail, /has not started Logline: turn it on in its MCP settings, or reload/);
+  assert.equal(cursor('connected').step?.label, 'Copy Prompt');
+  assert.equal(cursor('connected').detail, "Connected · hasn't read yet");
+  assert.equal(cursor('connected', ['cursor-vscode']).state?.text, 'Reading');
+  assert.equal(cursor().connect, 'host');
+});
+
+test('while sharing and no agent reads, the panel names the step to take first, and takes it', () => {
+  const { get, messages, receive } = viewer();
+  const setUp = (stages: Record<string, string>, clients: string[] = []) =>
+    receive({
+      ...snapshot,
+      agentSharing: sharing,
+      agentClients: clients,
+      agentSetup: { external: true, copilot: true, connected: ['Claude Code'], host: 'Cursor', stages },
+    });
+  setUp({ Cursor: 'not_started', 'Claude Code': 'connected' });
+  assert.equal(get('shareNext').hidden, false);
+  assert.match(get('shareNextText').textContent, /^No agent has read yet\. Cursor: Added · Cursor has not started/);
+  assert.equal(get('shareNextStep').textContent, 'Reload Window');
+  get('shareNextStep').listeners.get('click')!();
+  assert.deepEqual(plain(messages.at(-1)), { type: 'reloadWindow' });
+
+  setUp({ Cursor: 'connected', 'Claude Code': 'connected' });
+  assert.equal(get('shareNextStep').textContent, 'Copy Prompt', "the editor's own agent first");
+  setUp({ Cursor: 'not_set_up', 'Claude Code': 'connected' });
+  assert.equal(get('shareNextStep').textContent, 'Ask Claude Code', 'an agent set up comes before Copilot');
+  get('shareNextStep').listeners.get('click')!();
+  const { query: _query, ...asked } = plain(messages.at(-1));
+  assert.deepEqual(asked, { type: 'askAgent', workflow: 'triage', agent: 'claude' }, 'with the search applied');
+
+  setUp({ 'Claude Code': 'connected' }, ['Claude Code']);
+  assert.equal(get('shareNext').hidden, true, 'an agent reads');
+  receive({ ...snapshot, agentSharing: { active: false, revision: 2, sources: [] } });
+  assert.equal(get('shareNext').hidden, true, 'nothing is shared');
+});
+
+test('with no agent set up and no Copilot, the step is to connect one', () => {
+  const step = nextStep(agentRows({ external: true, copilot: false, connected: [] }, [], true));
+  assert.equal(step?.step.label, 'Connect Claude Code');
+  assert.equal(step?.detail, 'No agent is set up to read what you share');
+  assert.equal(
+    nextStep(agentRows({ external: true, copilot: true, connected: [] }, ['GitHub Copilot'], true)),
+    undefined,
+  );
 });

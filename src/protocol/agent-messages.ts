@@ -3,6 +3,10 @@
 import { ASK_WORKFLOWS, type AskWorkflow } from '../core/agent-asks';
 import type { OverviewAgentSession, OverviewFix } from './overview';
 
+/** The agents a workflow can be handed to by name: `copy` copies its prompt for the editor's own agent. */
+export const ASK_AGENTS = ['copilot', 'claude', 'codex', 'copy'] as const;
+export type AskAgent = (typeof ASK_AGENTS)[number];
+
 /** Where in the panel Investigate was started. */
 export const PANEL_INVESTIGATE_FROM = ['analyze', 'inspector', 'row'] as const;
 export type PanelInvestigateFrom = (typeof PANEL_INVESTIGATE_FROM)[number];
@@ -18,7 +22,15 @@ export type AgentRequest =
    * Start a workflow with an agent, sharing first if nothing is shared: everything, or with `chooseRuns` the runs
    * chosen. With `copy`, its prompt is copied rather than the agent chosen.
    */
-  | { type: 'askAgent'; workflow: AskWorkflow; query?: string; chooseRuns?: boolean; copy?: boolean }
+  | {
+      type: 'askAgent';
+      workflow: AskWorkflow;
+      query?: string;
+      chooseRuns?: boolean;
+      copy?: boolean;
+      /** The agent to hand it to, as an agent's row in the AI tab names it; else one is chosen. */
+      agent?: AskAgent;
+    }
   /** Rows picked in the table: share their runs and hand their ids to an agent, or copy them as redacted JSON Lines. */
   | { type: 'sendEvents'; ids: number[] }
   | { type: 'copyEvents'; ids: number[] }
@@ -72,6 +84,7 @@ export function parseAgentRequest(msg: Record<string, unknown>): AgentRequest | 
         ...(query ? { query } : {}),
         ...(msg.chooseRuns === true ? { chooseRuns: true } : {}),
         ...(msg.copy === true ? { copy: true } : {}),
+        ...(ASK_AGENTS.includes(msg.agent as AskAgent) ? { agent: msg.agent as AskAgent } : {}),
       };
     }
     case 'sendEvents':
