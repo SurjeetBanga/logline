@@ -335,3 +335,25 @@ test('the inspector hands the open error to an agent with Investigate', () => {
   get('inspectorBody').listeners.get('click')!(clickOn('.investigate-button', button));
   assert.deepEqual(JSON.parse(JSON.stringify(messages.at(-1))), { type: 'investigate', id: 42, from: 'inspector' });
 });
+
+test('a frame a source map placed says where it opens', () => {
+  const { renderDetails } = viewer();
+  const details = renderDetails(7, 'TypeError: x', [
+    {
+      title: 'Exception',
+      lines: [
+        {
+          text: '    at total (/app/out/cart.js:41:13)',
+          source: { file: '/app/src/cart.ts', line: 52, column: 7 },
+          compiled: { file: '/app/out/cart.js', line: 41, column: 13 },
+        },
+        { text: '    at main (/app/src/main.ts:3:1)', source: { file: '/app/src/main.ts', line: 3, column: 1 } },
+      ],
+    },
+  ]);
+  const [mapped, plain] = details.querySelectorAll('.source-link');
+  assert.equal(mapped.title, 'Open /app/src/cart.ts:52, mapped from /app/out/cart.js:41');
+  assert.equal(mapped.querySelector('.source-mapped')!.textContent, ' → cart.ts:52');
+  assert.equal(plain.title, 'Open /app/src/main.ts:3');
+  assert.equal(plain.querySelector('.source-mapped'), undefined);
+});

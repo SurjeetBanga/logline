@@ -41,6 +41,8 @@ import { Investigator } from './vscode/agent/investigate';
 import { LogInserter } from './vscode/editor/log-insert';
 import { PanelMarkers } from './vscode/markers';
 import { GitChanges } from './vscode/editor/git-changes';
+import { SourceMapLoader } from './capture/source-map-loader';
+import { sourceMaps } from './core/errors/source-maps';
 import { RatingPrompt } from './vscode/onboarding/rating-prompt';
 import { Usage, usageEnvironment, usageVocabulary } from './vscode/usage';
 import { FeedbackPrompt } from './vscode/onboarding/feedback';
@@ -220,6 +222,23 @@ function start(context: vscode.ExtensionContext): { provider: LogsProvider } {
     const logController = controller;
     controller.gitChanges = new GitChanges(logController.changedLines, () => logController.notifications.notify());
     context.subscriptions.push(controller.gitChanges);
+  }
+  {
+    // Stack frames in compiled code map to the source they were built from once their map loads.
+    const logController = controller;
+    const folders = () => (vscode.workspace.workspaceFolders ?? []).map((folder) => folder.uri.fsPath);
+    const loader = new SourceMapLoader({
+      index: sourceMaps,
+      roots: folders,
+      changed: () => {
+        logController.runtimeErrors?.schedule();
+        logController.notifications.notify();
+      },
+    });
+    context.subscriptions.push(
+      { dispose: () => loader.dispose() },
+      vscode.workspace.onDidChangeWorkspaceFolders?.(() => loader.reset()) ?? { dispose() {} },
+    );
   }
   {
     const logController = controller;

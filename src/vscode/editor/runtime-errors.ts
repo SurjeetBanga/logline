@@ -3,6 +3,7 @@ import * as vscode from 'vscode';
 import type { SourceLocation } from '../../core/errors/exceptions';
 import type { LogStore } from '../../core/log-store';
 import { RuntimeErrorTracker, runtimeErrorText, type RuntimeError } from '../../core/errors/runtime-errors';
+import { sourceMaps } from '../../core/errors/source-maps';
 import type { Settings } from '../../core/settings';
 import { counted, type Usage } from '../usage';
 
@@ -42,6 +43,8 @@ export class RuntimeErrors implements vscode.CodeActionProvider, vscode.Disposab
   private timer?: ReturnType<typeof setTimeout>;
   private clock?: ReturnType<typeof setInterval>;
   private generation?: number;
+  // The source maps errors were counted with; frames map differently once more load.
+  private mapsVersion = sourceMaps.version;
   private shownRevision = -1;
   // Workspace files for logged paths; null when a path is not in the workspace.
   private readonly resolved = new Map<string, vscode.Uri | null>();
@@ -110,7 +113,8 @@ export class RuntimeErrors implements vscode.CodeActionProvider, vscode.Disposab
       tracker.reset();
       this.dismissed.clear();
       this.passed.clear();
-    }
+    } else if (sourceMaps.version !== this.mapsVersion) tracker.reset();
+    this.mapsVersion = sourceMaps.version;
     tracker.process(store.eventsAfter(tracker.watermark));
     tracker.evict(store.eventsAfter(0).next().value?.id ?? Infinity);
     if (tracker.revision === this.shownRevision) return;

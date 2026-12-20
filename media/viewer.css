@@ -119,6 +119,9 @@
 .source-link:hover {
   text-decoration: underline;
 }
+.source-mapped {
+  color: var(--vscode-descriptionForeground, #9d9d9d);
+}
 .event-details summary {
   cursor: pointer;
   margin-top: 8px;

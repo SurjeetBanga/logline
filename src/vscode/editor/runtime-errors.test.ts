@@ -133,6 +133,7 @@ function harness(mode = 'inline', source = '') {
       ),
     );
   return {
+    store,
     addCi,
     addSnapshot,
     ran,
@@ -324,5 +325,38 @@ test("a debugger's snapshot puts the locals in the mark's hover, not in the text
     'TypeError: boom · 1× · 5s ago\nLocals when it was raised, in charge(): total = 19.9',
   );
   assert.equal(h.decorations.at(-1)![0].renderOptions.after.contentText, 'TypeError: boom · 1× · 5s ago');
+  h.errors.dispose();
+});
+
+test('an error in compiled code moves to its source line once the source map loads', async (t) => {
+  const { sourceMaps, SourceMap } =
+    require('../../core/errors/source-maps') as typeof import('../../core/errors/source-maps');
+  t.after(() => sourceMaps.clear());
+  const h = harness();
+  h.store.add({
+    ...parseLogLine(
+      JSON.stringify({
+        level: 'error',
+        err: { message: 'boom', stack: 'TypeError: boom\n    at charge (/srv/app/out/lib/payments.js:2:5)' },
+      }),
+      'stdout',
+      1,
+      new Date(0),
+    ),
+    timestampMs: 1000,
+  });
+  await h.errors.refresh(6000);
+  assert.equal(
+    h.collection.get('file:///w/src/lib/payments.ts'),
+    undefined,
+    'the compiled file is not in the workspace',
+  );
+  sourceMaps.set(
+    '/srv/app/out/lib/payments.js',
+    new SourceMap({ version: 3, sources: ['/srv/app/src/lib/payments.ts'], mappings: ';AAuCA' }, (source) => source),
+  );
+  await h.errors.refresh(6000);
+  const [diagnostic] = h.collection.get('file:///w/src/lib/payments.ts')!;
+  assert.equal(diagnostic.range.start.line, 39, 'line 40 of the source');
   h.errors.dispose();
 });
