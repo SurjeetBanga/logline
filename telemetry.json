@@ -985,6 +985,25 @@
         "comment": "The area and text of a suggestion, or the picks of a vote, as the person wrote and sent them."
       }
     },
+    "surjeetbanga.logline/terminal_cause": {
+      "owner": "SurjeetBanga",
+      "comment": "Why a terminal without shell integration cannot be read; each cause once a session for each shell.",
+      "shell": {
+        "classification": "SystemMetaData",
+        "purpose": "FeatureInsight",
+        "comment": "The kind of shell: posix, powershell, or cmd."
+      },
+      "variant": {
+        "classification": "SystemMetaData",
+        "purpose": "FeatureInsight",
+        "comment": "For PowerShell, which one: windows_powershell, pwsh, or other."
+      },
+      "cause": {
+        "classification": "SystemMetaData",
+        "purpose": "FeatureInsight",
+        "comment": "What stopped it: setting_off, custom_args, group_policy, constrained_language, execution_policy, old_powershell, no_support, or unknown."
+      }
+    },
     "surjeetbanga.logline/terminal_checked": {
       "owner": "SurjeetBanga",
       "comment": "Whether a terminal brought up shell integration, without which it cannot be captured; each outcome once a session for each shell.",

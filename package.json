@@ -173,6 +173,11 @@
         "category": "Logline"
       },
       {
+        "command": "logline.fixShellIntegration",
+        "title": "Fix Shell Integration for Capture",
+        "category": "Logline"
+      },
+      {
         "command": "logline.followFile",
         "title": "Follow Log File",
         "category": "Logline"
@@ -614,6 +619,10 @@
         {
           "command": "logline.openReadablePowershell",
           "when": "isWindows"
+        },
+        {
+          "command": "logline.fixShellIntegration",
+          "when": "false"
         },
         {
           "command": "logline.removeInsertedLogsInFile",

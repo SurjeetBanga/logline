@@ -1,4 +1,5 @@
 import { isAgentName, type AgentName } from '../core/agents/agent-session';
+import type { IntegrationCause } from '../core/integration-cause';
 import type { ShellFamily } from '../core/shell-integration';
 import { parseUsageRequest, type UsageRequest } from './usage-messages';
 import { parseAgentRequest, type AgentAskView, type AgentRequest, type AgentSessionsMessage } from './agent-messages';
@@ -244,6 +245,10 @@ export interface Snapshot extends Stats {
     shell?: ShellFamily;
     /** A terminal of that shell can be opened in a form Logline reads: PowerShell (Logline). */
     fixable?: boolean;
+    /** Why the first cannot be read, once found; its PowerShell's version, and false when its profile does not run. */
+    cause?: IntegrationCause;
+    version?: string;
+    profileRuns?: boolean;
   };
   /** A filter requested from the editor, such as a log statement's CodeLens, applied once. */
   applyQuery?: string;

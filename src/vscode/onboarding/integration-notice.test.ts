@@ -68,3 +68,39 @@ test('a PowerShell that can be opened readable is offered first, and opens it', 
   assert.deepEqual(ui.commands, ['logline.openReadablePowershell']);
   assert.deepEqual(steps, ['shown', 'accepted']);
 });
+
+test('with the cause found, the notice names it and leads with its fix', async () => {
+  reset('Turn On Shell Integration');
+  const notice = new IntegrationNotice({ global: memento(), fixable: () => true });
+  await notice.noIntegration('pwsh.exe', { cause: 'setting_off' });
+  assert.match(
+    ui.said[0],
+    /^Logline can't capture this terminal\. Its shell integration didn't start.*turned off in your settings/,
+  );
+  assert.deepEqual(fake.messages.buttons, [
+    'Turn On Shell Integration',
+    'Run Command',
+    'Learn More',
+    "Don't Show Again",
+  ]);
+  assert.deepEqual(ui.commands, ['logline.fixShellIntegration']);
+
+  reset(undefined);
+  await new IntegrationNotice({ global: memento(), fixable: () => true }).noIntegration('pwsh.exe', {
+    cause: 'custom_args',
+  });
+  assert.deepEqual(fake.messages.buttons, [
+    'Open PowerShell (Logline)',
+    'Add to PowerShell Profile…',
+    'Run Command',
+    'Learn More',
+    "Don't Show Again",
+  ]);
+
+  reset(undefined);
+  await new IntegrationNotice({ global: memento(), fixable: () => true }).noIntegration('powershell.exe', {
+    cause: 'group_policy',
+  });
+  assert.match(ui.said[0], /Group Policy/);
+  assert.deepEqual(fake.messages.buttons, ['Run Command', 'Learn More', "Don't Show Again"], 'no terminal can fix it');
+});

@@ -1,7 +1,7 @@
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import * as vscode from 'vscode';
-import { agentClient, WILL_FILE } from './core/usage-events';
+import { agentClient, shellVariant, WILL_FILE } from './core/usage-events';
 import { registerCommands, startAutoServers } from './vscode/commands';
 import { LogsController } from './vscode/logs-controller';
 import { LOGS_EDITOR, LogsEditor, LogsProvider } from './vscode/logs-view-provider';
@@ -20,6 +20,9 @@ import { CaptureNotice } from './vscode/onboarding/capture-notice';
 import { CaptureOffer } from './vscode/onboarding/capture-offer';
 import { looksLikeDevServer } from './capture/dev-command';
 import { IntegrationNotice } from './vscode/onboarding/integration-notice';
+import { IntegrationDiagnosis } from './vscode/integration-diagnosis';
+import { registerIntegrationFix } from './vscode/integration-fix';
+import { runsProfile } from './core/integration-cause';
 import { ReadablePowershell, registerReadablePowershell } from './vscode/readable-powershell';
 import { claudeConfigDirs, namedClaudeDirs } from './capture/claude-dirs';
 import { ClaudeUsageReader } from './capture/claude-usage-reader';
@@ -427,12 +430,40 @@ function start(context: vscode.ExtensionContext): { provider: LogsProvider } {
           fixable: (shell) => /pwsh|powershell/i.test(shell ?? '') && powershell.available(),
         })
       : undefined;
-  agentController.terminalCapture.noIntegration = (shell) => {
+  // Why a terminal cannot be read is found once it is judged so: the empty Logs panel and the notice name the cause.
+  const diagnosis = new IntegrationDiagnosis({ defaultShell: () => vscode.env.shell });
+  const capture = agentController.terminalCapture;
+  capture.cause = (terminal) => {
+    const found = diagnosis.of(terminal);
+    return found && { cause: found.cause, version: found.powershell?.version, profileRuns: runsProfile(found.args) };
+  };
+  context.subscriptions.push(
+    registerIntegrationFix(
+      {
+        current: () => {
+          const terminal = capture.firstUnreadable();
+          return terminal && diagnosis.of(terminal);
+        },
+      },
+      usage,
+    ),
+  );
+  capture.noIntegration = (shell, terminal) => {
     powershell.remember(shell);
-    // Capture on only by default was never asked for: a terminal it cannot read is no reason to warn.
-    // The Status panel and the empty Logs panel still say so.
-    if (!integrationNotice || agentController.config.isDefault('captureTerminals')) return;
-    void integrationNotice.noIntegration(shell);
+    void diagnosis.diagnose(terminal).then((found) => {
+      const variant = found.shell === 'powershell' && found.shellPath ? shellVariant(found.shellPath) : undefined;
+      if (usage && diagnosis.firstOf(found, variant))
+        usage.record('terminal_cause', { shell: found.shell, cause: found.cause, ...(variant ? { variant } : {}) });
+      capture.changed();
+      // Capture on only by default was never asked for: a terminal it cannot read is no reason to warn.
+      // The Status panel and the empty Logs panel still say so.
+      if (!integrationNotice || agentController.config.isDefault('captureTerminals')) return;
+      void integrationNotice.noIntegration(shell, {
+        cause: found.cause,
+        version: found.powershell?.version,
+        profileRuns: runsProfile(found.args),
+      });
+    });
   };
   // Like the agent setup, capture is offered only where an answer lasts.
   if (context.extensionMode === (vscode.ExtensionMode?.Production ?? 1) && !vscode.env?.remoteName)

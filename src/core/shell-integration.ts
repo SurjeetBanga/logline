@@ -1,5 +1,6 @@
 // What the Logs panel says while capture is on but a terminal cannot be read because its shell integration did not
 // start: without it, VS Code does not pass on a command's output, and an empty panel would only say to run the app.
+import { causeText, type IntegrationCause, integrationRemedy } from './integration-cause';
 
 /** The shell family of a terminal: Command Prompt has no shell integration, and PowerShell's often does not start. */
 export type ShellFamily = 'posix' | 'powershell' | 'cmd';
@@ -49,6 +50,8 @@ export function unreadableTerminalText(
   count: number,
   shell: ShellFamily,
   fixable = false,
+  /** The cause found for the first of them, its PowerShell's version, and whether its profile runs. */
+  found: { cause?: IntegrationCause; version?: string; profileRuns?: boolean } = {},
 ): { title: string; detail: string } {
   const which =
     count > 1
@@ -65,16 +68,26 @@ export function unreadableTerminalText(
       detail:
         "Command Prompt has no shell integration, so VS Code doesn't pass on its output. Run your app in PowerShell or Git Bash, or with Run Command.",
     };
-  const cause =
-    shell === 'powershell'
+  const known = causeText(found.cause, found.version);
+  const remedy = integrationRemedy(found.cause, shell === 'powershell' && fixable, found.profileRuns);
+  const why =
+    known ??
+    (shell === 'powershell'
       ? "An execution policy that blocks scripts, or a custom prompt that replaces VS Code's, usually causes this."
-      : 'A custom prompt or shell configuration can stop it from starting.';
-  const remedy =
-    shell === 'powershell' && fixable
-      ? `Open ${READABLE_POWERSHELL_TITLE}, which loads shell integration for its own terminal and changes no setting, or run your app with Run Command.`
-      : 'Run your app with Run Command to capture it anyway.';
+      : 'A custom prompt or shell configuration can stop it from starting.');
+  // A cause whose sentence already says what to do needs nothing more.
+  const next =
+    remedy.fix === 'setting' || (known && /Run Command/.test(known))
+      ? ''
+      : remedy.powershell && remedy.fix === 'profile'
+        ? ` Open ${READABLE_POWERSHELL_TITLE}, or load shell integration from your PowerShell profile, or run your app with Run Command.`
+        : remedy.powershell
+          ? ` Open ${READABLE_POWERSHELL_TITLE}, which loads shell integration for its own terminal and changes no setting, or run your app with Run Command.`
+          : remedy.fix === 'profile'
+            ? ' Load shell integration from your PowerShell profile, or run your app with Run Command.'
+            : ' Run your app with Run Command to capture it anyway.';
   return {
     title,
-    detail: `${count > 1 ? 'Their' : 'Its'} shell integration didn't start, so VS Code doesn't pass on ${count > 1 ? 'their' : 'its'} output. ${cause} ${remedy}`,
+    detail: `${count > 1 ? 'Their' : 'Its'} shell integration didn't start, so VS Code doesn't pass on ${count > 1 ? 'their' : 'its'} output. ${why}${next}`,
   };
 }

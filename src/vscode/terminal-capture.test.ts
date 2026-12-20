@@ -324,6 +324,52 @@ test('a terminal without shell integration is said, until it runs a command thro
   other.capture.dispose();
 });
 
+test('a slow profile that brings shell integration up after the terminal was judged makes it readable', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const slow: { creationOptions: { shellPath: string }; shellIntegration?: object } = {
+    creationOptions: { shellPath: 'pwsh.exe' },
+  };
+  const h = harness(true, 100000, [slow]);
+  const checks: [boolean, boolean | undefined][] = [];
+  h.capture.checked = (integrated, _shell, late) => checks.push([integrated, late]);
+  t.mock.timers.tick(10_000);
+  assert.equal(h.capture.status().unreadable, 1);
+  assert.equal(h.capture.firstUnreadable(), slow);
+  slow.shellIntegration = {};
+  events.onDidChangeTerminalShellIntegration.fire({
+    terminal: slow,
+    shellIntegration: slow.shellIntegration,
+  } as unknown as vscode.TerminalShellIntegrationChangeEvent);
+  assert.equal(h.capture.status().unreadable, undefined, 'readable after all');
+  assert.equal(h.capture.firstUnreadable(), undefined);
+  assert.deepEqual(checks, [
+    [false, undefined],
+    [true, true],
+  ]);
+  assert.equal(h.capture.counts.late, 1);
+  h.capture.dispose();
+});
+
+test('the cause of the first unreadable terminal reaches the empty Logs panel once found', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const plain = { creationOptions: { shellPath: 'powershell.exe' } };
+  const h = harness(true, 100000, [plain]);
+  const told: object[] = [];
+  h.capture.noIntegration = (_shell, terminal) => told.push(terminal);
+  t.mock.timers.tick(10_000);
+  assert.deepEqual(told, [plain], 'told which terminal, so it can be asked why');
+  assert.equal(h.capture.status().cause, undefined, 'not found yet');
+  h.capture.cause = (terminal) =>
+    terminal === plain ? { cause: 'custom_args', version: '7.4', profileRuns: false } : undefined;
+  const status = h.capture.status();
+  assert.equal(status.cause, 'custom_args');
+  assert.equal(status.version, '7.4');
+  assert.equal(status.profileRuns, false);
+  h.capture.cause = () => ({ cause: 'execution_policy', profileRuns: true });
+  assert.equal(h.capture.status().profileRuns, undefined, 'only a profile that does not run is said');
+  h.capture.dispose();
+});
+
 test('terminals are not judged while capture is off, and are once it is turned on', (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const { capture } = harness(false, 100000, [{}]);

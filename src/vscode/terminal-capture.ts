@@ -8,6 +8,7 @@ import type { ContainerTag } from '../core/container-prefix';
 import { TerminalNormalizer } from '../capture/terminal-normalizer';
 import type { RuntimeState } from '../capture/runtime-state';
 import type { SessionRegistry } from '../capture/session-registry';
+import type { IntegrationCause } from '../core/integration-cause';
 import type { ShellFamily } from '../core/shell-integration';
 import { shellKind } from './agent/agent-setup';
 
@@ -15,7 +16,7 @@ type TerminalLike = Pick<vscode.Terminal, 'name'> & {
   shellIntegration?: vscode.TerminalShellIntegration;
   exitStatus?: { code: number | undefined };
   state?: { shell?: string };
-  creationOptions?: { shellPath?: string; pty?: unknown };
+  creationOptions?: { shellPath?: string; shellArgs?: readonly string[] | string; pty?: unknown };
 };
 type ExecutionLike = Pick<vscode.TerminalShellExecution, 'commandLine' | 'cwd' | 'read'>;
 /** What terminal capture is doing, for the status bar and the empty Logs panel. */
@@ -29,6 +30,10 @@ export interface TerminalCaptureStatus {
   shell?: ShellFamily;
   /** That shell can be opened in a form Logline reads. */
   fixable?: boolean;
+  /** Why the first of them cannot be read, once that is found; its PowerShell's version, and whether its profile runs. */
+  cause?: IntegrationCause;
+  version?: string;
+  profileRuns?: boolean;
 }
 type CaptureContext = {
   record: SessionSummary;
@@ -57,7 +62,9 @@ export class TerminalCapture {
   /** Told when a terminal's output stream failed while it was being captured. */
   streamFailed?: () => void;
   /** Told when a terminal did not bring up shell integration, so the user can learn why nothing is captured. */
-  noIntegration?: (shell: string | undefined) => void;
+  noIntegration?: (shell: string | undefined, terminal: TerminalLike) => void;
+  /** Why a terminal without shell integration cannot be read, once that is found. */
+  cause?: (terminal: object) => { cause: IntegrationCause; version?: string; profileRuns?: boolean } | undefined;
   /** Whether a terminal of this shell can be opened in a form Logline reads, offered beside the reason it cannot. */
   fixable?: (shell: ShellFamily) => boolean;
   /** Capture was turned on or off, by a toggle or the setting. */
@@ -112,6 +119,10 @@ export class TerminalCapture {
       this.disposables.push(
         end((event) => this.onEnd(event as { terminal: TerminalLike; execution: ExecutionLike; exitCode?: number })),
       );
+    // A slow profile can bring shell integration up after the terminal was judged: it can be read after all.
+    const integrated = windowApi.onDidChangeTerminalShellIntegration as
+      ((listener: (event: { terminal: TerminalLike }) => void) => vscode.Disposable) | undefined;
+    if (integrated) this.disposables.push(integrated((event) => this.integratedLate(event?.terminal)));
     const close = windowApi.onDidCloseTerminal as
       ((listener: (terminal: TerminalLike) => void) => vscode.Disposable) | undefined;
     if (close)
@@ -135,6 +146,16 @@ export class TerminalCapture {
 
   get isEnabled(): boolean {
     return this.enabled;
+  }
+
+  /** The first open terminal judged without shell integration, which the empty Logs panel speaks of. */
+  firstUnreadable(): object | undefined {
+    return [...this.unintegrated].find((terminal) => !this.ignored.has(terminal));
+  }
+
+  /** Something the status reads changed outside capture, such as the cause of an unreadable terminal being found. */
+  changed(): void {
+    this.state.notify();
   }
 
   /** Run a command again in the open terminal a captured run came from; false when it is closed. */
@@ -166,8 +187,16 @@ export class TerminalCapture {
     const shell = blind.length
       ? (shellKind(blind[0].state?.shell ?? blind[0].creationOptions?.shellPath) as ShellFamily)
       : undefined;
+    const found = blind.length ? this.cause?.(blind[0]) : undefined;
     const unreadable = shell
-      ? { unreadable: blind.length, shell, ...(this.fixable?.(shell) ? { fixable: true } : {}) }
+      ? {
+          unreadable: blind.length,
+          shell,
+          ...(this.fixable?.(shell) ? { fixable: true } : {}),
+          ...(found ? { cause: found.cause } : {}),
+          ...(found?.version ? { version: found.version } : {}),
+          ...(found?.profileRuns === false ? { profileRuns: false } : {}),
+        }
       : {};
     if (failed)
       return {
@@ -285,22 +314,25 @@ export class TerminalCapture {
       this.counts.unintegrated++;
       this.unintegrated.add(object);
       this.state.notify();
-      this.noIntegration?.(shell);
+      this.noIntegration?.(shell, terminal);
     }, INTEGRATION_WAIT_MS);
     check.unref?.();
     this.checks.add(check);
+  }
+
+  /** A terminal judged without shell integration brought it up after all. */
+  private integratedLate(terminal: TerminalLike | undefined): void {
+    if (!terminal || !this.unintegrated.delete(terminal as object)) return;
+    this.counts.late++;
+    this.checked?.(true, terminal.state?.shell ?? terminal.creationOptions?.shellPath, true);
+    this.state.notify();
   }
 
   private onStart(event: { terminal: TerminalLike; execution: ExecutionLike; shellIntegration?: unknown }): void {
     if (this.disposed || !event?.terminal || !event.execution) return;
     const terminal = event.terminal as object;
     // A command reported through shell integration shows the terminal has it after all.
-    if (this.unintegrated.delete(terminal)) {
-      this.counts.late++;
-      const late = event.terminal;
-      this.checked?.(true, late.state?.shell ?? late.creationOptions?.shellPath, true);
-      this.state.notify();
-    }
+    this.integratedLate(event.terminal);
     if (!this.enabled) {
       // Nothing to offer for a terminal someone excluded, or one an extension writes itself, as a Logline task does.
       const known = this.terminalIds.get(terminal);

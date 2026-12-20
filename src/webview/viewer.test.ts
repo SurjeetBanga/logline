@@ -642,6 +642,25 @@ test('an empty panel says when capture is on but a terminal cannot be read, and 
   assert.equal(get('emptyPowershell').hidden, true, 'only for PowerShell');
   assert.equal(get('emptyRunCommand').classList.contains('empty-primary'), true);
   assert.equal(get('emptyUnreadableTitle').textContent, "Capture is on, but Logline can't read 2 of your terminals.");
+  // The cause found leads with its own fix.
+  snapshot(0, { unreadable: 1, shell: 'powershell', fixable: true, cause: 'setting_off' });
+  assert.equal(get('emptyShellFix').hidden, false);
+  assert.equal(get('emptyShellFix').textContent, 'Turn On Shell Integration');
+  assert.equal(get('emptyShellFix').classList.contains('empty-primary'), true);
+  assert.equal(get('emptyPowershell').hidden, true, 'the setting is the fix, in any terminal');
+  assert.equal(get('emptyRunCommand').classList.contains('empty-primary'), false);
+  assert.match(get('emptyUnreadableDetail').textContent, /turned off in your settings/);
+  get('emptyShellFix').listeners.get('click')!();
+  assert.deepEqual(JSON.parse(JSON.stringify(messages.at(-1))), { type: 'emptyAction', action: 'shellFix' });
+  snapshot(0, { unreadable: 1, shell: 'powershell', fixable: true, cause: 'custom_args' });
+  assert.equal(get('emptyPowershell').hidden, false, 'PowerShell (Logline) needs no change, so it leads');
+  assert.equal(get('emptyShellFix').textContent, 'Add to PowerShell Profile…');
+  assert.equal(get('emptyShellFix').classList.contains('empty-primary'), false);
+  snapshot(0, { unreadable: 1, shell: 'powershell', fixable: true, cause: 'group_policy' });
+  assert.equal(get('emptyPowershell').hidden, true, 'Group Policy wins over its policy too');
+  assert.equal(get('emptyShellFix').hidden, true);
+  assert.equal(get('emptyRunCommand').classList.contains('empty-primary'), true);
+  assert.match(get('emptyUnreadableDetail').textContent, /Group Policy/);
   // Once something is captured, the panel is no longer empty, whatever the terminals.
   snapshot(5, { unreadable: 1, shell: 'powershell' });
   assert.equal(get('emptyUnreadable').hidden, true);

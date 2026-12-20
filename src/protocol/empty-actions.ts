@@ -7,6 +7,7 @@ export const EMPTY_ACTIONS = [
   'runCommand',
   'shellDocs',
   'powershell',
+  'shellFix',
 ] as const;
 export type EmptyAction = (typeof EMPTY_ACTIONS)[number];
 /** The empty panel's buttons that run an editor command; the rest the editor handles itself. */
@@ -14,5 +15,6 @@ export const EMPTY_COMMANDS: Partial<Record<EmptyAction, string>> = {
   connection: 'logline.addConnection',
   runCommand: 'logline.runCommand',
   powershell: 'logline.openReadablePowershell',
+  shellFix: 'logline.fixShellIntegration',
   openFile: 'logline.followFile',
 };

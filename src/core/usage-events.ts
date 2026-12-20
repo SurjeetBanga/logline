@@ -1,6 +1,7 @@
 // Anonymous usage events: what may leave the machine, and in what shape. Every
 // property is checked against a rule here, so a caller cannot send a string the
 // schema does not name: log text, queries, paths, names, and hosts have no rule.
+import { INTEGRATION_CAUSES } from './integration-cause';
 import { RUNNABLE_ORIGINS } from './runnables';
 import type { ConnectionType } from './connections/connections';
 import { MAX_POSITION, PANEL_ERROR_KINDS } from './panel-errors';
@@ -401,6 +402,12 @@ export const USAGE_EVENTS: Record<string, Record<string, Rule>> = {
     late: BOOL,
     variant: oneOf('windows_powershell', 'pwsh', 'other'),
     setting_off: BOOL,
+  },
+  /** Why a terminal without shell integration cannot be read: each cause once a session for each shell. */
+  terminal_cause: {
+    shell: oneOf('posix', 'powershell', 'cmd'),
+    variant: oneOf('windows_powershell', 'pwsh', 'other'),
+    cause: oneOf(...INTEGRATION_CAUSES),
   },
   uninstalled: { age: DURATION, reached: listOf(...MILESTONES), version: { kind: 'version' } },
   panel_opened: {},

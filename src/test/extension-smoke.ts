@@ -6,6 +6,7 @@ import { isBuiltin } from 'node:module';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import * as vscode from 'vscode';
+import { readablePowershellSmoke } from './powershell-smoke';
 
 /** Run inside a temporary VS Code Extension Development Host. */
 export async function run(): Promise<void> {
@@ -331,6 +332,12 @@ export async function run(): Promise<void> {
       `the window answers the MCP server (${output})`,
     );
 
+    // Windows only: PowerShell whose execution policy blocks scripts, read through PowerShell (Logline).
+    const readablePowershell = await readablePowershellSmoke(
+      (extension.exports as { provider: { controller: Parameters<typeof readablePowershellSmoke>[0] } }).provider
+        .controller,
+    );
+
     // Show Status reads every part of the running controller before it shows the list.
     const status = vscode.commands.executeCommand('logline.showStatus');
     await new Promise((resolve) => setTimeout(resolve, 500));
@@ -356,6 +363,7 @@ export async function run(): Promise<void> {
           'trace command',
           ...(sqlite ? ['SQLite connection'] : []),
           'MCP agent bridge',
+          ...(readablePowershell ? ['readable PowerShell'] : []),
           'status',
         ],
       }),
