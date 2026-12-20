@@ -43,7 +43,10 @@ export function windowLabel(minutes: number): string {
  * limits; from a `turn_context` line, the model the turns after it use.
  */
 export function readCodexLine(line: string): CodexRecord[] {
-  const turn = line.includes('"turn_context"');
+  // Codex writes a line's type just after its time, so only the first type is read for a turn's context: most lines
+  // are long replies and tool output, and a search through each of them would cost more than the rest of the read.
+  const type = line.indexOf('"type":"');
+  const turn = type !== -1 && line.startsWith('turn_context"', type + 8);
   if (!turn && !line.includes('"token_count"')) return [];
   let entry: Record<string, unknown> | undefined;
   try {
@@ -114,12 +117,13 @@ export class CodexUsageTally {
       let today = this.today.get(source);
       if (!today) this.today.set(source, (today = { tokens: 0, models: {} }));
       today.tokens += record.tokens;
-      if (record.input !== undefined)
-        addTokens(today.models, this.model.get(source) ?? '', {
-          input: record.input,
-          output: record.output ?? 0,
-          cacheRead: record.cached ?? 0,
-        });
+      if (record.input !== undefined) {
+        const model = this.model.get(source) ?? '';
+        const spent = (today.models[model] ??= { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, cacheWrite1h: 0 });
+        spent.input += record.input;
+        spent.output += record.output ?? 0;
+        spent.cacheRead += record.cached ?? 0;
+      }
     }
   }
 
