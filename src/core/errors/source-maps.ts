@@ -225,9 +225,14 @@ export class SourceMapIndex {
     return this.entries.size;
   }
 
+  /** Whether a lookup can map anything or ask for a map: false until a loader attaches. */
+  get active(): boolean {
+    return this.onMissing !== undefined || this.entries.size > 0;
+  }
+
   /** The source a compiled location maps to, when its map is loaded and covers it. */
   map(location: SourceLocation): SourceLocation | undefined {
-    if (!this.onMissing && !this.entries.size) return undefined;
+    if (!this.active) return undefined;
     const entry = this.entries.get(location.file);
     if (!entry || this.now() - entry.checked > RECHECK_MS) this.ask(location.file);
     return entry?.map?.lookup(location.line, location.column);

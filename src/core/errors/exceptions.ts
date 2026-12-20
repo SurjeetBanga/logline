@@ -99,6 +99,7 @@ const EXCEPTION_KEY =
  */
 function stackLine(text: string, scripts: boolean): ExceptionLine {
   const printed = parseSourceLocation(text);
+  if (!sourceMaps.active) return { text, source: printed };
   const located = printed ?? (scripts ? parseScriptLocation(text) : undefined);
   const mapped = located && mappable(located.file) ? sourceMaps.map(located) : undefined;
   return mapped ? { text, source: mapped, compiled: located } : { text, source: printed };
