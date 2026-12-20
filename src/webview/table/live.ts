@@ -219,8 +219,12 @@ export function createLive(
     elements.empty.hidden ||= blind;
     // Running a command through Logline captures it whatever the capture setting, so it leads.
     elements.emptyShellDocs.hidden = !blind;
+    // A PowerShell that Logline can read leads when one can be opened here, ahead of running a command through it.
+    const fixable = blind && data.captureStatus?.shell === 'powershell' && Boolean(data.captureStatus.fixable);
+    elements.emptyPowershell.hidden = !fixable;
+    elements.emptyRunCommand.classList.toggle('empty-primary', !fixable);
     if (blind) {
-      const text = unreadableTerminalText(unreadable!, data.captureStatus?.shell ?? 'posix');
+      const text = unreadableTerminalText(unreadable!, data.captureStatus?.shell ?? 'posix', fixable);
       elements.emptyUnreadableTitle.textContent = text.title;
       elements.emptyUnreadableDetail.textContent = text.detail;
     }

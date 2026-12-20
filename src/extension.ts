@@ -20,6 +20,7 @@ import { CaptureNotice } from './vscode/onboarding/capture-notice';
 import { CaptureOffer } from './vscode/onboarding/capture-offer';
 import { looksLikeDevServer } from './capture/dev-command';
 import { IntegrationNotice } from './vscode/onboarding/integration-notice';
+import { ReadablePowershell, registerReadablePowershell } from './vscode/readable-powershell';
 import { claudeConfigDirs, namedClaudeDirs } from './capture/claude-dirs';
 import { ClaudeUsageReader } from './capture/claude-usage-reader';
 import { copilotToday } from './core/agents/copilot-usage';
@@ -382,19 +383,30 @@ function start(context: vscode.ExtensionContext): { provider: LogsProvider } {
     void vscode.commands.executeCommand('setContext', 'logline.capturing', enabled);
   agentController.terminalCapture.enabledChanged = capturing;
   capturing(agentController.terminalCapture.isEnabled);
+  // PowerShell whose execution policy blocks VS Code's shell integration script can be opened in a form Logline reads.
+  const powershell = new ReadablePowershell({
+    global: context.globalState,
+    record: (step) => usage?.record('nudge', { kind: 'default_profile', step }),
+  });
+  if (typeof vscode.window.registerTerminalProfileProvider === 'function')
+    context.subscriptions.push(...registerReadablePowershell(powershell, usage));
+  agentController.terminalCapture.fixable = (shell) => shell === 'powershell' && powershell.available();
   // Capture that is on but cannot read a terminal says so, rather than staying silent.
-  if (context.extensionMode === (vscode.ExtensionMode?.Production ?? 1)) {
-    const integrationNotice = new IntegrationNotice({
-      global: context.globalState,
-      record: (step) => usage?.record('nudge', { kind: 'no_integration', step }),
-    });
+  const integrationNotice =
+    context.extensionMode === (vscode.ExtensionMode?.Production ?? 1)
+      ? new IntegrationNotice({
+          global: context.globalState,
+          record: (step) => usage?.record('nudge', { kind: 'no_integration', step }),
+          fixable: (shell) => /pwsh|powershell/i.test(shell ?? '') && powershell.available(),
+        })
+      : undefined;
+  agentController.terminalCapture.noIntegration = (shell) => {
+    powershell.remember(shell);
     // Capture on only by default was never asked for: a terminal it cannot read is no reason to warn.
-    // The Status panel still counts such terminals.
-    agentController.terminalCapture.noIntegration = (shell) => {
-      if (agentController.config.isDefault('captureTerminals')) return;
-      void integrationNotice.noIntegration(shell);
-    };
-  }
+    // The Status panel and the empty Logs panel still say so.
+    if (!integrationNotice || agentController.config.isDefault('captureTerminals')) return;
+    void integrationNotice.noIntegration(shell);
+  };
   // Like the agent setup, capture is offered only where an answer lasts.
   if (context.extensionMode === (vscode.ExtensionMode?.Production ?? 1) && !vscode.env?.remoteName)
     agentController.terminalCapture.uncaptured = (commandLine) => void captureOffer.commandStarted(commandLine);

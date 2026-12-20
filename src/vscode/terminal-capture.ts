@@ -27,6 +27,8 @@ export interface TerminalCaptureStatus {
   /** How many open terminals have no shell integration, and the shell of the first: none when every one can be read. */
   unreadable?: number;
   shell?: ShellFamily;
+  /** That shell can be opened in a form Logline reads. */
+  fixable?: boolean;
 }
 type CaptureContext = {
   record: SessionSummary;
@@ -56,6 +58,8 @@ export class TerminalCapture {
   streamFailed?: () => void;
   /** Told when a terminal did not bring up shell integration, so the user can learn why nothing is captured. */
   noIntegration?: (shell: string | undefined) => void;
+  /** Whether a terminal of this shell can be opened in a form Logline reads, offered beside the reason it cannot. */
+  fixable?: (shell: ShellFamily) => boolean;
   /** Capture was turned on or off, by a toggle or the setting. */
   enabledChanged?: (enabled: boolean) => void;
   /**
@@ -159,11 +163,11 @@ export class TerminalCapture {
     if (!this.enabled) return { state: 'off', detail: 'Terminal capture is off', active, failed };
     // Terminals whose shell integration never started: the empty Logs panel says so, whatever else is going on.
     const blind = [...this.unintegrated].filter((terminal) => !this.ignored.has(terminal)) as TerminalLike[];
-    const unreadable = blind.length
-      ? {
-          unreadable: blind.length,
-          shell: shellKind(blind[0].state?.shell ?? blind[0].creationOptions?.shellPath) as ShellFamily,
-        }
+    const shell = blind.length
+      ? (shellKind(blind[0].state?.shell ?? blind[0].creationOptions?.shellPath) as ShellFamily)
+      : undefined;
+    const unreadable = shell
+      ? { unreadable: blind.length, shell, ...(this.fixable?.(shell) ? { fixable: true } : {}) }
       : {};
     if (failed)
       return {
