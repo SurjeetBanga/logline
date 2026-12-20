@@ -12,7 +12,6 @@ import {
   type AgentSessionInfo,
   type AgentTokens,
   sessionTokens,
-  tokensSnapshot,
 } from '../core/agents/agent-session';
 import type { ModelTokens } from '../core/model-prices';
 import { shortCount } from '../core/counts';
@@ -74,8 +73,6 @@ interface Followed {
   caughtUp: boolean;
   /** When it gave way to a newer session; it is followed again once its file changes after this. */
   parkedAt?: number;
-  /** What the session had done when the logs were last cleared, left out of its run's detail. */
-  baseline?: AgentCounts;
 }
 
 /** What a run's detail counts. */
@@ -139,6 +136,8 @@ export class AgentSessionCapture {
   private readonly removed = new Map<AgentName, number>();
   /** The session files a removed source had, read again once it is restored. */
   private readonly removedFiles = new Map<string, AgentName>();
+  /** The session files whose run was removed: not read, nor counted in usage, until sessions are read again in full. */
+  private readonly removedRuns = new Set<string>();
   private polling?: Promise<void>;
   private readonly codexDir: string;
   private readonly copilotDir: string;
@@ -174,10 +173,18 @@ export class AgentSessionCapture {
     return [...this.removed.keys()];
   }
 
-  /** Read a removed agent's sessions again, or every removed agent's. True when one was removed. */
+  /**
+   * Read a removed agent's sessions again, or every removed agent's and every session whose run was removed. True
+   * when one was removed.
+   */
   restore(agent?: AgentName): boolean {
     const agents = agent ? [agent] : this.removedAgents;
     let restored = false;
+    if (!agent && this.removedRuns.size) {
+      for (const file of this.removedRuns) this.ignored.delete(file);
+      this.removedRuns.clear();
+      restored = true;
+    }
     for (const name of agents) {
       if (!this.removed.delete(name)) continue;
       restored = true;
@@ -201,35 +208,30 @@ export class AgentSessionCapture {
   }
 
   /**
-   * The sessions that logged something, newest first, with what each has spent
-   * since the logs were last cleared.
+   * The sessions that logged something, newest first, with all each has spent. Clear logs leaves them, as it clears
+   * logs, not usage; a session leaves once its transcript is deleted, or its run or source is removed.
    */
   sessionStats(): AgentSessionStat[] {
-    return (
-      this.sessions()
-        // A run Clear logs dropped is gone from the Logs panel, so it is not offered here either.
-        .filter((followed) => followed.listed && this.registry.records.has(followed.record.id))
-        .map((followed): AgentSessionStat => {
-          const { info } = followed.parser;
-          const { baseline } = followed;
-          const tokens = (key: keyof AgentTokens) => Math.max(0, info.tokens[key] - (baseline?.tokens[key] ?? 0));
-          const { serverId, server } = agentSource(followed.agent);
-          return {
-            id: followed.record.id,
-            serverId,
-            agent: server,
-            title: info.title ?? info.firstPrompt ?? server,
-            ...(info.model ? { model: info.model } : {}),
-            tokens: { input: tokens('input'), output: tokens('output'), cached: tokens('cached') },
-            models: sessionTokens(info, baseline),
-            toolCalls: Math.max(0, info.toolCalls - (baseline?.toolCalls ?? 0)),
-            failedCalls: Math.max(0, info.failedCalls - (baseline?.failedCalls ?? 0)),
-            ...(info.lastAt !== undefined ? { lastAt: info.lastAt } : {}),
-          };
-        })
-        .sort((a, b) => (b.lastAt ?? 0) - (a.lastAt ?? 0))
-        .slice(0, AGENT_MAX_SESSIONS)
-    );
+    return this.sessions()
+      .filter((followed) => followed.listed)
+      .map((followed): AgentSessionStat => {
+        const { info } = followed.parser;
+        const { serverId, server } = agentSource(followed.agent);
+        return {
+          id: followed.record.id,
+          serverId,
+          agent: server,
+          title: info.title ?? info.firstPrompt ?? server,
+          ...(info.model ? { model: info.model } : {}),
+          tokens: { ...info.tokens },
+          models: sessionTokens(info),
+          toolCalls: info.toolCalls,
+          failedCalls: info.failedCalls,
+          ...(info.lastAt !== undefined ? { lastAt: info.lastAt } : {}),
+        };
+      })
+      .sort((a, b) => (b.lastAt ?? 0) - (a.lastAt ?? 0))
+      .slice(0, AGENT_MAX_SESSIONS);
   }
 
   /** Sessions being followed. */
@@ -297,7 +299,7 @@ export class AgentSessionCapture {
     const label = followed.parser.label;
     if (label) record.command = label;
     if (cwd) record.cwd = cwd;
-    Object.assign(record, sessionDetail(followed.parser.info, followed.baseline));
+    Object.assign(record, sessionDetail(followed.parser.info));
     if (followed.parser.info.startedAt !== undefined) record.startedAt = followed.parser.info.startedAt;
     // A run a clear or pruning removed comes back when its session logs again.
     if (!this.registry.records.has(record.id)) {
@@ -430,6 +432,19 @@ export class AgentSessionCapture {
   }
 
   private async scan(now: number): Promise<void> {
+    // A session whose transcript was deleted is gone, and what it spent with it.
+    const files = [...this.followed.keys(), ...this.parked.keys()];
+    const present = await Promise.all(
+      files.map((file) =>
+        fs.access(file).then(
+          () => true,
+          () => false,
+        ),
+      ),
+    );
+    const gone = files.filter((_, index) => !present[index]);
+    for (const file of gone) this.ignore(file);
+    if (gone.length) this.state.notify();
     const found = await this.recent(now);
     for (const { agent, file, modifiedAt, exact } of found) {
       if (this.removed.has(agent) || !this.makeRoom(agent, modifiedAt, now)) continue;
@@ -529,17 +544,26 @@ export class AgentSessionCapture {
   }
 
   /**
-   * The logs were cleared: each session goes on from where it was read to, so
-   * what was cleared does not come back, and its run counts only what is shown
-   * from now on.
+   * The logs were cleared: each session goes on from where it was read to, so what was cleared does not come back,
+   * and its run counts only the logs shown from now on. What the session spent is usage, not logs, so it stays.
    */
   cleared(): void {
-    for (const followed of this.sessions()) {
-      const { toolCalls, failedCalls } = followed.parser.info;
-      followed.baseline = { toolCalls, failedCalls, ...tokensSnapshot(followed.parser.info) };
-      followed.record.events = 0;
-      if (followed.listed) Object.assign(followed.record, sessionDetail(followed.parser.info, followed.baseline));
-    }
+    for (const followed of this.sessions()) followed.record.events = 0;
+  }
+
+  /** A session's run was removed: it is read no more, and leaves the sessions listed and the usage counted. */
+  forgetRun(id: string): void {
+    for (const [file, followed] of [...this.followed, ...this.parked])
+      if (followed.record.id === id) {
+        this.removedRuns.add(file);
+        this.ignore(file);
+        this.state.notify();
+      }
+  }
+
+  /** The transcripts whose run or source was removed, which usage leaves out too. */
+  removedTranscripts(): ReadonlySet<string> {
+    return new Set([...this.removedFiles.keys(), ...this.removedRuns]);
   }
 
   /**
@@ -562,7 +586,6 @@ export class AgentSessionCapture {
         ...followed,
         tail: new JsonlTail(file),
         parser: this.parser(followed.agent, followed.exact),
-        baseline: undefined,
         caughtUp: false,
         parkedAt: undefined,
       });
@@ -628,16 +651,14 @@ export function shortDuration(ms: number): string {
 /**
  * A session's run: `detail` goes under its name, such as `2h 14m · 42 tools · 3 failed`,
  * and `tooltip` holds what that line leaves out, its tokens and model, as `Label\tvalue`
- * lines the tooltip sets out as a table. Counts are of what
- * it did after `since`; the duration is the whole session's, from the start time beside it.
+ * lines the tooltip sets out as a table. The duration is the whole session's, from the start time beside it.
  */
-export function sessionDetail(
-  info: AgentCounts & Partial<Pick<AgentSessionInfo, 'startedAt' | 'lastAt' | 'model'>>,
-  since?: AgentCounts,
-): { detail: string; tooltip: string } {
-  const toolCalls = info.toolCalls - (since?.toolCalls ?? 0);
-  const failedCalls = info.failedCalls - (since?.failedCalls ?? 0);
-  const tokens = (key: keyof AgentTokens) => Math.max(0, info.tokens[key] - (since?.tokens[key] ?? 0));
+export function sessionDetail(info: AgentCounts & Partial<Pick<AgentSessionInfo, 'startedAt' | 'lastAt' | 'model'>>): {
+  detail: string;
+  tooltip: string;
+} {
+  const { toolCalls, failedCalls } = info;
+  const tokens = (key: keyof AgentTokens) => info.tokens[key];
   const { startedAt, lastAt } = info;
   const detail = [
     startedAt !== undefined && lastAt !== undefined && lastAt > startedAt ? shortDuration(lastAt - startedAt) : '',

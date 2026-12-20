@@ -6,6 +6,8 @@ import { CodexUsageTally, readCodexLine, startOfDay, type CodexUsage } from '../
 export interface CodexUsageReaderOptions {
   /** Codex's folder, usually `~/.codex`. */
   codexDir: string;
+  /** Transcripts whose session was removed in Logline, left out of the count; their limits still count. */
+  removed?: () => ReadonlySet<string>;
   now?: () => number;
 }
 
@@ -35,6 +37,7 @@ export class CodexUsageReader {
       this.scanned = now;
       await this.scan(startOfDay(now));
     }
+    this.dropRemoved();
     let budget = CODEX_POLL_BYTES;
     for (const [file, tail] of this.files) {
       if (budget <= 0) break;
@@ -45,8 +48,20 @@ export class CodexUsageReader {
     return this.tally.totals(now);
   }
 
+  /** Stop counting the transcripts whose session was removed; restored, the next scan reads them from the start. */
+  private dropRemoved(): void {
+    const removed = this.options.removed?.();
+    if (!removed?.size) return;
+    for (const file of this.files.keys())
+      if (removed.has(file)) {
+        this.files.delete(file);
+        this.tally.forget(file);
+      }
+  }
+
   /** Find the session files written to today, and stop following the ones that were not. */
   private async scan(day: number): Promise<void> {
+    const removed = this.options.removed?.();
     const current = new Set<string>();
     // Sessions are filed by the day they began: sessions/2026/11/15/rollout-….jsonl.
     const days: string[] = [];
@@ -60,6 +75,7 @@ export class CodexUsageReader {
       const names = (await list(folder)).filter((name) => name.endsWith('.jsonl')).sort();
       for (const name of names) {
         const file = join(folder, name);
+        if (removed?.has(file)) continue;
         // Codex was last used some days ago: its newest session still holds the plan's limits.
         const seed = !this.seeded && index === 0 && name === names[names.length - 1];
         try {

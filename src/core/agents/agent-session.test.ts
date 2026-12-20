@@ -11,7 +11,6 @@ import {
   headline,
   fromAgentSession,
   sessionTokens,
-  tokensSnapshot,
   within,
   type AgentRecord,
 } from './agent-session';
@@ -155,13 +154,6 @@ test('Claude Code: each reply is priced by its model, with cache writes for an h
   assert.equal(total.cost.toFixed(4), '16.4000');
   assert.equal(total.unpriced, 320);
 
-  const since = tokensSnapshot(parser.info);
-  feed(parser, reply('d', 'claude-opus-5-5', { input_tokens: 0, output_tokens: 1_000_000 }));
-  assert.deepEqual(sessionTokens(parser.info, since), {
-    'claude-opus-5-5': { input: 0, output: 1_000_000, cacheRead: 0, cacheWrite: 0, cacheWrite1h: 0 },
-  });
-  const after = tokensCost(sessionTokens(parser.info, since), price);
-  assert.deepEqual([after.cost.toFixed(4), after.output.toFixed(4), after.unpriced], ['20.0000', '20.0000', 0]);
   assert.equal(total.cacheWrite.toFixed(4), '9.0000');
 });
 

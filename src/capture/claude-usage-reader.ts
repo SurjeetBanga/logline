@@ -8,6 +8,8 @@ import { JsonlTail, listFolder } from './jsonl-tail';
 export interface ClaudeUsageReaderOptions {
   /** Claude Code's folders: `~/.claude`, and one for each account it keeps apart with `CLAUDE_CONFIG_DIR`. */
   claudeDirs: () => Promise<readonly string[]>;
+  /** Transcripts whose session was removed in Logline, left out of the count. */
+  removed?: () => ReadonlySet<string>;
   now?: () => number;
 }
 
@@ -28,6 +30,7 @@ export class ClaudeUsageReader {
       this.scanned = now;
       await this.scan(startOfDay(now));
     }
+    this.dropRemoved();
     let budget = CODEX_POLL_BYTES;
     for (const [file, tail] of this.files) {
       if (budget <= 0) break;
@@ -39,7 +42,19 @@ export class ClaudeUsageReader {
     return this.tally.totals(now);
   }
 
+  /** Stop counting the transcripts whose session was removed; restored, the next scan reads them from the start. */
+  private dropRemoved(): void {
+    const removed = this.options.removed?.();
+    if (!removed?.size) return;
+    for (const file of this.files.keys())
+      if (removed.has(file)) {
+        this.files.delete(file);
+        this.tally.forget(file);
+      }
+  }
+
   private async scan(day: number): Promise<void> {
+    const removed = this.options.removed?.();
     const current = new Set<string>();
     for (const dir of await this.options.claudeDirs()) {
       const projects = join(dir, 'projects');
@@ -48,6 +63,7 @@ export class ClaudeUsageReader {
         for (const name of await listFolder(folder)) {
           if (!name.endsWith('.jsonl')) continue;
           const file = join(folder, name);
+          if (removed?.has(file)) continue;
           try {
             if ((await fs.stat(file)).mtimeMs < day) continue;
           } catch {

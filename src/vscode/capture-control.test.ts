@@ -120,8 +120,11 @@ test('removing a finished run drops its logs and record, and keeps a running one
   } as never);
   assert.equal(controller.removeRun('f2'), 0, 'a run still capturing stays');
   assert.equal(controller.removeRun('missing'), 0);
+  const forgotten: string[] = [];
+  controller.agentSessions.forgetRun = (id) => void forgotten.push(id);
   const generation = controller.state.generation;
   assert.equal(controller.removeRun('f1'), 1);
+  assert.deepEqual(forgotten, ['f1'], 'an agent session whose run is removed leaves its usage too');
   assert.deepEqual(
     controller.store.all().map((event) => event.id),
     [2],

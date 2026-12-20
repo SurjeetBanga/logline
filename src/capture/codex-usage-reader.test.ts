@@ -79,3 +79,27 @@ test('a missing folder is no trouble', async () => {
   const { codexDir } = setup();
   assert.deepEqual(await new CodexUsageReader({ codexDir }).poll(), { tokens: 0, limits: [], models: {} });
 });
+
+test('a transcript whose session was removed in Logline leaves the count, but its limits stay', async () => {
+  const codexDir = join(mkdtempSync(join(tmpdir(), 'logline-usage-')), '.codex');
+  const clock = { now: Date.now() };
+  const folder = join(codexDir, 'sessions', '2026', '11', '15');
+  mkdirSync(folder, { recursive: true });
+  const resets = clock.now + 3600_000;
+  const kept = join(folder, 'rollout-a.jsonl');
+  const gone = join(folder, 'rollout-b.jsonl');
+  writeFileSync(kept, codex(clock.now, 100, 10, resets));
+  writeFileSync(gone, codex(clock.now, 20, 40, resets));
+  let removed = new Set<string>();
+  const reader = new CodexUsageReader({ codexDir, removed: () => removed, now: () => clock.now });
+  assert.equal((await reader.poll()).tokens, 120);
+  removed = new Set([gone]);
+  const after = await reader.poll();
+  assert.equal(after.tokens, 100);
+  assert.equal(after.limits[0].usedPercent, 40, 'the plan limit it read is still the plan limit');
+  clock.now += CODEX_SCAN_MS;
+  assert.equal((await reader.poll()).tokens, 100, 'a scan does not find it again');
+  removed = new Set();
+  clock.now += CODEX_SCAN_MS;
+  assert.equal((await reader.poll()).tokens, 120, 'restored, it is read again from its start');
+});
