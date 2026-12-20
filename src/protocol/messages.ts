@@ -168,7 +168,7 @@ export type ViewRequest =
   | { type: 'connectionAgents'; connectionId: string; enabled: boolean }
   | ({ type: 'compare' } & CompareRequest)
   | { type: 'config'; setting?: string }
-  | { type: 'import' | 'clear' | 'manageServers' | 'openBrowser' | 'followFile' }
+  | { type: 'import' | 'clear' | 'manageServers' | 'openBrowser' | 'followFile' | 'followSystemLog' }
   /** `category` opens the form on that kind of store only. */
   | { type: 'addConnection'; category?: ConnectionCategory }
   /** Suggest a feature or vote on what's next, from the More actions menu. */
@@ -795,6 +795,7 @@ export function parseViewRequest(value: unknown): ViewRequest | undefined {
     case 'manageServers':
     case 'openBrowser':
     case 'followFile':
+    case 'followSystemLog':
     case 'suggestFeature':
     case 'voteOnNext':
       return { type: msg.type };

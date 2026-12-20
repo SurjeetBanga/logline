@@ -154,7 +154,7 @@ export class ProcessRunner {
         const reader = new LineReader((line, truncated) => {
           if (!this.sessions.has(session)) return;
           output?.write(line + '\r\n');
-          joiner.write(line, truncated);
+          joiner.write(server.transformLine ? server.transformLine(line) : line, truncated);
         }, limit);
         child[stream].on('data', (chunk) => reader.write(chunk));
         return reader;
