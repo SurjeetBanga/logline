@@ -25,6 +25,10 @@ export interface PersistedState {
   columnWidths?: Record<string, number>;
   columnOrder?: string[];
   hiddenColumns?: string[];
+  /** Repeated lines are shown one row each, rather than folded into one. */
+  keepRepeats?: boolean;
+  /** The table shows how long after the row before each row was logged. */
+  showSince?: boolean;
   cellHintDismissed?: boolean;
   rowHintDismissed?: boolean;
   /** How far the first run has got: see `WelcomeStage`. */
@@ -84,6 +88,12 @@ export class ViewerState {
   columnWidths: Record<string, number>;
   columnOrder: string[];
   hiddenColumns: Set<string>;
+  /** Fold consecutive rows with the same message, level, and source into one. */
+  collapseRepeats: boolean;
+  /** Show the time since the row before as a column. */
+  showSince: boolean;
+  /** Runs of repeated lines shown one row each, by their key; not kept between sessions. */
+  expandedRepeats = new Set<string>();
   checkedLevels: Set<string>;
   displayTimezone = 'local';
   /** Newest row at the top; the host setting arrives with each snapshot. */
@@ -154,6 +164,8 @@ export class ViewerState {
     this.columnWidths = saved.columnWidths && typeof saved.columnWidths === 'object' ? saved.columnWidths : {};
     this.columnOrder = Array.isArray(saved.columnOrder) ? saved.columnOrder : [];
     this.hiddenColumns = new Set(Array.isArray(saved.hiddenColumns) ? saved.hiddenColumns : []);
+    this.collapseRepeats = saved.keepRepeats !== true;
+    this.showSince = saved.showSince === true;
     const savedLevels = Array.isArray(saved.levels) ? saved.levels.filter((level) => LEVELS.includes(level)) : LEVELS;
     // A pre-1.8 persisted "all levels" preference contained six entries;
     // retain its meaning when Unclassified is added.
@@ -211,6 +223,8 @@ export class ViewerState {
       columnOrder: this.columnOrder,
       hiddenColumns: [...this.hiddenColumns],
       extraColumns: this.extraColumns,
+      ...(this.collapseRepeats ? {} : { keepRepeats: true }),
+      ...(this.showSince ? { showSince: true } : {}),
       ...(this.cellHintDismissed ? { cellHintDismissed: true } : {}),
       ...(this.rowHintDismissed ? { rowHintDismissed: true } : {}),
       ...(this.welcome ? { welcome: this.welcome } : {}),

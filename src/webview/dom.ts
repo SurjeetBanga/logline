@@ -287,6 +287,8 @@ const PLAIN = [
   'rowHint',
 ] as const;
 const INPUTS = [
+  'collapseRepeats',
+  'showSince',
   'parserName',
   'parserTimeFormat',
   'parserLevels',

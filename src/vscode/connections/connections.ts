@@ -53,6 +53,7 @@ import {
   type FormSecret,
 } from './connection-session';
 import type { ConnectionCategory, DatadogSecret } from '../../core/connections/connection-form';
+import { clockIn, zoneSuffix } from '../../core/time-zone';
 
 /** Where the connections agents may query are remembered, across workspaces. */
 const AGENT_ACCESS_KEY = 'logline.agentConnections.v1';
@@ -561,9 +562,8 @@ export class ConnectionManager implements vscode.Disposable {
     const span = rangeMs(range) ?? 3600000;
     const now = Date.now();
     // A window is named in the time zone the panel shows times in.
-    const utc = this.config.get<string>('timezone', 'local') === 'utc';
-    const time = (ms: number) =>
-      utc ? new Date(ms).toISOString().slice(11, 19) : new Date(ms).toTimeString().slice(0, 8);
+    const zone = this.config.get<string>('timezone', 'local');
+    const time = (ms: number) => clockIn(ms, zone);
     const started = performance.now();
     const count = (ok: boolean, rows = 0) =>
       this.usage?.record('connection_searched', { type: connection.type, ok, ms: performance.now() - started, rows });
@@ -573,7 +573,7 @@ export class ConnectionManager implements vscode.Disposable {
         ...(native !== undefined ? { native } : {}),
         fromMs: window?.fromMs ?? now - span,
         toMs: window?.toMs ?? now,
-        title: `${(native ?? query).trim() || 'All rows'} · ${window ? `${time(window.fromMs)}–${time(window.toMs)}${utc ? ' UTC' : ''}` : `last ${range}`}`,
+        title: `${(native ?? query).trim() || 'All rows'} · ${window ? `${time(window.fromMs)}–${time(window.toMs)}${zoneSuffix(window.toMs, zone)}` : `last ${range}`}`,
         // The panel shows the new run, not every earlier one of the same search, with that search.
         started: (runId) => void this.showSource(connectionSourceId(connection.id), runId, query),
         // A search still running is replaced by this one, rather than waited for.

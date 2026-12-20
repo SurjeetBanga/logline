@@ -494,6 +494,15 @@
               <span id="viewHighlightDot" class="view-highlight-dot" aria-hidden="true" hidden></span>
             </button>
             <div id="viewPanel" class="popover fields-panel view-panel-menu" role="group" aria-label="View" hidden>
+              <section id="rowsPanel" class="view-section" aria-labelledby="rowsTitle">
+                <div class="popover-heading">
+                  <h3 id="rowsTitle">Rows</h3>
+                </div>
+                <label class="field-toggle"
+                  ><input id="collapseRepeats" type="checkbox" checked />Collapse repeated lines</label
+                >
+                <label class="field-toggle"><input id="showSince" type="checkbox" />Show time since previous row</label>
+              </section>
               <section id="fieldsPanel" class="view-section" aria-labelledby="fieldsTitle">
                 <div class="popover-heading">
                   <h3 id="fieldsTitle">Columns</h3>

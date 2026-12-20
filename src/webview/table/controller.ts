@@ -7,7 +7,8 @@ import { EventScope } from '../event-scope';
 import type { ViewerState } from '../state';
 import type { ViewerActions, WebviewApi } from '../types';
 import { layoutColumnWidths } from './layout';
-import { createRows, markerRow } from './rows';
+import { collapseRepeats, timesSincePrevious, type Repeat } from './repeats';
+import { createRows, markerRow, type RowExtras } from './rows';
 
 export function createTable(
   elements: Elements,
@@ -59,6 +60,14 @@ export function createTable(
   // `virtualEvents` is the same rows in display order.
   let sourceEvents: LogEvent[] = [];
 
+  // Runs of repeated lines folded into their newest row, by that row's id, and each row's time since the row
+  // before it; only while those options are on.
+  let repeats = new Map<number, Repeat>();
+  let since = new Map<number, number>();
+  function extrasFor(id: number): RowExtras {
+    return { repeat: repeats.get(id)?.count, since: since.get(id) };
+  }
+
   let rowsVersion = 0;
 
   let rowHeight = 30;
@@ -77,7 +86,7 @@ export function createTable(
   // its event object and on state that bumps the revision, so scrolling, and
   // refreshes that keep the same row objects, build only the rows entering
   // the window instead of the whole window again.
-  let rowCache = new Map<number | string, { event: object; row: HTMLTableRowElement }>();
+  let rowCache = new Map<number | string, { event: object; extra?: string; row: HTMLTableRowElement }>();
 
   let rowCacheRevision = -1;
 
@@ -168,20 +177,26 @@ export function createTable(
       rowCache = new Map();
       rowCacheRevision = renderRevision;
     }
-    const builtRows = new Map<number | string, { event: object; row: HTMLTableRowElement }>();
+    const builtRows = new Map<number | string, { event: object; extra?: string; row: HTMLTableRowElement }>();
     const wanted: HTMLTableRowElement[] = [];
     for (let i = start; i < end; i++) {
       const item = items[i];
       // A marker is cached by itself: the object is kept while its time and label are.
       const [key, event] = 'marker' in item ? [`m${item.marker.id}`, item.marker] : [item.id, item];
+      const extras = 'marker' in item ? undefined : extrasFor(item.id);
+      // A row is also built again when the count of its repeats or its time since the row before changes.
+      const extra =
+        extras && (extras.repeat !== undefined || extras.since !== undefined)
+          ? `${extras.repeat}:${extras.since}`
+          : undefined;
       const cached = rowCache.get(key);
       const row =
-        cached?.event === event
+        cached?.event === event && cached.extra === extra
           ? cached.row
           : 'marker' in item
             ? markerRow(item.marker, formatTime, totalCols, rowHeight)
-            : buildRow(item);
-      builtRows.set(key, { event, row });
+            : buildRow(item, extras);
+      builtRows.set(key, { event, extra, row });
       wanted.push(row);
     }
     // Rebuilding replaces the focused button's element out from under it, which
@@ -295,6 +310,40 @@ export function createTable(
     renderWindow();
   }
 
+  /** Fold repeated lines in the rows shown, and measure each row's time since the row before, as the options say. */
+  function foldRows(shown: LogEvent[]) {
+    // A view sorted by a column has no runs in time to fold.
+    const folded =
+      state.collapseRepeats && !state.selectedSort
+        ? collapseRepeats(shown, state.expandedRepeats)
+        : { rows: shown, repeats: new Map<number, Repeat>() };
+    virtualEvents = folded.rows;
+    repeats = folded.repeats;
+    if (!state.showSince) since = new Map();
+    else {
+      const chronological = state.selectedSort
+        ? [...sourceEvents].sort((a, b) => (a.timestampMs ?? 0) - (b.timestampMs ?? 0) || a.id - b.id)
+        : sourceEvents;
+      since = timesSincePrevious(chronological, repeats);
+    }
+  }
+
+  /** Show the rows again after an option that changes them, keeping the rows that did not change. */
+  function refold() {
+    foldRows(liveAtTop() ? [...sourceEvents].reverse() : sourceEvents);
+    placeItems();
+    rowsVersion++;
+    renderWindow();
+  }
+
+  /** Show each row of a run of repeated lines. */
+  function expandRepeat(id: number) {
+    const repeat = repeats.get(id);
+    if (!repeat) return;
+    state.expandedRepeats.add(repeat.key);
+    refold();
+  }
+
   function renderRows(events: LogEvent[]) {
     const followTail = state.following && !state.selectedSort;
     // Rows added above the reader would push what they are reading down, so
@@ -302,7 +351,8 @@ export function createTable(
     const anchorIndex = !followTail && liveAtTop() ? Math.floor(viewportTop() / rowHeight) : -1;
     const anchor = anchorIndex > 0 ? items[anchorIndex] : undefined;
     sourceEvents = events;
-    virtualEvents = liveAtTop() ? [...events].reverse() : events;
+    const shown = liveAtTop() ? [...events].reverse() : events;
+    foldRows(shown);
     placeItems();
     rowsVersion++;
     if (anchor) {
@@ -331,6 +381,7 @@ export function createTable(
   let currentColumns: string[] = [];
   const baseColumns = [
     { key: 'base:time', label: 'Time' },
+    { key: 'base:since', label: 'Since previous' },
     { key: 'base:level', label: 'Level' },
     { key: 'base:message', label: 'Message' },
     { key: 'base:source', label: 'Source' },
@@ -365,7 +416,15 @@ export function createTable(
     renderRevision++;
     availableColumns = next;
     currentColumns = next.filter((label) => !state.hiddenColumns.has(`field:${label}`));
-    const allColumns = [...baseColumns, ...currentColumns.map((label) => ({ key: `field:${label}`, label }))];
+    // The time since the row before sits after the time, wherever the columns were moved, until it is moved itself.
+    if (state.showSince && !state.columnOrder.includes('base:since')) {
+      const time = state.columnOrder.indexOf('base:time');
+      if (time >= 0) state.columnOrder.splice(time + 1, 0, 'base:since');
+    }
+    const allColumns = [
+      ...baseColumns.filter((column) => column.key !== 'base:since' || state.showSince),
+      ...currentColumns.map((label) => ({ key: `field:${label}`, label })),
+    ];
     const known = new Map(allColumns.map((column) => [column.key, column]));
     displayedColumns = [
       ...state.columnOrder
@@ -397,7 +456,7 @@ export function createTable(
         const labelText = create('span', 'column-label', label);
         sortButton.append(labelText);
         const sortKey =
-          key === 'base:time'
+          key === 'base:time' || key === 'base:since'
             ? 'timestampMs'
             : key === 'base:level'
               ? 'level'
@@ -580,6 +639,22 @@ export function createTable(
     request(true);
   }
 
+  elements.collapseRepeats.checked = state.collapseRepeats;
+  elements.showSince.checked = state.showSince;
+  scope.listen(elements.collapseRepeats, 'change', () => {
+    state.collapseRepeats = elements.collapseRepeats.checked;
+    state.expandedRepeats.clear();
+    saveState();
+    refold();
+  });
+  scope.listen(elements.showSince, 'change', () => {
+    state.showSince = elements.showSince.checked;
+    if (!state.showSince) state.columnOrder = state.columnOrder.filter((key) => key !== 'base:since');
+    saveState();
+    updateColumns(automaticColumns, true);
+    refold();
+  });
+
   scope.click(elements.fieldsAll, () => setAllFields(true));
   scope.click(elements.fieldsNone, () => setAllFields(false));
 
@@ -708,6 +783,9 @@ export function createTable(
     receiveDetails,
     invalidateRows,
     setMarkers,
+    /** The run of repeated lines a row stands for, if it is folded. */
+    repeatOf: (id: number) => repeats.get(id),
+    expandRepeat,
     measureViewport,
     releaseViewport,
     get currentColumns() {

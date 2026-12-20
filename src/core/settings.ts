@@ -1,5 +1,6 @@
 import { normalizeConnections } from './connections/connections';
 import { MAX_PARSERS, type ParserSetting } from './text-parsers';
+import { normalizeTimeZone } from './time-zone';
 
 /** Read current settings at use time, so live configuration changes apply. */
 export interface Settings {
@@ -51,7 +52,7 @@ export function normalizeSetting(key: string, value: unknown, fallback: unknown)
     return Math.max(limits[0], Math.min(limits[1], INTEGERS.has(key) ? Math.floor(value) : value));
   }
   if (key === 'source') return ['both', 'stdout', 'stderr'].includes(value as string) ? value : fallback;
-  if (key === 'timezone') return ['local', 'utc'].includes(value as string) ? value : fallback;
+  if (key === 'timezone') return normalizeTimeZone(value) ?? fallback;
   if (Object.hasOwn(CHOICES, key)) return CHOICES[key].includes(value as string) ? value : fallback;
   if (key === 'servers') return normalizeServers(value);
   if (key === 'connections') return normalizeConnections(value);

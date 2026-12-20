@@ -9,7 +9,12 @@ export function layoutColumnWidths(
 ) {
   if (!columnElements.size) return;
   // The time and level start at the width they need, so the message has the rest.
-  const defaults: Record<string, number> = { 'base:time': 124, 'base:level': 80, 'base:source': 110 };
+  const defaults: Record<string, number> = {
+    'base:time': 124,
+    'base:since': 104,
+    'base:level': 80,
+    'base:source': 110,
+  };
   const messageFloor = 300;
   // In a narrow panel the message gives way first, down to this, so times and levels stay whole.
   let messageMin = 140;
@@ -33,7 +38,10 @@ export function layoutColumnWidths(
   // Then field columns, from the right, until the time, level, and a readable message fit.
   let needed = () => 0;
   if (available > 0) {
-    const fields = displayedColumns.filter((column) => !column.key.startsWith('base:')).reverse();
+    // The time since the row before gives way with them, last.
+    const fields = displayedColumns
+      .filter((column) => !column.key.startsWith('base:') || column.key === 'base:since')
+      .reverse();
     needed = () =>
       displayedColumns
         .filter((column) => column.key !== 'base:message' && !collapsed.has(column.key))
@@ -55,7 +63,7 @@ export function layoutColumnWidths(
   }
   table.dataset.compact = String(compact);
   for (const [key, element] of columnElements)
-    if (key === 'base:source' || key === 'base:level' || !key.startsWith('base:'))
+    if (key === 'base:source' || key === 'base:level' || key === 'base:since' || !key.startsWith('base:'))
       element.style.visibility = collapsed.has(key) ? 'collapse' : '';
   const columns = displayedColumns.filter((column) => !collapsed.has(column.key));
   const explicitWidth = columns

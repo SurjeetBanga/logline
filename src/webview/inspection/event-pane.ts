@@ -130,6 +130,13 @@ export function createEventPane(
       else search.setQuery(choice.query, true);
       return;
     }
+    const expand = target.closest<HTMLElement>('.repeat-expand');
+    if (expand) {
+      // Each of the run's rows, with the newest still open.
+      table.expandRepeat(Number(expand.dataset.id));
+      expand.closest('.detail-repeat')?.remove();
+      return;
+    }
     if (target.closest('.parse-button')) {
       const event = table.selectedEvent();
       const sample = state.selectedDetailText?.split(/\r?\n/, 1)[0].trim();
@@ -211,7 +218,25 @@ export function createEventPane(
           'Write a parsing rule that reads lines like this one into fields',
         ),
       );
-    const body: Node[] = [
+    const body: Node[] = [];
+    const repeat = table.repeatOf(id);
+    if (repeat) {
+      const line = create('p', 'detail-repeat');
+      const time = (ms: number | undefined) =>
+        ms === undefined ? '' : formatTimestamp({ id: 0, level: '', timestampMs: ms });
+      const span = [time(repeat.firstMs), time(repeat.lastMs)].filter(Boolean);
+      line.append(
+        document.createTextNode(
+          `Repeated ${repeat.count} times${span.length ? ` · ${span.length > 1 && span[0] !== span[1] ? span.join(' – ') : span[0]}` : ''}`,
+        ),
+      );
+      const expand = create('button', 'repeat-expand link-button', `Show all ${repeat.count}`);
+      expand.dataset.id = String(id);
+      expand.title = 'Show each of these rows in the table';
+      line.append(expand);
+      body.push(line);
+    }
+    body.push(
       buildEventDetails(
         id,
         state.selectedDetailText,
@@ -220,7 +245,7 @@ export function createEventPane(
         leading,
         renderEventFields(selectedFields()),
       ),
-    ];
+    );
     // Which format its fields were read from, above everything else.
     if (state.selectedLinks.format)
       body.unshift(create('p', 'detail-format', `Parsed as ${state.selectedLinks.format}`));
