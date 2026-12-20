@@ -3411,9 +3411,18 @@ td {
 .event-row.level-warn > td:first-child {
   box-shadow: inset 3px 0 0 var(--vscode-charts-yellow, #e2c08d);
 }
-td.time {
+td.time,
+td.since {
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
+}
+td.since {
+  color: var(--desc);
+}
+/* A gap of a second or more stands out a little, without looking like a problem. */
+td.since-gap {
+  color: var(--vscode-foreground);
+  font-weight: 600;
 }
 .message-button {
   display: block;
@@ -6676,4 +6685,25 @@ body.vscode-high-contrast .about-author {
   display: inline-flex;
   align-items: center;
   margin-right: 2px;
+}
+/* How many repeated lines a folded row stands for, before its message. */
+.row-repeat {
+  flex: none;
+  padding: 0 5px;
+  border-radius: 8px;
+  background: var(--vscode-badge-background, #4d4d4d);
+  color: var(--vscode-badge-foreground, #ffffff);
+  font-size: 11px;
+  line-height: 16px;
+  font-variant-numeric: tabular-nums;
+}
+.detail-repeat {
+  font-family: var(--vscode-font-family, system-ui, sans-serif);
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 8px;
+  color: var(--desc);
+  font-size: 12px;
 }

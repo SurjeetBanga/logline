@@ -5,6 +5,7 @@ import { create, cell } from '../dom';
 import { icon, type IconName } from '../inspection/details';
 import { valueForCell } from '../search/cell-filter';
 import type { ViewerState } from '../state';
+import { formatSince } from './repeats';
 
 export interface Column {
   key: string;
@@ -51,12 +52,18 @@ export function markerRow(
   return row;
 }
 
+/** What a row shows beyond its event: how many repeats it stands for, and the time since the row before. */
+export interface RowExtras {
+  repeat?: number;
+  since?: number;
+}
+
 export function createRows(
   state: ViewerState,
   columns: () => Column[],
   formatTimestamp: (event: LogEvent) => string | undefined,
 ) {
-  function buildRow(event: RowEvent) {
+  function buildRow(event: RowEvent, extras: RowExtras = {}) {
     const row = create('tr');
     // The level, for the mark at the row's edge.
     row.className = /^[a-z]+$/.test(event.level) ? `event-row level-${event.level}` : 'event-row';
@@ -73,6 +80,11 @@ export function createRows(
     button.setAttribute('aria-controls', 'inspector');
     if (event.id === state.selected) row.classList.add('selected');
     if (state.picked.has(event.id)) row.classList.add('picked');
+    if (extras.repeat) {
+      const repeat = create('span', 'row-repeat', `×${extras.repeat}`);
+      repeat.title = repeat.ariaLabel = `Repeated ${extras.repeat} times: open the row to show each`;
+      messageContent.prepend(repeat);
+    }
     if (state.pins.some((pin) => pin.id === event.id)) {
       const pin = create('span', 'row-pin');
       pin.role = 'img';
@@ -129,6 +141,11 @@ export function createRows(
       else if (column.key === 'base:level') tableCell = cell(event.level, `level ${event.level}`);
       else if (column.key === 'base:message') tableCell = messageCell;
       else if (column.key === 'base:source') tableCell = cell(event.stream, 'source');
+      else if (column.key === 'base:since')
+        tableCell = cell(
+          extras.since === undefined ? '' : formatSince(extras.since),
+          extras.since !== undefined && extras.since >= 1000 ? 'since since-gap' : 'since',
+        );
       else tableCell = cell(valueForCell(event, column.key)?.value ?? '');
       tableCell.dataset.column = column.key;
       tableCell.tabIndex = -1;

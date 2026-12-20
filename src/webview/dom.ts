@@ -280,6 +280,8 @@ const PLAIN = [
   'rowHint',
 ] as const;
 const INPUTS = [
+  'collapseRepeats',
+  'showSince',
   'search',
   'highlightInput',
   'metricInput',
