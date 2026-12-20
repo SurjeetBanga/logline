@@ -1084,7 +1084,7 @@
       "kind": {
         "classification": "SystemMetaData",
         "purpose": "FeatureInsight",
-        "comment": "One of: errors, capture_offer, capture_notice, browser_offer, no_integration, watch."
+        "comment": "One of: errors, capture_offer, capture_notice, browser_offer, no_integration, watch, default_profile."
       },
       "step": {
         "classification": "SystemMetaData",

@@ -26,6 +26,7 @@ import { ProcessRunner } from '../capture/process-runner';
 import { RuntimeState } from '../capture/runtime-state';
 import { SessionRegistry } from '../capture/session-registry';
 import { LogStore } from '../core/log-store';
+import { EMPTY_COMMANDS } from '../protocol/empty-actions';
 import type { AboutInfo, HostMessage, ViewRequest } from '../protocol/messages';
 import { LogPersistence } from '../storage/log-persistence';
 import { SavedSearches } from '../storage/saved-searches';
@@ -499,10 +500,8 @@ export class LogsController {
         emptyAction: async (action) => {
           if (action === 'capture') await this.toggleTerminalCapture(true);
           else if (action === 'agent') await this.setUpForAgent();
-          else if (action === 'connection') await vscode.commands.executeCommand('logline.addConnection');
-          else if (action === 'runCommand') await vscode.commands.executeCommand('logline.runCommand');
           else if (action === 'shellDocs') await vscode.env.openExternal(vscode.Uri.parse(SHELL_INTEGRATION_DOCS));
-          else await vscode.commands.executeCommand('logline.followFile');
+          else await vscode.commands.executeCommand(EMPTY_COMMANDS[action] ?? 'logline.followFile');
         },
         showStatus: async () => {
           await vscode.commands.executeCommand('logline.showStatus');

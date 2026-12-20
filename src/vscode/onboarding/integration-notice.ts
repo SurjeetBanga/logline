@@ -1,10 +1,11 @@
 import * as vscode from 'vscode';
-import { SHELL_INTEGRATION_DOCS } from '../../core/shell-integration';
+import { READABLE_POWERSHELL_TITLE, SHELL_INTEGRATION_DOCS } from '../../core/shell-integration';
 import type { NudgeStep } from '../../core/usage-events';
 
 /** Set once someone chose not to hear about terminals without shell integration again. */
 export const INTEGRATION_NOTICE_KEY = 'logline.integrationNotice.never';
 
+const OPEN_POWERSHELL = `Open ${READABLE_POWERSHELL_TITLE}`;
 const RUN_COMMAND = 'Run Command';
 const LEARN_MORE = 'Learn More';
 const NEVER = "Don't Show Again";
@@ -12,6 +13,8 @@ const NEVER = "Don't Show Again";
 export interface IntegrationNoticeOptions {
   global: Pick<vscode.Memento, 'get' | 'update'>;
   record?: (step: NudgeStep) => void;
+  /** Whether a terminal of this shell can be opened in a form Logline reads. */
+  fixable?: (shell: string | undefined) => boolean;
 }
 
 /** Why a shell may not have brought up shell integration, from its path or name. */
@@ -40,13 +43,21 @@ export class IntegrationNotice {
     if (this.told || global.get<boolean>(INTEGRATION_NOTICE_KEY, false)) return false;
     this.told = true;
     record?.('shown');
+    const fixable = this.options.fixable?.(shell) ?? false;
+    const remedy = fixable
+      ? `${READABLE_POWERSHELL_TITLE} loads shell integration for its own terminal and changes no setting; Run Command captures a command without it.`
+      : 'Run Command captures a command without it.';
     const answer = await vscode.window.showWarningMessage(
-      `Logline cannot capture this terminal: its shell integration did not start, so VS Code does not pass on its output. ${integrationHint(shell)} Run Command captures a command without it.`,
+      `Logline cannot capture this terminal: its shell integration did not start, so VS Code does not pass on its output. ${integrationHint(shell)} ${remedy}`,
+      ...(fixable ? [OPEN_POWERSHELL] : []),
       RUN_COMMAND,
       LEARN_MORE,
       NEVER,
     );
-    if (answer === RUN_COMMAND) {
+    if (answer === OPEN_POWERSHELL) {
+      record?.('accepted');
+      await vscode.commands.executeCommand('logline.openReadablePowershell');
+    } else if (answer === RUN_COMMAND) {
       record?.('accepted');
       await vscode.commands.executeCommand('logline.runCommand');
     } else if (answer === LEARN_MORE) {

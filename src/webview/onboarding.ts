@@ -1,4 +1,4 @@
-import type { EmptyAction } from '../protocol/messages';
+import type { EmptyAction } from '../protocol/empty-actions';
 import type { TourOfferChoice, WelcomeChoice } from '../core/usage-events';
 import type { Elements } from './dom';
 import type { EventScope } from './event-scope';
@@ -70,6 +70,7 @@ export function createOnboarding(
     [elements.emptyCapture, 'capture'],
     [elements.emptyRunCommand, 'runCommand'],
     [elements.emptyShellDocs, 'shellDocs'],
+    [elements.emptyPowershell, 'powershell'],
     [elements.emptyOpenFile, 'openFile'],
     [elements.emptyConnection, 'connection'],
     [elements.emptyAgent, 'agent'],

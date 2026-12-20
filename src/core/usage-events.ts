@@ -206,6 +206,7 @@ export const NUDGE_KINDS = [
   'browser_offer',
   'no_integration',
   'watch',
+  'default_profile',
 ] as const;
 export type NudgeKind = (typeof NUDGE_KINDS)[number];
 export const NUDGE_STEPS = ['shown', 'accepted', 'never', 'dismissed'] as const;

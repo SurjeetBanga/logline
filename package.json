@@ -168,6 +168,11 @@
         "category": "Logline"
       },
       {
+        "command": "logline.openReadablePowershell",
+        "title": "Open PowerShell (Logline)",
+        "category": "Logline"
+      },
+      {
         "command": "logline.followFile",
         "title": "Follow Log File",
         "category": "Logline"
@@ -566,6 +571,15 @@
         "when": "editorTextFocus && !editorReadonly"
       }
     ],
+    "terminal": {
+      "profiles": [
+        {
+          "id": "logline.powershell",
+          "title": "PowerShell (Logline)",
+          "icon": "terminal-powershell"
+        }
+      ]
+    },
     "menus": {
       "view/title": [
         {
@@ -597,6 +611,10 @@
         }
       ],
       "commandPalette": [
+        {
+          "command": "logline.openReadablePowershell",
+          "when": "isWindows"
+        },
         {
           "command": "logline.removeInsertedLogsInFile",
           "when": "editorIsOpen"

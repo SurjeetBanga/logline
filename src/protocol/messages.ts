@@ -24,6 +24,7 @@ import { RANGE_CHOICES, type ConnectionType } from '../core/connections/connecti
 import type { CompareRequest, CompareView } from './compare-messages';
 import type { MetricSeriesData } from '../core/query/metric-query';
 import { FEEDBACK_TEXT_LIMIT, type FeedbackOpen, type FeedbackRequest, type FeedbackResult } from '../core/feedback';
+import { EMPTY_ACTIONS, type EmptyAction } from './empty-actions';
 
 export interface Filter {
   query?: string;
@@ -55,10 +56,6 @@ export interface AboutInfo {
 /** A button in the About dialog. */
 export type AboutAction = 'whatsNew' | 'author' | 'github' | 'issue' | 'copy';
 const ABOUT_ACTIONS: readonly AboutAction[] = ['whatsNew', 'author', 'github', 'issue', 'copy'];
-
-/** The buttons of an empty Logs panel: ways to get logs in, and for a terminal that cannot be read, what to do. */
-export const EMPTY_ACTIONS = ['capture', 'openFile', 'connection', 'agent', 'runCommand', 'shellDocs'] as const;
-export type EmptyAction = (typeof EMPTY_ACTIONS)[number];
 
 export type ViewRequest =
   | ({
@@ -242,6 +239,8 @@ export interface Snapshot extends Stats {
     /** Open terminals without shell integration, whose commands cannot be captured, and the shell of the first. */
     unreadable?: number;
     shell?: ShellFamily;
+    /** A terminal of that shell can be opened in a form Logline reads: PowerShell (Logline). */
+    fixable?: boolean;
   };
   /** A filter requested from the editor, such as a log statement's CodeLens, applied once. */
   applyQuery?: string;
