@@ -1,11 +1,13 @@
 import { shortCount } from '../counts';
 import type { ClaudeUsage } from './claude-usage';
 import type { CopilotToday } from './copilot-usage';
-import { summarizeGenAiCalls, type GenAiCall } from '../otel/gen-ai';
+import { callTokens, summarizeGenAiCalls, type GenAiCall } from '../otel/gen-ai';
+import { addTokens, dollars, pricesNote, tokensCost, type Pricing, type PricedTokens } from '../model-prices';
 
 /** One fact read from a Codex session file. Times are epoch milliseconds. */
 export type CodexRecord =
-  | { kind: 'tokens'; at: number; tokens: number }
+  | { kind: 'tokens'; at: number; tokens: number; input?: number; cached?: number; output?: number }
+  | { kind: 'model'; at: number; model: string }
   | { kind: 'limit'; at: number; window: string; minutes: number; usedPercent: number; resetsAt: number };
 
 export interface CodexLimit {
@@ -21,6 +23,8 @@ export interface CodexUsage {
   tokens: number;
   /** Limit windows that have not reset, shortest first. */
   limits: CodexLimit[];
+  /** Today's tokens by model, to price them. */
+  models?: Record<string, Required<PricedTokens>>;
 }
 export const NO_CODEX_USAGE: CodexUsage = { tokens: 0, limits: [] };
 
@@ -34,9 +38,16 @@ export function windowLabel(minutes: number): string {
   return minutes % 60 === 0 ? `${minutes / 60}h` : `${minutes}m`;
 }
 
-/** What a `token_count` line of a Codex session file says: the tokens of the last turn and the plan's limits. */
+/**
+ * What a line of a Codex session file says: from a `token_count` line, the tokens of the last turn and the plan's
+ * limits; from a `turn_context` line, the model the turns after it use.
+ */
 export function readCodexLine(line: string): CodexRecord[] {
-  if (!line.includes('"token_count"')) return [];
+  // Codex writes a line's type just after its time, so only the first type is read for a turn's context: most lines
+  // are long replies and tool output, and a search through each of them would cost more than the rest of the read.
+  const type = line.indexOf('"type":"');
+  const turn = type !== -1 && line.startsWith('turn_context"', type + 8);
+  if (!turn && !line.includes('"token_count"')) return [];
   let entry: Record<string, unknown> | undefined;
   try {
     entry = object(JSON.parse(line));
@@ -44,12 +55,25 @@ export function readCodexLine(line: string): CodexRecord[] {
     return [];
   }
   const payload = object(entry?.payload);
+  const at = typeof entry?.timestamp === 'string' ? Date.parse(entry.timestamp) || 0 : 0;
+  if (turn && entry?.type === 'turn_context')
+    return typeof payload?.model === 'string' && payload.model ? [{ kind: 'model', at, model: payload.model }] : [];
   if (payload?.type !== 'token_count') return [];
-  const at = typeof entry!.timestamp === 'string' ? Date.parse(entry!.timestamp) || 0 : 0;
   const records: CodexRecord[] = [];
   const last = object(object(payload.info)?.last_token_usage);
   const tokens = last ? number(last.total_tokens) || number(last.input_tokens) + number(last.output_tokens) : 0;
-  if (tokens) records.push({ kind: 'tokens', at, tokens });
+  if (tokens && last) {
+    // Cached input is part of the input Codex reports.
+    const cached = Math.min(number(last.cached_input_tokens), number(last.input_tokens));
+    records.push({
+      kind: 'tokens',
+      at,
+      tokens,
+      input: number(last.input_tokens) - cached,
+      cached,
+      output: number(last.output_tokens),
+    });
+  }
   const limits = object(payload.rate_limits);
   for (const name of ['primary', 'secondary']) {
     const window = object(limits?.[name]);
@@ -77,8 +101,10 @@ export function startOfDay(now: number): number {
 /** Adds up what Codex's session files say: today's tokens, and the newest reading of each limit window. */
 export class CodexUsageTally {
   private day = 0;
-  /** Today's tokens by session file. */
-  private readonly today = new Map<string, number>();
+  /** Today's tokens by session file, all and by model. */
+  private readonly today = new Map<string, { tokens: number; models: Record<string, Required<PricedTokens>> }>();
+  /** The model each session file's turns use now. */
+  private readonly model = new Map<string, string>();
   private readonly limits = new Map<string, CodexRecord & { kind: 'limit' }>();
 
   /** Count a record read from `source`, a session file. */
@@ -86,12 +112,25 @@ export class CodexUsageTally {
     this.roll(now);
     if (record.kind === 'limit') {
       if ((this.limits.get(record.window)?.at ?? -1) <= record.at) this.limits.set(record.window, record);
-    } else if (record.at >= this.day) this.today.set(source, (this.today.get(source) ?? 0) + record.tokens);
+    } else if (record.kind === 'model') this.model.set(source, record.model);
+    else if (record.at >= this.day) {
+      let today = this.today.get(source);
+      if (!today) this.today.set(source, (today = { tokens: 0, models: {} }));
+      today.tokens += record.tokens;
+      if (record.input !== undefined) {
+        const model = this.model.get(source) ?? '';
+        const spent = (today.models[model] ??= { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, cacheWrite1h: 0 });
+        spent.input += record.input;
+        spent.output += record.output ?? 0;
+        spent.cacheRead += record.cached ?? 0;
+      }
+    }
   }
 
   /** Forget a session file that is no longer read. */
   forget(source: string): void {
     this.today.delete(source);
+    this.model.delete(source);
   }
 
   totals(now: number): CodexUsage {
@@ -101,8 +140,12 @@ export class CodexUsageTally {
       .sort((a, b) => a.minutes - b.minutes)
       .map(({ window, usedPercent, resetsAt, at }) => ({ window, usedPercent, resetsAt, asOf: at }));
     let tokens = 0;
-    for (const count of this.today.values()) tokens += count;
-    return { tokens, limits };
+    const models: Record<string, Required<PricedTokens>> = {};
+    for (const today of this.today.values()) {
+      tokens += today.tokens;
+      for (const [model, spent] of Object.entries(today.models)) addTokens(models, model, spent);
+    }
+    return { tokens, limits, models };
   }
 
   /** A new day starts the count again; limits carry over until they reset. */
@@ -118,10 +161,49 @@ export class CodexUsageTally {
 export interface AppUsage {
   calls: number;
   tokens: number;
+  /** Its calls' tokens by model, to price them. */
+  models?: Record<string, PricedTokens>;
 }
 export function appUsage(calls: readonly GenAiCall[]): AppUsage {
   const summary = summarizeGenAiCalls(calls, 0);
-  return { calls: summary.modelCalls, tokens: summary.inputTokens + summary.outputTokens };
+  const usage: AppUsage = { calls: summary.modelCalls, tokens: summary.inputTokens + summary.outputTokens };
+  if (summary.models.length)
+    usage.models = Object.fromEntries(summary.models.map((totals) => [totals.model, callTokens(totals)]));
+  return usage;
+}
+
+/** What today's tokens of each agent and the app's calls cost, while costs are shown; each left out without a cost. */
+export interface TodayCosts {
+  codex?: number;
+  claude?: number;
+  app?: number;
+  total?: number;
+}
+
+export function todayCosts(
+  usage: CodexUsage,
+  app: AppUsage,
+  claude: ClaudeUsage | undefined,
+  costs: Pricing | undefined,
+): TodayCosts {
+  if (!costs?.show) return {};
+  const of = (models: Readonly<Record<string, PricedTokens>> | undefined) =>
+    models ? tokensCost(models, costs.price).cost : 0;
+  const found: TodayCosts = {};
+  const codex = of(usage.models);
+  const claudeCost = of(claude?.models);
+  const appCost = app.calls ? of(app.models) : 0;
+  if (codex > 0) found.codex = codex;
+  if (claudeCost > 0) found.claude = claudeCost;
+  if (appCost > 0) found.app = appCost;
+  const total = codex + claudeCost + appCost;
+  if (total > 0) found.total = total;
+  return found;
+}
+
+/** `≈ $43` in the status bar: whole dollars once there are any. */
+function shortCost(cost: number): string {
+  return `≈ ${cost >= 1 ? `$${Math.round(cost).toLocaleString('en-US')}` : dollars(cost)}`;
 }
 
 /** The pie glyph for a percentage: `scripts/build-icons.mjs` draws one for every 5%. */
@@ -148,6 +230,8 @@ export const fullest = (limits: readonly CodexLimit[]) =>
 const callsText = (calls: number) => `${shortCount(calls)} call${calls === 1 ? '' : 's'}`;
 
 const NO_CLAUDE: ClaudeUsage = { tokens: 0, cachedShare: 0 };
+/** Opens the AI Usage settings, where prices, a discount, and showing costs are set. */
+export const PRICES_SETTINGS = `command:workbench.action.openSettings?${encodeURIComponent(JSON.stringify(['logline.aiUsage']))}`;
 
 /**
  * The status bar item's text: today's tokens across the agents, Codex, Claude Code, and Copilot, as the hover lists
@@ -159,11 +243,13 @@ export function aiUsageText(
   app: AppUsage,
   claude: ClaudeUsage = NO_CLAUDE,
   copilot?: CopilotToday,
+  cost?: number,
 ): string {
   const limit = fullest(usage.limits);
   const tokens = usage.tokens + claude.tokens + (copilot?.tokens ?? 0);
   const parts: string[] = [];
   if (tokens > 0) parts.push(`${shortCount(tokens)} tok`);
+  if (tokens > 0 && cost) parts.push(shortCost(cost));
   if (limit) parts.push(`${pieIcon(limit.usedPercent)} Codex ${percentText(limit.usedPercent)}`);
   if (!parts.length && app.calls) parts.push(callsText(app.calls));
   return parts.length ? `$(logline-mark) ${parts.join('  ')}` : '$(logline-mark)';
@@ -184,6 +270,8 @@ export interface AiUsageTooltipOptions {
   claudeUsage?: ClaudeUsage;
   /** What Copilot's sessions active today spent, while agent sessions are read and one was. */
   copilot?: CopilotToday;
+  /** How costs are worked out, and whether they are shown. */
+  costs?: Pricing;
   now: number;
   locale?: string;
   timeZone?: string;
@@ -220,6 +308,11 @@ function colored(text: string, percent: number): string {
 /** The item's hover: today's tokens of each agent, Codex's limits, the app's calls, and offers to read more. */
 export function aiUsageTooltip(usage: CodexUsage, app: AppUsage, options: AiUsageTooltipOptions): string {
   const { now } = options;
+  const costs = todayCosts(usage, app, options.claudeUsage, options.costs);
+  // A column of costs only once something has one; Copilot bills by plan request, not by token.
+  const priced = costs.total !== undefined;
+  const cost = (value: number | undefined, plan = false) =>
+    priced ? ` ${plan ? 'plan' : value ? `≈ ${dollars(value)}` : ''} |` : '';
   const rows: string[] = [];
   const top = fullest(usage.limits);
   if (top || usage.tokens) {
@@ -230,15 +323,22 @@ export function aiUsageTooltip(usage: CodexUsage, app: AppUsage, options: AiUsag
         limit.usedPercent,
       );
     });
-    rows.push(`| Codex | ${windows.join(' · ')} | ${usage.tokens ? `${shortCount(usage.tokens)} tok` : ''} |`);
+    rows.push(
+      `| Codex | ${windows.join(' · ')} | ${usage.tokens ? `${shortCount(usage.tokens)} tok` : ''} |${cost(costs.codex)}`,
+    );
   }
   const claude = options.claudeUsage;
-  if (claude?.tokens) rows.push(`| Claude Code | | ${shortCount(claude.tokens)} tok |`);
+  if (claude?.tokens) rows.push(`| Claude Code | | ${shortCount(claude.tokens)} tok |${cost(costs.claude)}`);
   const copilot = options.copilot;
-  if (copilot) rows.push(`| Copilot | | ${shortCount(copilot.tokens)} tok |`);
-  if (app.calls) rows.push(`| This app | ${callsText(app.calls)} | ${shortCount(app.tokens)} tok |`);
+  if (copilot) rows.push(`| Copilot | | ${shortCount(copilot.tokens)} tok |${cost(undefined, true)}`);
+  if (app.calls) rows.push(`| This app | ${callsText(app.calls)} | ${shortCount(app.tokens)} tok |${cost(costs.app)}`);
   const lines = ['**AI usage today**'];
-  if (rows.length) lines.push(['| | | |', '|:--|:--|--:|', ...rows].join('\n'));
+  if (rows.length)
+    lines.push([priced ? '| | | | |' : '| | | |', priced ? '|:--|:--|--:|--:|' : '|:--|:--|--:|', ...rows].join('\n'));
+  if (priced && options.costs)
+    lines.push(
+      `**Today ≈ ${dollars(costs.total!)}**  \n${pricesNote(options.costs)}. Plans such as Claude Max or ChatGPT Pro bill differently: this is what the same tokens would cost on the API. [Prices…](${PRICES_SETTINGS})`,
+    );
   const offers = [
     ...(options.codex ? [] : ['[Codex usage](command:logline.enableCodexUsage)']),
     ...(options.claude === false ? ['[Claude Code usage](command:logline.enableClaudeUsage)'] : []),

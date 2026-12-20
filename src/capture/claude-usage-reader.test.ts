@@ -33,7 +33,8 @@ test("today's session files in every project are counted once, and older or remo
 
     const reader = new ClaudeUsageReader({ claudeDirs: async () => [root], now: () => clock });
     // Two replies of 10 input, 30 cached, and 20 output tokens each.
-    assert.deepEqual(await reader.poll(), { tokens: 120, cachedShare: 0.75 });
+    const first = await reader.poll();
+    assert.deepEqual({ tokens: first.tokens, cachedShare: first.cachedShare }, { tokens: 120, cachedShare: 0.75 });
 
     // A reply written again under the same id counts once; a new one adds to the day.
     appendFileSync(join(shop, 'a.jsonl'), reply('msg_1', now) + reply('msg_5', now));
@@ -50,7 +51,7 @@ test("today's session files in every project are counted once, and older or remo
 
 test('without a projects folder there is no usage', async () => {
   const reader = new ClaudeUsageReader({ claudeDirs: async () => [join(tmpdir(), 'logline-no-claude-here')] });
-  assert.deepEqual(await reader.poll(), { tokens: 0, cachedShare: 0 });
+  assert.deepEqual(await reader.poll(), { tokens: 0, cachedShare: 0, models: {} });
 });
 
 test('each account kept in its own folder adds to the day', async () => {

@@ -10,16 +10,19 @@ import {
   agentNames,
   agentPanel,
   agentSummary,
+  costLines,
   filtering,
   isActive,
   lastActive,
   matches,
   modelText,
+  pricedSession,
   readFilter,
   sessionTotal,
   shownSessions,
   type AgentFilter,
 } from './agent-panel';
+import { pricing } from '../model-prices';
 
 const NOW = Date.UTC(2026, 0, 15, 12, 0, 0);
 const MIN = 60_000;
@@ -228,4 +231,34 @@ test('the folded header sums up the sessions shown and whether logs are shared',
   assert.equal(agentSummary(two, NO_FILTER, NOW), '2 sessions · 5.2k · sharing on');
   assert.equal(agentSummary(two, filter({ hiddenAgents: ['Codex'] }), NOW), '1 of 2 sessions · 150 · sharing on');
   assert.equal(agentSummary(two, filter({ activeOnly: true }), NOW + DAY), 'sharing on');
+});
+
+test("a session's tokens are priced by model, Copilot's never, and the cost is summed and broken down", () => {
+  const models = {
+    'claude-opus-5-5': { input: 1e6, output: 1e6, cacheRead: 1e6, cacheWrite: 1e6, cacheWrite1h: 0 },
+    mystery: { input: 10, output: 0 },
+  };
+  const costs = pricing();
+  const priced = pricedSession({ ...session('a'), models }, costs);
+  assert.equal('models' in priced, false, 'the tokens by model stay with the host');
+  assert.deepEqual(priced.cost, { total: 29.2, input: 4, output: 20, cacheRead: 0.2, cacheWrite: 5, partial: true });
+  assert.equal(pricedSession({ ...session('b', { agent: 'Copilot' }), models }, costs).cost, undefined);
+  assert.equal(pricedSession({ ...session('c'), models }, pricing({ showCost: false })).cost, undefined);
+  assert.equal(pricedSession({ ...session('d'), models: { mystery: { input: 9, output: 9 } } }, costs).cost, undefined);
+  assert.equal(pricedSession({ ...session('e'), models }, pricing({ discount: 50 })).cost?.total, 14.6);
+  assert.deepEqual(costLines(priced.cost!, 'At API prices of 2026-12-19'), [
+    'Cost ≈ $29 at API prices of 2026-12-19; some of its models have no price',
+    '$4.00 in · $20 out · $0.20 cache reads · $5.00 cache writes',
+  ]);
+  const other = pricedSession({ ...session('f'), models: { 'claude-opus-5-5': { input: 1e6, output: 0 } } }, costs);
+  assert.equal(agentSummary(ai([priced, other]), NO_FILTER, NOW), '2 sessions · 300 · ≈ $33 · not sharing');
+  const usage = {
+    claude: { tokens: 44_000_000, cachedShare: 0.5, cost: 31.4 },
+    codex: { tokens: 9, limits: [], cost: 0.5 },
+  };
+  const agents = agentPanel(ai([], { usage }), NO_FILTER, NOW).agents;
+  assert.deepEqual(
+    agents.map((agent) => agent.today),
+    ['44.0M today · 50% cache · ≈ $31', '9 today · ≈ $0.50'],
+  );
 });

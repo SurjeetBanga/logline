@@ -280,7 +280,7 @@ export function createAiTab(
       const { agentSharing, agentSetup, agentClients, agentAsk, connections } = snapshot;
       data = { agentSharing, agentSetup, agentClients, agentAsk, connections };
       calls = snapshot.aiCalls?.calls ?? 0;
-      aiCalls.update(snapshot.aiCalls);
+      aiCalls.update(snapshot.aiCalls, snapshot.pricing);
       if (shown()) render();
     },
     /** A reply for the tab: the LLM calls, one call, or the agent sessions. */
@@ -288,7 +288,7 @@ export function createAiTab(
       if (message.type === 'aiCalls') aiCalls.receive(message.aiCalls);
       else if (message.type === 'aiCall') aiCalls.receiveCall(message);
       else if (message.type === 'agentSessions') {
-        sessions = { enabled: message.enabled, sessions: message.sessions };
+        sessions = { enabled: message.enabled, sessions: message.sessions, costNote: message.costNote };
         if (shown()) render();
       } else return false;
       return true;

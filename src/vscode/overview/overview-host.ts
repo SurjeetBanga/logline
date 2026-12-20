@@ -5,6 +5,9 @@ import { statusItems } from '../../core/status';
 import type { OverviewAi, OverviewCommand, OverviewRequest } from '../../protocol/overview';
 import type { ClaudeUsage } from '../../core/agents/claude-usage';
 import type { CodexUsage } from '../../core/agents/codex-usage';
+import { pricedSession } from '../../core/agents/agent-panel';
+import { pricesNote, tokensCost, type Pricing } from '../../core/model-prices';
+import { currentPricing } from '../costs';
 import type { LogsController } from '../logs-controller';
 import { statusInput } from '../status/status';
 import { errorTitle } from './overview-items';
@@ -203,17 +206,26 @@ export interface OverviewAiUsage {
   onDidRead(listener: () => void): { dispose(): void };
 }
 
-/** The usage the Agents view shows: only an agent whose reading is on, and only once it read something. */
-export function agentUsage(usage: OverviewAiUsage | undefined): OverviewAi['usage'] {
+/**
+ * The usage the Agents view shows: only an agent whose reading is on, and only once it read something, with what
+ * today's tokens cost while costs are shown.
+ */
+export function agentUsage(usage: OverviewAiUsage | undefined, costs?: Pricing): OverviewAi['usage'] {
   if (!usage) return undefined;
   const { codex, claude, codexOn, claudeOn } = usage.latest();
+  const cost = (models: CodexUsage['models']) => {
+    const total = costs?.show && models ? tokensCost(models, costs.price).cost : 0;
+    return total > 0 ? { cost: total } : {};
+  };
   const read: NonNullable<OverviewAi['usage']> = {};
   if (codexOn && (codex.tokens > 0 || codex.limits.length > 0))
     read.codex = {
       tokens: codex.tokens,
       limits: codex.limits.map(({ window, usedPercent, resetsAt }) => ({ window, usedPercent, resetsAt })),
+      ...cost(codex.models),
     };
-  if (claudeOn && claude.tokens > 0) read.claude = { tokens: claude.tokens, cachedShare: claude.cachedShare };
+  if (claudeOn && claude.tokens > 0)
+    read.claude = { tokens: claude.tokens, cachedShare: claude.cachedShare, ...cost(claude.models) };
   return read.codex || read.claude ? read : undefined;
 }
 
@@ -277,7 +289,8 @@ export function controllerOverview(
       for (const id of urls.keys()) if (!controller.registry.records.has(id)) urls.delete(id);
       shownUrls = new Map(runs.flatMap((run) => (run.url ? [[run.id, run.url] as const] : [])));
       const preferred = preferredRunnable(listed);
-      const usage = agentUsage(aiUsage);
+      const costs = currentPricing(config);
+      const usage = agentUsage(aiUsage, costs);
       return overviewView({
         status: statusItems(statusInput(controller)),
         retained: stats.retained,
@@ -309,7 +322,8 @@ export function controllerOverview(
         requests: overviewRequests((requests.catchUp(store), requests.list())),
         ai: {
           sessionsEnabled: controller.agentSessions.enabled,
-          sessions: controller.agentSessions.sessionStats(),
+          sessions: controller.agentSessions.sessionStats().map((stat) => pricedSession(stat, costs)),
+          ...(costs.show ? { costNote: pricesNote(costs) } : {}),
           sharing: { active: sharing.active, sources: sharing.sources.length },
           agents: controller.agentBridge?.recentClients() ?? [],
           connected: controller.sharing.agentSetup().connected.length > 0,

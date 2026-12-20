@@ -1,5 +1,6 @@
-import type { OverviewAgentSession, OverviewAi } from '../../protocol/overview';
+import type { OverviewAgentSession, OverviewAi, SessionCost } from '../../protocol/overview';
 import { ageText, shortCount } from '../counts';
+import { dollars, tokensCost, type ModelTokens, type Pricing } from '../model-prices';
 
 // What the Agents view shows, worked out the same way in the page and in the editor: which sessions the
 // filter and the search let through, grouped by agent with each agent's token use, and the summary its
@@ -63,6 +64,51 @@ export function agentColor(agent: string): 'orange' | 'blue' | 'purple' | 'green
 }
 
 export const sessionTotal = (session: OverviewAgentSession) => session.tokens.input + session.tokens.output;
+
+/**
+ * A session as the views show it: its tokens by model priced into a cost while costs are shown. Copilot bills by plan
+ * request, not by token, so its sessions have no cost.
+ */
+export function pricedSession(
+  stat: OverviewAgentSession & { models?: ModelTokens },
+  costs: Pricing,
+): OverviewAgentSession {
+  const { models, ...session } = stat;
+  if (!costs.show || !models || session.agent === 'Copilot') return session;
+  const { cost, unpriced, input, output, cacheRead, cacheWrite } = tokensCost(models, costs.price);
+  if (cost <= 0) return session;
+  return {
+    ...session,
+    cost: { total: cost, input, output, cacheRead, cacheWrite, ...(unpriced ? { partial: true } : {}) },
+  };
+}
+
+/** `≈ $22.10`, the way every cost is shown: an estimate. */
+export const costText = (cost: number) => `≈ ${dollars(cost)}`;
+
+/**
+ * A session's cost as its tooltip gives it: the total with where its prices came from, then each kind of token's
+ * share, as cache reads and writes make most of a long session's cost.
+ */
+export function costLines(cost: SessionCost, note = ''): string[] {
+  const from = note ? ` ${note.charAt(0).toLowerCase()}${note.slice(1)}` : '';
+  return [
+    `Cost ${costText(cost.total)}${from}${cost.partial ? '; some of its models have no price' : ''}`,
+    [
+      `${dollars(cost.input)} in`,
+      `${dollars(cost.output)} out`,
+      `${dollars(cost.cacheRead)} cache reads`,
+      `${dollars(cost.cacheWrite)} cache writes`,
+    ].join(' · '),
+  ];
+}
+
+/** The cost of sessions, for those that have one; nothing when none does. */
+export function sessionsCost(sessions: readonly OverviewAgentSession[]): number | undefined {
+  let total: number | undefined;
+  for (const session of sessions) if (session.cost) total = (total ?? 0) + session.cost.total;
+  return total;
+}
 export const isActive = (session: OverviewAgentSession, now: number) =>
   session.lastAt !== undefined && now - session.lastAt < ACTIVE_MS;
 
@@ -165,9 +211,9 @@ export function agentPanel(ai: OverviewAi, filter: AgentFilter, now: number, que
 /** An agent's use of today and its plan limits, as the status bar reads them. */
 function agentUsage(ai: OverviewAi, name: string): Pick<PanelAgent, 'today' | 'limits'> {
   if (name === 'Codex' && ai.usage?.codex) {
-    const { tokens, limits } = ai.usage.codex;
+    const { tokens, limits, cost } = ai.usage.codex;
     return {
-      today: `${shortCount(tokens)} today`,
+      today: [`${shortCount(tokens)} today`, ...(cost ? [costText(cost)] : [])].join(' · '),
       limits: limits.map(({ window, usedPercent, resetsAt }) => ({
         window,
         percent: Math.min(100, Math.max(0, Math.floor(usedPercent))),
@@ -177,8 +223,9 @@ function agentUsage(ai: OverviewAi, name: string): Pick<PanelAgent, 'today' | 'l
     };
   }
   if (name === 'Claude Code' && ai.usage?.claude) {
-    const { tokens, cachedShare } = ai.usage.claude;
-    return { today: `${shortCount(tokens)} today · ${Math.round(cachedShare * 100)}% cache`, limits: [] };
+    const { tokens, cachedShare, cost } = ai.usage.claude;
+    const parts = [`${shortCount(tokens)} today`, `${Math.round(cachedShare * 100)}% cache`];
+    return { today: [...parts, ...(cost ? [costText(cost)] : [])].join(' · '), limits: [] };
   }
   return { limits: [] };
 }
@@ -192,6 +239,8 @@ export function agentSummary(ai: OverviewAi, filter: AgentFilter, now: number): 
       ? `${sessions.length} of ${ai.sessions.length} sessions`
       : `${sessions.length} ${sessions.length === 1 ? 'session' : 'sessions'}`;
     parts.push(count, shortCount(sessions.reduce((sum, session) => sum + sessionTotal(session), 0)));
+    const cost = sessionsCost(sessions);
+    if (cost) parts.push(costText(cost));
   }
   parts.push(ai.sharing.active ? 'sharing on' : 'not sharing');
   return parts.join(' · ');

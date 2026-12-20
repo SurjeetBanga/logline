@@ -1,6 +1,8 @@
 import { ageText, plural, shortCount } from '../../core/counts';
 import {
   agentPanel,
+  costLines,
+  costText,
   filtering,
   isActive,
   lastActive,
@@ -308,7 +310,7 @@ export function createAgents(
         'l1',
         el('span', isActive(session, at) ? 'dot active' : 'dot'),
         marked('title grow', session.title),
-        text('tokens', shortCount(total)),
+        text('tokens', session.cost ? `${shortCount(total)} · ${costText(session.cost.total)}` : shortCount(total)),
       ),
       el('span', 'l2', marked('muted meta', meta), meter(largest > 0 ? (total / largest) * 100 : 0, '', 'fill')),
     );
@@ -316,6 +318,7 @@ export function createAgents(
       session.title,
       [session.agent, session.model].filter(Boolean).join(' · '),
       `${shortCount(session.tokens.input)} in · ${shortCount(session.tokens.output)} out · ${shortCount(session.tokens.cached)} cached`,
+      ...(session.cost ? costLines(session.cost, message?.ai.costNote) : []),
       `${plural(session.toolCalls, 'tool call')}${session.failedCalls > 0 ? ` · ${session.failedCalls} failed` : ''}`,
       'Show its run in the Logs panel.',
     ].join('\n');

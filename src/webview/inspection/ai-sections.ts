@@ -1,4 +1,4 @@
-import { lastActive, modelText, sessionTotal } from '../../core/agents/agent-panel';
+import { costLines, costText, lastActive, modelText, sessionTotal } from '../../core/agents/agent-panel';
 import { ageText, plural, shortCount } from '../../core/counts';
 import { fixLine, fixPhase } from '../../core/agents/fix-text';
 import type { OverviewAgentSession, OverviewFix } from '../../protocol/overview';
@@ -159,7 +159,7 @@ export function readLine(agent: string, data: AiData, now: number): string | und
 
 /** The agent sessions as a table: each session's agent, tokens, tool calls, and failed calls; or why there are none. */
 export function sessionTable(
-  sessions: { enabled: boolean; sessions: OverviewAgentSession[] } | undefined,
+  sessions: { enabled: boolean; sessions: OverviewAgentSession[]; costNote?: string } | undefined,
   now: number,
 ): HTMLElement[] {
   if (!sessions) return [create('p', 'ai-empty', 'Loading…')];
@@ -181,7 +181,11 @@ export function sessionTable(
   const table = create('table', 'trace-table ai-sessions-table');
   table.ariaLabel = 'Agent sessions';
   const head = create('tr');
+  // Cost has a column only when a session has one: costs are off, or no session's model has a price.
+  const priced = sessions.sessions.some((session) => session.cost);
   for (const name of ['Session', 'Agent', 'Tokens', 'Tools', 'Failed', 'Active']) head.append(create('th', '', name));
+  // Last, so the narrow layout's columns keep their places.
+  if (priced) head.append(create('th', 'ai-cost-head', 'Cost'));
   const thead = create('thead');
   thead.append(head);
   const body = create('tbody');
@@ -191,7 +195,13 @@ export function sessionTable(
     row.dataset.action = 'session';
     row.dataset.value = session.id;
     row.dataset.key = `session:${session.id}`;
-    row.title = `${session.title}\n${[session.agent, modelText(session.model)].join(' · ')}\n${shortCount(session.tokens.input)} in · ${shortCount(session.tokens.output)} out · ${shortCount(session.tokens.cached)} cached\nShow its run in Logs.`;
+    row.title = [
+      session.title,
+      [session.agent, modelText(session.model)].join(' · '),
+      `${shortCount(session.tokens.input)} in · ${shortCount(session.tokens.output)} out · ${shortCount(session.tokens.cached)} cached`,
+      ...(session.cost ? costLines(session.cost, sessions.costNote) : []),
+      'Show its run in Logs.',
+    ].join('\n');
     row.append(
       cell(session.title, 'trace-name'),
       cell(session.agent, 'ai-agent'),
@@ -202,6 +212,7 @@ export function sessionTable(
         session.failedCalls ? 'ai-tokens ai-failed' : 'ai-tokens',
       ),
       cell(session.lastAt === undefined ? '' : lastActive(session.lastAt, now), 'ai-finish'),
+      ...(priced ? [cell(session.cost ? costText(session.cost.total) : '', 'ai-tokens')] : []),
     );
     body.append(row);
   }

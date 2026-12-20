@@ -5,6 +5,7 @@ import {
   aiUsageText,
   aiUsageTooltip,
   appUsage,
+  todayCosts,
   type AppUsage,
   type CodexUsage,
 } from '../../core/agents/codex-usage';
@@ -12,12 +13,13 @@ import { NO_CLAUDE_USAGE, type ClaudeUsage } from '../../core/agents/claude-usag
 import type { CopilotToday } from '../../core/agents/copilot-usage';
 import type { GenAiCall } from '../../core/otel/gen-ai';
 import type { Settings } from '../../core/settings';
+import { currentPricing } from '../costs';
 
 /** How often usage is read again. Session files are only read where they grew. */
 export const AI_USAGE_POLL_MS = 5000;
 /** Low, so the item sits at the far right with the other assistants' items. */
 const PRIORITY = 1;
-const COMMANDS = ['logline.enableCodexUsage', 'logline.enableClaudeUsage'];
+const COMMANDS = ['logline.enableCodexUsage', 'logline.enableClaudeUsage', 'workbench.action.openSettings'];
 /** The Agents view in the side bar, where each agent's sessions and tokens are. */
 const AGENTS_VIEW = 'logline.agents';
 
@@ -143,8 +145,10 @@ export class AiUsageStatus implements vscode.Disposable {
     const calls = this.sources.calls();
     if (this.app?.calls !== calls) this.app = { calls, usage: appUsage(calls) };
     const copilot = this.sources.copilot?.();
+    const costs = currentPricing(this.sources.config);
+    const today = todayCosts(this.usage, this.app.usage, this.claudeUsage, costs);
     const text = this.sources.config.get('aiUsage.enabled', true)
-      ? aiUsageText(this.usage, this.app.usage, this.claudeUsage, copilot)
+      ? aiUsageText(this.usage, this.app.usage, this.claudeUsage, copilot, today.total)
       : '';
     if (!text) {
       if (this.shown !== undefined) this.item.hide();
@@ -155,6 +159,7 @@ export class AiUsageStatus implements vscode.Disposable {
       codex: this.codex,
       ...(this.sources.claudeReader ? { claude: this.claude, claudeUsage: this.claudeUsage } : {}),
       ...(copilot ? { copilot } : {}),
+      costs,
       now: (this.sources.now ?? Date.now)(),
     });
     const severity = aiUsageSeverity(this.usage);

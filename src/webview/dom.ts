@@ -251,6 +251,7 @@ const PLAIN = [
   'aiCallsView',
   'aiCallsStatus',
   'aiCallsTiles',
+  'aiCallsCostHead',
   'aiCallsControls',
   'aiSection',
   'aiCallView',
