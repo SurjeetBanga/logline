@@ -15,6 +15,8 @@ export function statusInput(controller: LogsController): StatusInput {
       running: receiver.running,
       endpoint: receiver.endpoint,
       error: receiver.error,
+      grpcEndpoint: receiver.grpcEndpoint,
+      grpcError: receiver.grpcError,
       requestedPort: otlp.requestedPort,
       port: config.get('otlp.port', 4318),
       injectEnvironment: config.get('otlp.injectEnvironment', true),

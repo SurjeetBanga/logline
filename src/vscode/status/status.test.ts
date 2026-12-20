@@ -17,7 +17,12 @@ function controller(settings: Record<string, unknown> = {}) {
     config,
     otlp: {
       requestedPort: 4318,
-      status: () => ({ running: true, endpoint: 'http://127.0.0.1:4319', error: undefined }),
+      status: () => ({
+        running: true,
+        endpoint: 'http://127.0.0.1:4319',
+        error: undefined,
+        grpcEndpoint: 'http://127.0.0.1:4317',
+      }),
     },
     store: { stats: () => ({ retained: 1200, bytes: 2048, maxBytes: 100 * 1024 * 1024, discarded: 3 }) },
     agentAccess: { status: () => ({ active: true, scope: 'selected', sources: ['api', 'worker'] }) },
@@ -87,6 +92,8 @@ test('Show Status reads each part of the running window', () => {
     running: true,
     endpoint: 'http://127.0.0.1:4319',
     error: undefined,
+    grpcEndpoint: 'http://127.0.0.1:4317',
+    grpcError: undefined,
     requestedPort: 4318,
     port: 4318,
     injectEnvironment: true,

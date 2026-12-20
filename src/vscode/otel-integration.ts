@@ -53,8 +53,10 @@ export class OtelIntegration {
     if (this.disposed) return;
     const enabled = this.override ?? this.config.get('otlp.enabled', false);
     const port = this.config.get('otlp.port', 4318);
-    if (!enabled || (this.receiver.running && this.receiver.requestedPort !== port)) await this.receiver.stop();
-    if (enabled && !this.disposed) await this.receiver.start(port);
+    const grpcPort = this.config.get('otlp.grpcPort', 4317);
+    const moved = this.receiver.requestedPort !== port || this.receiver.requestedGrpcPort !== grpcPort;
+    if (!enabled || (this.receiver.running && moved)) await this.receiver.stop();
+    if (enabled && !this.disposed) await this.receiver.start(port, grpcPort);
     if (this.disposed) {
       await this.receiver.stop();
       return;
