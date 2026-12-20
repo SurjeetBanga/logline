@@ -387,7 +387,7 @@
       "from": {
         "classification": "SystemMetaData",
         "purpose": "FeatureInsight",
-        "comment": "One of: analyze, inspector, editor, palette, again, overview, row, selection, or workflow."
+        "comment": "One of: analyze, inspector, editor, palette, again, overview, row, selection, workflow, or notification."
       },
       "ci": {
         "classification": "SystemMetaData",

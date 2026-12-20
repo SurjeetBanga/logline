@@ -13,7 +13,7 @@ import { GUIDE_SECTIONS, latestGuideRelease } from './vscode/onboarding/guide-co
 import { registerAgentTools, runAgentTool } from './vscode/agent/agent-tools';
 import { AgentBridge, installMcpScript } from './vscode/agent/agent-bridge';
 import { AgentReachNotice } from './vscode/agent/agent-reach';
-import { copilotAvailable, refreshCopilot, refreshInstalledSkills } from './vscode/agent/agent-setup';
+import { copilotAvailable, readyAgents, refreshCopilot, refreshInstalledSkills } from './vscode/agent/agent-setup';
 import { AgentOnboarding } from './vscode/agent/agent-onboarding';
 import { BROWSER_OFFER_DELAYS_MS, BrowserLauncher, BrowserOffer } from './vscode/browser';
 import { CaptureNotice } from './vscode/onboarding/capture-notice';
@@ -26,7 +26,7 @@ import { ClaudeUsageReader } from './capture/claude-usage-reader';
 import { copilotToday } from './core/agents/copilot-usage';
 import { CodexUsageReader } from './capture/codex-usage-reader';
 import { AiUsageStatus } from './vscode/status/ai-usage-status';
-import { CaptureStatus } from './vscode/status/capture-status';
+import { CaptureStatus, ERRORS_QUERY } from './vscode/status/capture-status';
 import { WatchStatus } from './vscode/status/watch-status';
 import { controllerOverview } from './vscode/overview/overview-host';
 import { WorkspaceRunnables } from './vscode/overview/runnables';
@@ -351,6 +351,8 @@ function start(context: vscode.ExtensionContext): { provider: LogsProvider } {
     memento: context.globalState,
     entered: () => usage?.record('entry', { from: 'status_bar' }),
     nudged: (step) => usage?.record('nudge', { kind: 'errors', step }),
+    agentReady: () => readyAgents().length > 0,
+    askAgent: async () => agentController.investigator?.ask('triage', ERRORS_QUERY, false, undefined, 'notification'),
   });
   const captureOffer = new CaptureOffer({
     workspace: context.workspaceState,

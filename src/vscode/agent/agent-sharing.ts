@@ -155,11 +155,14 @@ export class AgentSharing {
     const cmd = shellKind(vscode.env?.shell) === 'cmd';
     if (found?.kind === 'copilot') {
       record('finished');
+      // Copilot reads the logs only when asked to: a chat that already holds the first prompt is one Enter away.
       const answer = await vscode.window.showInformationMessage(
         setupSummary(found, { restart: false, cmd }),
+        'Ask Copilot',
         'Copy Prompt',
       );
-      if (answer === 'Copy Prompt') await vscode.env.clipboard.writeText(AGENT_FIRST_PROMPT);
+      if (answer === 'Ask Copilot') await this.host.openChat(AGENT_FIRST_PROMPT, 'prompt');
+      else if (answer === 'Copy Prompt') await vscode.env.clipboard.writeText(AGENT_FIRST_PROMPT);
       return;
     }
     const agent = found ?? { kind: 'host' as const, name: 'your agent' };

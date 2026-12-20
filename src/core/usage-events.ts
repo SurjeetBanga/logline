@@ -315,6 +315,7 @@ export const INVESTIGATE_FROM = [
   'row',
   'selection',
   'workflow',
+  'notification',
 ] as const;
 /** The workflows Ask agent starts, by their MCP prompt names. */
 export const ASK_WORKFLOW_NAMES = ['triage', 'verify', 'slow-request', 'reproduce-prod'] as const;
