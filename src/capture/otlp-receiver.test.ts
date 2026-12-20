@@ -14,7 +14,9 @@ import { SpanStore } from '../core/otel/traces';
 import { genAiCallDetail, summarizeGenAi } from '../core/otel/gen-ai';
 
 const TRACE = '4bf92f3577b34da6a3ce929d0e0e4736';
-function harness(settings: Record<string, unknown> = {}, decodeThreshold?: number) {
+function harness(options: Record<string, unknown> = {}, decodeThreshold?: number) {
+  // gRPC listens on a port of the test's choosing, never the shared default.
+  const settings: Record<string, unknown> = { 'otlp.grpcPort': 0, ...options };
   const store = new LogStore();
   const registry = new SessionRegistry();
   const spans = new SpanStore();

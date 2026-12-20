@@ -231,6 +231,7 @@ test('the controller runs the receiver from settings and points new processes at
   fake.workspace.folders = ['/w'];
   fake.settings.set('logline.otlp.enabled', true);
   fake.settings.set('logline.otlp.port', 0);
+  fake.settings.set('logline.otlp.grpcPort', 0);
   const environment = new Map<string, string>();
   const collection = {
     replace: (name: string, value: string) => environment.set(name, value),
@@ -409,7 +410,7 @@ test('changing the port restarts a receiver that fell back to another port', asy
   await new Promise<void>((resolve) => blocker.listen(0, '127.0.0.1', () => resolve()));
   t.after(() => new Promise<void>((resolve) => blocker.close(() => resolve())));
   const taken = (blocker.address() as { port: number }).port;
-  const settings: Record<string, unknown> = { 'otlp.enabled': true, 'otlp.port': taken };
+  const settings: Record<string, unknown> = { 'otlp.enabled': true, 'otlp.port': taken, 'otlp.grpcPort': 0 };
   const { OtelIntegration } = withVscode(
     fakeVscode().vscode,
     () => require('./otel-integration') as typeof import('./otel-integration'),

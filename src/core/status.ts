@@ -11,6 +11,10 @@ export interface StatusInput {
     requestedPort?: number;
     port: number;
     error?: string;
+    /** Where OTLP/gRPC is received, while it is. */
+    grpcEndpoint?: string;
+    /** Why OTLP/gRPC is not received while the receiver runs. */
+    grpcError?: string;
     injectEnvironment: boolean;
     traces: number;
     metricSeries: number;
@@ -88,15 +92,23 @@ export function statusItems(input: StatusInput): StatusItem[] {
             detail: `Apps Logline starts are pointed at the new port, but apps configured for port ${receiver.requestedPort ?? receiver.port} send their telemetry to whatever is using it. Free the port or set logline.otlp.port.`,
             action: setting('Change the receiver port', 'logline.otlp.port'),
           }
-        : {
-            area: 'OpenTelemetry receiver',
-            state: 'ok',
-            summary: `Receiving on ${receiver.endpoint} · ${received}`,
-            detail: receiver.injectEnvironment
-              ? 'New servers, tasks, debug sessions, and terminals send their telemetry here.'
-              : 'Environment injection is off: set OTEL_EXPORTER_OTLP_ENDPOINT in your apps yourself.',
-            action: { label: 'Stop the receiver', command: 'logline.stopOtlpReceiver' },
-          },
+        : receiver.grpcError
+          ? {
+              area: 'OpenTelemetry receiver',
+              state: 'problem',
+              summary: receiver.grpcError,
+              detail: `OTLP/HTTP is received on ${receiver.endpoint}, and apps Logline starts send there. Apps configured to export over gRPC send their telemetry to whatever is using the port. Free it, or set logline.otlp.grpcPort (0 turns gRPC off).`,
+              action: setting('Change the gRPC port', 'logline.otlp.grpcPort'),
+            }
+          : {
+              area: 'OpenTelemetry receiver',
+              state: 'ok',
+              summary: `Receiving on ${receiver.endpoint}${receiver.grpcEndpoint ? ` and gRPC ${receiver.grpcEndpoint.replace(/^http:\/\//, '')}` : ''} · ${received}`,
+              detail: receiver.injectEnvironment
+                ? 'New servers, tasks, debug sessions, and terminals send their telemetry here.'
+                : 'Environment injection is off: set OTEL_EXPORTER_OTLP_ENDPOINT in your apps yourself.',
+              action: { label: 'Stop the receiver', command: 'logline.stopOtlpReceiver' },
+            },
     );
   } else
     items.push({
