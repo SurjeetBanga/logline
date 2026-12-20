@@ -246,7 +246,8 @@ export function costParts(
     input: (tokens.input * price.input) / 1_000_000,
     output: (tokens.output * price.output) / 1_000_000,
     cacheRead: ((tokens.cacheRead ?? 0) * price.cacheRead) / 1_000_000,
-    cacheWrite: ((tokens.cacheWrite ?? 0) * price.cacheWrite + (tokens.cacheWrite1h ?? 0) * price.cacheWrite1h) / 1_000_000,
+    cacheWrite:
+      ((tokens.cacheWrite ?? 0) * price.cacheWrite + (tokens.cacheWrite1h ?? 0) * price.cacheWrite1h) / 1_000_000,
   };
 }
 
