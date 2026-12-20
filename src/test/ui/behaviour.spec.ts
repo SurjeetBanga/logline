@@ -192,6 +192,7 @@ test.describe('menus', () => {
       'Run a command…',
       'Manage servers…',
       'Follow a log file…',
+      'Follow a system log…',
       'Open a browser…',
       'Receive OpenTelemetry',
       'Import logs…',
@@ -215,7 +216,7 @@ test.describe('menus', () => {
     });
     await add.click();
     await expect(menu.getByRole('menuitem').filter({ visible: true })).toHaveText(
-      items.filter((_, index) => index !== 4),
+      items.filter((_, index) => index !== 5),
     );
   });
 

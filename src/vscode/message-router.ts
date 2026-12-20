@@ -497,6 +497,9 @@ async function route(services: MessageServices, send: (message: HostMessage) => 
     case 'followFile':
       await vscode.commands.executeCommand('logline.followFile');
       return;
+    case 'followSystemLog':
+      await vscode.commands.executeCommand('logline.followSystemLog');
+      return;
     case 'feedbackPreview':
       send({ type: 'feedbackPreview', text: msg.text, sent: scrubFeedback(msg.text) });
       return;

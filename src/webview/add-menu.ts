@@ -6,6 +6,7 @@ const ITEMS: (readonly [string, string, string, string, string?])[] = [
   ['railAddRun', 'terminal', 'Run a command…', 'Capture a terminal command and its output'],
   ['manage', 'servers', 'Manage servers…', 'Start, stop, and watch dev servers'],
   ['railAddFile', 'file', 'Follow a log file…', 'Tail a file as it grows'],
+  ['railAddSystem', 'system', 'Follow a system log…', 'Event Log, journald, or the macOS log'],
   ['openBrowser', 'browser', 'Open a browser…', 'Capture console and network from a page'],
   ['railAddOtlp', 'otel', 'Receive OpenTelemetry', 'Accept logs, traces, and metrics on a local port'],
   [

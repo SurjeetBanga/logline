@@ -199,6 +199,11 @@
         "category": "Logline"
       },
       {
+        "command": "logline.followSystemLog",
+        "title": "Follow System Log",
+        "category": "Logline"
+      },
+      {
         "command": "logline.addConnection",
         "title": "Add Connection…",
         "category": "Logline"
