@@ -68,6 +68,8 @@ const BUTTONS = [
   'addMarker',
   'pinToggle',
   'fieldsAll',
+  'parserCancel',
+  'parserSave',
   'fieldsNone',
   'analyze',
   'levelButton',
@@ -268,6 +270,11 @@ const PLAIN = [
   'feedbackVote',
   'feedbackCount',
   'feedbackPreview',
+  'parserSample',
+  'parserCount',
+  'parserPreview',
+  'parserStatus',
+  'parserProblem',
   'feedbackChoices',
   'feedbackNote',
   'feedbackStatus',
@@ -280,6 +287,9 @@ const PLAIN = [
   'rowHint',
 ] as const;
 const INPUTS = [
+  'parserName',
+  'parserTimeFormat',
+  'parserLevels',
   'search',
   'highlightInput',
   'metricInput',
@@ -299,14 +309,15 @@ const SELECTS = [
   'compareLocal',
   'connectionRange',
   'feedbackArea',
+  'parserSource',
 ] as const;
-const DIALOGS = ['contextDialog', 'saveSearchDialog', 'feedbackDialog', 'aboutDialog'] as const;
+const DIALOGS = ['contextDialog', 'saveSearchDialog', 'feedbackDialog', 'aboutDialog', 'parserDialog'] as const;
 const ULISTS = ['pinList', 'metricSuggestions', 'connectionServices', 'fieldSuggestions'] as const;
-const FORMS = ['feedbackForm', 'saveSearchForm'] as const;
+const FORMS = ['feedbackForm', 'saveSearchForm', 'parserForm'] as const;
 const TABLE_ROWS = ['compareHead'] as const;
 const TABLES = ['aiCallsTable'] as const;
 const OLISTS = ['traceHotspotList'] as const;
-const TEXT_AREAS = ['feedbackText'] as const;
+const TEXT_AREAS = ['feedbackText', 'parserPattern'] as const;
 
 type Ids<T extends readonly string[], E extends HTMLElement> = { readonly [K in T[number]]: E };
 export type Elements = Ids<typeof BUTTONS, HTMLButtonElement> &

@@ -1657,6 +1657,52 @@
         </div>
       </form>
     </dialog>
+    <dialog id="parserDialog" class="feedback-dialog parser-dialog" aria-labelledby="parserTitle">
+      <form id="parserForm">
+        <div class="context-header">
+          <strong id="parserTitle">Parse lines like this</strong><button id="parserCancel" type="button">Cancel</button>
+        </div>
+        <p class="feedback-hint">
+          Named groups become fields; <code>time</code>, <code>level</code>, and <code>message</code> set those. The
+          rule reads lines captured after you save it.
+        </p>
+        <div class="parser-fields">
+          <label for="parserName">Name</label>
+          <input id="parserName" type="text" maxlength="120" required />
+          <label for="parserSource">Applies to</label>
+          <select id="parserSource"></select>
+        </div>
+        <span class="parser-label">Sample line</span>
+        <div id="parserSample" class="parser-sample" aria-live="polite"></div>
+        <label for="parserPattern">Pattern</label>
+        <textarea id="parserPattern" class="parser-pattern" rows="3" spellcheck="false" maxlength="4000"></textarea>
+        <p id="parserProblem" class="parser-problem" role="alert" hidden></p>
+        <div class="parser-fields">
+          <label for="parserTimeFormat">Time format</label>
+          <input
+            id="parserTimeFormat"
+            type="text"
+            maxlength="80"
+            spellcheck="false"
+            placeholder="Recognized when empty, or such as DD/MM/YYYY HH:mm:ss"
+          />
+          <label for="parserLevels">Level words</label>
+          <input
+            id="parserLevels"
+            type="text"
+            maxlength="400"
+            spellcheck="false"
+            placeholder="Common names need none, or such as error: E, ERR; warn: W"
+          />
+        </div>
+        <p id="parserCount" class="parser-count" aria-live="polite"></p>
+        <div id="parserPreview" class="parser-preview"></div>
+        <p id="parserStatus" class="feedback-status" role="status" aria-live="polite"></p>
+        <div class="save-search-actions feedback-actions">
+          <button id="parserSave" type="submit">Save to workspace settings</button>
+        </div>
+      </form>
+    </dialog>
     <dialog id="saveSearchDialog" aria-labelledby="saveSearchTitle">
       <form id="saveSearchForm">
         <div class="context-header">

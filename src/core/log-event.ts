@@ -1,7 +1,7 @@
 import type { LogEvent } from './types';
 import { isPlainCrash, plainHeadline } from './errors/exceptions';
 import { parseLogfmt } from './logfmt';
-import { matchTextFormat } from './text-formats';
+import { FORMAT_LABELS, matchTextFormat } from './text-formats';
 import { matchParsers, type TextParser } from './text-parsers';
 import { terminalLevel } from './terminal-level';
 import { displayText } from './display-text';
@@ -31,6 +31,26 @@ const IGNORED_FIELDS = new Set([
 ]);
 const MAX_FIELDS = 120;
 type JsonObject = Record<string, unknown>;
+
+/** The plain-text format a line's fields are read from, as the inspector names it; none for JSON or prose. */
+export function formatLabel(raw: string, parsers?: readonly TextParser[]): string | undefined {
+  const trimmed = stripAnsi(raw).trim();
+  if (looksLikeJson(trimmed)) {
+    try {
+      JSON.parse(trimmed);
+      return undefined;
+    } catch {
+      // Plain text after all.
+    }
+  }
+  const headline = trimmed.includes('\n') ? plainHeadline(trimmed) : trimmed;
+  const now = new Date();
+  const custom = parsers?.length ? matchParsers(parsers, headline, now) : undefined;
+  if (custom) return `Parsing rule "${custom.format}"`;
+  if (parseLogfmt(trimmed)) return 'logfmt';
+  const known = matchTextFormat(headline, now, trimmed);
+  return known && FORMAT_LABELS[known.format];
+}
 
 /**
  * One captured line as an event. `parsers` are the parsing rules for the line's source: the first that

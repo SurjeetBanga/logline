@@ -2,6 +2,7 @@ import { isAgentName, type AgentName } from '../core/agents/agent-session';
 import type { ShellFamily } from '../core/shell-integration';
 import { parseUsageRequest, type UsageRequest } from './usage-messages';
 import { parseAgentRequest, type AgentAskView, type AgentRequest, type AgentSessionsMessage } from './agent-messages';
+import { parseParserRequest, type ParserMessage, type ParserRequest } from './parser-messages';
 import type { ServerSummary, SessionRegistry } from '../capture/session-registry';
 import type { ConnectionCategory, FormUpdate } from '../core/connections/connection-form';
 import type { ExceptionBlock } from '../core/errors/exceptions';
@@ -126,6 +127,7 @@ export type ViewRequest =
   | { type: 'stopSharing' }
   | { type: 'askCopilot'; anchor?: number }
   | AgentRequest
+  | ParserRequest
   /** An agent's tool call: show the app's logs while it ran, open the session's transcript, or paste its command in a terminal. */
   | { type: 'agentCall'; id: number; action: 'logs' | 'transcript' | 'terminal' }
   | { type: 'shareEvent'; id: number }
@@ -365,6 +367,8 @@ export interface DetailLinks {
   attachedTo?: { id: number; message: string };
   /** The event is an error as Analyze counts them, so Investigate can watch for it. */
   error?: boolean;
+  /** The plain-text format its fields were read from, such as `Access log`. */
+  format?: string;
 }
 export interface GuideStatus {
   version: string;
@@ -373,6 +377,7 @@ export interface GuideStatus {
 export type HostMessage =
   | Snapshot
   | AgentSessionsMessage
+  | ParserMessage
   | ({ type: 'feedbackResult' } & FeedbackResult)
   | { type: 'feedbackPreview'; text: string; sent: string }
   | { type: 'snapshotError'; requestId?: number; message: string }
@@ -761,6 +766,10 @@ export function parseViewRequest(value: unknown): ViewRequest | undefined {
     case 'fixAction':
     case 'agentSessions':
       return parseAgentRequest(msg);
+    case 'parserPreview':
+    case 'saveParser':
+    case 'parserForSite':
+      return parseParserRequest(msg);
     case 'addConnection': {
       const { category } = msg as { category?: ConnectionCategory };
       return ['logs', 'ci', 'database'].includes(category!)

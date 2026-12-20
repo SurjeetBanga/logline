@@ -32,6 +32,7 @@ import type { ConnectionManager } from './connections/connections';
 import type { EmptyAction } from '../protocol/empty-actions';
 import type { AboutInfo, CompareRequest, CompareView } from '../protocol/messages';
 import type { Usage } from './usage';
+import type { ParserRules } from './parser-rules';
 import type { PanelAction } from '../core/usage-events';
 import { type FeedbackRequest, type FeedbackResult, scrubFeedback } from '../core/feedback';
 
@@ -117,6 +118,8 @@ interface MessageServices {
   agentCall?(id: number, action: 'logs' | 'transcript' | 'terminal'): Promise<void>;
   toggleTerminalCapture(enabled: boolean): Promise<void>;
   detailLinks(event: LogEvent): DetailLinks;
+  /** The Parse lines like this… form: previews, saving, and a statement's example line. */
+  parserRules?: Pick<ParserRules, 'formatOf' | 'preview' | 'save' | 'forSite'>;
   openLogSite(id: number): Promise<void>;
   traceView(traceId: string, by?: 'requestId'): TraceView;
   requestList(operation?: string): RequestList;
@@ -417,7 +420,24 @@ async function route(services: MessageServices, send: (message: HostMessage) => 
           target: msg.target ?? 'main',
           exceptions: event ? extractExceptions(event) : [],
           ...(event ? services.detailLinks(event) : { missing: true }),
+          ...(event && services.parserRules?.formatOf(event) ? { format: services.parserRules.formatOf(event) } : {}),
         });
+      return;
+    }
+    case 'parserPreview': {
+      const preview = services.parserRules?.preview(msg.rule, msg.sample, msg.serverId);
+      if (preview) send({ type: 'parserPreview', pattern: msg.rule.pattern, ...preview });
+      return;
+    }
+    case 'saveParser': {
+      const result = await services.parserRules?.save(msg.rule);
+      if (result) send({ type: 'parserSaved', ...result });
+      return;
+    }
+    case 'parserForSite': {
+      const found = services.parserRules?.forSite(msg.siteId);
+      if (found) send({ type: 'parserForm', ...found });
+      else void vscode.window.showInformationMessage('This statement has no plain-text line in the Logs panel yet.');
       return;
     }
     case 'clear':

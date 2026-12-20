@@ -6677,3 +6677,110 @@ body.vscode-high-contrast .about-author {
   align-items: center;
   margin-right: 2px;
 }
+
+/* Parse lines like this…: a parsing rule with its sample marked and a preview of the recent lines. */
+.parser-dialog {
+  width: min(720px, 96vw);
+}
+.parser-dialog input[type='text'] {
+  width: 100%;
+  box-sizing: border-box;
+}
+.parser-fields {
+  display: grid;
+  grid-template-columns: minmax(90px, auto) 1fr;
+  align-items: center;
+  column-gap: 10px;
+}
+.parser-fields label {
+  margin: 8px 0 0;
+}
+.parser-fields input,
+.parser-fields select {
+  margin-top: 8px;
+}
+.parser-label {
+  display: block;
+  margin: 10px 0 4px;
+  font-size: 12px;
+  color: var(--desc);
+}
+.parser-sample,
+.parser-dialog .parser-pattern,
+.parser-table {
+  font-family: var(--vscode-editor-font-family, monospace);
+  font-size: 12px;
+}
+.parser-sample {
+  padding: 6px 8px;
+  overflow-x: auto;
+  white-space: pre;
+  border: 1px solid var(--vscode-panel-border, #555);
+  border-radius: 3px;
+}
+.parser-group {
+  padding: 1px 0;
+  border-radius: 2px;
+  color: inherit;
+  background: color-mix(in srgb, var(--group) 28%, transparent);
+  box-shadow: inset 0 -2px 0 var(--group);
+}
+.group-0 {
+  --group: var(--vscode-charts-blue, #3794ff);
+}
+.group-1 {
+  --group: var(--vscode-charts-green, #89d185);
+}
+.group-2 {
+  --group: var(--vscode-charts-purple, #b180d7);
+}
+.group-3 {
+  --group: var(--vscode-charts-orange, #d18616);
+}
+.group-4 {
+  --group: var(--vscode-charts-yellow, #cca700);
+}
+.group-5 {
+  --group: var(--vscode-charts-red, #f14c4c);
+}
+.parser-problem {
+  margin: 6px 0 0;
+  font-size: 12px;
+  color: var(--vscode-errorForeground, #f48771);
+}
+.parser-count {
+  margin: 12px 0 4px;
+  font-size: 12px;
+  color: var(--desc);
+}
+.parser-preview {
+  max-height: 220px;
+  overflow: auto;
+}
+.parser-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.parser-table th {
+  text-align: left;
+  font-weight: 600;
+  box-shadow: inset 0 -2px 0 var(--group);
+}
+.parser-table th,
+.parser-table td {
+  padding: 2px 8px 2px 0;
+  white-space: nowrap;
+  max-width: 280px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.parser-unmatched td {
+  color: var(--desc);
+  font-style: italic;
+}
+.detail-format {
+  font-family: var(--vscode-font-family, system-ui, sans-serif);
+  margin: 0 0 8px;
+  font-size: 12px;
+  color: var(--desc);
+}

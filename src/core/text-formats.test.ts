@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { parseLogLine } from './log-event';
+import { formatLabel, parseLogLine } from './log-event';
+import { compileParsers } from './text-parsers';
 import { LogStore } from './log-store';
 import { dateTime, matchTextFormat } from './text-formats';
 
@@ -279,4 +280,14 @@ test('dates as loggers print them are read with or without a zone and fraction',
   assert.equal(dateTime('2026-12-20 10:01:02.123456789 -0500'), Date.parse('2026-12-20T10:01:02.123-05:00'));
   assert.equal(dateTime('2026-13-45 10:01:02'), undefined);
   assert.equal(dateTime('yesterday'), undefined);
+});
+
+test('the inspector names the format a line was read from, or none for JSON and prose', () => {
+  assert.equal(formatLabel('127.0.0.1 - - [20/Dec/2026:10:01:02 +0000] "GET / HTTP/1.1" 200 1'), 'Access log');
+  assert.equal(formatLabel('info: App[1]\n      started'), 'ASP.NET Core console');
+  assert.equal(formatLabel('level=info msg=ok'), 'logfmt');
+  assert.equal(formatLabel('{"msg":"ok"}'), undefined);
+  assert.equal(formatLabel('hello there'), undefined);
+  const { parsers } = compileParsers([{ name: 'mine', pattern: '^(?<word>hello) ' }]);
+  assert.equal(formatLabel('hello there', parsers), 'Parsing rule "mine"');
 });
