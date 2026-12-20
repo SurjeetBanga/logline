@@ -42,7 +42,7 @@ test('a Codex token count gives the last turn and the plan limits', () => {
     secondary: { used_percent: 12, window_minutes: 10080, resets_at: seconds(resets) + 60 },
   };
   assert.deepEqual(readCodexLine(codexLine(NOON, 15672, limits)), [
-    { kind: 'tokens', at: NOON, tokens: 15672 },
+    { kind: 'tokens', at: NOON, tokens: 15672, input: 15662, cached: 0, output: 10 },
     { kind: 'limit', at: NOON, window: '5h', minutes: 300, usedPercent: 38, resetsAt: seconds(resets) * 1000 },
     {
       kind: 'limit',
@@ -62,7 +62,7 @@ test('a Codex token count gives the last turn and the plan limits', () => {
       rate_limits: { primary: { used_percent: 1 }, secondary: null },
     },
   });
-  assert.deepEqual(readCodexLine(partial), [{ kind: 'tokens', at: 0, tokens: 7 }]);
+  assert.deepEqual(readCodexLine(partial), [{ kind: 'tokens', at: 0, tokens: 7, input: 5, cached: 0, output: 2 }]);
   assert.deepEqual(readCodexLine('{"payload":{"type":"agent_message"}}'), []);
   assert.deepEqual(readCodexLine('{"payload":{"type":"other","note":"token_count"}}'), []);
   assert.deepEqual(readCodexLine('{"payload":{"type":"token_count"}}'), []);
@@ -86,6 +86,41 @@ test("the tally counts only today's tokens and starts again the next day", () =>
   assert.equal(tally.totals(tomorrow).tokens, 0);
   add(codexLine(tomorrow, 7), 'a', tomorrow);
   assert.equal(tally.totals(tomorrow).tokens, 7);
+});
+
+test('the tally keeps each turn by the model the session file last named, to price the day', () => {
+  const tally = new CodexUsageTally();
+  const add = (line: string, source = 'a') => {
+    for (const record of readCodexLine(line)) tally.add(record, source, NOON);
+  };
+  const turn = (model: string) => JSON.stringify({ timestamp: iso(NOON), type: 'turn_context', payload: { model } });
+  const usage = (input: number, cached: number, output: number) =>
+    JSON.stringify({
+      timestamp: iso(NOON),
+      type: 'event_msg',
+      payload: {
+        type: 'token_count',
+        info: { last_token_usage: { input_tokens: input, cached_input_tokens: cached, output_tokens: output } },
+      },
+    });
+  assert.deepEqual(readCodexLine(turn('gpt-5.3-codex')), [{ kind: 'model', at: NOON, model: 'gpt-5.3-codex' }]);
+  assert.deepEqual(readCodexLine(JSON.stringify({ type: 'turn_context', payload: {} })), []);
+  add(usage(10, 0, 1));
+  add(turn('gpt-5.3-codex'));
+  add(usage(100, 60, 5));
+  add(usage(100, 80, 5));
+  add(turn('gpt-5.5'), 'b');
+  add(usage(7, 0, 3), 'b');
+  assert.deepEqual(tally.totals(NOON).models, {
+    '': { input: 10, output: 1, cacheRead: 0, cacheWrite: 0, cacheWrite1h: 0 },
+    'gpt-5.3-codex': { input: 60, output: 10, cacheRead: 140, cacheWrite: 0, cacheWrite1h: 0 },
+    'gpt-5.5': { input: 7, output: 3, cacheRead: 0, cacheWrite: 0, cacheWrite1h: 0 },
+  });
+  // The model holds into the next day.
+  const tomorrow = NOON + 24 * 3600_000;
+  for (const record of readCodexLine(usage(1, 0, 1).replace(iso(NOON), iso(tomorrow))))
+    tally.add(record, 'b', tomorrow);
+  assert.deepEqual(Object.keys(tally.totals(tomorrow).models ?? {}), ['gpt-5.5']);
 });
 
 test('the tally keeps the newest reading of each limit window until it resets', () => {

@@ -2,10 +2,12 @@ import { shortCount } from '../counts';
 import type { ClaudeUsage } from './claude-usage';
 import type { CopilotToday } from './copilot-usage';
 import { summarizeGenAiCalls, type GenAiCall } from '../otel/gen-ai';
+import { addTokens, type PricedTokens } from '../model-prices';
 
 /** One fact read from a Codex session file. Times are epoch milliseconds. */
 export type CodexRecord =
-  | { kind: 'tokens'; at: number; tokens: number }
+  | { kind: 'tokens'; at: number; tokens: number; input?: number; cached?: number; output?: number }
+  | { kind: 'model'; at: number; model: string }
   | { kind: 'limit'; at: number; window: string; minutes: number; usedPercent: number; resetsAt: number };
 
 export interface CodexLimit {
@@ -21,6 +23,8 @@ export interface CodexUsage {
   tokens: number;
   /** Limit windows that have not reset, shortest first. */
   limits: CodexLimit[];
+  /** Today's tokens by model, to price them. */
+  models?: Record<string, Required<PricedTokens>>;
 }
 export const NO_CODEX_USAGE: CodexUsage = { tokens: 0, limits: [] };
 
@@ -34,9 +38,13 @@ export function windowLabel(minutes: number): string {
   return minutes % 60 === 0 ? `${minutes / 60}h` : `${minutes}m`;
 }
 
-/** What a `token_count` line of a Codex session file says: the tokens of the last turn and the plan's limits. */
+/**
+ * What a line of a Codex session file says: from a `token_count` line, the tokens of the last turn and the plan's
+ * limits; from a `turn_context` line, the model the turns after it use.
+ */
 export function readCodexLine(line: string): CodexRecord[] {
-  if (!line.includes('"token_count"')) return [];
+  const turn = line.includes('"turn_context"');
+  if (!turn && !line.includes('"token_count"')) return [];
   let entry: Record<string, unknown> | undefined;
   try {
     entry = object(JSON.parse(line));
@@ -44,12 +52,25 @@ export function readCodexLine(line: string): CodexRecord[] {
     return [];
   }
   const payload = object(entry?.payload);
+  const at = typeof entry?.timestamp === 'string' ? Date.parse(entry.timestamp) || 0 : 0;
+  if (turn && entry?.type === 'turn_context')
+    return typeof payload?.model === 'string' && payload.model ? [{ kind: 'model', at, model: payload.model }] : [];
   if (payload?.type !== 'token_count') return [];
-  const at = typeof entry!.timestamp === 'string' ? Date.parse(entry!.timestamp) || 0 : 0;
   const records: CodexRecord[] = [];
   const last = object(object(payload.info)?.last_token_usage);
   const tokens = last ? number(last.total_tokens) || number(last.input_tokens) + number(last.output_tokens) : 0;
-  if (tokens) records.push({ kind: 'tokens', at, tokens });
+  if (tokens && last) {
+    // Cached input is part of the input Codex reports.
+    const cached = Math.min(number(last.cached_input_tokens), number(last.input_tokens));
+    records.push({
+      kind: 'tokens',
+      at,
+      tokens,
+      input: number(last.input_tokens) - cached,
+      cached,
+      output: number(last.output_tokens),
+    });
+  }
   const limits = object(payload.rate_limits);
   for (const name of ['primary', 'secondary']) {
     const window = object(limits?.[name]);
@@ -77,8 +98,10 @@ export function startOfDay(now: number): number {
 /** Adds up what Codex's session files say: today's tokens, and the newest reading of each limit window. */
 export class CodexUsageTally {
   private day = 0;
-  /** Today's tokens by session file. */
-  private readonly today = new Map<string, number>();
+  /** Today's tokens by session file, all and by model. */
+  private readonly today = new Map<string, { tokens: number; models: Record<string, Required<PricedTokens>> }>();
+  /** The model each session file's turns use now. */
+  private readonly model = new Map<string, string>();
   private readonly limits = new Map<string, CodexRecord & { kind: 'limit' }>();
 
   /** Count a record read from `source`, a session file. */
@@ -86,12 +109,24 @@ export class CodexUsageTally {
     this.roll(now);
     if (record.kind === 'limit') {
       if ((this.limits.get(record.window)?.at ?? -1) <= record.at) this.limits.set(record.window, record);
-    } else if (record.at >= this.day) this.today.set(source, (this.today.get(source) ?? 0) + record.tokens);
+    } else if (record.kind === 'model') this.model.set(source, record.model);
+    else if (record.at >= this.day) {
+      let today = this.today.get(source);
+      if (!today) this.today.set(source, (today = { tokens: 0, models: {} }));
+      today.tokens += record.tokens;
+      if (record.input !== undefined)
+        addTokens(today.models, this.model.get(source) ?? '', {
+          input: record.input,
+          output: record.output ?? 0,
+          cacheRead: record.cached ?? 0,
+        });
+    }
   }
 
   /** Forget a session file that is no longer read. */
   forget(source: string): void {
     this.today.delete(source);
+    this.model.delete(source);
   }
 
   totals(now: number): CodexUsage {
@@ -101,8 +136,12 @@ export class CodexUsageTally {
       .sort((a, b) => a.minutes - b.minutes)
       .map(({ window, usedPercent, resetsAt, at }) => ({ window, usedPercent, resetsAt, asOf: at }));
     let tokens = 0;
-    for (const count of this.today.values()) tokens += count;
-    return { tokens, limits };
+    const models: Record<string, Required<PricedTokens>> = {};
+    for (const today of this.today.values()) {
+      tokens += today.tokens;
+      for (const [model, spent] of Object.entries(today.models)) addTokens(models, model, spent);
+    }
+    return { tokens, limits, models };
   }
 
   /** A new day starts the count again; limits carry over until they reset. */

@@ -5,6 +5,7 @@
 // and sharing treat an agent session like any other run.
 
 import { finishedTools, plainMessage, replayChatLine, replyText } from './copilot-chat';
+import { tokensCost, type ModelPrice, type PricedTokens } from '../model-prices';
 
 export type AgentName = 'claude-code' | 'codex' | 'copilot';
 export const AGENT_LABELS: Record<AgentName, string> = {
@@ -77,8 +78,41 @@ export interface AgentSessionInfo {
   startedAt?: number;
   lastAt?: number;
   tokens: AgentTokens;
+  /** Claude Code's tokens by the model that spent them, with cache writes apart from other input, to price them. */
+  models?: Record<string, Required<PricedTokens>>;
   toolCalls: number;
   failedCalls: number;
+}
+
+/** A session's tokens, enough to price them. */
+export type SessionTokens = Pick<AgentSessionInfo, 'tokens' | 'model' | 'models'>;
+
+/**
+ * What a session's tokens cost at API prices, after `since` when given, and how many of them have no price. Claude
+ * Code's are priced by the model of each reply; other agents' by the session's model, with no charge for cache writes.
+ */
+export function sessionCost(
+  info: SessionTokens,
+  price: (model?: string) => ModelPrice | undefined,
+  since?: SessionTokens,
+): { cost: number; unpriced: number } {
+  const total = (session: SessionTokens) => {
+    if (session.models && Object.keys(session.models).length) return tokensCost(session.models, price);
+    const { input, output, cached } = session.tokens;
+    return tokensCost({ [session.model ?? '']: { input, output, cacheRead: cached } }, price);
+  };
+  const now = total(info);
+  if (!since) return now;
+  const before = total(since);
+  return { cost: Math.max(0, now.cost - before.cost), unpriced: Math.max(0, now.unpriced - before.unpriced) };
+}
+
+/** A copy of a session's tokens, to count from later. */
+export function tokensSnapshot(info: SessionTokens): SessionTokens {
+  const models = info.models
+    ? Object.fromEntries(Object.entries(info.models).map(([model, tokens]) => [model, { ...tokens }]))
+    : undefined;
+  return { tokens: { ...info.tokens }, ...(info.model ? { model: info.model } : {}), ...(models ? { models } : {}) };
 }
 
 type Json = Record<string, unknown>;
@@ -149,7 +183,7 @@ export class AgentSessionParser {
   readonly info: AgentSessionInfo = { tokens: { input: 0, output: 0, cached: 0 }, toolCalls: 0, failedCalls: 0 };
   private readonly pending = new Map<string, Pending>();
   /** Claude Code repeats a reply's usage on each of its content parts: counted once per reply. */
-  private readonly counted = new Map<string, AgentTokens>();
+  private readonly counted = new Map<string, { tokens: AgentTokens; priced: Required<PricedTokens> }>();
   /** A Copilot Chat session as its file's lines so far have made it. */
   private chat?: Json;
   /** What of a Copilot Chat session was logged: `prompt <request>`, `reply <request>`, `tool <call>`. */
@@ -247,7 +281,7 @@ export class AgentSessionParser {
     if (entry.type === 'assistant') {
       const model = text(message.model);
       if (model && !model.startsWith('<')) this.info.model = model;
-      this.usage(text(message.id), object(message.usage));
+      this.usage(text(message.id), object(message.usage), model && !model.startsWith('<') ? model : this.info.model);
       for (const part of Array.isArray(message.content) ? message.content : []) {
         const block = object(part);
         if (block?.type === 'tool_use' && typeof block.id === 'string' && at !== undefined)
@@ -299,18 +333,33 @@ export class AgentSessionParser {
     };
   }
 
-  private usage(id: string | undefined, usage: Json | undefined): void {
+  /** A reply's usage: `model`, when given, is the model that wrote it, by which its tokens are priced. */
+  private usage(id: string | undefined, usage: Json | undefined, model?: string): void {
     if (!usage) return;
+    const written = count(usage.cache_creation_input_tokens);
+    const hour = Math.min(written, count(object(usage.cache_creation)?.ephemeral_1h_input_tokens));
     const tokens: AgentTokens = {
-      input: count(usage.input_tokens) + count(usage.cache_creation_input_tokens),
+      input: count(usage.input_tokens) + written,
       output: count(usage.output_tokens),
       cached: count(usage.cache_read_input_tokens),
     };
+    const parts = {
+      input: count(usage.input_tokens),
+      output: tokens.output,
+      cacheRead: tokens.cached,
+      cacheWrite: written - hour,
+      cacheWrite1h: hour,
+    };
     const before = id ? this.counted.get(id) : undefined;
-    if (id) this.counted.set(id, tokens);
-    this.info.tokens.input += tokens.input - (before?.input ?? 0);
-    this.info.tokens.output += tokens.output - (before?.output ?? 0);
-    this.info.tokens.cached += tokens.cached - (before?.cached ?? 0);
+    if (id) this.counted.set(id, { tokens, priced: parts });
+    this.info.tokens.input += tokens.input - (before?.tokens.input ?? 0);
+    this.info.tokens.output += tokens.output - (before?.tokens.output ?? 0);
+    this.info.tokens.cached += tokens.cached - (before?.tokens.cached ?? 0);
+    if (!model) return;
+    const models = (this.info.models ??= {});
+    const spent = (models[model] ??= { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, cacheWrite1h: 0 });
+    for (const key of Object.keys(parts) as (keyof typeof parts)[])
+      spent[key] += parts[key] - (before?.priced[key] ?? 0);
   }
 
   private codex(entry: Json, at: number | undefined): AgentRecord[] {

@@ -10,9 +10,12 @@ import {
   exitCodeOf,
   headline,
   fromAgentSession,
+  sessionCost,
+  tokensSnapshot,
   within,
   type AgentRecord,
 } from './agent-session';
+import { priceTable } from '../model-prices';
 
 const T0 = Date.UTC(2026, 10, 15, 12, 0, 0);
 const iso = (offsetSeconds: number) => new Date(T0 + offsetSeconds * 1000).toISOString();
@@ -115,6 +118,47 @@ test('Claude Code: a changed usage for the same reply replaces the earlier one',
   });
   feed(parser, reply(5), reply(9));
   assert.deepEqual(parser.info.tokens, { input: 1, output: 9, cached: 0 });
+});
+
+test('Claude Code: each reply is priced by its model, with cache writes for an hour apart from five minutes', () => {
+  const parser = new AgentSessionParser('claude-code');
+  const reply = (id: string, model: string, usage: Record<string, unknown>) => ({
+    type: 'assistant',
+    timestamp: iso(0),
+    message: { id, model, content: [], usage },
+  });
+  feed(
+    parser,
+    reply('a', 'claude-opus-5-5', {
+      input_tokens: 1_000_000,
+      output_tokens: 100_000,
+      cache_read_input_tokens: 2_000_000,
+      cache_creation_input_tokens: 1_500_000,
+      cache_creation: { ephemeral_5m_input_tokens: 1_000_000, ephemeral_1h_input_tokens: 500_000 },
+    }),
+    reply('b', 'claude-haiku-4-5-20251001', { input_tokens: 1_000_000, output_tokens: 0 }),
+    // A reply's usage written again counts once.
+    reply('b', 'claude-haiku-4-5-20251001', { input_tokens: 1_000_000, output_tokens: 0 }),
+    reply('c', 'claude-unknown-1', { input_tokens: 300, output_tokens: 20 }),
+  );
+  assert.deepEqual(parser.info.tokens, { input: 3_500_300, output: 100_020, cached: 2_000_000 });
+  assert.deepEqual(parser.info.models?.['claude-opus-5-5'], {
+    input: 1_000_000,
+    output: 100_000,
+    cacheRead: 2_000_000,
+    cacheWrite: 1_000_000,
+    cacheWrite1h: 500_000,
+  });
+  const price = priceTable();
+  const total = sessionCost(parser.info, price);
+  // Opus: 4 + 2 + 0.4 + 5 + 4; Haiku 4.5: 1.
+  assert.equal(total.cost.toFixed(4), '16.4000');
+  assert.equal(total.unpriced, 320);
+
+  const since = tokensSnapshot(parser.info);
+  feed(parser, reply('d', 'claude-opus-5-5', { input_tokens: 0, output_tokens: 1_000_000 }));
+  assert.equal(sessionCost(parser.info, price, since).cost.toFixed(4), '20.0000');
+  assert.deepEqual(sessionCost(parser.info, price, since).unpriced, 0);
 });
 
 test('Claude Code: meta lines, reminders, sidechains, and junk never become prompts', () => {
@@ -293,6 +337,27 @@ test('Codex: token counts are totals with the cached share taken out of input', 
   feed(parser, { timestamp: iso(1), type: 'event_msg', payload: { type: 'agent_message' } });
   assert.deepEqual(parser.info.tokens, { input: 40, output: 7, cached: 60 });
   assert.deepEqual(feed(parser, { type: 'compacted' }, { type: 'response_item' }), []);
+});
+
+test('Codex: a session is priced by its model, its cached input at the cached price', () => {
+  const parser = new AgentSessionParser('codex');
+  feed(
+    parser,
+    { timestamp: iso(0), type: 'turn_context', payload: { model: 'gpt-5.3-codex', cwd: CWD } },
+    {
+      timestamp: iso(1),
+      type: 'event_msg',
+      payload: {
+        type: 'token_count',
+        info: {
+          total_token_usage: { input_tokens: 3_000_000, cached_input_tokens: 2_000_000, output_tokens: 100_000 },
+        },
+      },
+    },
+  );
+  // 1M at $1.75, 2M cached at $0.175, 0.1M out at $14.
+  assert.equal(sessionCost(parser.info, priceTable()).cost.toFixed(4), '3.5000');
+  assert.equal(sessionCost({ ...parser.info, model: undefined }, priceTable()).unpriced, 3_100_000);
 });
 
 test('a session never answers more tool calls than it can hold', () => {
