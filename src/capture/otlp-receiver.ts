@@ -3,7 +3,8 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import type { AddressInfo } from 'node:net';
 import { gunzip, inflate } from 'node:zlib';
 import { isEntrySpan, logLine, readLogs, readSpans, spanLine, type OtlpLog, type Span } from '../core/otel/otlp';
-import { MalformedRequest, OtlpDecoder } from './otlp-decoder';
+import { MalformedRequest, OtlpDecoder, type OtlpSignal } from './otlp-decoder';
+import { OtlpGrpcServer } from './otlp-grpc';
 import type { Settings } from '../core/settings';
 import type { SpanStore } from '../core/otel/traces';
 import { MetricStore, readMetrics, type MetricPoint } from '../core/otel/metrics';
@@ -23,6 +24,10 @@ export interface ReceiverStatus {
   running: boolean;
   endpoint?: string;
   error?: string;
+  /** Where OTLP/gRPC is received, while it is. */
+  grpcEndpoint?: string;
+  /** Why OTLP/gRPC is not received while the receiver runs, such as its port being in use. */
+  grpcError?: string;
 }
 
 class HttpError extends Error {
@@ -35,7 +40,7 @@ class HttpError extends Error {
 }
 
 /**
- * A local OTLP/HTTP receiver. Log records become Logline events, spans go to
+ * A local OTLP receiver, over HTTP and, on a second port, gRPC. Log records become Logline events, spans go to
  * the span store (and optionally appear as rows), metric data points go to
  * the metric store, and each service that
  * sends telemetry becomes a source. It binds to loopback only and refuses
@@ -46,10 +51,13 @@ export class OtlpReceiver {
   private readonly records = new Map<string, SessionSummary>();
   private starting?: Promise<ReceiverStatus>;
   private readonly decoder: OtlpDecoder;
+  private readonly grpc = new OtlpGrpcServer((signal, body) => this.receive(signal, false, body));
   endpoint?: string;
   error?: string;
   /** The port asked for at the last start, which can differ from the one in use after a fallback. */
   requestedPort?: number;
+  /** The OTLP/gRPC port asked for at the last start; 0 when gRPC is off. */
+  requestedGrpcPort?: number;
 
   constructor(
     private readonly config: Settings,
@@ -67,13 +75,25 @@ export class OtlpReceiver {
     return Boolean(this.server?.listening);
   }
   status(): ReceiverStatus {
-    return { running: this.running, endpoint: this.endpoint, error: this.error };
+    return {
+      running: this.running,
+      endpoint: this.endpoint,
+      error: this.error,
+      ...(this.grpc.endpoint ? { grpcEndpoint: this.grpc.endpoint } : {}),
+      ...(this.running && this.grpc.error ? { grpcError: this.grpc.error } : {}),
+    };
   }
 
-  /** Listen on the preferred port, or an ephemeral one when it is taken. */
-  start(port = this.config.get('otlp.port', 4318)): Promise<ReceiverStatus> {
+  /**
+   * Listen for OTLP/HTTP on the preferred port, or an ephemeral one when it
+   * is taken, and for OTLP/gRPC on its port unless that is 0.
+   */
+  start(
+    port = this.config.get('otlp.port', 4318),
+    grpcPort = this.config.get('otlp.grpcPort', 4317),
+  ): Promise<ReceiverStatus> {
     if (this.running) return Promise.resolve(this.status());
-    return (this.starting ??= this.listen(port).finally(() => {
+    return (this.starting ??= this.listen(port, grpcPort).finally(() => {
       this.starting = undefined;
     }));
   }
@@ -84,6 +104,8 @@ export class OtlpReceiver {
     this.server = undefined;
     this.endpoint = undefined;
     this.requestedPort = undefined;
+    this.requestedGrpcPort = undefined;
+    const grpc = this.grpc.close();
     for (const record of this.records.values()) {
       if (record.status !== 'running') continue;
       record.status = 'exited';
@@ -93,6 +115,7 @@ export class OtlpReceiver {
     }
     this.records.clear();
     this.decoder.dispose();
+    await grpc;
     if (server) {
       const closed = new Promise<void>((resolve) => server.close(() => resolve()));
       // Exporters keep connections alive; close them so shutdown does not wait on idle sockets.
@@ -190,8 +213,9 @@ export class OtlpReceiver {
     return record;
   }
 
-  private listen(port: number): Promise<ReceiverStatus> {
+  private listen(port: number, grpcPort: number): Promise<ReceiverStatus> {
     this.requestedPort = port;
+    this.requestedGrpcPort = grpcPort;
     const attempt = (target: number) =>
       new Promise<Server>((resolve, reject) => {
         const server = createServer((request, response) => {
@@ -210,7 +234,7 @@ export class OtlpReceiver {
         throw error;
       })
       .then(
-        (server) => {
+        async (server) => {
           server.on('error', (error) => {
             this.error = error.message;
             this.state.notify();
@@ -220,6 +244,8 @@ export class OtlpReceiver {
           this.endpoint = `http://127.0.0.1:${actual}`;
           this.error =
             port === 0 || actual === port ? undefined : `Port ${port} is in use; receiving on ${actual} instead.`;
+          // An exporter configured for gRPC names the port itself, so an ephemeral one would reach no one.
+          if (grpcPort) await this.grpc.listen(grpcPort);
           this.state.status = `OpenTelemetry receiver on ${this.endpoint}`;
           this.state.notify();
           return this.status();
@@ -260,26 +286,33 @@ export class OtlpReceiver {
       if (!json && contentType !== 'application/x-protobuf')
         throw new HttpError(415, 'Use application/json or application/x-protobuf.');
       const body = await this.readBody(request);
-      const decoded = await this.decoder
-        .decode(path === '/v1/logs' ? 'logs' : path === '/v1/metrics' ? 'metrics' : 'traces', json, body)
-        .catch((error) => {
-          throw error instanceof MalformedRequest ? new HttpError(400, error.message) : error;
-        });
-      const items: readonly (OtlpLog | Span | MetricPoint)[] =
-        'logs' in decoded ? decoded.logs : 'metrics' in decoded ? decoded.metrics : decoded.spans;
-      for (let start = 0; start < items.length && this.running; start += CHUNK) {
-        if (start) await new Promise((resolve) => setImmediate(resolve));
-        const chunk = items.slice(start, start + CHUNK);
-        if ('logs' in decoded) this.ingestLogs(chunk as OtlpLog[]);
-        else if ('metrics' in decoded) this.ingestMetrics(chunk as MetricPoint[]);
-        else this.ingestSpans(chunk as Span[]);
-      }
+      await this.receive(
+        path === '/v1/logs' ? 'logs' : path === '/v1/metrics' ? 'metrics' : 'traces',
+        json,
+        body,
+      ).catch((error) => {
+        throw error instanceof MalformedRequest ? new HttpError(400, error.message) : error;
+      });
       // An empty ExportServiceResponse means full success in either encoding.
       reply(200, json ? '{}' : Buffer.alloc(0), json ? 'application/json' : 'application/x-protobuf');
     } catch (error) {
       if (error instanceof HttpError) reply(error.status, `${error.message}\n`);
       else reply(500, 'Internal error\n');
       request.resume();
+    }
+  }
+
+  /** Decode one export body from either protocol and ingest it in steps; throws MalformedRequest for invalid OTLP. */
+  private async receive(signal: OtlpSignal, json: boolean, body: Buffer): Promise<void> {
+    const decoded = await this.decoder.decode(signal, json, body);
+    const items: readonly (OtlpLog | Span | MetricPoint)[] =
+      'logs' in decoded ? decoded.logs : 'metrics' in decoded ? decoded.metrics : decoded.spans;
+    for (let start = 0; start < items.length && this.running; start += CHUNK) {
+      if (start) await new Promise((resolve) => setImmediate(resolve));
+      const chunk = items.slice(start, start + CHUNK);
+      if ('logs' in decoded) this.ingestLogs(chunk as OtlpLog[]);
+      else if ('metrics' in decoded) this.ingestMetrics(chunk as MetricPoint[]);
+      else this.ingestSpans(chunk as Span[]);
     }
   }
 

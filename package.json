@@ -1904,7 +1904,7 @@
             "type": "boolean",
             "default": false,
             "order": 1,
-            "markdownDescription": "Start the local OpenTelemetry (OTLP/HTTP) receiver with VS Code, so instrumented apps send logs, traces, and metrics to Logline. It listens on 127.0.0.1 only. [Start](command:logline.startOtlpReceiver) and [Stop](command:logline.stopOtlpReceiver) change only the current window."
+            "markdownDescription": "Start the local OpenTelemetry (OTLP over HTTP and gRPC) receiver with VS Code, so instrumented apps send logs, traces, and metrics to Logline. It listens on 127.0.0.1 only. [Start](command:logline.startOtlpReceiver) and [Stop](command:logline.stopOtlpReceiver) change only the current window."
           },
           "logline.otlp.port": {
             "type": "integer",
@@ -1914,10 +1914,18 @@
             "order": 2,
             "markdownDescription": "Preferred port for the OpenTelemetry receiver. If another collector already uses it, Logline listens on a free port instead and points new processes there. Use `0` for any free port."
           },
+          "logline.otlp.grpcPort": {
+            "type": "integer",
+            "default": 4317,
+            "minimum": 0,
+            "maximum": 65535,
+            "order": 3,
+            "markdownDescription": "Port for receiving OTLP over gRPC, for exporters configured with the `grpc` protocol. If another collector already uses it, gRPC is not received and Show Status says so. Use `0` to receive OTLP/HTTP only."
+          },
           "logline.otlp.injectEnvironment": {
             "type": "boolean",
             "default": true,
-            "order": 3,
+            "order": 4,
             "markdownDescription": "While the receiver runs, set standard `OTEL_*` variables for Logline servers and tasks, debug sessions, and new terminals, so instrumented apps send telemetry to it. Variables you already set, and any exporter destination you configured, are never replaced."
           },
           "logline.otlp.showSpans": {
@@ -1934,7 +1942,7 @@
             ],
             "default": "entry",
             "description": "Which received spans also appear as rows in the Logs table. Every span is available in the trace view.",
-            "order": 4
+            "order": 5
           }
         }
       },
