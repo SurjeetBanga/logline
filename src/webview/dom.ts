@@ -33,6 +33,7 @@ const BUTTONS = [
   'emptyRunCommand',
   'emptyShellDocs',
   'emptyPowershell',
+  'emptyShellFix',
   'emptyOpenFile',
   'emptyConnection',
   'emptyAgent',

@@ -1,3 +1,4 @@
+import { fixLabel, integrationRemedy } from '../../core/integration-cause';
 import { unreadableTerminalText } from '../../core/shell-integration';
 import type { RowEvent, Snapshot } from '../../protocol/messages';
 import { setLabel, type Elements } from '../dom';
@@ -219,12 +220,20 @@ export function createLive(
     elements.empty.hidden ||= blind;
     // Running a command through Logline captures it whatever the capture setting, so it leads.
     elements.emptyShellDocs.hidden = !blind;
-    // A PowerShell that Logline can read leads when one can be opened here, ahead of running a command through it.
-    const fixable = blind && data.captureStatus?.shell === 'powershell' && Boolean(data.captureStatus.fixable);
-    elements.emptyPowershell.hidden = !fixable;
-    elements.emptyRunCommand.classList.toggle('empty-primary', !fixable);
+    // What fixes the cause found leads: turning the setting on, else a PowerShell Logline can read when one can be
+    // opened here, else loading shell integration from the profile, else running a command through Logline.
+    const status = data.captureStatus;
+    const fixable = blind && status?.shell === 'powershell' && Boolean(status.fixable);
+    const remedy = blind ? integrationRemedy(status?.cause, fixable, status?.profileRuns) : undefined;
+    const fix = remedy?.fix;
+    const powershell = Boolean(remedy?.powershell);
+    elements.emptyPowershell.hidden = !powershell;
+    elements.emptyShellFix.hidden = !fix;
+    if (fix) elements.emptyShellFix.textContent = fixLabel(fix);
+    elements.emptyShellFix.classList.toggle('empty-primary', Boolean(fix) && !powershell);
+    elements.emptyRunCommand.classList.toggle('empty-primary', !powershell && !fix);
     if (blind) {
-      const text = unreadableTerminalText(unreadable!, data.captureStatus?.shell ?? 'posix', fixable);
+      const text = unreadableTerminalText(unreadable!, status?.shell ?? 'posix', fixable, status);
       elements.emptyUnreadableTitle.textContent = text.title;
       elements.emptyUnreadableDetail.textContent = text.detail;
     }

@@ -1,6 +1,13 @@
 import * as vscode from 'vscode';
-import { READABLE_POWERSHELL_TITLE, SHELL_INTEGRATION_DOCS } from '../../core/shell-integration';
+import { fixLabel, type IntegrationCause, integrationRemedy } from '../../core/integration-cause';
+import {
+  READABLE_POWERSHELL_TITLE,
+  SHELL_INTEGRATION_DOCS,
+  type ShellFamily,
+  unreadableTerminalText,
+} from '../../core/shell-integration';
 import type { NudgeStep } from '../../core/usage-events';
+import { shellKind } from '../agent/agent-setup';
 
 /** Set once someone chose not to hear about terminals without shell integration again. */
 export const INTEGRATION_NOTICE_KEY = 'logline.integrationNotice.never';
@@ -27,10 +34,18 @@ export function integrationHint(shell: string | undefined): string {
   return 'A custom prompt or shell configuration can stop it from starting.';
 }
 
+/** What was found about the terminal: why it cannot be read, its PowerShell's version, and whether its profile runs. */
+export interface NoticeCause {
+  cause: IntegrationCause;
+  version?: string;
+  profileRuns?: boolean;
+}
+
 /**
  * Says, once a window and until told not to, that capture is on but a
  * terminal cannot be read because it has no shell integration: without this,
- * capture says it is on and nothing ever arrives.
+ * capture says it is on and nothing ever arrives. With the cause found, it
+ * names it and leads with its fix.
  */
 export class IntegrationNotice {
   private told = false;
@@ -38,23 +53,39 @@ export class IntegrationNotice {
   constructor(private readonly options: IntegrationNoticeOptions) {}
 
   /** A terminal came up without shell integration; returns whether it was said. */
-  async noIntegration(shell: string | undefined): Promise<boolean> {
+  async noIntegration(shell: string | undefined, found?: NoticeCause): Promise<boolean> {
     const { global, record } = this.options;
     if (this.told || global.get<boolean>(INTEGRATION_NOTICE_KEY, false)) return false;
     this.told = true;
     record?.('shown');
     const fixable = this.options.fixable?.(shell) ?? false;
-    const remedy = fixable
-      ? `${READABLE_POWERSHELL_TITLE} loads shell integration for its own terminal and changes no setting; Run Command captures a command without it.`
-      : 'Run Command captures a command without it.';
+    const remedy = integrationRemedy(found?.cause, fixable, found?.profileRuns);
+    const fix = remedy.fix ? fixLabel(remedy.fix) : undefined;
+    let message: string;
+    if (found) {
+      const family = shellKind(shell) as ShellFamily;
+      message = `Logline can't capture this terminal. ${unreadableTerminalText(1, family, fixable, found).detail}`;
+    } else {
+      const next = fixable
+        ? `${READABLE_POWERSHELL_TITLE} loads shell integration for its own terminal and changes no setting; Run Command captures a command without it.`
+        : 'Run Command captures a command without it.';
+      message = `Logline cannot capture this terminal: its shell integration did not start, so VS Code does not pass on its output. ${integrationHint(shell)} ${next}`;
+    }
+    // The fix leads, unless PowerShell (Logline) needs no change at all.
+    const fixFirst = fix && !remedy.powershell;
     const answer = await vscode.window.showWarningMessage(
-      `Logline cannot capture this terminal: its shell integration did not start, so VS Code does not pass on its output. ${integrationHint(shell)} ${remedy}`,
-      ...(fixable ? [OPEN_POWERSHELL] : []),
+      message,
+      ...(fix && fixFirst ? [fix] : []),
+      ...(remedy.powershell ? [OPEN_POWERSHELL] : []),
+      ...(fix && !fixFirst ? [fix] : []),
       RUN_COMMAND,
       LEARN_MORE,
       NEVER,
     );
-    if (answer === OPEN_POWERSHELL) {
+    if (answer !== undefined && answer === fix) {
+      record?.('accepted');
+      await vscode.commands.executeCommand('logline.fixShellIntegration');
+    } else if (answer === OPEN_POWERSHELL) {
       record?.('accepted');
       await vscode.commands.executeCommand('logline.openReadablePowershell');
     } else if (answer === RUN_COMMAND) {

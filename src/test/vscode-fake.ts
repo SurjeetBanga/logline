@@ -798,6 +798,7 @@ export function fakeVscode<O extends VscodeFake = {}>(overrides?: O) {
     onDidCloseTerminal: new EventEmitter<vscode.Terminal>(),
     onDidStartTerminalShellExecution: new EventEmitter<vscode.TerminalShellExecutionStartEvent>(),
     onDidEndTerminalShellExecution: new EventEmitter<vscode.TerminalShellExecutionEndEvent>(),
+    onDidChangeTerminalShellIntegration: new EventEmitter<vscode.TerminalShellIntegrationChangeEvent>(),
   };
 
   const createStatusBarItem = (
@@ -964,6 +965,7 @@ export function fakeVscode<O extends VscodeFake = {}>(overrides?: O) {
       onDidCloseTerminal: events.onDidCloseTerminal.event,
       onDidStartTerminalShellExecution: events.onDidStartTerminalShellExecution.event,
       onDidEndTerminalShellExecution: events.onDidEndTerminalShellExecution.event,
+      onDidChangeTerminalShellIntegration: events.onDidChangeTerminalShellIntegration.event,
     },
   } satisfies VscodeFake;
 

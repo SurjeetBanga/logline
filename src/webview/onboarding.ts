@@ -71,6 +71,7 @@ export function createOnboarding(
     [elements.emptyRunCommand, 'runCommand'],
     [elements.emptyShellDocs, 'shellDocs'],
     [elements.emptyPowershell, 'powershell'],
+    [elements.emptyShellFix, 'shellFix'],
     [elements.emptyOpenFile, 'openFile'],
     [elements.emptyConnection, 'connection'],
     [elements.emptyAgent, 'agent'],
