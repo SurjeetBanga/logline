@@ -303,8 +303,14 @@ function start(context: vscode.ExtensionContext): { provider: LogsProvider } {
   const aiUsage = new AiUsageStatus({
     config: agentController.config,
     calls: () => agentController.aiCallRecords(),
-    reader: new CodexUsageReader({ codexDir: process.env.CODEX_HOME || join(homedir(), '.codex') }),
-    claudeReader: new ClaudeUsageReader({ claudeDirs }),
+    reader: new CodexUsageReader({
+      codexDir: process.env.CODEX_HOME || join(homedir(), '.codex'),
+      removed: () => agentController.agentSessions.removedTranscripts(),
+    }),
+    claudeReader: new ClaudeUsageReader({
+      claudeDirs,
+      removed: () => agentController.agentSessions.removedTranscripts(),
+    }),
     copilot: () =>
       agentController.agentSessions.enabled
         ? copilotToday(agentController.agentSessions.sessionStats(), Date.now())

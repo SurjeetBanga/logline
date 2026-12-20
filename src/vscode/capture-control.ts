@@ -130,6 +130,8 @@ export class CaptureControl {
     for (const record of records) {
       this.host.registry.records.delete(record.id);
       this.host.remote.forgetRun(record.id);
+      // A removed agent session leaves the Agents view and the usage counts, which a clear does not.
+      this.host.agentSessions.forgetRun(record.id);
     }
     this.host.state.status = `Removed ${name}${removed ? ` and ${records.length === 1 ? 'its' : 'their'} ${removed.toLocaleString()} log${removed === 1 ? '' : 's'}` : ''}`;
     this.host.state.invalidate();

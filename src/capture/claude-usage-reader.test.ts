@@ -74,3 +74,29 @@ test('each account kept in its own folder adds to the day', async () => {
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+test("a transcript whose session was removed in Logline leaves the count, and comes back once it isn't", async () => {
+  const root = mkdtempSync(join(tmpdir(), 'logline-claude-removed-'));
+  try {
+    const now = Date.now();
+    let clock = now;
+    const shop = join(root, 'projects', '-work-shop');
+    mkdirSync(shop, { recursive: true });
+    const kept = join(shop, 'a.jsonl');
+    const gone = join(shop, 'b.jsonl');
+    writeFileSync(kept, reply('msg_1', now));
+    writeFileSync(gone, reply('msg_2', now));
+    let removed = new Set<string>();
+    const reader = new ClaudeUsageReader({ claudeDirs: async () => [root], removed: () => removed, now: () => clock });
+    assert.equal((await reader.poll()).tokens, 120);
+    removed = new Set([gone]);
+    assert.equal((await reader.poll()).tokens, 60, 'it leaves at once, not at the next scan');
+    clock += CODEX_SCAN_MS;
+    assert.equal((await reader.poll()).tokens, 60, 'and a scan does not find it again');
+    removed = new Set();
+    clock += CODEX_SCAN_MS;
+    assert.equal((await reader.poll()).tokens, 120, 'restored, it is read again from its start');
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});

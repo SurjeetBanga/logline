@@ -88,40 +88,13 @@ export interface AgentSessionInfo {
 export type SessionTokens = Pick<AgentSessionInfo, 'tokens' | 'model' | 'models'>;
 
 /**
- * A session's tokens by the model that spent them, after `since` when given, to price them. Claude Code's are by the
- * model of each reply, with cache writes apart; other agents' are all the session's model's, with no cache writes.
+ * A session's tokens by the model that spent them, to price them. Claude Code's are by the model of each reply, with
+ * cache writes apart; other agents' are all the session's model's, with no cache writes.
  */
-export function sessionTokens(info: SessionTokens, since?: SessionTokens): ModelTokens {
-  const of = (session: SessionTokens): Record<string, Required<PricedTokens>> => {
-    if (session.models && Object.keys(session.models).length) return session.models;
-    const { input, output, cached } = session.tokens;
-    return { [session.model ?? '']: { input, output, cacheRead: cached, cacheWrite: 0, cacheWrite1h: 0 } };
-  };
-  const now = of(info);
-  if (!since) return now;
-  const before = of(since);
-  const after: Record<string, PricedTokens> = {};
-  for (const [model, tokens] of Object.entries(now)) {
-    const earlier = Object.hasOwn(before, model) ? before[model] : undefined;
-    const left = (key: keyof PricedTokens) => Math.max(0, tokens[key] - (earlier?.[key] ?? 0));
-    const part = {
-      input: left('input'),
-      output: left('output'),
-      cacheRead: left('cacheRead'),
-      cacheWrite: left('cacheWrite'),
-      cacheWrite1h: left('cacheWrite1h'),
-    };
-    if (part.input || part.output || part.cacheRead || part.cacheWrite || part.cacheWrite1h) after[model] = part;
-  }
-  return after;
-}
-
-/** A copy of a session's tokens, to count from later. */
-export function tokensSnapshot(info: SessionTokens): SessionTokens {
-  const models = info.models
-    ? Object.fromEntries(Object.entries(info.models).map(([model, tokens]) => [model, { ...tokens }]))
-    : undefined;
-  return { tokens: { ...info.tokens }, ...(info.model ? { model: info.model } : {}), ...(models ? { models } : {}) };
+export function sessionTokens(info: SessionTokens): ModelTokens {
+  if (info.models && Object.keys(info.models).length) return info.models;
+  const { input, output, cached } = info.tokens;
+  return { [info.model ?? '']: { input, output, cacheRead: cached, cacheWrite: 0, cacheWrite1h: 0 } };
 }
 
 type Json = Record<string, unknown>;
