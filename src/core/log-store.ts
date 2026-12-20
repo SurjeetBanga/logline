@@ -91,6 +91,24 @@ export class LogStore {
     this.attached = new Map();
   }
 
+  /**
+   * Clear every event but those `keeps` holds on to, which stay in their order and count as all that was received.
+   * Without one to keep, this is `clear()`.
+   */
+  clearExcept(keeps: (event: LogEvent) => boolean): void {
+    const kept: Slot[] = [];
+    for (let i = 0; i < this.size; i++) {
+      const slot = this.slots[(this.head + i) % this.maxRows]!;
+      if (keeps(slot.event)) kept.push(slot);
+    }
+    this.clear();
+    for (const slot of kept) {
+      this.insertSlot(slot);
+      this.total++;
+      if (slot.event.truncated) this.truncated++;
+    }
+  }
+
   private evictOldest(): void {
     const evicted = this.slots[this.head]!;
     if (this.valueTally) this.noteTally(evicted.event, -1);

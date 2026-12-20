@@ -1175,3 +1175,31 @@ test("the Analyze tab's analysis lists a page of each long section unless asked 
   assert.equal(more.patterns.length, 60);
   assert.equal(more.topValues![0].values.length, 9);
 });
+
+test('clearing all but some events keeps them in order, with their indexes and counts', () => {
+  const store = new LogStore(1000, 100 * 1024 * 1024);
+  const add = (id: number, serverId: string, sessionId: string) =>
+    store.add({ id, serverId, sessionId, level: 'info', message: `m${id}`, fields: { at: serverId } });
+  add(1, 'api', 'a');
+  add(2, 'agent:codex', 's');
+  add(3, 'api', 'a');
+  add(4, 'agent:codex', 's');
+  store.clearExcept((event) => event.serverId === 'agent:codex');
+  assert.deepEqual(
+    store.all().map((event) => event.id),
+    [2, 4],
+  );
+  assert.deepEqual(store.serverIds(), ['agent:codex']);
+  assert.equal(store.sessionEventCount('agent:codex', 's'), 2);
+  assert.equal(store.sessionEventCount('api', 'a'), 0);
+  assert.equal(store.stats().total, 2);
+  assert.equal(store.find(4)?.message, 'm4');
+  assert.deepEqual(store.fieldSuggestions('at:').values, [{ value: 'agent:codex', count: 2 }]);
+  add(5, 'api', 'a');
+  assert.deepEqual(
+    store.all().map((event) => event.id),
+    [2, 4, 5],
+  );
+  store.clearExcept(() => false);
+  assert.equal(store.all().length, 0);
+});

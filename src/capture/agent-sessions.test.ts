@@ -12,7 +12,7 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { claudeProjectDir } from '../core/agents/agent-session';
+import { claudeProjectDir, fromAgentSession } from '../core/agents/agent-session';
 import { LogStore } from '../core/log-store';
 import {
   AGENT_HINT_SCAN_MS,
@@ -539,7 +539,7 @@ test('a short duration says seconds, minutes, or hours and minutes', () => {
   assert.equal(shortDuration(2 * 3_600_000 + 14 * 60_000), '2h 14m');
 });
 
-test('after a clear, a run keeps what its session spent, shows only new logs, and old lines are not read again', async () => {
+test('a clear keeps a session, its logs, and its run, and its new lines follow the old ones', async () => {
   const t = setup(true);
   try {
     const file = t.claudeFile();
@@ -547,13 +547,19 @@ test('after a clear, a run keeps what its session spent, shows only new logs, an
     await t.capture.poll();
     const [run] = [...t.registry.records.values()];
     assert.equal(run.detail, '3s · 1 tool · 1 failed');
-    t.store.clear();
-    t.registry.clearCompleted();
-    t.capture.cleared();
-    assert.equal(run.events, 0, 'its logs were cleared');
-    assert.equal(run.detail, '3s · 1 tool · 1 failed', 'what it did is usage, which a clear keeps');
+    const before = t.store.all().map((event) => event.message);
+    t.store.add({ id: 9999, level: 'error', serverId: 'api', server: 'API', message: 'app error' });
+    t.store.clearExcept(fromAgentSession);
+    t.registry.clearCompleted(fromAgentSession);
+    assert.deepEqual(
+      t.store.all().map((event) => event.message),
+      before,
+      "only the app's logs were cleared",
+    );
+    assert.equal(run.events, before.length);
+    assert.equal(run.detail, '3s · 1 tool · 1 failed');
     assert.equal(run.tooltip, 'Tokens\t10 in · 20 out\nModel\tclaude-opus-5-5');
-    assert.equal(t.registry.records.get(run.id), run, 'a running session keeps its run');
+    assert.equal(t.registry.records.get(run.id), run);
     appendFileSync(
       file,
       t.jsonl({
@@ -565,9 +571,10 @@ test('after a clear, a run keeps what its session spent, shows only new logs, an
     await t.capture.poll();
     assert.deepEqual(
       t.store.all().map((event) => event.message),
-      ['All fixed'],
+      [...before, 'All fixed'],
+      'old lines are not read again',
     );
-    assert.equal(run.events, 1);
+    assert.equal(run.events, before.length + 1);
     assert.equal(run.detail, '5s · 1 tool · 1 failed');
     assert.equal(run.tooltip, 'Tokens\t10 in · 27 out\nModel\tclaude-opus-5-5');
   } finally {
@@ -575,7 +582,7 @@ test('after a clear, a run keeps what its session spent, shows only new logs, an
   }
 });
 
-test('session stats keep an idle session that Clear logs took out of the rail, with all it spent', async () => {
+test('an ended session keeps its run and all it spent through a clear', async () => {
   const t = setup(true);
   try {
     writeFileSync(t.claudeFile(), t.jsonl(...claudeSession(t.folder)));
@@ -583,9 +590,10 @@ test('session stats keep an idle session that Clear logs took out of the rail, w
     assert.equal(t.capture.sessionStats().length, 1);
     t.clock.now += AGENT_IDLE_MS + 1000;
     await t.capture.poll();
-    t.registry.clearCompleted();
-    t.capture.cleared();
-    assert.equal(t.registry.records.size, 0, 'the ended run left the rail');
+    t.store.clearExcept(fromAgentSession);
+    t.registry.clearCompleted(fromAgentSession);
+    assert.equal(t.registry.records.size, 1, 'the ended run stays in the rail');
+    assert.ok(t.store.all().length > 0, 'with its logs');
     const [stat] = t.capture.sessionStats();
     assert.deepEqual(stat.tokens, { input: 10, output: 20, cached: 0 });
     assert.equal(stat.toolCalls, 1);
@@ -636,7 +644,7 @@ test('a session whose transcript is deleted leaves the session stats at the next
   }
 });
 
-test('an ended session that a clear removed is listed again when it resumes', async () => {
+test('an ended session whose run left the rail is listed again when it resumes', async () => {
   const t = setup(true);
   try {
     const file = t.claudeFile();
@@ -646,22 +654,20 @@ test('an ended session that a clear removed is listed again when it resumes', as
     t.clock.now += AGENT_IDLE_MS + 1000;
     await t.capture.poll();
     assert.equal(run.status, 'exited');
-    t.store.clear();
     t.registry.clearCompleted();
-    t.capture.cleared();
     assert.equal(t.registry.records.size, 0);
     appendFileSync(file, t.jsonl({ type: 'user', timestamp: iso(9), message: { role: 'user', content: 'Again' } }));
     await t.capture.poll();
     assert.equal(t.registry.records.get(run.id), run);
     assert.equal(run.status, 'running');
-    assert.equal(run.events, 1);
-    assert.equal(t.store.all()[0].sessionId, run.id);
+    assert.equal(run.events, t.store.all().length);
+    assert.equal(t.store.all().at(-1)?.sessionId, run.id);
   } finally {
     t.cleanup();
   }
 });
 
-test('a cleared session is read again from its start when reloaded, its run counting everything', async () => {
+test('a session whose logs and run are gone is read again from its start when reloaded, its run counting everything', async () => {
   const t = setup(true);
   try {
     const file = t.claudeFile();
@@ -672,15 +678,14 @@ test('a cleared session is read again from its start when reloaded, its run coun
     await t.capture.poll();
     t.store.clear();
     t.registry.clearCompleted();
-    t.capture.cleared();
-    assert.equal(t.registry.records.size, 0, 'the clear removed the ended run');
+    assert.equal(t.registry.records.size, 0);
     assert.deepEqual(t.capture.reload({ serverId: 'agent:codex' }), [], "another agent's sessions are left");
     assert.deepEqual(t.capture.reload({ serverId: 'agent:claude-code' }), [run.id]);
     await t.capture.poll();
     assert.equal(t.registry.records.get(run.id), run, 'the run is listed again');
     assert.equal(run.events, t.store.all().length);
     assert.ok(run.events > 0);
-    assert.equal(run.detail, '3s · 1 tool · 1 failed', 'no baseline from the clear');
+    assert.equal(run.detail, '3s · 1 tool · 1 failed');
     assert.equal(run.tooltip, 'Tokens\t10 in · 20 out\nModel\tclaude-opus-5-5', 'the tokens are counted again');
     assert.equal(run.status, 'exited', 'reading old lines again is not activity');
     const once = t.store.all().length;
@@ -894,7 +899,7 @@ test('Copilot is offered with its CLI and Chat sessions in the folder counted to
   }
 });
 
-test('session stats list each session with its run id and spending, which a clear keeps', async () => {
+test('session stats list each session with its run id and spending', async () => {
   const t = setup(true);
   try {
     assert.deepEqual(t.capture.sessionStats(), []);
@@ -912,12 +917,6 @@ test('session stats list each session with its run id and spending, which a clea
     assert.equal(stat.toolCalls, 1);
     assert.equal(stat.failedCalls, 1);
     assert.ok(stat.lastAt);
-    t.capture.cleared();
-    const [after] = t.capture.sessionStats();
-    assert.deepEqual(after.tokens, { input: 10, output: 20, cached: 0 });
-    assert.equal(after.toolCalls, 1);
-    assert.equal(after.failedCalls, 1);
-    assert.equal(after.id, run.id);
   } finally {
     t.cleanup();
   }
