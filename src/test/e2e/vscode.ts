@@ -178,15 +178,27 @@ export const test = base.extend<{ vscode: VsCode }>({
         logs: pageOf(window, VIEW),
         viewIn: (part, options) => viewIn(window, part, options),
         runCommand: async (title) => {
-          await window.keyboard.press('F1');
           // A text box in current VS Code, a combo box in older builds.
           const name = /type the name of a command/i;
           const input = window.getByRole('textbox', { name }).or(window.getByRole('combobox', { name }));
-          await expect(input).toBeVisible();
-          await input.fill(`>${title}`);
           // The command itself, not the first fuzzy match: its name may be followed by its keybinding.
           const escaped = title.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-          await window.getByRole('option', { name: new RegExp(`^${escaped}(,|$)`) }).click();
+          const command = window.getByRole('option', { name: new RegExp(`^${escaped}(,|$)`) });
+          // The palette lists the commands there are when it opens. Opened before VS Code has added the extension's,
+          // it never shows them, so close it and open it again until the command is there.
+          await expect(async () => {
+            await window.keyboard.press('F1');
+            await expect(input).toBeVisible({ timeout: 5_000 });
+            await input.fill(`>${title}`);
+            try {
+              await expect(command, `the Command Palette lists ${title}`).toBeVisible({ timeout: 3_000 });
+            } catch (error) {
+              await window.keyboard.press('Escape');
+              await expect(input).toBeHidden({ timeout: 5_000 });
+              throw error;
+            }
+          }).toPass({ timeout: 30_000 });
+          await command.click();
         },
       };
       // The workbench is ready once its status bar is drawn.
