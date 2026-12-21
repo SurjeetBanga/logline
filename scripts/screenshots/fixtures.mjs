@@ -713,6 +713,27 @@ export function sideBar() {
     file: 'package.json',
     command,
   });
+  // Each day of the month's tokens in millions, up to today, and what they cost for each million.
+  const use = (millions, dollars) => {
+    const days = millions.map((count, index) => ({
+      day: `2026-10-${String(index + 1).padStart(2, '0')}`,
+      tokens: count * 1_000_000,
+      cost: count * dollars,
+    }));
+    const sum = (list) => ({
+      tokens: list.reduce((total, day) => total + day.tokens, 0),
+      cost: list.reduce((total, day) => total + day.cost, 0),
+    });
+    const today = sum(days.slice(-1));
+    return { ...today, days, periods: { today, week: sum(days.slice(-7)), month: sum(days) } };
+  };
+  const claudeDays = [
+    2.1, 1.4, 0, 0.3, 2.8, 3.4, 2.2, 1.9, 2.6, 0.4, 0, 3.1, 2.7, 3.9, 2.4, 1.6, 0.2, 0, 2.9, 4.2, 3.3, 2.5, 3.6, 0.8,
+    1.412,
+  ];
+  const codexDays = [
+    0.9, 0.6, 0, 0, 1.2, 0.7, 1.1, 0.5, 0.8, 0, 0, 1.4, 0.9, 0.6, 1.3, 0.7, 0, 0, 1, 0.8, 1.5, 0.6, 1.1, 0.2, 0.507,
+  ];
   const ai = {
     sessionsEnabled: true,
     sessions: [
@@ -723,6 +744,7 @@ export function sideBar() {
         title: 'Fix the payment timeout on checkout',
         model: 'claude-opus-5-5',
         tokens: { input: 612_000, output: 41_000, cached: 540_000 },
+        cost: { total: 1.22, input: 0.29, output: 0.82, cacheRead: 0.11, cacheWrite: 0 },
         toolCalls: 24,
         failedCalls: 2,
         lastAt: ago(1),
@@ -732,8 +754,9 @@ export function sideBar() {
         serverId: 'agent:codex',
         agent: 'Codex',
         title: 'Add retries to the inventory client',
-        model: 'gpt-5-codex',
+        model: 'gpt-6.2-sol',
         tokens: { input: 288_000, output: 19_000, cached: 201_000 },
+        cost: { total: 0.38, input: 0.17, output: 0.19, cacheRead: 0.02, cacheWrite: 0 },
         toolCalls: 17,
         failedCalls: 0,
         lastAt: ago(42),
@@ -745,6 +768,7 @@ export function sideBar() {
         title: 'Why does /orders return 500 after login?',
         model: 'claude-sonnet-5-5',
         tokens: { input: 190_000, output: 12_000, cached: 150_000 },
+        cost: { total: 0.22, input: 0.08, output: 0.12, cacheRead: 0.02, cacheWrite: 0 },
         toolCalls: 11,
         failedCalls: 1,
         lastAt: ago(185),
@@ -754,9 +778,17 @@ export function sideBar() {
     agents: ['Claude Code'],
     connected: true,
     usage: {
-      claude: { tokens: 1_412_000, cachedShare: 0.62 },
+      calendar: {
+        today: '2026-10-25',
+        spans: [
+          { period: 'today', from: '2026-10-25' },
+          { period: 'week', from: '2026-10-19' },
+          { period: 'month', from: '2026-10-01' },
+        ],
+      },
+      claude: { ...use(claudeDays, 1.3), cachedShare: 0.62 },
       codex: {
-        tokens: 507_000,
+        ...use(codexDays, 1.2),
         limits: [
           { window: '5h', usedPercent: 38, resetsAt: NOW + 134 * 60_000 },
           { window: 'weekly', usedPercent: 81, resetsAt: NOW + 3 * 86_400_000 },
@@ -855,7 +887,10 @@ export function sideBar() {
     },
     ai,
   };
-  return { view, agents: { type: 'agents', ai, filter: { hiddenAgents: [], activeOnly: false, sort: 'recent' } } };
+  return {
+    view,
+    agents: { type: 'agents', ai, filter: { hiddenAgents: [], activeOnly: false, sort: 'recent', period: 'month' } },
+  };
 }
 
 /** What the Requests tab is sent: the traces above as requests, and their operations. */
