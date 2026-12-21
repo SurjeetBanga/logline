@@ -15,6 +15,42 @@ export interface GuideRelease {
 
 export const GUIDE_RELEASES: GuideRelease[] = [
   {
+    version: '1.29.0',
+    date: '2026-12-21',
+    highlights: [
+      {
+        title: 'What your agents cost',
+        text: 'The status bar’s AI usage item shows what today’s tokens cost at API prices, and its hover adds the last 7 days and this month for Claude Code, Codex, and Copilot. The Agents view draws a bar for each day, and the AI tab prices each session and LLM call.',
+        section: 'traces',
+      },
+      {
+        title: 'Plain-text logs, read',
+        text: 'Access logs, Django, Rails, Spring Boot, Serilog, syslog, and other common formats now get their time, level, and fields, so status:5xx works on them. For a format of your own, open an event and choose Parse lines like this….',
+        section: 'inspect',
+      },
+      {
+        title: 'Fewer rows, same story',
+        text: 'Repeated lines fold into one row with a count such as ×37, and Show time since previous row, under View, adds how long after the row before each was logged.',
+        section: 'inspect',
+      },
+      {
+        title: 'More to capture',
+        text: 'Follow your system log beside your app’s, receive OpenTelemetry over gRPC as well as HTTP, import a HAR file, and keep the headers and bodies of browser requests, redacted, for the origins you choose.',
+        section: 'capture',
+      },
+      {
+        title: 'Terminals that could not be read',
+        text: 'When PowerShell cannot be captured, Logline says why and leads with the fix for that cause, such as opening PowerShell (Logline), which changes no setting or policy.',
+        section: 'capture',
+      },
+      {
+        title: 'Stack traces point at your source',
+        text: 'A frame in compiled JavaScript opens the TypeScript line it was built from, through the build’s source map, and so do the editor’s error marks and what agents receive.',
+        section: 'inspect',
+      },
+    ],
+  },
+  {
     version: '1.28.0',
     date: '2026-12-18',
     highlights: [

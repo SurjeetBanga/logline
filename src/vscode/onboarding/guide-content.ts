@@ -36,6 +36,7 @@ export const GUIDE_SECTIONS: GuideSection[] = [
     id: 'capture',
     title: 'Capture',
     summary: 'Bring a terminal, command, task, debug session, or app into the Logs panel.',
+    isNew: true,
   },
   {
     id: 'connections',
@@ -48,6 +49,7 @@ export const GUIDE_SECTIONS: GuideSection[] = [
     id: 'inspect',
     title: 'Inspect and analyze',
     summary: 'Move from a row to the story around it, and see the patterns in what is retained.',
+    isNew: true,
   },
   {
     id: 'traces',
