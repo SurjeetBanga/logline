@@ -480,7 +480,6 @@ export function createSearch(
     updateLevelButtonLabel,
     buildLevelMenu,
     renderSearchState,
-    applySaved,
     renderAutocomplete,
     clearAutocomplete,
     query,

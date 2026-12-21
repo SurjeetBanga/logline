@@ -327,7 +327,6 @@ export class LogsController {
       applyQuery,
       applyName,
       openView,
-      applySearch,
       openTrace,
       applySource,
       applyRun,
@@ -372,7 +371,6 @@ export class LogsController {
       ...snapshot,
       ...(applyQuery !== undefined ? { applyQuery, ...(applyName ? { applyName } : {}) } : {}),
       ...(openView ? { openView } : {}),
-      ...(applySearch ? { applySearch } : {}),
       ...(openTrace ? { openTrace } : {}),
       ...(applySource !== undefined ? { applySource } : {}),
       ...(applySource && applyRun ? { applyRun } : {}),
@@ -534,10 +532,6 @@ export class LogsController {
   /** Select a source, and maybe one of its runs and a named search, in the Logs panel, delivered like showQuery. */
   showSource(sourceId: string, runId?: string, query?: string, name?: string): Promise<void> {
     return this.requests.showSource(sourceId, runId, query, name);
-  }
-  /** Restore a saved search in the Logs panel, delivered with the next snapshot like showQuery. */
-  applySearch(id: string): Promise<void> {
-    return this.requests.applySearch(id);
   }
   /** Point at a control in the Logs panel for the guide's Show me, delivered with the next snapshot like showQuery. */
   reveal(target: string, fallback?: string): Promise<void> {

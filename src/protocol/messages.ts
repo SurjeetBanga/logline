@@ -261,8 +261,6 @@ export interface Snapshot extends Stats {
   applyName?: string;
   /** A view to open with applyQuery, such as Analyze for the Overview's Show all of its errors, applied once. */
   openView?: 'analysis';
-  /** A saved search to restore, by id, shown from its watch notification. */
-  applySearch?: string;
   /** A trace requested from the editor, opened once. */
   openTrace?: string;
   /** A source to select, such as a connection just added, applied once. */
