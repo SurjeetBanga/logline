@@ -207,6 +207,9 @@ const MAX_MAPS = 200;
 const MAX_SCRIPTS = 5000;
 // How long a loaded map is trusted before the loader checks whether its file was rebuilt.
 const RECHECK_MS = 2000;
+// How long a file that made room for another waits before its map is loaded again.
+const EVICTED_REST_MS = 5 * 60_000;
+const MAX_EVICTED = 5000;
 
 /**
  * The source maps loaded so far, by the compiled file or script URL a frame
@@ -221,6 +224,8 @@ export class SourceMapIndex {
   private readonly entries = new Map<string, Entry>();
   private readonly asked = new Set<string>();
   private readonly scripts = new Set<string>();
+  /** When each file made room for another. */
+  private readonly evicted = new Map<string, number>();
 
   constructor(private readonly now: () => number = Date.now) {}
 
@@ -237,8 +242,20 @@ export class SourceMapIndex {
   map(location: SourceLocation): SourceLocation | undefined {
     if (!this.active) return undefined;
     const entry = this.entries.get(location.file);
-    if (!entry || this.now() - entry.checked > RECHECK_MS) this.ask(location.file);
-    return entry?.map?.lookup(location.line, location.column);
+    if (entry ? this.now() - entry.checked > RECHECK_MS : !this.resting(location.file)) this.ask(location.file);
+    if (!entry?.map) return undefined;
+    // Used now, so it is among the last to be evicted.
+    if (this.entries.size >= MAX_MAPS) {
+      this.entries.delete(location.file);
+      this.entries.set(location.file, entry);
+    }
+    try {
+      return entry.map.lookup(location.line, location.column);
+    } catch {
+      // Mappings are decoded only now; a file whose are damaged has no map.
+      entry.map = null;
+      return undefined;
+    }
   }
 
   /** Store a file's map, or null for a file that has none. */
@@ -247,7 +264,13 @@ export class SourceMapIndex {
     const previous = this.entries.get(file);
     this.entries.delete(file);
     this.entries.set(file, { map, checked: this.now() });
-    if (this.entries.size > MAX_MAPS) this.entries.delete(this.entries.keys().next().value!);
+    this.evicted.delete(file);
+    if (this.entries.size > MAX_MAPS) {
+      const oldest = this.entries.keys().next().value!;
+      this.entries.delete(oldest);
+      this.evicted.set(oldest, this.now());
+      if (this.evicted.size > MAX_EVICTED) this.evicted.delete(this.evicted.keys().next().value!);
+    }
     // A file found to have no map, as before, answers no differently.
     if ((previous?.map ?? null) !== map) this.version++;
   }
@@ -283,8 +306,18 @@ export class SourceMapIndex {
   clear(): void {
     if (!this.entries.size) return;
     this.entries.clear();
+    this.evicted.clear();
     this.asked.clear();
     this.version++;
+  }
+
+  /**
+   * Whether the file made room for another a short while ago. Logs that name more files than are kept would otherwise
+   * load and evict maps without end, and every load has all the frames read again.
+   */
+  private resting(file: string): boolean {
+    const at = this.evicted.get(file);
+    return at !== undefined && this.now() - at < EVICTED_REST_MS;
   }
 
   private ask(file: string): void {

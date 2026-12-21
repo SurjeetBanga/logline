@@ -35,8 +35,10 @@ export class ParserRules {
     const config = vscode.workspace.getConfiguration('logline');
     const workspace = !!vscode.workspace.workspaceFolders?.length;
     const inspected = config.inspect<unknown>('parsers');
-    const raw = workspace ? inspected?.workspaceValue : inspected?.globalValue;
-    const current: unknown[] = Array.isArray(raw) ? raw : [];
+    const list = (value: unknown): unknown[] => (Array.isArray(value) ? value : []);
+    // A workspace's list replaces the user's, so a workspace's first rule brings the user's rules with it.
+    const brought = workspace && !Array.isArray(inspected?.workspaceValue) ? list(inspected?.globalValue) : [];
+    const current = brought.length ? brought : list(workspace ? inspected?.workspaceValue : inspected?.globalValue);
     const at = current.findIndex(
       (existing) =>
         typeof existing === 'object' && existing !== null && (existing as { name?: unknown }).name === rule.name,
@@ -56,7 +58,7 @@ export class ParserRules {
     const where = workspace ? 'workspace settings' : 'user settings';
     return {
       ok: true,
-      text: `${replaced ? 'Updated' : 'Saved'} "${rule.name}" in your ${where}. It reads lines captured from now on.`,
+      text: `${replaced ? 'Updated' : 'Saved'} "${rule.name}" in your ${where}${brought.length ? ', with a copy of the rules in your user settings, which it would otherwise turn off here' : ''}. It reads lines captured from now on.`,
     };
   }
 

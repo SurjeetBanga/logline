@@ -310,12 +310,17 @@ export function createTable(
     renderWindow();
   }
 
+  /** The rows a folded run must not hide: the open one, then the picked ones. */
+  function held(): number[] {
+    return [...(state.selected === undefined ? [] : [state.selected]), ...state.picked];
+  }
+
   /** Fold repeated lines in the rows shown, and measure each row's time since the row before, as the options say. */
   function foldRows(shown: LogEvent[]) {
     // A view sorted by a column has no runs in time to fold.
     const folded =
       state.collapseRepeats && !state.selectedSort
-        ? collapseRepeats(shown, state.expandedRepeats)
+        ? collapseRepeats(shown, state.expandedRepeats, held())
         : { rows: shown, repeats: new Map<number, Repeat>() };
     virtualEvents = folded.rows;
     repeats = folded.repeats;

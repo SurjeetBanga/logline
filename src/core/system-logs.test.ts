@@ -26,7 +26,7 @@ test('each platform reads its own system log', () => {
 test('journald is followed as JSON, starting with its newest records', () => {
   const all = systemLogCommand('journald', 'all')!;
   assert.equal(all.command, 'journalctl');
-  assert.deepEqual(all.args, ['--follow', '--output=json', '--lines=200', '--no-pager']);
+  assert.deepEqual(all.args, ['--follow', '--output=json', '--all', '--lines=200', '--no-pager']);
   assert.equal(all.id, 'system:journald:all');
   assert.equal(all.label, 'Journal · System journal');
   // A unit is one argument, so a name cannot pass as an option of its own.
@@ -177,4 +177,18 @@ test('a line that is not one of the log’s records is left as it is', () => {
       '{"other":"json"}',
     ])
       assert.equal(normalizeSystemLine(kind, line), line);
+});
+
+test("a user's service is named by its own unit, not by its user's manager", () => {
+  const event = parsed('journald', {
+    MESSAGE: 'ready',
+    _SYSTEMD_UNIT: 'user@1000.service',
+    _SYSTEMD_USER_UNIT: 'myapp.service',
+  });
+  assert.equal(event.fields?.unit, 'myapp.service');
+});
+
+test('an event log that was cleared is read from its first record again', () => {
+  const script = eventLogScript(['Application'], false);
+  assert.match(script, /\$newest\[0\]\.RecordId -lt \$last\[\$log\]\) \{ \$last\[\$log\] = 0 \}/);
 });

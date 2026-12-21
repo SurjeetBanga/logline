@@ -100,6 +100,14 @@ export interface AgentCheckOptions {
 /** What a check right after setup found: registered or not, and for the editor's own agent, started or not. */
 export type CheckResult = 'registered' | 'failed' | 'unknown' | 'started' | 'not_started';
 
+/** How the command that registers Logline went. */
+export interface Registration {
+  result: 'registered' | 'failed' | 'unknown';
+  exitCode?: number;
+  /** The agent had Logline's server before, and kept it as it was. */
+  already?: boolean;
+}
+
 /**
  * What Logline knows about the agents it set up: whether each one's configuration has Logline's server, when it was
  * set up, and when it last started that server, which each agent's server says when it starts. Together they say
@@ -199,18 +207,18 @@ export class AgentCheck {
    * Follow the command that registers Logline with Claude Code or Codex in a terminal: registered once the agent's
    * configuration names the server, failed when the command ends with an error first, else unknown after a minute.
    * A configuration that named the server before the command ran says nothing about the command, so then only its
-   * end does, or after the minute, the configuration.
+   * end does, or after the minute, the configuration. Claude Code refuses to add a server it has: `already` then.
    */
   watchRegistration(
     agent: 'claude' | 'codex',
     terminal: vscode.Terminal,
     ms = REGISTER_WAIT_MS,
     every = 1000,
-  ): Promise<{ result: 'registered' | 'failed' | 'unknown'; exitCode?: number }> {
+  ): Promise<Registration> {
     return new Promise((resolve) => {
       const disposables: vscode.Disposable[] = [];
       let finished = false;
-      const finish = (outcome: { result: 'registered' | 'failed' | 'unknown'; exitCode?: number }) => {
+      const finish = (outcome: Registration) => {
         if (finished) return;
         finished = true;
         clearInterval(poll);
@@ -238,6 +246,8 @@ export class AgentCheck {
             look();
             // A command that succeeded registered the server, wherever its configuration is kept.
             if (event.exitCode === 0) finish({ result: 'registered' });
+            else if (already && agent === 'claude' && event.exitCode === 1)
+              finish({ result: 'registered', already: true });
             else if (event.exitCode !== undefined) finish({ result: 'failed', exitCode: event.exitCode });
           }),
         );

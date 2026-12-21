@@ -235,7 +235,9 @@ export function createAiCalls(
       if (kind && call.kind !== kind) return false;
       if (errorsOnly && !call.error) return false;
       if (!terms.length) return true;
-      if (terms.some((term) => COST_TERM.test(term) && !costMatches(term, modelCost(call, costs)))) return false;
+      // Only a model call has a cost of its own: an agent run's tokens are those of its calls.
+      const cost = call.kind === 'model' ? modelCost(call, costs) : undefined;
+      if (terms.some((term) => COST_TERM.test(term) && !costMatches(term, cost))) return false;
       let text = searchText.get(call);
       if (text === undefined) {
         text = [call.name, call.model, call.tool, call.agent, call.provider, call.service, call.operation]
@@ -367,6 +369,12 @@ export function createAiCalls(
     elements.aiCallRows.replaceChildren(...rows.map(callRow));
   }
 
+  /** What a call cost; nothing for one that is no model call, or that reported no tokens, such as a failed one. */
+  function callCost(call: GenAiCall): string {
+    if (call.kind !== 'model' || (call.inputTokens === undefined && call.outputTokens === undefined)) return '';
+    return costLabel(modelCost(call, costs));
+  }
+
   function callRow(call: GenAiCall): HTMLTableRowElement {
     const row = create('tr', `ai-call-row${call.error ? ' trace-error' : ''}`);
     row.dataset.traceId = call.traceId;
@@ -398,10 +406,7 @@ export function createAiCalls(
       cell(formatDuration(call.durationMs), 'trace-duration'),
       finish,
     );
-    if (costs.show) {
-      const cost = modelCost(call, costs);
-      row.append(cell(call.kind === 'model' ? costLabel(cost) : '', 'ai-tokens'));
-    }
+    if (costs.show) row.append(cell(callCost(call), 'ai-tokens'));
     return row;
   }
 
@@ -417,7 +422,7 @@ export function createAiCalls(
       formatDuration(call.durationMs),
       (call.inputTokens !== undefined || call.outputTokens !== undefined) &&
         `${tokens(call.inputTokens)} in${call.cachedTokens ? ` (${tokens(call.cachedTokens)} cached)` : ''} → ${tokens(call.outputTokens)} out`,
-      call.kind === 'model' && costs.show && costLabel(modelCost(call, costs)),
+      costs.show && callCost(call),
       call.finishReasons?.length && `finish ${call.finishReasons.join(', ')}`,
       call.error && `failed${call.errorMessage ? `: ${call.errorMessage}` : ''}`,
     ]

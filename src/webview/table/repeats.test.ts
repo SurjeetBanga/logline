@@ -31,7 +31,7 @@ test('consecutive rows with the same message, level, and source fold into their 
     count: 3,
     firstMs: 2000,
     lastMs: 4000,
-    key: 'info\u0000api\u0000GET /health 200',
+    key: 'info\u0000api\u0000\u0000GET /health 200\u0000\u0000',
     firstId: 2,
   });
   assert.equal(repeats.size, 1);
@@ -40,6 +40,25 @@ test('consecutive rows with the same message, level, and source fold into their 
     collapseRepeats([...rows].reverse()).rows.map((event) => event.id),
     [7, 6, 5, 4, 1],
   );
+});
+
+test('rows that differ in a column, in their run, or past where the message is cut are not repeats', () => {
+  const ids = (...rows: LogEvent[]) => collapseRepeats(rows).rows.map((event) => event.id);
+  const done = (id: number, extra: Partial<LogEvent>) => row(id, 'request completed', id * 1000, extra);
+  assert.deepEqual(ids(done(1, { fields: { status: 200 } }), done(2, { fields: { status: 404 } })), [1, 2]);
+  assert.deepEqual(ids(done(1, { fields: { status: 200 } }), done(2, { fields: { status: 200 } })), [2]);
+  assert.deepEqual(ids(done(1, { sessionId: 'a' }), done(2, { sessionId: 'b' })), [1, 2]);
+  assert.deepEqual(ids(row(1, 'x'.repeat(512)), row(2, 'x'.repeat(512))), [1, 2]);
+});
+
+test('a run with the open row, or a picked one, is shown by it', () => {
+  const rows = [row(1, 'tick'), row(2, 'tick'), row(3, 'tick'), row(4, 'done')];
+  const { rows: shown, repeats } = collapseRepeats(rows, new Set(), [2, 1]);
+  assert.deepEqual(
+    shown.map((event) => event.id),
+    [2, 4],
+  );
+  assert.deepEqual([repeats.get(2)?.count, repeats.get(2)?.lastMs], [3, 3000]);
 });
 
 test('a page without repeats comes back as it was, and an expanded run shows each row', () => {

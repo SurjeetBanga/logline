@@ -18,6 +18,8 @@ const MAX_DECODED = 64 * 1024 * 1024;
 // Records added per turn of the event loop, so a large export arrives in
 // steps the Logs panel and editor stay responsive through.
 const CHUNK = 500;
+/** How often a gRPC port that was in use is tried again. */
+const GRPC_RETRY_MS = 20_000;
 export type SpanRows = 'none' | 'entry' | 'all';
 
 export interface ReceiverStatus {
@@ -51,6 +53,7 @@ export class OtlpReceiver {
   private readonly records = new Map<string, SessionSummary>();
   private starting?: Promise<ReceiverStatus>;
   private readonly decoder: OtlpDecoder;
+  private grpcRetry?: ReturnType<typeof setTimeout>;
   private readonly grpc = new OtlpGrpcServer((signal, body) => this.receive(signal, false, body));
   endpoint?: string;
   error?: string;
@@ -67,6 +70,7 @@ export class OtlpReceiver {
     private readonly spans: SpanStore,
     decodeThreshold?: number,
     private readonly metrics = new MetricStore(),
+    private readonly grpcRetryMs = GRPC_RETRY_MS,
   ) {
     this.decoder = new OtlpDecoder(decodeThreshold);
   }
@@ -105,6 +109,7 @@ export class OtlpReceiver {
     this.endpoint = undefined;
     this.requestedPort = undefined;
     this.requestedGrpcPort = undefined;
+    clearTimeout(this.grpcRetry);
     const grpc = this.grpc.close();
     for (const record of this.records.values()) {
       if (record.status !== 'running') continue;
@@ -245,7 +250,7 @@ export class OtlpReceiver {
           this.error =
             port === 0 || actual === port ? undefined : `Port ${port} is in use; receiving on ${actual} instead.`;
           // An exporter configured for gRPC names the port itself, so an ephemeral one would reach no one.
-          if (grpcPort) await this.grpc.listen(grpcPort);
+          if (grpcPort) await this.listenGrpc(grpcPort);
           this.state.status = `OpenTelemetry receiver on ${this.endpoint}`;
           this.state.notify();
           return this.status();
@@ -257,6 +262,23 @@ export class OtlpReceiver {
           return this.status();
         },
       );
+  }
+
+  /** Take the gRPC port, or try again while another program has it: one that is freed later is then received on. */
+  private async listenGrpc(port: number): Promise<void> {
+    await this.grpc.listen(port);
+    if (this.grpc.running) return;
+    this.grpcRetry = setTimeout(() => void this.retryGrpc(port), this.grpcRetryMs);
+    this.grpcRetry.unref?.();
+  }
+
+  private async retryGrpc(port: number): Promise<void> {
+    await this.listenGrpc(port);
+    // The receiver stopped while the port was being taken.
+    if (!this.running || this.requestedGrpcPort !== port) {
+      clearTimeout(this.grpcRetry);
+      await this.grpc.close();
+    } else if (this.grpc.running) this.state.notify();
   }
 
   private async handle(request: IncomingMessage, response: ServerResponse): Promise<void> {

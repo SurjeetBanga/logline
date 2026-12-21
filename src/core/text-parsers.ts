@@ -39,9 +39,9 @@ export interface ParserProblem {
 }
 
 const LEVELS = ['trace', 'debug', 'info', 'warn', 'error', 'fatal'];
-const TIME_GROUPS = new Set(['time', 'timestamp']);
-const LEVEL_GROUPS = new Set(['level', 'severity']);
-const MESSAGE_GROUPS = new Set(['message', 'msg']);
+export const TIME_GROUPS: ReadonlySet<string> = new Set(['time', 'timestamp']);
+export const LEVEL_GROUPS: ReadonlySet<string> = new Set(['level', 'severity']);
+export const MESSAGE_GROUPS: ReadonlySet<string> = new Set(['message', 'msg']);
 const NUMBER = /^-?(?:0|[1-9]\d{0,14})(?:\.\d+)?$/;
 const GROUP_NAME = /\(\?<([A-Za-z_$][\w$]*)>/g;
 /** The most parsers a workspace may have, and the longest line one reads. */
@@ -234,16 +234,34 @@ function sourceMatcher(source: string | string[] | undefined): ((name: string | 
   return (name) => name !== undefined && patterns.some((pattern) => pattern.test(name));
 }
 
+/** Levels as people name them in the setting, beside Logline's own names. */
+const LEVEL_LETTERS: Record<string, string> = { t: 'trace', d: 'debug', i: 'info', w: 'warn', e: 'error', f: 'fatal' };
+
+/** The level a name in `levels` stands for, such as `warning` for warn, or undefined for one that is none. */
+export function levelFor(name: string): string | undefined {
+  const lower = name.trim().toLowerCase();
+  return LEVELS.includes(lower) ? lower : levelName(lower);
+}
+
+/** What is wrong with the names in `levels`; such a name is left out, so a rule still reads its lines without it. */
+export function levelProblem(levels: ParserSetting['levels']): string | undefined {
+  const unknown = Object.keys(levels ?? {}).find((name) => !levelFor(name));
+  return unknown === undefined ? undefined : `"${unknown}" is not a level. Use ${LEVELS.join(', ')}.`;
+}
+
 function levelReader(levels: ParserSetting['levels']): (word: string) => string | undefined {
   const words = new Map<string, string>();
   for (const [level, value] of Object.entries(levels ?? {})) {
-    const name = level.toLowerCase();
-    if (!LEVELS.includes(name)) continue;
+    const name = levelFor(level);
+    if (!name) continue;
     for (const word of Array.isArray(value) ? value : [value]) words.set(String(word).toLowerCase(), name);
   }
   return (word) => {
     const lower = word.trim().toLowerCase();
-    return words.get(lower) ?? levelName(lower) ?? (LEVELS.includes(lower) ? lower : undefined);
+    // A rule's level group may be one letter, such as `E`.
+    return (
+      words.get(lower) ?? levelFor(lower) ?? (Object.hasOwn(LEVEL_LETTERS, lower) ? LEVEL_LETTERS[lower] : undefined)
+    );
   };
 }
 
@@ -258,9 +276,13 @@ function timeReader(format: string | undefined): TimeReader | string {
   return tokenTime(trimmed);
 }
 
+/** The last time a `Date` can hold. */
+const MAX_DATE_MS = 8.64e15;
+
 function epoch(text: string, scale: number): number | undefined {
-  const value = Number(text);
-  return text.trim() && Number.isFinite(value) ? Math.round(value * scale) : undefined;
+  const ms = Math.round(Number(text) * scale);
+  // Microseconds read as seconds are past any date.
+  return text.trim() && Math.abs(ms) <= MAX_DATE_MS ? ms : undefined;
 }
 
 /** A time in any form Logline knows: ISO 8601 and loggers' variants, access-log times, a time of day, or epoch. */
@@ -272,10 +294,14 @@ function autoTime(text: string, receivedAt: Date): number | undefined {
   if (clock) return clockTime(clock[1], clock[2], receivedAt);
   const known = dateTime(value) ?? accessTime(value);
   if (known !== undefined) return known;
+  // `Date.parse` takes any number for a year or a month; one that is not an epoch above is no time, such as an uptime.
+  if (/^[-+]?[\d.,]+$/.test(value)) return undefined;
   const parsed = Date.parse(value);
   return Number.isNaN(parsed) ? undefined : parsed;
 }
 
+const HOUR_MS = 3_600_000;
+const DAY_MS = 24 * HOUR_MS;
 const MONTH_NAMES = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
 // Tokens of a time format, longest first so `MMM` is not read as `MM` and then `M`.
 const TOKENS: [string, string][] = [
@@ -335,19 +361,26 @@ function tokenTime(format: string): TimeReader | string {
     if (month === -1 || hours > 23 || minutes > 59 || seconds > 59) return undefined;
     const date = new Date(receivedAt);
     if (parts.Z !== undefined) {
-      const utc = Date.UTC(
-        year ?? date.getUTCFullYear(),
-        month ?? date.getUTCMonth(),
-        day ?? date.getUTCDate(),
-        hours,
-        minutes,
-        seconds,
-        millis,
-      );
-      if (parts.Z === 'Z') return utc;
       const sign = parts.Z[0] === '-' ? -1 : 1;
       const [zoneHours, zoneMinutes] = [Number(parts.Z.slice(1, 3)), Number(parts.Z.slice(-2))];
-      return utc - sign * (zoneHours * 60 + zoneMinutes) * 60000;
+      const offset = parts.Z === 'Z' ? 0 : sign * (zoneHours * 60 + zoneMinutes) * 60000;
+      // The day it was in that zone when the line arrived, for what the format leaves out.
+      const there = new Date(receivedAt.getTime() + offset);
+      const at = (years: number, days: number) =>
+        Date.UTC(
+          year ?? there.getUTCFullYear() - years,
+          month ?? there.getUTCMonth(),
+          (day ?? there.getUTCDate()) - days,
+          hours,
+          minutes,
+          seconds,
+          millis,
+        ) - offset;
+      const time = at(0, 0);
+      const ahead = time - receivedAt.getTime();
+      if (year !== undefined) return time;
+      if (month === undefined && day === undefined) return ahead > HOUR_MS ? at(0, 1) : time;
+      return month !== undefined && ahead > DAY_MS ? at(1, 0) : time;
     }
     if (year !== undefined) date.setFullYear(year, month ?? date.getMonth(), day ?? date.getDate());
     else if (month !== undefined || day !== undefined) date.setMonth(month ?? date.getMonth(), day ?? date.getDate());
@@ -357,9 +390,12 @@ function tokenTime(format: string): TimeReader | string {
       year === undefined &&
       month === undefined &&
       day === undefined &&
-      date.getTime() - receivedAt.getTime() > 3600000
+      date.getTime() - receivedAt.getTime() > HOUR_MS
     )
       date.setDate(date.getDate() - 1);
+    // One without a year that would be after it, such as Dec 31 read on Jan 1, was written the year before.
+    if (year === undefined && month !== undefined && date.getTime() - receivedAt.getTime() > DAY_MS)
+      date.setFullYear(date.getFullYear() - 1);
     return Number.isNaN(date.getTime()) ? undefined : date.getTime();
   };
 }

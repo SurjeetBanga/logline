@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { fakeVscode } from '../../test/vscode-fake';
 import { withVscode } from '../../test/vscode-mock';
+import type { Registration } from './agent-check';
 import type { AgentLaunch } from './agent-setup';
 
 const launch: AgentLaunch = {
@@ -21,7 +22,7 @@ interface Answers {
 }
 
 /** A check that answers as told, and says what it was asked. */
-function fakeCheck(registration: { result: 'registered' | 'failed' | 'unknown'; exitCode?: number }, started = false) {
+function fakeCheck(registration: Registration, started = false) {
   const calls: string[] = [];
   return {
     calls,
@@ -253,6 +254,14 @@ test('a registration that succeeded says so; one that failed says so, with the t
     assert.match(failed.warnings[0], /^Adding Logline to Claude Code failed \(exit code 127\)\. The terminal says why/);
     assert.match(failed.clipboard!, /^claude mcp add /, 'Copy Command copies it to run by hand');
     assert.deepEqual(bad.calls, ['setUp claude', 'claude failed']);
+
+    const had = fakeCheck({ result: 'registered', already: true });
+    const kept = await connect({ agent: 'Claude Code', button: 'Run in Terminal' }, undefined, had.check);
+    assert.deepEqual(kept.warnings, []);
+    assert.match(
+      kept.info[0],
+      /^Claude Code already has Logline, and keeps it as it was\. .*claude mcp remove logline/,
+    );
 
     const unsure = fakeCheck({ result: 'unknown' });
     const quiet = await connect({ agent: 'Codex', button: 'Run in Terminal' }, undefined, unsure.check);

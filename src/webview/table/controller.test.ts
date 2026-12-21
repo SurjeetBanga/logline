@@ -817,6 +817,23 @@ test('repeated lines fold into one row with a count, and the inspector shows eac
   assert.equal(app.state.persist('').keepRepeats, true);
 });
 
+test('the open row stays when another copy of its line arrives', () => {
+  const { get, app, receive } = viewer();
+  repeatedSnapshot(receive);
+  app.table.select(4);
+  const events = [
+    ...app.table.events,
+    { id: 6, level: 'info', message: 'GET /health 200', timestampMs: 4800, serverId: 'api', stream: 'stdout' },
+  ].filter((event) => event.id !== 5);
+  app.table.renderRows(events);
+  const row = get('logs')
+    .querySelectorAll('.event-row')
+    .find((each) => each.dataset.id === '4')!;
+  assert.equal(row.querySelector('.row-repeat')?.textContent, '×4');
+  assert.equal(row.classList.contains('selected'), true);
+  assert.equal(app.table.neighbor(1)?.id, 1, 'the arrow keys go on from it');
+});
+
 test('Since previous adds a column after the time with each row’s gap', () => {
   const { get, app, receive } = viewer();
   repeatedSnapshot(receive);

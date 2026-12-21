@@ -199,8 +199,10 @@ export class AiUsageStatus implements vscode.Disposable {
     }
     const spent = copilot?.();
     const today = todayCosts(this.usage, app, this.claudeUsage, costs);
+    // The app's own calls are left out of the tokens, and so of their cost.
+    const agents = (today.codex ?? 0) + (today.claude ?? 0);
     return {
-      text: aiUsageText(this.usage, app, this.claudeUsage, spent, today.total),
+      text: aiUsageText(this.usage, app, this.claudeUsage, spent, agents || undefined),
       tooltip: aiUsageTooltip(this.usage, app, { ...options, ...(spent ? { copilot: spent } : {}) }),
     };
   }

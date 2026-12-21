@@ -98,14 +98,14 @@ const SUFFIXES = /(?:(?:-|@)\d{8}|-\d{4}-\d{2}-\d{2})?(?:-v\d+(?::\d+)?)?(?:-lat
 /**
  * A model name as the price table keys it: lower case, without a provider or region prefix, a date or version
  * suffix, or a context-window tag, and with dots in version numbers written as dashes. `us.anthropic.claude-opus-4-8-v1:0`,
- * `anthropic/claude-opus-4.8`, and `claude-opus-4-8[1m]` are all `claude-opus-4-8`.
+ * `global.anthropic.claude-opus-4-8`, `anthropic/claude-opus-4.8`, and `claude-opus-4-8[1m]` are all `claude-opus-4-8`.
  */
 export function modelKey(model: string): string {
   return model
     .trim()
     .toLowerCase()
     .replace(/^.*\//, '')
-    .replace(/^(?:[a-z]{2,4}\.)?anthropic\./, '')
+    .replace(/^(?:[a-z-]+\.)?anthropic\./, '')
     .replace(/\[[^\]]*\]$/, '')
     .replace(SUFFIXES, '')
     .replace(/(\d)\.(?=\d)/g, '$1-');
@@ -181,8 +181,8 @@ export function priceTable(
   return (model) => {
     if (!model) return undefined;
     const key = modelKey(model);
-    // A Codex variant without a price of its own costs what its base model does.
-    const base = key.replace(/-codex(?:-[a-z]+)?$/, '');
+    // A Codex variant without a price of its own costs what its base model does, and a mini one what the base's mini does.
+    const base = key.replace(/-codex(?:(-mini)|-[a-z]+)?$/, '$1');
     return own.get(key) ?? bundled(key) ?? own.get(base) ?? bundled(base);
   };
 }

@@ -32,7 +32,7 @@ Events cover:
 
 ## AI usage in the status bar
 
-When you turn on **Show Codex Usage**, Logline reads the session files Codex keeps under `~/.codex` to show its plan limits and today's tokens in the status bar. **Show Claude Code Usage** reads the session files Claude Code keeps under `~/.claude` for today's tokens. This is read on your machine only. Nothing read is sent, and no token or limit figure is added to usage data.
+When you turn on **Show Codex Usage**, Logline reads the session files Codex keeps under `~/.codex` to show its plan limits and the tokens you used today, over the last days, and this month in the status bar and the **Agents** view. **Show Claude Code Usage** reads the session files Claude Code keeps under `~/.claude`, and any other folder Claude Code keeps an account in, for the same. What each file spent on each day, by model, is saved in Logline's own storage on your machine, with the file's path and never what a session said. This is read on your machine only. Nothing read is sent, and no token or limit figure is added to usage data.
 
 ## Agent sessions
 

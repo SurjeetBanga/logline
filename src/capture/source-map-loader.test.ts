@@ -118,6 +118,7 @@ test('a map evicted from the index is read again, though its file is unchanged',
   assert.equal((await h.lookup(compiled))?.line, 12);
   for (let i = 0; i < 200; i++) h.index.set(`other-${i}.js`, null);
   assert.equal(h.index.has(compiled), false);
+  h.later(5 * 60_000);
   assert.equal((await h.lookup(compiled))?.line, 12);
 });
 
@@ -255,4 +256,10 @@ test('the map reference, data URLs, and source paths are read as bundlers write 
   assert.equal(servedSource('/@fs/work/lib/x.ts', at, roots), path.normalize('/work/lib/x.ts'));
   assert.equal(servedSource('webpack://shop/./src/index.js', at, roots), 'src/index.js');
   assert.equal(servedSource('data:text/plain,x', at, roots), undefined);
+});
+
+test('a source a served map names that cannot be a path is left out alone', () => {
+  if (process.platform !== 'win32')
+    assert.equal(servedSource('file://buildhost/app/util.ts', 'http://localhost:3000/a.js.map', []), undefined);
+  assert.equal(servedSource('/src/App.tsx', 'http://localhost:3000/a.js.map', []), 'src/App.tsx');
 });

@@ -444,8 +444,14 @@ export async function connectAgent(
     return { agent, outcome: 'terminal' };
   }
   // Said once the command has run: a command that failed, such as one whose CLI is not found, says so.
-  void check.watchRegistration(agent, terminal).then(async ({ result, exitCode }) => {
+  void check.watchRegistration(agent, terminal).then(async ({ result, exitCode, already }) => {
     check.found(agent, result);
+    if (already) {
+      void vscode.window.showInformationMessage(
+        `${name} already has Logline, and keeps it as it was. ${after}${example} If ${name} cannot start it, run claude mcp remove logline --scope user, then set it up again.`,
+      );
+      return;
+    }
     if (result !== 'failed') {
       void vscode.window.showInformationMessage(
         `${result === 'registered' ? `Logline is added to ${name}. ` : ''}${after}${example}`,

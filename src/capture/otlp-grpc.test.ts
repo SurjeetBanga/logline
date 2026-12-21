@@ -143,6 +143,9 @@ test('gRPC can be turned off, and a port in use leaves OTLP/HTTP running', async
       new Ingestion(new LogStore(), () => {}),
       new RuntimeState(() => {}),
       new SpanStore(),
+      undefined,
+      undefined,
+      10,
     );
   const off = make();
   t.after(() => off.stop());
@@ -160,6 +163,11 @@ test('gRPC can be turned off, and a port in use leaves OTLP/HTTP running', async
   assert.equal(status.running, true, 'OTLP/HTTP still runs');
   assert.equal(status.grpcEndpoint, undefined);
   assert.equal(status.grpcError, `Port ${port} is in use, so OTLP/gRPC is not received.`);
+  // The port is taken once it is free, without the receiver starting again.
+  await taken.close();
+  for (let i = 0; i < 200 && !second.status().grpcEndpoint; i++) await new Promise((done) => setTimeout(done, 10));
+  assert.equal(second.status().grpcEndpoint, `http://127.0.0.1:${port}`);
+  assert.equal(second.status().grpcError, undefined);
 });
 
 test('each OTLP service reaches the handler with its signal and message', async (t) => {

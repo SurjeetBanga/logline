@@ -424,7 +424,7 @@ export const GUIDE_CARDS: GuideCard[] = [
     section: 'inspect',
     title: 'Fold repeated lines',
     where: ['Top row', 'View', 'Rows'],
-    text: 'Consecutive rows with the same message, level, and source show as one, with a count such as ×37; open it to see when the first and last were logged, or Show all. Show time since previous row adds how long after the row before each was logged.',
+    text: 'Consecutive rows with the same message, level, source, and run show as one, with a count such as ×37; open it to see when the first and last were logged, or Show all. Show time since previous row adds how long after the row before each was logged.',
     target: 'viewButton',
   },
   {

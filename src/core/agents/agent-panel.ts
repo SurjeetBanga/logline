@@ -1,6 +1,6 @@
-import type { AgentUse, OverviewAgentSession, OverviewAi } from '../../protocol/overview';
 import { ageText, shortCount } from '../counts';
 import { dollars, tokensCost, type ModelTokens, type Pricing } from '../model-prices';
+import type { AgentUse, OverviewAgentSession, OverviewAi } from './overview-ai';
 import { shownSpan, spanTitle, useBars, useLine, type UseBars } from './usage-bars';
 import { usagePeriods, type UsagePeriod, type UsageSpan } from './usage-ledger';
 
@@ -55,7 +55,7 @@ export function lastActive(at: number, now: number): string {
 export function modelText(model: string | undefined): string {
   if (!model) return 'Unknown model';
   const name = model.replace(/^claude-/, '').replace(/-\d{8}$/, '');
-  const family = /^(opus|sonnet|haiku|fable)-(\d+)(?:-(\d+))?$/.exec(name);
+  const family = /^(opus|sonnet|haiku|fable|mythos)-(\d+)(?:-(\d+))?$/.exec(name);
   if (!family) return name;
   return `${family[1]!.charAt(0).toUpperCase()}${family[1]!.slice(1)} ${family[2]}${family[3] ? `.${family[3]}` : ''}`;
 }

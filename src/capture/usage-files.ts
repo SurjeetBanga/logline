@@ -17,6 +17,8 @@ export interface UsageFilesOptions {
   onLine: (line: string, file: string, now: number) => void;
   /** Transcripts whose session was removed in Logline, left out of the count. */
   removed?: () => ReadonlySet<string>;
+  /** The transcript a file belongs to, when it is not one itself, such as a subagent's. */
+  owner?: (file: string) => string;
   /** The daily totals of files read before. */
   cache?: UsageCache;
 }
@@ -63,7 +65,7 @@ export class UsageFiles {
       if (mtimeMs < since && file !== whole) continue;
       // A removed session keeps its saved totals, for when it is restored.
       if (mtimeMs < today) kept.add(file);
-      if (removed?.has(file)) continue;
+      if (removed?.has(this.owner(file))) continue;
       const known = this.files.get(file);
       if (known) {
         const changed = known.size !== size || known.mtimeMs !== mtimeMs;
@@ -124,12 +126,16 @@ export class UsageFiles {
     return newest === undefined ? undefined : { newest, share: read / size };
   }
 
+  private owner(file: string): string {
+    return this.options.owner?.(file) ?? file;
+  }
+
   /** Stop counting the transcripts whose session was removed; restored, the next scan counts them again. */
   private dropRemoved(): void {
     const removed = this.options.removed?.();
     if (!removed?.size) return;
     for (const file of this.files.keys())
-      if (removed.has(file)) {
+      if (removed.has(this.owner(file))) {
         this.files.delete(file);
         this.options.tally.forget(file);
       }

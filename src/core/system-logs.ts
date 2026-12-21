@@ -114,7 +114,8 @@ export function systemLogCommand(
       id: `system:journald:${choice}${picked.ask ? `:${named}` : ''}`,
       label: `Journal · ${label}`,
       command: 'journalctl',
-      args: ['--follow', '--output=json', `--lines=${BACKLOG}`, '--no-pager', ...filter[choice]],
+      // Without --all, JSON output has null for any field over 4 KB, such as a message with a stack trace.
+      args: ['--follow', '--output=json', '--all', `--lines=${BACKLOG}`, '--no-pager', ...filter[choice]],
     };
   }
   if (kind === 'unified') {
@@ -150,7 +151,8 @@ export function systemLogCommand(
 /**
  * A Windows PowerShell 5.1 script that prints the newest records of each log, oldest first, then polls
  * for records past the last one it printed. A poll reads oldest first, a thousand at a time until none
- * are left, so a burst of records is read whole. Each record is one JSON line; a log that cannot be
+ * are left, so a burst of records is read whole. A log that was cleared numbers its records from 1
+ * again, so one whose newest is below the last printed is read from its start. Each record is one JSON line; a log that cannot be
  * read says so on stderr and stops the script.
  */
 export function eventLogScript(logs: readonly string[], warningsOnly: boolean): string {
@@ -186,6 +188,8 @@ function Read-Backlog($count) {
 }
 function Read-New {
   foreach ($log in $logs) {
+    $newest = @(Get-WinEvent -LogName $log -MaxEvents 1 -ErrorAction SilentlyContinue)
+    if ($newest.Count -and $newest[0].RecordId -lt $last[$log]) { $last[$log] = 0 }
     do { $batch = @(Read-Log $log 1000 $true); Write-Events $batch } while ($batch.Count -eq 1000)
   }
 }
@@ -249,7 +253,8 @@ function fromJournal(record: Record_): Record_ | undefined {
     level: Number.isInteger(priority) && priority >= 0 && priority <= 7 ? JOURNAL_LEVELS[priority] : 'info',
     message: journalText(record.MESSAGE),
     kind: 'system',
-    unit: text(record._SYSTEMD_UNIT) ?? text(record._SYSTEMD_USER_UNIT),
+    // A user's service has both, and its system unit is the user's manager, such as `user@1000.service`.
+    unit: text(record._SYSTEMD_USER_UNIT) ?? text(record._SYSTEMD_UNIT),
     process: text(record.SYSLOG_IDENTIFIER) ?? text(record._COMM),
     pid: integer(record._PID),
     host: text(record._HOSTNAME),

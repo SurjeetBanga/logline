@@ -76,6 +76,8 @@ const DATE_TIME = String.raw`\d{4}[-/]\d\d[-/]\d\d[T ]\d\d:\d\d:\d\d(?:[.,]\d{1,
 const TIMESTAMPED = new RegExp(String.raw`^\[?(${DATE_TIME})\]?\s+(.+)$`);
 // `10:01:02.114`, `10:01:02 AM`: a time of day without a date.
 const CLOCK = /^\[?(\d\d:\d\d:\d\d(?:[.,]\d{1,9})?)(?: ([AP]M))?\]?\s+(.+)$/;
+/** How far from its arrival a line's bare time of day may be. */
+const CLOCK_NEAR_MS = 5 * 60_000;
 // `[10:01:02 INF] message`, the default console output of .NET's most used logger.
 const BRACKET_CLOCK_LEVEL = new RegExp(String.raw`^\[(\d\d:\d\d:\d\d(?:\.\d+)?) (${LEVEL})\] (.*)$`);
 
@@ -83,9 +85,7 @@ const BRACKET_CLOCK_LEVEL = new RegExp(String.raw`^\[(\d\d:\d\d:\d\d(?:\.\d+)?) 
 const AFTER_TIME: { pattern: RegExp; groups: (string | undefined)[] }[] = [
   // `INFO 12345 --- [app] [  main] c.e.Application : Started`, with or without the application's name.
   {
-    pattern: new RegExp(
-      String.raw`^(${LEVEL})\s+(\d+) --- (?:\[\s*([^\]]*?)\s*\] )?\[\s*([^\]]*?)\s*\]\s+(\S+)\s*: (.*)$`,
-    ),
+    pattern: new RegExp(String.raw`^(${LEVEL})\s+(\d+) --- (?:\[([^\]]*)\] )?\[([^\]]*)\]\s+(\S+)\s*: (.*)$`),
     groups: ['level', 'pid', 'service', 'thread', 'logger', 'message'],
   },
   // `- app.orders - INFO - message` and `- INFO - message`.
@@ -168,8 +168,22 @@ export const FORMAT_LABELS: Record<string, string> = {
   dotnet: 'ASP.NET Core console',
 };
 
+// How much of a line is read for its format. Whitespace runs can make an expression take time that grows with the
+// square of the length, so a line of tens of thousands of characters must not be given to one whole.
+const MAX_READ = 4096;
+
 /** Recognize a plain-text line, or undefined. `full` is the whole event when lines were joined. */
 export function matchTextFormat(line: string, receivedAt: Date, full = line): TextMatch | undefined {
+  if (line.length <= MAX_READ) return matchLine(line, receivedAt, full);
+  const start = line.slice(0, MAX_READ);
+  const match = matchLine(start, receivedAt, start);
+  // The message runs to the end of the line, so what was not read belongs to it.
+  if (match?.message !== undefined)
+    match.message = start.endsWith(match.message) ? match.message + line.slice(MAX_READ) : undefined;
+  return match;
+}
+
+function matchLine(line: string, receivedAt: Date, full: string): TextMatch | undefined {
   const first = line.charCodeAt(0);
   if (line.includes('] "')) {
     const access = matchAccess(line);
@@ -221,7 +235,12 @@ function matchTimestamped(line: string, receivedAt: Date): TextMatch | undefined
   if (stamped) return afterTime('timestamped', dateTime(stamped[1]), stamped[2]);
   const clock = CLOCK.exec(line);
   if (!clock) return undefined;
-  return afterTime('clock', clockTime(clock[1], clock[2], receivedAt), clock[3]);
+  const timeMs = clockTime(clock[1], clock[2], receivedAt);
+  const match = afterTime('clock', timeMs, clock[3]);
+  // `00:00:12 Compiling` is as likely the time a build has taken: with nothing else a logger writes, only a time
+  // about when the line arrived is one of day.
+  const plain = match && match.level === undefined && !Object.keys(match.fields).length;
+  return plain && Math.abs(timeMs! - receivedAt.getTime()) > CLOCK_NEAR_MS ? undefined : match;
 }
 
 function matchBracketClock(line: string, receivedAt: Date): TextMatch | undefined {
@@ -244,7 +263,8 @@ function afterTime(format: string, timeMs: number | undefined, rest: string): Te
     if (!match) continue;
     const result: TextMatch = { format, timeMs, fields: {} };
     groups.forEach((name, index) => {
-      const value = match[index + 1];
+      const group = match[index + 1];
+      const value = name === 'message' ? group : group?.trim();
       if (name === undefined || value === undefined || value === '') return;
       if (name === 'level') result.level ??= levelName(value);
       else if (name === 'message') result.message = value;

@@ -11,6 +11,7 @@ import {
   POWERSHELL_PROBE,
   type PowershellFacts,
   profileLine,
+  profileAllowed,
   runsProfile,
 } from './integration-cause';
 
@@ -72,6 +73,10 @@ test('the cause found is the most certain one', () => {
     'custom_args',
     'arguments of its own come before the policy',
   );
+  assert.equal(integrationCause({ shell: 'powershell', args: ['-NoProfile'] }), 'custom_args', 'without the probe too');
+  // Under these no fix for the arguments would run.
+  assert.equal(ps({ machinePolicy: 'Restricted' }, ['-NoExit', '-File', 'x']), 'group_policy');
+  assert.equal(ps({ languageMode: 'ConstrainedLanguage' }, ['-NoExit', '-File', 'x']), 'constrained_language');
   assert.equal(integrationCause({ shell: 'powershell' }), 'unknown', 'nothing known without the probe');
   assert.equal(ps({ version: '5.0', policy: 'Restricted' }), 'old_powershell');
   assert.equal(ps({ version: '4.0' }), 'old_powershell');
@@ -105,6 +110,17 @@ test('a profile runs unless PowerShell is told not to run it', () => {
   assert.equal(runsProfile('-nop'), false);
 });
 
+test('the profile is no fix where an execution policy stops it, unless the terminal sets its own', () => {
+  const restricted = { ...ready, policy: 'Restricted' };
+  const own = ['-NoExit', '-Command', 'Enter-VsDevShell'];
+  assert.equal(profileAllowed(restricted, own), false);
+  assert.equal(profileAllowed(ready, own), true);
+  assert.equal(profileAllowed(undefined, own), true);
+  assert.equal(profileAllowed(ready, ['-NoProfile']), false);
+  assert.equal(profileAllowed(restricted, ['-ExecutionPolicy', 'Bypass', ...own]), true);
+  assert.equal(profileAllowed(restricted, '-NoExit -ep RemoteSigned -Command x'), true);
+});
+
 test('the profile line asks the editor where its script is, and does nothing outside its terminals', () => {
   assert.equal(
     profileLine('code'),
@@ -115,6 +131,7 @@ test('the profile line asks the editor where its script is, and does nothing out
   assert.equal(editorCli('Cursor'), 'cursor');
   assert.equal(editorCli('Windsurf'), 'windsurf');
   assert.equal(editorCli('VSCodium'), 'codium');
+  assert.equal(editorCli('Kiro'), 'kiro');
 });
 
 test('each cause Logline can tell has a sentence; the rest leave it to the general one', () => {

@@ -111,7 +111,8 @@ export function createParserForm(elements: ParserFormElements, api: WebviewApi, 
     opened = request;
     saving = false;
     elements.cancel.textContent = 'Cancel';
-    elements.name.value = request.source ? `${request.source} lines` : 'My log format';
+    // A command can be a source's name, longer than a rule's may be.
+    elements.name.value = request.source ? `${request.source.slice(0, 100)} lines` : 'My log format';
     const option = (value: string, label: string) => {
       const item = create('option', '', label);
       item.value = value;

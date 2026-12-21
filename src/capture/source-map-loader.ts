@@ -319,7 +319,7 @@ export function servedSource(source: string, mapUrl: string, roots: readonly str
   } catch {
     return undefined;
   }
-  if (url.protocol === 'file:') return fileURLToPath(url);
+  if (url.protocol === 'file:') return fileSource(url.href, '');
   if (url.protocol !== 'http:' && url.protocol !== 'https:') return undefined;
   let pathname: string;
   try {

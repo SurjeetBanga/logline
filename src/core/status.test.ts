@@ -57,16 +57,20 @@ test('the receiver names its gRPC port, and a gRPC port in use is a problem', ()
   );
   input.receiver.grpcEndpoint = undefined;
   input.receiver.grpcError = 'Port 4317 is in use, so OTLP/gRPC is not received.';
-  const receiver = byArea(input).get('OpenTelemetry receiver')!;
+  assert.equal(byArea(input).get('OpenTelemetry receiver')!.state, 'ok', 'HTTP is received');
+  const grpc = byArea(input).get('OpenTelemetry over gRPC')!;
   assert.deepEqual(
-    [receiver.state, receiver.summary, receiver.action],
+    [grpc.state, grpc.summary, grpc.action],
     [
       'problem',
       'Port 4317 is in use, so OTLP/gRPC is not received.',
       { label: 'Change the gRPC port', command: 'workbench.action.openSettings', args: ['logline.otlp.grpcPort'] },
     ],
   );
-  assert.match(receiver.detail!, /OTLP\/HTTP is received on http:\/\/127\.0\.0\.1:4318/);
+  // A collector often holds both ports: each is said.
+  input.receiver.error = 'Port 4318 is in use; receiving on 53111 instead.';
+  assert.equal(byArea(input).get('OpenTelemetry receiver')!.state, 'problem');
+  assert.equal(byArea(input).get('OpenTelemetry over gRPC')!.state, 'problem');
 });
 
 test('problems and switched-off parts each offer the step that fixes them', () => {

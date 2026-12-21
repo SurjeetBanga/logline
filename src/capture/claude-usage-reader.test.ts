@@ -100,3 +100,44 @@ test("a transcript whose session was removed in Logline leaves the count, and co
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+test("a session's subagents count, and leave with it", async () => {
+  const root = mkdtempSync(join(tmpdir(), 'logline-claude-subagents-'));
+  try {
+    const now = Date.now();
+    const shop = join(root, 'projects', '-work-shop');
+    const nested = join(shop, 'a', 'subagents', 'review');
+    mkdirSync(nested, { recursive: true });
+    writeFileSync(join(shop, 'a.jsonl'), reply('msg_1', now));
+    writeFileSync(join(shop, 'a', 'subagents', 'agent-1.jsonl'), reply('msg_2', now));
+    writeFileSync(join(shop, 'a', 'subagents', 'agent-1.meta.json'), '{}');
+    writeFileSync(join(nested, 'agent-2.jsonl'), reply('msg_3', now));
+    let removed = new Set<string>();
+    const reader = new ClaudeUsageReader({ claudeDirs: async () => [root], removed: () => removed });
+    assert.equal((await reader.poll()).tokens, 180);
+    removed = new Set([join(shop, 'a.jsonl')]);
+    assert.equal((await reader.poll()).tokens, 0);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('the replies a branched session was copied with are counted in the session they came from', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'logline-claude-branch-'));
+  try {
+    const now = Date.now();
+    const shop = join(root, 'projects', '-work-shop');
+    mkdirSync(shop, { recursive: true });
+    const yesterday = now - 86_400_000;
+    const copied = { ...JSON.parse(reply('msg_1', yesterday)), forkedFrom: { sessionId: 'a', messageUuid: 'u' } };
+    writeFileSync(join(shop, 'a.jsonl'), reply('msg_1', yesterday));
+    writeFileSync(join(shop, 'b.jsonl'), JSON.stringify(copied) + '\n' + reply('msg_2', now));
+    const reader = new ClaudeUsageReader({
+      claudeDirs: async () => [root],
+      window: () => ({ history: '30days', monthStart: 1 }),
+    });
+    assert.equal((await reader.poll()).periods!.week!.tokens, 120);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});

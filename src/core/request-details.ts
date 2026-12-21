@@ -49,7 +49,8 @@ export function detailHeaders(headers: unknown): Record<string, string> | undefi
     const name = given.toLowerCase();
     // `__proto__` would set the object's prototype rather than add a header.
     if (name === '__proto__') continue;
-    const shown = isSensitiveKey(name) ? REDACTED : redactText(clip(value, MAX_HEADER_VALUE));
+    // Redacted before it is cut, as a token cut short no longer reads as one; `MAX_BODY` bounds the work.
+    const shown = isSensitiveKey(name) ? REDACTED : clip(redactText(value.slice(0, MAX_BODY)), MAX_HEADER_VALUE);
     if (Object.hasOwn(kept, name)) {
       if (kept[name] !== REDACTED) kept[name] = clip(`${kept[name]}, ${shown}`, MAX_HEADER_VALUE);
       continue;

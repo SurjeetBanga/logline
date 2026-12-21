@@ -693,3 +693,27 @@ test('LLM calls show their cost, a model with no price offers to add one, cost: 
     false,
   );
 });
+
+test('a call without token counts has no cost, not a missing price, and cost: finds only calls that show one', () => {
+  const { get, receive } = aiCallsViewer();
+  const reply = JSON.parse(JSON.stringify(aiCallsReply()));
+  const [first] = reply.aiCalls.calls;
+  const spent = { model: 'gpt-4o', inputTokens: 1_000_000, outputTokens: 0 };
+  reply.aiCalls.calls = [
+    { ...first, ...spent, spanId: 'failed', kind: 'model', inputTokens: undefined, outputTokens: undefined },
+    { ...first, ...spent, spanId: 'paid', kind: 'model' },
+    { ...first, ...spent, spanId: 'run', kind: 'agent' },
+  ];
+  receive(reply);
+  const rows = () => get('aiCallRows').children;
+  assert.deepEqual(
+    rows().map((row) => row.children.at(-1)?.textContent),
+    ['', '≈ $2.50', ''],
+  );
+  get('aiCallsFilter').value = 'cost:>0';
+  get('aiCallsFilter').listeners.get('input')!();
+  assert.deepEqual(
+    rows().map((row) => row.dataset.spanId),
+    ['paid'],
+  );
+});

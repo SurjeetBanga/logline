@@ -99,3 +99,9 @@ test('level words are read as the setting takes them', () => {
   assert.deepEqual(parseLevelWords(' Fatal : F ;; info:'), { fatal: ['F'] });
   assert.equal(parseLevelWords(''), undefined);
 });
+
+test('a source with a very long name gets a rule name the editor accepts', () => {
+  const { get, receive } = viewer();
+  receive({ type: 'parserForm', sample: 'x', serverId: 's', source: 'node '.repeat(60) });
+  assert.ok(get('parserName').value.length <= 120);
+});

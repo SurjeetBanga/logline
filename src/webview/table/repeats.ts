@@ -1,6 +1,6 @@
 import type { LogEvent } from '../../core/types';
 
-/** A run of rows with the same message, level, and source, shown as one. */
+/** A run of rows that look the same, shown as one. */
 export interface Repeat {
   /** How many rows it stands for. */
   count: number;
@@ -13,19 +13,35 @@ export interface Repeat {
   firstId: number;
 }
 
-/** What makes two rows the same line said again. */
+/** The most of a message a row holds: past it, two rows may differ in what neither shows. */
+const MESSAGE_LIMIT = 512;
+
+/**
+ * What makes two rows the same line said again: their message, level, source, run, and the fields shown as columns. A
+ * row whose message is cut is never the same as another.
+ */
 export function repeatKey(event: LogEvent): string {
-  return `${event.level}\u0000${event.serverId ?? event.stream ?? ''}\u0000${event.message ?? ''}`;
+  const { id, level, message = '', serverId, sessionId, stream, fields } = event;
+  return [
+    level,
+    serverId ?? stream ?? '',
+    sessionId ?? '',
+    message,
+    fields ? JSON.stringify(fields) : '',
+    message.length >= MESSAGE_LIMIT ? id : '',
+  ].join('\u0000');
 }
 
 /**
- * Fold each run of consecutive rows with the same message, level, and source into its newest row, in the
- * order shown. `expanded` holds the keys of runs to leave unfolded. Rows that are not repeated stay as
- * they are, so a page without repeats comes back as the same array.
+ * Fold each run of consecutive rows that look the same into its newest row, in the order shown. `expanded`
+ * holds the keys of runs to leave unfolded, and `held` the ids of rows in use, the open one first, then the picked
+ * ones: a run that has one is shown by it, so it stays in place as more of the same arrive. Rows that are not
+ * repeated stay as they are, so a page without repeats comes back as the same array.
  */
 export function collapseRepeats(
   events: readonly LogEvent[],
   expanded: ReadonlySet<string> = new Set(),
+  held: readonly number[] = [],
 ): { rows: LogEvent[]; repeats: Map<number, Repeat> } {
   const repeats = new Map<number, Repeat>();
   if (events.length < 2) return { rows: events as LogEvent[], repeats };
@@ -45,14 +61,17 @@ export function collapseRepeats(
         if (event.id > newest.id) newest = event;
         if (event.id < oldest.id) oldest = event;
       }
-      repeats.set(newest.id, {
+      const run = held.length ? events.slice(start, end) : [];
+      const inUse = held.find((id) => run.some((event) => event.id === id));
+      const shown = run.find((event) => event.id === inUse) ?? newest;
+      repeats.set(shown.id, {
         count: end - start,
         firstMs: oldest.timestampMs,
         lastMs: newest.timestampMs,
         key,
         firstId: oldest.id,
       });
-      rows.push(newest);
+      rows.push(shown);
     }
     start = end;
   }
@@ -75,7 +94,7 @@ export function timesSincePrevious(
     if (previous !== undefined) since.set(event.id, Math.max(0, time - previous));
     previous = time;
   }
-  // A folded run is shown by its newest row, but follows the row before its first.
+  // A folded run is shown by one of its rows, but follows the row before its first.
   for (const [id, repeat] of repeats) {
     const gap = since.get(repeat.firstId);
     if (gap === undefined) since.delete(id);
