@@ -30,6 +30,9 @@ const MAX_STRINGS = 16;
 const MAX_LENGTH = 64;
 const MAX_REQUIRED = 32;
 
+/** A part of a pattern, as `readRegex` reads it. */
+export type RegexNode = Node;
+
 type Node =
   /** One character, literally. */
   | { kind: 'char'; char: string }
@@ -435,6 +438,18 @@ function alternativesFacts(alternatives: Node[][], flags: Flags): Facts {
   if (exact && exact.length > MAX_STRINGS) exact = undefined;
   if (required && required.length > MAX_REQUIRED) required = undefined;
   return { exact, required };
+}
+
+/**
+ * A pattern RE2 accepted, given in JavaScript syntax with its flags, as its alternatives; throws for one with
+ * anything this reader does not know, such as a backreference or a lookaround.
+ */
+export function readRegex(source: string, flags: string): RegexNode[][] {
+  return parse(source, {
+    ignoreCase: flags.includes('i'),
+    multiline: flags.includes('m'),
+    dotAll: flags.includes('s'),
+  });
 }
 
 /**

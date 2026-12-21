@@ -2,11 +2,13 @@
 // whose named groups become the event's time, level, message, and fields, for the sources it names.
 //
 // A pattern runs on every line of its sources, so it must never stall the extension host. RE2, which
-// never backtracks, finds where a line matches; only a line it matched is read again with the native
-// expression of the same pattern, whose groups come back without RE2's slower extraction. The native run is
-// sticky at the place RE2 found, so it never retries the earlier start positions where a backtracking
-// expression can take exponential time.
+// never backtracks, finds where a line matches. Its groups then come from the native expression of the same
+// pattern, about six times faster than from RE2, when that is safe: the native run is sticky at the place RE2
+// found, so it never retries earlier start positions, and regex-cost.ts bounds how much it can backtrack from
+// there for a line of that length. Any other line, such as one of a pattern like `(a+)+` or a very long one,
+// takes its groups from RE2.
 import { RE2 } from 're2-wasm';
+import { nativeAffordable, regexCost } from './regex-cost';
 import { accessTime, clockTime, dateTime, levelName, type TextFields, type TextMatch } from './text-formats';
 
 /** One parser as the setting gives it. */
@@ -95,14 +97,19 @@ function compileParser(setting: ParserSetting): TextParser | { problem: string }
   }
   const levels = levelReader(setting.levels);
   const sources = sourceMatcher(setting.source);
+  const cost = regexCost(setting.pattern, 'u');
   return {
     name: setting.name,
     appliesTo: (serverId, server) => !sources || sources(serverId) || sources(server),
     match(line, receivedAt) {
       const start = safe.search(line);
       if (start < 0) return undefined;
-      native.lastIndex = utf16Index(line, start);
-      const found = native.exec(line)?.groups;
+      const at = utf16Index(line, start);
+      let found: Record<string, string | undefined> | undefined;
+      if (nativeAffordable(cost, line.length - at)) {
+        native.lastIndex = at;
+        found = native.exec(line)?.groups;
+      } else found = safe.exec(line)?.groups;
       if (!found) return undefined;
       const result: TextMatch = { format: setting.name, fields: {} };
       for (const name of groups) {
@@ -130,12 +137,63 @@ export function groupIndices(pattern: string, line: string): Record<string, [num
   try {
     const start = safe.search(line);
     if (start < 0) return undefined;
-    const native = new RegExp(pattern, 'duy');
-    native.lastIndex = utf16Index(line, start);
-    return native.exec(line)?.indices?.groups;
+    const at = utf16Index(line, start);
+    if (nativeAffordable(regexCost(pattern, 'u'), line.length - at)) {
+      const native = new RegExp(pattern, 'duy');
+      native.lastIndex = at;
+      return native.exec(line)?.indices?.groups;
+    }
+    const found = safe.exec(line);
+    return found ? spansOf(pattern, line, at, at + found[0]!.length, found.groups ?? {}) : undefined;
   } finally {
     (safe as unknown as { wrapper: { delete(): void } }).wrapper.delete();
   }
+}
+
+/**
+ * Where RE2's groups sit in its match, which RE2 does not say. Each group opens at or after the one before it in
+ * the pattern: inside a group that encloses it, and after the end of any other. So each value is looked for from
+ * there. A value that is also in the text before its place can be marked early, which only shifts its mark in the
+ * form.
+ */
+function spansOf(
+  pattern: string,
+  line: string,
+  start: number,
+  end: number,
+  groups: Record<string, string>,
+): Record<string, [number, number] | undefined> {
+  const spans: Record<string, [number, number] | undefined> = Object.create(null);
+  for (const [name, enclosing] of namedGroups(pattern)) {
+    const value = groups[name];
+    if (!value || spans[name]) continue;
+    let from = start;
+    for (const [other, span] of Object.entries(spans))
+      if (span) from = Math.max(from, enclosing.has(other) ? span[0] : span[1]);
+    const at = line.indexOf(value, from);
+    if (at >= 0 && at + value.length <= end) spans[name] = [at, at + value.length];
+  }
+  return spans;
+}
+
+/** The pattern's named groups in order, each with the named groups that enclose it. */
+function namedGroups(pattern: string): [string, Set<string>][] {
+  const groups: [string, Set<string>][] = [];
+  const open: (string | undefined)[] = [];
+  let inClass = false;
+  for (let at = 0; at < pattern.length; at++) {
+    const char = pattern[at];
+    if (char === '\\') at++;
+    else if (inClass) inClass = char !== ']';
+    else if (char === '[') inClass = true;
+    else if (char === ')') open.pop();
+    else if (char === '(') {
+      const name = /^\(\?<([A-Za-z_$][\w$]*)>/.exec(pattern.slice(at))?.[1];
+      if (name) groups.push([name, new Set(open.filter((outer): outer is string => outer !== undefined))]);
+      open.push(name);
+    }
+  }
+  return groups;
 }
 
 /** The UTF-16 offset of the code point at `codePoints`: RE2 counts code points, JavaScript strings code units. */

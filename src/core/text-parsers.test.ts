@@ -168,6 +168,22 @@ test('a line that matches only after a run that would backtrack is read from whe
   assert.deepEqual(status.match('😀日 status=204 😀 status=500', receivedAt)?.fields, { status: 204 });
 });
 
+test('a pattern that may backtrack where the line matches, or a long line, takes its groups from RE2', () => {
+  const [either] = compile({ name: 'either', pattern: `^(?:${NESTED}$|(?<rest>.*))` });
+  const started = performance.now();
+  assert.deepEqual(either.match('a'.repeat(40) + 'X', receivedAt)?.fields, { rest: 'a'.repeat(40) + 'X' });
+  assert.ok(performance.now() - started < 1000);
+  assert.deepEqual(either.match('aaab', receivedAt)?.fields, { a: 'aaa' });
+  const [orders] = compile(ORDERS);
+  const long = `2026-12-20 10:01:02,114 INFO  [worker-3] OrderService - ${'x'.repeat(4000)} in 214 ms`;
+  assert.deepEqual(orders.match(long, receivedAt)?.fields, {
+    thread: 'worker-3',
+    logger: 'OrderService',
+    durationMs: 214,
+  });
+  assert.equal(orders.match(long, receivedAt)?.message, 'x'.repeat(4000));
+});
+
 test('the setting keeps rules with a name and a pattern, each name once', () => {
   assert.deepEqual(
     normalizeParsers([

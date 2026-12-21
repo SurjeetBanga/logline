@@ -60,7 +60,7 @@ export interface Token {
   field?: string;
   canonical?: string;
   value: string;
-  regex?: RE2 | null;
+  regex?: SearchRegex | null;
   regexError?: string;
   /** Native expressions that answer `regex` faster: see regex-plan.ts. */
   regexPlan?: RegexPlan;
@@ -113,18 +113,54 @@ export function parseQuery(input = ''): ParsedQuery {
 }
 
 interface CompiledRegex {
-  regex: RE2 | null;
+  regex: SearchRegex | null;
   error?: string;
   plan?: RegexPlan;
 }
+
+const wrapperOf = (re2: RE2) => (re2 as unknown as { wrapper: { delete(): void } }).wrapper;
+// A pattern no query holds any more is freed when it is collected, if it was not freed before.
+const freeRegex = new FinalizationRegistry<{ re2?: RE2 }>((compiled) => {
+  if (compiled.re2) wrapperOf(compiled.re2).delete();
+});
+
+/**
+ * A search's expression, compiled by RE2. RE2 compiles into WebAssembly memory that garbage collection never
+ * frees, and the module stops working once its fixed heap is full, which some thousands of patterns compiled
+ * between two turns of the event loop used to do. So a pattern is freed as soon as it leaves the cache of recent
+ * ones, and compiled again if a query held elsewhere, such as a watched search, still uses it.
+ */
+export class SearchRegex {
+  private readonly compiled: { re2?: RE2 };
+
+  /** Throws for a pattern RE2 does not accept. */
+  constructor(
+    private readonly source: string,
+    private readonly flags: string,
+  ) {
+    this.compiled = { re2: new RE2(source, flags) };
+    freeRegex.register(this, this.compiled);
+  }
+
+  test(text: string): boolean {
+    const re2 = (this.compiled.re2 ??= new RE2(this.source, this.flags));
+    // Global and sticky expressions carry a cursor between calls.
+    re2.lastIndex = 0;
+    return re2.test(text);
+  }
+
+  /** Free the compiled pattern; the next test compiles it again. */
+  release(): void {
+    const { re2 } = this.compiled;
+    this.compiled.re2 = undefined;
+    if (re2) wrapperOf(re2).delete();
+  }
+}
+
 // Each refresh and keystroke parses its search again, and RE2 takes about a millisecond to compile a pattern,
-// so the last few patterns are kept compiled. Their lastIndex is reset before each use.
+// so the last few patterns are kept compiled.
 const compiledRegexes = new Map<string, CompiledRegex>();
 const COMPILED_REGEXES = 32;
-// RE2 compiles a pattern into WebAssembly memory that garbage collection never frees, and the module stops
-// working once its fixed heap is full, after some thousands of patterns. A pattern dropped from the cache may
-// still be used by a query held elsewhere, so it is freed only once nothing holds its RE2.
-const freeRegex = new FinalizationRegistry<{ delete(): void }>((wrapper) => wrapper.delete());
 
 function compileRegex(source: string, flags: string): CompiledRegex {
   const key = `${flags}/${source}`;
@@ -132,15 +168,17 @@ function compileRegex(source: string, flags: string): CompiledRegex {
   if (compiled) compiledRegexes.delete(key);
   else {
     try {
-      const regex = new RE2(source, flags);
-      freeRegex.register(regex, (regex as unknown as { wrapper: { delete(): void } }).wrapper);
-      compiled = { regex, plan: planRegex(source, flags) };
+      compiled = { regex: new SearchRegex(source, flags), plan: planRegex(source, flags) };
     } catch {
       compiled = { regex: null, error: 'Unsupported or invalid regular expression syntax.' };
     }
   }
   compiledRegexes.set(key, compiled);
-  if (compiledRegexes.size > COMPILED_REGEXES) compiledRegexes.delete(compiledRegexes.keys().next().value!);
+  if (compiledRegexes.size > COMPILED_REGEXES) {
+    const oldest = compiledRegexes.keys().next().value!;
+    compiledRegexes.get(oldest)!.regex?.release();
+    compiledRegexes.delete(oldest);
+  }
   return compiled;
 }
 
@@ -193,7 +231,7 @@ export function parseToken(token: string): Token {
     }
   }
   // Compiled once here, at parse time, rather than once per event in matchesQuery.
-  let regex: RE2 | null | undefined;
+  let regex: SearchRegex | null | undefined;
   // Only treat slash-delimited input as a regex when the suffix is made of
   // JavaScript regex flags. A literal route such as path:/api/users otherwise
   // looks like a regex with an invalid "users" flag suffix. Valid JavaScript
@@ -361,11 +399,7 @@ export function matchesQuery(
         else if (plan?.native) matched = plan.native.test(actual);
         // Text without what every match contains cannot match, and costs no call into RE2.
         else if (plan?.prefilter && !plan.prefilter.test(actual)) matched = false;
-        else {
-          // Global and sticky expressions carry a cursor between calls.
-          token.regex.lastIndex = 0;
-          matched = token.regex.test(actual);
-        }
+        else matched = token.regex.test(actual);
       } else if (token.field && isNumeric && token.numericComparison) {
         const { operator, target } = token.numericComparison;
         matched =

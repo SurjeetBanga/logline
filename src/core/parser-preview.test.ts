@@ -83,3 +83,22 @@ test('a preview finds the sample’s groups without backtracking through the tex
   const start = sample.lastIndexOf('ab');
   assert.deepEqual(preview.groups, [{ name: 'a', start, end: start + 1 }]);
 });
+
+test('a preview marks the groups RE2 read when the native expression could backtrack too far', () => {
+  const sample = 'ab ab';
+  const preview = previewParser({ name: 'twice', pattern: '(?<word>(?:ab)+) (?<again>(?:ab)+)' }, sample, []);
+  assert.deepEqual(preview.groups, [
+    { name: 'word', start: 0, end: 2 },
+    { name: 'again', start: 3, end: 5 },
+  ]);
+  const nested = previewParser(
+    { name: 'nested', pattern: '(?<all>(?<word>(?:ab)+) (?<again>[(](?:ab)+))' },
+    'x ab (ab',
+    [],
+  );
+  assert.deepEqual(nested.groups, [
+    { name: 'all', start: 2, end: 8 },
+    { name: 'word', start: 2, end: 4 },
+    { name: 'again', start: 5, end: 8 },
+  ]);
+});
