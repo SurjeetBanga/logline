@@ -3,7 +3,7 @@ import type { ClaudeUsage } from './claude-usage';
 import type { CopilotToday } from './copilot-usage';
 import { callTokens, summarizeGenAiCalls, type GenAiCall } from '../otel/gen-ai';
 import { dollars, pricesNote, tokensCost, type Pricing, type PricedTokens } from '../model-prices';
-import { dayBefore, dayKey, LEDGER_DAYS, UsageLedger } from './usage-ledger';
+import { dayBefore, dayKey, LEDGER_DAYS, UsageLedger, type DayTotals } from './usage-ledger';
 
 /** One fact read from a Codex session file. Times are epoch milliseconds. */
 export type CodexRecord =
@@ -133,6 +133,18 @@ export class CodexUsageTally {
   forget(source: string): void {
     this.ledger.forget(source);
     this.model.delete(source);
+  }
+
+  /** What a session file spent on each day. */
+  days(source: string, now: number): DayTotals {
+    this.roll(now);
+    return this.ledger.days(source);
+  }
+
+  /** Count a session file by the days saved for it. */
+  restore(source: string, days: DayTotals, now: number): void {
+    this.roll(now);
+    this.ledger.restore(source, days, this.oldest);
   }
 
   /** The tokens from the day `from` on, today's by default, and the limits as they are now. */

@@ -2,82 +2,73 @@ import { promises as fs } from 'node:fs';
 import { join } from 'node:path';
 import { ClaudeUsageTally, readClaudeUsageLine, type ClaudeUsage } from '../core/agents/claude-usage';
 import { startOfDay } from '../core/agents/codex-usage';
+import { dayStart, historyStart, type UsageHistory } from '../core/agents/usage-ledger';
 import { CODEX_POLL_BYTES, CODEX_SCAN_MS } from './codex-usage-reader';
-import { JsonlTail, listFolder } from './jsonl-tail';
+import { listFolder } from './jsonl-tail';
+import type { UsageCache } from './usage-cache';
+import { UsageFiles } from './usage-files';
 
 export interface ClaudeUsageReaderOptions {
   /** Claude Code's folders: `~/.claude`, and one for each account it keeps apart with `CLAUDE_CONFIG_DIR`. */
   claudeDirs: () => Promise<readonly string[]>;
   /** Transcripts whose session was removed in Logline, left out of the count. */
   removed?: () => ReadonlySet<string>;
+  /** How far back to read; only today without it. */
+  history?: () => UsageHistory;
+  /** Where the daily totals of files read before are saved. */
+  cache?: UsageCache;
   now?: () => number;
 }
 
 /**
  * Reads the tokens Claude Code records in its session files, for every project and account,
- * from the files written to today. Nothing it reads leaves the machine.
+ * from the files written to in the days asked for. Nothing it reads leaves the machine.
  */
 export class ClaudeUsageReader {
   private readonly tally = new ClaudeUsageTally();
-  private readonly files = new Map<string, JsonlTail>();
+  private readonly files: UsageFiles;
   private scanned = -Infinity;
+  private since = 0;
 
-  constructor(private readonly options: ClaudeUsageReaderOptions) {}
+  constructor(private readonly options: ClaudeUsageReaderOptions) {
+    this.files = new UsageFiles({
+      tally: this.tally,
+      removed: options.removed,
+      cache: options.cache,
+      onLine: (line, file, now) => {
+        const record = readClaudeUsageLine(line);
+        if (record) this.tally.add(record, file, now);
+      },
+    });
+  }
 
   async poll(): Promise<ClaudeUsage> {
     const now = (this.options.now ?? Date.now)();
-    if (now - this.scanned >= CODEX_SCAN_MS) {
+    const today = startOfDay(now);
+    const since = dayStart(historyStart(this.options.history?.() ?? 'today', now));
+    if (now - this.scanned >= CODEX_SCAN_MS || since !== this.since) {
       this.scanned = now;
-      await this.scan(startOfDay(now));
+      this.since = since;
+      await this.files.scan(await this.list(), since, today, now);
     }
-    this.dropRemoved();
-    let budget = CODEX_POLL_BYTES;
-    for (const [file, tail] of this.files) {
-      if (budget <= 0) break;
-      budget -= await tail.read(budget, (line) => {
-        const record = readClaudeUsageLine(line);
-        if (record) this.tally.add(record, file, now);
-      });
-    }
+    await this.files.read(CODEX_POLL_BYTES, today, now);
     return this.tally.totals(now);
   }
 
-  /** Stop counting the transcripts whose session was removed; restored, the next scan reads them from the start. */
-  private dropRemoved(): void {
-    const removed = this.options.removed?.();
-    if (!removed?.size) return;
-    for (const file of this.files.keys())
-      if (removed.has(file)) {
-        this.files.delete(file);
-        this.tally.forget(file);
-      }
-  }
-
-  private async scan(day: number): Promise<void> {
-    const removed = this.options.removed?.();
-    const current = new Set<string>();
+  /** Every session file, once: a folder linked into two accounts is listed for the first. */
+  private async list(): Promise<string[]> {
+    const found: string[] = [];
+    const listed = new Set<string>();
     for (const dir of await this.options.claudeDirs()) {
       const projects = join(dir, 'projects');
       for (const project of await listFolder(projects)) {
         const folder = join(projects, project);
-        for (const name of await listFolder(folder)) {
-          if (!name.endsWith('.jsonl')) continue;
-          const file = join(folder, name);
-          if (removed?.has(file)) continue;
-          try {
-            if ((await fs.stat(file)).mtimeMs < day) continue;
-          } catch {
-            continue;
-          }
-          current.add(file);
-          if (!this.files.has(file)) this.files.set(file, new JsonlTail(file));
-        }
+        const real = await fs.realpath(folder).catch(() => folder);
+        if (listed.has(real)) continue;
+        listed.add(real);
+        for (const name of await listFolder(folder)) if (name.endsWith('.jsonl')) found.push(join(folder, name));
       }
     }
-    for (const file of this.files.keys()) {
-      if (current.has(file)) continue;
-      this.files.delete(file);
-      this.tally.forget(file);
-    }
+    return found;
   }
 }

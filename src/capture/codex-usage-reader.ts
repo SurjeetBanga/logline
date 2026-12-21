@@ -1,13 +1,19 @@
-import { promises as fs } from 'node:fs';
 import { join } from 'node:path';
-import { JsonlTail, listFolder as list } from './jsonl-tail';
 import { CodexUsageTally, readCodexLine, startOfDay, type CodexUsage } from '../core/agents/codex-usage';
+import { dayStart, historyStart, type UsageHistory } from '../core/agents/usage-ledger';
+import { listFolder } from './jsonl-tail';
+import type { UsageCache } from './usage-cache';
+import { UsageFiles } from './usage-files';
 
 export interface CodexUsageReaderOptions {
   /** Codex's folder, usually `~/.codex`. */
   codexDir: string;
   /** Transcripts whose session was removed in Logline, left out of the count; their limits still count. */
   removed?: () => ReadonlySet<string>;
+  /** How far back to read; only today without it. */
+  history?: () => UsageHistory;
+  /** Where the daily totals of files read before are saved. */
+  cache?: UsageCache;
   now?: () => number;
 }
 
@@ -16,8 +22,12 @@ export const CODEX_SCAN_MS = 60_000;
 /**
  * The most that one poll reads. A day of heavy use is under 100 MB and reads in a fraction of a
  * second, so the first poll shows the whole day instead of a total that climbs over several polls.
+ * A month may take several, newest files first.
  */
 export const CODEX_POLL_BYTES = 256 * 1024 * 1024;
+/** How many of the newest day folders are looked in for a session that began before the days asked for. */
+const EARLIER_FOLDERS = 3;
+
 /**
  * Reads what Codex records about its own usage: the session files it keeps
  * under the user's home folder. It reads only what was appended since the
@@ -25,73 +35,58 @@ export const CODEX_POLL_BYTES = 256 * 1024 * 1024;
  */
 export class CodexUsageReader {
   private readonly tally = new CodexUsageTally();
-  private readonly files = new Map<string, JsonlTail>();
+  private readonly files: UsageFiles;
   private scanned = -Infinity;
+  private since = 0;
   private seeded = false;
 
-  constructor(private readonly options: CodexUsageReaderOptions) {}
+  constructor(private readonly options: CodexUsageReaderOptions) {
+    this.files = new UsageFiles({
+      tally: this.tally,
+      removed: options.removed,
+      cache: options.cache,
+      onLine: (line, file, now) => {
+        for (const record of readCodexLine(line)) this.tally.add(record, file, now);
+      },
+    });
+  }
 
   async poll(): Promise<CodexUsage> {
     const now = (this.options.now ?? Date.now)();
-    if (now - this.scanned >= CODEX_SCAN_MS) {
+    const today = startOfDay(now);
+    const first = historyStart(this.options.history?.() ?? 'today', now);
+    const since = dayStart(first);
+    if (now - this.scanned >= CODEX_SCAN_MS || since !== this.since) {
       this.scanned = now;
-      await this.scan(startOfDay(now));
+      this.since = since;
+      const found = await this.list(first);
+      // Codex was last used some days ago: its newest session still holds the plan's limits, which are not saved.
+      const newest = this.seeded ? undefined : found.at(-1);
+      this.seeded = true;
+      await this.files.scan(found, since, today, now, newest);
     }
-    this.dropRemoved();
-    let budget = CODEX_POLL_BYTES;
-    for (const [file, tail] of this.files) {
-      if (budget <= 0) break;
-      budget -= await tail.read(budget, (line) => {
-        for (const record of readCodexLine(line)) this.tally.add(record, file, now);
-      });
-    }
+    await this.files.read(CODEX_POLL_BYTES, today, now);
     return this.tally.totals(now);
   }
 
-  /** Stop counting the transcripts whose session was removed; restored, the next scan reads them from the start. */
-  private dropRemoved(): void {
-    const removed = this.options.removed?.();
-    if (!removed?.size) return;
-    for (const file of this.files.keys())
-      if (removed.has(file)) {
-        this.files.delete(file);
-        this.tally.forget(file);
-      }
-  }
-
-  /** Find the session files written to today, and stop following the ones that were not. */
-  private async scan(day: number): Promise<void> {
-    const removed = this.options.removed?.();
-    const current = new Set<string>();
-    // Sessions are filed by the day they began: sessions/2026/11/15/rollout-….jsonl.
-    const days: string[] = [];
+  /**
+   * The session files of the days from `first` on, oldest first. Sessions are filed by the day they began, such as
+   * sessions/2026/11/15/rollout-….jsonl, so the newest folders before it are listed too: one may still be written to.
+   */
+  private async list(first: string): Promise<string[]> {
     const sessions = join(this.options.codexDir, 'sessions');
-    for (const year of (await list(sessions)).sort().reverse().slice(0, 2))
-      for (const month of (await list(join(sessions, year))).sort().reverse().slice(0, 2))
-        for (const date of (await list(join(sessions, year, month))).sort().reverse().slice(0, 3))
-          days.push(join(sessions, year, month, date));
-    days.sort().reverse();
-    for (const [index, folder] of days.slice(0, 3).entries()) {
-      const names = (await list(folder)).filter((name) => name.endsWith('.jsonl')).sort();
-      for (const name of names) {
-        const file = join(folder, name);
-        if (removed?.has(file)) continue;
-        // Codex was last used some days ago: its newest session still holds the plan's limits.
-        const seed = !this.seeded && index === 0 && name === names[names.length - 1];
-        try {
-          if (!seed && (await fs.stat(file)).mtimeMs < day) continue;
-        } catch {
-          continue;
+    const folders: string[] = [];
+    let earlier = 0;
+    const newestFirst = async (folder: string) => (await listFolder(folder)).sort().reverse();
+    search: for (const year of await newestFirst(sessions))
+      for (const month of await newestFirst(join(sessions, year)))
+        for (const date of await newestFirst(join(sessions, year, month))) {
+          if (`${year}-${month}-${date}` < first && ++earlier > EARLIER_FOLDERS) break search;
+          folders.push(join(sessions, year, month, date));
         }
-        current.add(file);
-        if (!this.files.has(file)) this.files.set(file, new JsonlTail(file));
-      }
-    }
-    this.seeded = true;
-    for (const file of this.files.keys()) {
-      if (current.has(file)) continue;
-      this.files.delete(file);
-      this.tally.forget(file);
-    }
+    const found: string[] = [];
+    for (const folder of folders.reverse())
+      for (const name of (await listFolder(folder)).sort()) if (name.endsWith('.jsonl')) found.push(join(folder, name));
+    return found;
   }
 }

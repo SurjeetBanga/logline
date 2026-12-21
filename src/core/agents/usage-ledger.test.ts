@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { dayBefore, dayKey, UsageLedger } from './usage-ledger';
+import { dayBefore, dayKey, dayStart, historyStart, UsageLedger } from './usage-ledger';
 
 /** Runs `check` as if the computer were in another time zone. */
 function inZone(zone: string, check: () => void): void {
@@ -58,4 +58,28 @@ test('the ledger sums the files from a day on, by model', () => {
   assert.equal(ledger.total('2026-12-01').tokens, 22);
   ledger.prune('2026-12-21');
   assert.deepEqual(ledger.total('2026-12-01'), { tokens: 0, models: {} });
+});
+
+test('history reaches back to the first of the month, and at least 7 or 30 days', () => {
+  const on = (month: number, day: number) => new Date(2026, month - 1, day, 15).getTime();
+  assert.equal(historyStart('today', on(12, 20)), '2026-12-20');
+  assert.equal(historyStart('month', on(12, 20)), '2026-12-01');
+  // Early in a month the last 7 days begin before it.
+  assert.equal(historyStart('month', on(12, 3)), '2026-11-27');
+  assert.equal(historyStart('30days', on(12, 20)), '2026-11-21');
+  // The 31st is a day further from the first than 30 days reach.
+  assert.equal(historyStart('30days', on(12, 31)), '2026-12-01');
+  assert.equal(dayStart('2026-12-01'), new Date(2026, 11, 1).getTime());
+});
+
+test("a file's days can be saved and restored, without those before a day", () => {
+  const ledger = new UsageLedger();
+  ledger.add('a', '2026-12-18', 11, 'opus', spent(10, 1));
+  ledger.add('a', '2026-12-20', 22, 'opus', spent(20, 2));
+  const saved = JSON.parse(JSON.stringify(ledger.days('a')));
+  assert.deepEqual(Object.keys(saved), ['2026-12-18', '2026-12-20']);
+  assert.deepEqual(ledger.days('b'), {});
+  const restarted = new UsageLedger();
+  restarted.restore('a', saved, '2026-12-19');
+  assert.deepEqual(restarted.total('2026-12-01'), ledger.total('2026-12-19'));
 });
