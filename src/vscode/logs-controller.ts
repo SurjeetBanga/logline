@@ -14,7 +14,7 @@ import { TelemetryViews } from './telemetry-views';
 import { BrowserCapture } from '../capture/browser-capture';
 import { AgentSessionCapture } from '../capture/agent-sessions';
 import type { AgentName } from '../core/agents/agent-session';
-import type { BrowserLauncher } from './browser';
+import { recordRequestDetails, type BrowserLauncher } from './browser';
 import { FileFollower } from '../capture/file-follower';
 import { TestRuns } from '../capture/test-runs';
 import { RemoteSource } from '../capture/remote-source';
@@ -488,6 +488,7 @@ export class LogsController {
         investigate: (id, query, from) => this.investigateEvent(id, query, from),
         agentRequest: (msg) => agentRequest(this, msg),
         agentCall: (id, action) => this.agentCall(id, action),
+        recordRequestDetails,
         toggleTerminalCapture: async (enabled) => void (await this.toggleTerminalCapture(enabled)),
         detailLinks: (event) => this.detailLinks(event),
         parserRules: this.parserRules,

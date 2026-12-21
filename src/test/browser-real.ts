@@ -29,6 +29,16 @@ const PAGE = `<!doctype html><title>shop</title><script>
     .then(() => setTimeout(() => { throw new TypeError('cart is undefined'); }, 0));
 </script>`;
 
+// Built at run time: a literal shaped like a credential is refused by push protection.
+const credential = ['Bearer', 'abcdefghijklmnopqrstuvwx'].join(' ');
+const DETAILS_PAGE = `<!doctype html><title>orders</title><script>
+  fetch('/api/echo', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', authorization: '${credential}' },
+    body: JSON.stringify({ item: 7, password: 'hunter2' }),
+  }).then((response) => response.json()).then((body) => console.log('echoed', body.item));
+</script>`;
+
 let server: Server;
 let url = '';
 let profileDir = '';
@@ -41,7 +51,14 @@ before(async () => {
     if (request.url === '/') response.setHeader('content-type', 'text/html').end(PAGE);
     else if (request.url === '/api/ok') response.setHeader('content-type', 'application/json').end('{}');
     else if (request.url === '/api/boom') response.writeHead(500).end('no');
-    else response.writeHead(404).end();
+    else if (request.url === '/details') response.setHeader('content-type', 'text/html').end(DETAILS_PAGE);
+    else if (request.url === '/api/echo') {
+      let body = '';
+      request.on('data', (chunk: Buffer) => (body += chunk.toString()));
+      request.on('end', () =>
+        response.setHeader('content-type', 'application/json').end(JSON.stringify({ ...JSON.parse(body), ok: true })),
+      );
+    } else response.writeHead(404).end();
   });
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   url = `http://localhost:${(server.address() as AddressInfo).port}/`;
@@ -122,5 +139,41 @@ test(
     assert.equal(record.status, 'exited');
     assert.equal(record.exitReason, 'stopped');
     assert.equal(capture.active, undefined);
+  },
+);
+
+test(
+  'a real browser gives the headers and bodies of requests to an origin that keeps them',
+  { skip: !executable },
+  async () => {
+    const store = new LogStore();
+    const origin = new URL(url).host;
+    const capture = new BrowserCapture(
+      { get: <T>(key: string, fallback: T) => (key === 'browser.requestDetails' ? [origin] : fallback) as T },
+      new SessionRegistry(),
+      new Ingestion(store, () => undefined),
+      new RuntimeState(() => undefined),
+      (file, args) => spawnBrowser(file, ['--headless=new', '--no-sandbox', ...args]),
+    );
+    await capture.open(`${url}details`, { executable: executable!, profileDir });
+    try {
+      const deadline = Date.now() + 45_000;
+      const find = () => store.all().find((event) => event.message?.startsWith('POST /api/echo'));
+      while (!find() || !store.all().some((event) => event.message === 'echoed 7')) {
+        assert.ok(Date.now() < deadline, `Timed out; captured: ${JSON.stringify(store.all().map((e) => e.message))}`);
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      }
+      const record = JSON.parse(find()!.raw!) as Record<string, any>;
+      assert.equal(record.requestHeaders.authorization, '[REDACTED]');
+      assert.equal(record.requestHeaders['content-type'], 'application/json');
+      assert.equal(record.responseHeaders['content-type'], 'application/json');
+      assert.deepEqual(JSON.parse(record.requestBody), { item: 7, password: '[REDACTED]' });
+      assert.deepEqual(JSON.parse(record.responseBody), { item: 7, password: '[REDACTED]', ok: true });
+      // The page itself, at the same origin, keeps its own.
+      const page = store.all().find((event) => event.message?.startsWith('GET /details'));
+      assert.match(String(JSON.parse(page!.raw!).responseBody), /<title>orders<\/title>/);
+    } finally {
+      await capture.dispose();
+    }
   },
 );

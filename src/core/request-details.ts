@@ -97,3 +97,31 @@ export function requestDetails(parts: {
     ...(responseBody ? { responseBody } : {}),
   };
 }
+
+/** The origin a request is to, such as `http://localhost:4000`; undefined for an address that is not http(s). */
+export function requestOrigin(url: string): string | undefined {
+  try {
+    const { protocol, origin } = new URL(url);
+    return protocol === 'http:' || protocol === 'https:' ? origin : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Whether a request to `url` keeps its details, by `logline.browser.requestDetails`: an entry is an origin, such as
+ * `http://localhost:4000`, or a host and port for any scheme, such as `localhost:4000`.
+ */
+export function wantsDetails(url: string, origins: readonly string[]): boolean {
+  if (!origins.length) return false;
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return false;
+  }
+  return origins.some((given) => {
+    const entry = given.trim().toLowerCase().replace(/\/+$/, '');
+    return entry.includes('://') ? requestOrigin(entry) === parsed.origin : entry === parsed.host;
+  });
+}

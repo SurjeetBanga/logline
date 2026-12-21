@@ -59,7 +59,7 @@ export function normalizeSetting(key: string, value: unknown, fallback: unknown)
   if (key === 'servers') return normalizeServers(value);
   if (key === 'connections') return normalizeConnections(value);
   if (key === 'parsers') return normalizeParsers(value);
-  if (key === 'columns' || key === 'redactionFields') {
+  if (key === 'columns' || key === 'redactionFields' || key === 'browser.requestDetails') {
     if (!Array.isArray(value)) return fallback;
     const values = [...new Set(value.filter((item): item is string => typeof item === 'string' && item.length > 0))];
     return key === 'columns' ? values.slice(0, 200) : values;

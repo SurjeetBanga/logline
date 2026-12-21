@@ -598,3 +598,52 @@ test('a request canceled after it was answered keeps its answer', () => {
   assert.equal(record.level, 'warn');
   assert.equal(record.failure, undefined);
 });
+
+test('a request whose origin keeps its details carries its headers, and says which bodies to ask for', () => {
+  const requests = new RequestTracker(
+    () => 'api',
+    (url) => url.startsWith('http://localhost:4000/'),
+  );
+  const finish = (id: string, url: string, request: object, response: object, bytes = 10) => {
+    requests.handle('Network.requestWillBeSent', { ...sent(id, url), request: { url, method: 'POST', ...request } });
+    requests.handle('Network.responseReceived', { requestId: id, response: { status: 200, ...response } });
+    return requests.handle('Network.loadingFinished', { requestId: id, timestamp: 100.1, encodedDataLength: bytes })!;
+  };
+  const posted = finish(
+    'a',
+    'http://localhost:4000/api',
+    { headers: { 'Content-Type': 'application/json', Cookie: 'c=1' }, postData: '{"a":1}', hasPostData: true },
+    { mimeType: 'application/json', headers: { ETag: 'x' } },
+  );
+  assert.deepEqual(posted.requestHeaders, { 'content-type': 'application/json', cookie: '[REDACTED]' });
+  assert.deepEqual(posted.responseHeaders, { etag: 'x' });
+  assert.equal(posted.requestBody, '{"a":1}');
+  assert.deepEqual(requests.bodies(posted), { response: true, request: false });
+  // A body the browser did not send with the request is asked for; a binary or very large response is not.
+  const large = finish(
+    'b',
+    'http://localhost:4000/upload',
+    { headers: { 'content-type': 'text/plain' }, hasPostData: true },
+    { mimeType: 'image/png' },
+  );
+  assert.deepEqual(requests.bodies(large), { response: false, request: true });
+  const huge = finish('c', 'http://localhost:4000/big', { headers: {} }, { mimeType: 'text/plain' }, 2 * 1024 * 1024);
+  assert.equal(requests.bodies(huge), undefined);
+  const other = finish('d', 'http://localhost:5173/api', { headers: { Accept: '*/*' } }, { mimeType: 'text/plain' });
+  assert.ok(!('requestHeaders' in other));
+  assert.equal(requests.bodies(other), undefined);
+  // A response reported before it finished loading has no body to ask for.
+  requests.handle(
+    'Network.requestWillBeSent',
+    sent('e', 'http://localhost:4000/slow', {
+      request: { url: 'http://localhost:4000/slow', method: 'GET', headers: { Accept: '*/*' } },
+    }),
+  );
+  requests.handle('Network.responseReceived', {
+    requestId: 'e',
+    response: { status: 500, mimeType: 'application/json', headers: {} },
+  });
+  const [[, unread]] = requests.sweep(Date.now() + 5000);
+  assert.ok(unread.requestHeaders);
+  assert.equal(requests.bodies(unread), undefined);
+});

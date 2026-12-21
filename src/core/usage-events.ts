@@ -177,6 +177,7 @@ export const PANEL_ACTIONS = [
   'fix_review',
   'fix_dismiss',
   'tour_side_bar',
+  'request_details',
   ...PANEL_ONLY_ACTIONS,
 ] as const;
 export type PanelAction = (typeof PANEL_ACTIONS)[number];

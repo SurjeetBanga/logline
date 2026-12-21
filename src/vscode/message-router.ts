@@ -43,6 +43,7 @@ const PANEL_REQUESTS: Partial<Record<ViewRequest['type'], PanelAction>> = {
   copy: 'copy_event',
   context: 'show_context',
   openLogSite: 'open_log_site',
+  recordRequestDetails: 'request_details',
   openSource: 'open_source',
   export: 'export',
   copyFiltered: 'copy_filtered',
@@ -116,6 +117,8 @@ interface MessageServices {
   /** Start an Ask agent workflow, send or copy picked rows, act on a fix, or list the agent sessions. */
   agentRequest?(msg: Exclude<AgentRequest, { type: 'investigate' }>): Promise<AgentSessionsMessage | undefined>;
   agentCall?(id: number, action: 'logs' | 'transcript' | 'terminal'): Promise<void>;
+  /** Keep the headers and bodies of later browser requests to the origin of this address. */
+  recordRequestDetails?(url: string): Promise<void>;
   toggleTerminalCapture(enabled: boolean): Promise<void>;
   detailLinks(event: LogEvent): DetailLinks;
   /** The Parse lines like this… form: previews, saving, and a statement's example line. */
@@ -381,6 +384,12 @@ async function route(services: MessageServices, send: (message: HostMessage) => 
       services.usage?.panelAction(AGENT_CALL_ACTIONS[msg.action]);
       await services.agentCall?.(msg.id, msg.action);
       return;
+    case 'recordRequestDetails': {
+      const url = store.find(msg.id)?.fields?.url;
+      if (typeof url === 'string') await services.recordRequestDetails?.(url);
+      else void vscode.window.showWarningMessage('This request is no longer available.');
+      return;
+    }
     case 'shareEvent': {
       const event = store.find(msg.id);
       if (event?.serverId) await services.shareWithAgent([event.serverId], msg.id);

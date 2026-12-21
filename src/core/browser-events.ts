@@ -1,4 +1,5 @@
 import { displayText } from './display-text';
+import { isTextual, requestDetails } from './request-details';
 // Turns what a browser reports over the Chrome DevTools Protocol (console calls, uncaught
 // exceptions, its own log entries, and network requests) into the JSON records Logline
 // ingests as log lines. Nothing here talks to a browser; `capture/browser-capture.ts` does.
@@ -201,7 +202,18 @@ interface Pending {
   activeAt?: number;
   /** Already reported by `sweep`; kept so that a failure after it is still reported. */
   reported?: boolean;
+  /** For a request whose details are kept: its headers, and its body when the browser gave it. */
+  details?: { requestHeaders?: unknown; postData?: unknown; hasPostData?: boolean; responseHeaders?: unknown };
 }
+
+/** The bodies of a finished request that are still to be asked of the browser. */
+export interface MissingBodies {
+  response: boolean;
+  request: boolean;
+}
+
+/** A response body larger than this, as it came over the network, is not asked for. */
+const MAX_BODY_FETCH = 1024 * 1024;
 
 /** A response none of whose body has arrived for this long is reported as it stands. */
 export const UNREAD_RESPONSE_MS = 2000;
@@ -218,8 +230,21 @@ export const UNREAD_RESPONSE_MS = 2000;
  */
 export class RequestTracker {
   private readonly pending = new Map<string, Pending>();
+  private readonly missing = new WeakMap<BrowserRecord, MissingBodies>();
 
-  constructor(private readonly mode: () => RequestMode) {}
+  constructor(
+    private readonly mode: () => RequestMode,
+    /** Whether a request to this address keeps its headers and bodies. */
+    private readonly details: (url: string) => boolean = () => false,
+  ) {}
+
+  /**
+   * For a record this tracker made of a request that keeps its details, the bodies the browser holds but did not
+   * send with its events: the response's, which it gives only when asked, and a request body too large to send.
+   */
+  bodies(record: BrowserRecord): MissingBodies | undefined {
+    return this.missing.get(record);
+  }
 
   get size(): number {
     return this.pending.size;
@@ -259,6 +284,15 @@ export class RequestTracker {
             started: number(params.timestamp) ?? 0,
             wall: number(params.wallTime),
             traceId: traceIdOf(request.headers),
+            ...(this.details(url)
+              ? {
+                  details: {
+                    requestHeaders: request.headers,
+                    postData: request.postData,
+                    hasPostData: request.hasPostData === true,
+                  },
+                }
+              : {}),
           });
         }
         return record;
@@ -304,6 +338,7 @@ export class RequestTracker {
           request.traceId ??= traceIdOf(response.headers);
           request.responded = number(params.timestamp);
           request.respondedAt = now;
+          if (request.details) request.details.responseHeaders = response.headers;
         }
         return undefined;
       }
@@ -316,7 +351,15 @@ export class RequestTracker {
         const request = this.pending.get(id);
         if (request?.reported) this.pending.delete(id);
         return request && !request.reported
-          ? this.finish(id, request, number(params.timestamp), now, { bytes: number(params.encodedDataLength) })
+          ? this.finish(
+              id,
+              request,
+              number(params.timestamp),
+              now,
+              { bytes: number(params.encodedDataLength) },
+              false,
+              true,
+            )
           : undefined;
       }
       case 'Network.loadingFailed': {
@@ -365,6 +408,8 @@ export class RequestTracker {
     now: number,
     result: { status?: number; bytes?: number; failure?: string },
     keep = false,
+    /** It finished loading, so the browser holds its response body. */
+    loaded = false,
   ): BrowserRecord | undefined {
     if (keep) request.reported = true;
     else this.pending.delete(id);
@@ -379,7 +424,7 @@ export class RequestTracker {
       ended !== undefined && request.started > 0 && ended >= request.started
         ? Math.round((ended - request.started) * 1000)
         : undefined;
-    return requestRecord(
+    const record = requestRecord(
       {
         method: request.method,
         url: request.url,
@@ -394,7 +439,32 @@ export class RequestTracker {
       },
       now,
     );
+    const { details } = request;
+    if (!details) return record;
+    const requestType = contentTypeOf(details.requestHeaders);
+    Object.assign(
+      record,
+      requestDetails({
+        requestHeaders: details.requestHeaders,
+        responseHeaders: details.responseHeaders,
+        requestBody: details.postData,
+        requestType,
+      }),
+    );
+    const missing = {
+      response: loaded && status !== undefined && (result.bytes ?? 0) <= MAX_BODY_FETCH && isTextual(request.mime),
+      request: details.hasPostData === true && typeof details.postData !== 'string' && isTextual(requestType),
+    };
+    if (missing.response || missing.request) this.missing.set(record, missing);
+    return record;
   }
+}
+
+/** A request's `Content-Type`, of headers as the DevTools Protocol gives them. */
+export function contentTypeOf(headers: unknown): string | undefined {
+  if (!isObject(headers)) return undefined;
+  for (const name in headers) if (name.toLowerCase() === 'content-type') return text(headers[name]);
+  return undefined;
 }
 
 /** What is known of one request when it ends, from a browser or a HAR file. */

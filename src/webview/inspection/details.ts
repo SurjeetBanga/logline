@@ -150,6 +150,35 @@ export function agentCallActions(id: number, event: Pick<LogEvent, 'fields'> | u
   return buttons;
 }
 
+/** A browser request captured without its headers and bodies: keep them for later requests to its origin. */
+export function requestDetailActions(
+  id: number,
+  stream: string | undefined,
+  /** The event's own fields, as `eventFieldEntries` reads them. */
+  entries: [string, unknown][] | undefined,
+): HTMLButtonElement[] {
+  const fields = Object.fromEntries(entries ?? []);
+  if (stream !== 'browser' || fields.kind !== 'request' || typeof fields.url !== 'string' || fields.requestHeaders)
+    return [];
+  // Its origin, as the host will add it; only http and https requests have headers and bodies.
+  let origin: string;
+  try {
+    const url = new URL(fields.url);
+    if (url.protocol !== 'http:' && url.protocol !== 'https:') return [];
+    origin = url.origin;
+  } catch {
+    return [];
+  }
+  const button = eventAction(
+    'request-details-button',
+    'code',
+    'Record headers and bodies',
+    `Keep the headers and bodies of later requests to ${origin}, with credentials redacted`,
+  );
+  button.dataset.id = String(id);
+  return [button];
+}
+
 function attachment(label: string, message: string, id: number, action: string, title: string): HTMLElement {
   const note = create('div', 'event-attachment');
   note.role = 'note';

@@ -6,7 +6,14 @@ import { cellFilterQuery } from '../search/cell-filter';
 import type { ViewerState } from '../state';
 import type { createTable } from '../table/controller';
 import type { WebviewApi } from '../types';
-import { agentCallActions, buildEventDetails, eventAction, eventFieldEntries, renderEventFields } from './details';
+import {
+  agentCallActions,
+  requestDetailActions,
+  buildEventDetails,
+  eventAction,
+  eventFieldEntries,
+  renderEventFields,
+} from './details';
 import { create } from '../dom';
 import { PINS_MAX } from '../pins';
 import { createPicks } from '../table/picks';
@@ -207,7 +214,12 @@ export function createEventPane(
         : undefined,
     );
     pin.ariaPressed = String(pinned);
-    const leading = [context, pin, ...agentCallActions(id, event)];
+    const leading = [
+      context,
+      pin,
+      ...agentCallActions(id, event),
+      ...requestDetailActions(id, event?.stream, selectedFields()),
+    ];
     // A plain-text event can teach Logline its format.
     if (event && !event.isJson && state.selectedDetailText)
       leading.push(

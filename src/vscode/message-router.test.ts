@@ -45,6 +45,14 @@ function services() {
     raw: '{"message":"failed"}',
     isJson: true,
   });
+  store.add({
+    id: 2,
+    serverId: 'browser:localhost:5173',
+    level: 'info',
+    message: 'GET /api 200',
+    stream: 'browser',
+    fields: { kind: 'request', url: 'http://localhost:4000/api' },
+  });
   const saved = { savedSearches: () => [] } as any;
   const config = { get: (key: string, fallback: unknown) => (key === 'servers' ? commandConfig : fallback) } as any;
   const runner = { run: (...args: unknown[]) => calls.push({ name: 'run', value: args }) } as any;
@@ -102,6 +110,9 @@ function services() {
     agentCall: async (...args: unknown[]) => {
       calls.push({ name: 'agentCall', value: args });
     },
+    recordRequestDetails: async (url: string) => {
+      calls.push({ name: 'requestDetails', value: url });
+    },
     toggleTerminalCapture: async (enabled: boolean) => {
       calls.push({ name: 'terminalCapture', value: enabled });
     },
@@ -148,6 +159,8 @@ test('message router dispatches every public action and preserves normalized inp
     { type: 'stopSharing' },
     { type: 'askCopilot', anchor: 1 },
     { type: 'shareEvent', id: 1 },
+    { type: 'recordRequestDetails', id: 2 },
+    { type: 'recordRequestDetails', id: 1 },
     { type: 'investigate', id: 1, query: 'message:"boom"', from: 'analyze' },
     { type: 'askAgent', workflow: 'triage' },
     { type: 'sendEvents', ids: [1] },
@@ -184,6 +197,11 @@ test('message router dispatches every public action and preserves normalized inp
   assert.deepEqual(
     calls.filter((call) => call.name === 'openLogSite').map((call) => call.value),
     [1],
+  );
+  // A request asks for its own origin; an event without an address asks for none.
+  assert.deepEqual(
+    calls.filter((call) => call.name === 'requestDetails').map((call) => call.value),
+    ['http://localhost:4000/api'],
   );
   assert.deepEqual(
     sent.filter((message) => (message as any).type === 'trace').map((message) => (message as any).trace.traceId),

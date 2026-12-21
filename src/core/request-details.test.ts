@@ -1,6 +1,15 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { detailBody, detailHeaders, headerPairs, isTextual, MAX_BODY, requestDetails } from './request-details';
+import {
+  detailBody,
+  detailHeaders,
+  headerPairs,
+  isTextual,
+  MAX_BODY,
+  requestDetails,
+  requestOrigin,
+  wantsDetails,
+} from './request-details';
 
 // Built at run time: a literal shaped like a credential is refused by push protection.
 const bearer = ['Bearer', 'abcdefghijklmnopqrstuvwx'].join(' ');
@@ -83,4 +92,20 @@ test('details leave out what was not given', () => {
     }),
     { requestHeaders: { accept: '*/*' }, requestBody: 'a=1', responseBody: '{}' },
   );
+});
+
+test('a request keeps its details when its origin, or its host for any scheme, is listed', () => {
+  assert.equal(requestOrigin('http://localhost:4000/api?x=1'), 'http://localhost:4000');
+  assert.equal(requestOrigin('ws://localhost:4000/'), undefined);
+  assert.equal(requestOrigin('not a url'), undefined);
+  const origins = ['http://localhost:4000/', ' API.example.com ', 'https://secure.test'];
+  assert.ok(wantsDetails('http://localhost:4000/api', origins));
+  assert.ok(!wantsDetails('https://localhost:4000/api', origins));
+  assert.ok(!wantsDetails('http://localhost:4001/api', origins));
+  assert.ok(wantsDetails('https://api.example.com/v1', origins));
+  assert.ok(wantsDetails('http://api.example.com/v1', origins));
+  assert.ok(wantsDetails('https://secure.test/a', origins));
+  assert.ok(!wantsDetails('https://secure.test.evil/a', origins));
+  assert.ok(!wantsDetails('not a url', origins));
+  assert.ok(!wantsDetails('http://localhost:4000/', []));
 });
