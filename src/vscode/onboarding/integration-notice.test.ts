@@ -72,7 +72,8 @@ test('a PowerShell that can be opened readable is offered first, and opens it', 
 test('with the cause found, the notice names it and leads with its fix', async () => {
   reset('Turn On Shell Integration');
   const notice = new IntegrationNotice({ global: memento(), fixable: () => true });
-  await notice.noIntegration('pwsh.exe', { cause: 'setting_off' });
+  const terminal = {};
+  await notice.noIntegration('pwsh.exe', { cause: 'setting_off', terminal });
   assert.match(
     ui.said[0],
     /^Logline can't capture this terminal\. Its shell integration didn't start.*turned off in your settings/,
@@ -84,6 +85,7 @@ test('with the cause found, the notice names it and leads with its fix', async (
     "Don't Show Again",
   ]);
   assert.deepEqual(ui.commands, ['logline.fixShellIntegration']);
+  assert.equal(fake.commands.calls[0][1], terminal, 'the fix acts on the terminal the notice describes');
 
   reset(undefined);
   await new IntegrationNotice({ global: memento(), fixable: () => true }).noIntegration('pwsh.exe', {

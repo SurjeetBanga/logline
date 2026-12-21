@@ -299,9 +299,20 @@ export function tokensCost(models: ModelTokens, price: (model?: string) => Model
   return total;
 }
 
+/**
+ * What `models` holds for `model`, added as nothing yet when it holds none. A model's name comes from a transcript,
+ * so one named `__proto__` is kept as an entry of its own rather than reaching `Object.prototype`.
+ */
+export function modelTotal(models: Record<string, Required<PricedTokens>>, model: string): Required<PricedTokens> {
+  if (Object.hasOwn(models, model)) return models[model];
+  const total = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, cacheWrite1h: 0 };
+  Object.defineProperty(models, model, { value: total, enumerable: true, writable: true, configurable: true });
+  return total;
+}
+
 /** Adds `tokens` to what `models` holds for `model`. */
 export function addTokens(models: Record<string, Required<PricedTokens>>, model: string, tokens: PricedTokens): void {
-  const total = (models[model] ??= { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, cacheWrite1h: 0 });
+  const total = modelTotal(models, model);
   total.input += tokens.input;
   total.output += tokens.output;
   total.cacheRead += tokens.cacheRead ?? 0;

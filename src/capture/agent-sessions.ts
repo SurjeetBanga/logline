@@ -252,7 +252,7 @@ export class AgentSessionCapture {
   private async read(): Promise<void> {
     const now = this.now();
     if (!this.enabled) {
-      if (this.followed.size || this.removed.size) this.forgetAll();
+      if (this.followed.size || this.removed.size || this.removedRuns.size) this.forgetAll();
       if (now - this.hintScanned >= AGENT_HINT_SCAN_MS) {
         this.hintScanned = now;
         await this.findHints(now);
@@ -539,6 +539,8 @@ export class AgentSessionCapture {
     this.ignored.clear();
     this.removed.clear();
     this.removedFiles.clear();
+    // Every session is read again, so none stays out of the usage counted either.
+    this.removedRuns.clear();
     this.scanned = -Infinity;
     this.state.notify();
   }

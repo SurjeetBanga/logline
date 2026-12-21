@@ -23,16 +23,27 @@ export function agentStage(known: {
   return 'not_started';
 }
 
-/** Whether Claude Code's configuration has a server named logline, at user scope or for any project. */
-export function claudeHasServer(text: string): boolean {
+/**
+ * Whether Claude Code's configuration has a server named logline where Claude Code started in these folders reads
+ * it: at user scope, or for one of the folders. Another project's server is not read here.
+ */
+export function claudeHasServer(text: string, folders: readonly string[] = []): boolean {
   const config = JSON.parse(text) as {
     mcpServers?: Record<string, unknown>;
     projects?: Record<string, { mcpServers?: Record<string, unknown> }>;
   };
   if (config?.mcpServers && Object.hasOwn(config.mcpServers, 'logline')) return true;
-  return Object.values(config?.projects ?? {}).some(
-    (project) => project?.mcpServers !== undefined && Object.hasOwn(project.mcpServers, 'logline'),
+  const here = new Set(folders.map(folderKey));
+  return Object.entries(config?.projects ?? {}).some(
+    ([folder, project]) =>
+      here.has(folderKey(folder)) && project?.mcpServers !== undefined && Object.hasOwn(project.mcpServers, 'logline'),
   );
+}
+
+/** A folder as Claude Code's `projects` and the editor may each write it: either slash, no trailing one, a drive in any case. */
+function folderKey(folder: string): string {
+  const key = folder.replace(/\\/g, '/').replace(/(?<=.)\/+$/, '');
+  return /^[A-Za-z]:\//.test(key) ? key.toLowerCase() : key;
 }
 
 /** Whether a Codex `config.toml` has a server named logline. */

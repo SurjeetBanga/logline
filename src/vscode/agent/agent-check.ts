@@ -33,11 +33,14 @@ export class ConfigReader {
     private readonly read: (path: string) => string = (path) => readFileSync(path, 'utf8'),
   ) {}
 
-  /** Whether the file names the Logline server: `absent` when there is no file, `unknown` when it cannot be read. */
-  check(path: string, has: (text: string) => boolean): Registered | 'absent' {
+  /**
+   * Whether the file names the Logline server: `absent` when there is no file, `unknown` when it cannot be read.
+   * `variant` names what else `has` depends on, such as the folders it looks for.
+   */
+  check(path: string, has: (text: string) => boolean, variant = ''): Registered | 'absent' {
     const info = this.stat(path);
     if (!info) return 'absent';
-    const stamp = `${info.mtimeMs}:${info.size}`;
+    const stamp = `${info.mtimeMs}:${info.size}:${variant}`;
     const cached = this.cache.get(path);
     if (cached?.stamp === stamp) return cached.result;
     let result: Registered;
@@ -107,13 +110,17 @@ export class AgentCheck {
       return anyOf([
         this.reader.check(join(this.env.CODEX_HOME || join(this.home, '.codex'), 'config.toml'), codexHasServer),
       ]);
-    // Claude Code keeps its configuration in `.claude.json`, in the home folder or in the folder CLAUDE_CONFIG_DIR names.
+    // Claude Code keeps its configuration in `.claude.json`, in the home folder or in the folder CLAUDE_CONFIG_DIR names;
+    // there a project's own servers count only for this window's folders, as Claude Code started in them reads no other.
+    const folders = this.options.folders?.() ?? [];
+    const has = (text: string) => claudeHasServer(text, folders);
+    const variant = folders.join('\0');
     const files = [
       join(this.home, '.claude.json'),
       ...(this.options.claudeDirs?.() ?? []).map((dir) => join(dir, '.claude.json')),
-      ...(this.options.folders?.() ?? []).map((folder) => join(folder, '.mcp.json')),
+      ...folders.map((folder) => join(folder, '.mcp.json')),
     ];
-    return anyOf([...new Set(files)].map((file) => this.reader.check(file, claudeHasServer)));
+    return anyOf([...new Set(files)].map((file) => this.reader.check(file, has, variant)));
   }
 
   /** An agent was set up just now: it has yet to start the server it was given. */
@@ -171,6 +178,8 @@ export class AgentCheck {
   /**
    * Follow the command that registers Logline with Claude Code or Codex in a terminal: registered once the agent's
    * configuration names the server, failed when the command ends with an error first, else unknown after a minute.
+   * A configuration that named the server before the command ran says nothing about the command, so then only its
+   * end does, or after the minute, the configuration.
    */
   watchRegistration(
     agent: 'claude' | 'codex',
@@ -189,11 +198,15 @@ export class AgentCheck {
         for (const disposable of disposables) disposable.dispose();
         resolve(outcome);
       };
+      const already = this.registered(agent) === 'yes';
       const look = () => {
-        if (this.registered(agent) === 'yes') finish({ result: 'registered' });
+        if (!already && this.registered(agent) === 'yes') finish({ result: 'registered' });
       };
       const poll = setInterval(look, every);
-      const timer = setTimeout(() => finish({ result: 'unknown' }), ms);
+      const timer = setTimeout(
+        () => finish({ result: already && this.registered(agent) === 'yes' ? 'registered' : 'unknown' }),
+        ms,
+      );
       poll.unref?.();
       timer.unref?.();
       const ended = vscode.window.onDidEndTerminalShellExecution;

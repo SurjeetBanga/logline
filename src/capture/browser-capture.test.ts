@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { PassThrough } from 'node:stream';
 import test from 'node:test';
+import { sourceMaps } from '../core/errors/source-maps';
 import { BrowserCapture, CdpPipe } from './browser-capture';
 import { browserCandidates, locateBrowser } from './browser-locate';
 import { Ingestion } from './ingestion';
@@ -119,6 +120,11 @@ test('console calls, exceptions, browser messages, and requests become events of
   );
   browser.emit('Network.responseReceived', { requestId: 'r1', response: { status: 503 } }, 'tab-1');
   browser.emit('Network.loadingFinished', { requestId: 'r1', timestamp: 1.25 }, 'tab-1');
+  browser.emit(
+    'Network.responseReceived',
+    { requestId: 'r2', type: 'Script', response: { url: 'http://localhost:5173/src/App.tsx?t=1', status: 200 } },
+    'tab-1',
+  );
   // Not from a tab, and not something Logline reads.
   browser.emit('Runtime.consoleAPICalled', { type: 'log', args: [{ type: 'string', value: 'no session' }] });
   browser.emit('Page.frameNavigated', {}, 'tab-1');
@@ -139,6 +145,8 @@ test('console calls, exceptions, browser messages, and requests become events of
   assert.equal(events[3].fields?.kind, 'request');
   assert.equal(h.registry.records.get(id)!.events, 4);
   assert.ok(h.notified() >= 4);
+  assert.ok(sourceMaps.loadedScript('http://localhost:5173/src/App.tsx?t=1'), 'a script whose map may be fetched');
+  assert.ok(!sourceMaps.loadedScript('http://localhost/a.js'), 'not one a stack names');
 });
 
 test('the requests setting is read as events arrive', async () => {

@@ -3,7 +3,6 @@ import type { Ingestion } from '../capture/ingestion';
 import { siteQuery, type LogSiteIndex } from '../core/code/log-sites';
 import type { LogStore } from '../core/log-store';
 import { previewParser, type ParserPreview } from '../core/parser-preview';
-import { normalizeParsers } from '../core/settings';
 import type { LogEvent } from '../core/types';
 import type { ParserSetting } from '../core/text-parsers';
 
@@ -28,13 +27,23 @@ export class ParserRules {
     return previewParser(rule, firstLine(sample), lines);
   }
 
-  /** Add the rule to the workspace's settings, or the user's without a workspace, replacing one of its name. */
+  /**
+   * Add the rule to the workspace's settings, or the user's without a workspace, in place of the first one of its
+   * name. Every other entry stays as written, even one Logline cannot use yet, such as a rule still being written.
+   */
   async save(rule: ParserSetting): Promise<{ ok: boolean; text: string }> {
     const config = vscode.workspace.getConfiguration('logline');
     const workspace = !!vscode.workspace.workspaceFolders?.length;
     const inspected = config.inspect<unknown>('parsers');
-    const current = normalizeParsers(workspace ? inspected?.workspaceValue : inspected?.globalValue);
-    const next = [...current.filter((existing) => existing.name !== rule.name), rule];
+    const raw = workspace ? inspected?.workspaceValue : inspected?.globalValue;
+    const current: unknown[] = Array.isArray(raw) ? raw : [];
+    const at = current.findIndex(
+      (existing) =>
+        typeof existing === 'object' && existing !== null && (existing as { name?: unknown }).name === rule.name,
+    );
+    const replaced = at >= 0;
+    const next = [...current];
+    next.splice(replaced ? at : next.length, replaced ? 1 : 0, rule);
     try {
       await config.update(
         'parsers',
@@ -45,7 +54,6 @@ export class ParserRules {
       return { ok: false, text: `Could not save the rule: ${(error as Error).message}` };
     }
     const where = workspace ? 'workspace settings' : 'user settings';
-    const replaced = current.length === next.length;
     return {
       ok: true,
       text: `${replaced ? 'Updated' : 'Saved'} "${rule.name}" in your ${where}. It reads lines captured from now on.`,

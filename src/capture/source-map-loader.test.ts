@@ -148,6 +148,9 @@ test("a browser frame maps through the dev server's map for its script", async (
     return new Response(page?.body ?? 'not found', { status: page ? 200 : 404, headers: page?.headers });
   });
   t.after(() => h.loader.dispose());
+  for (const url of [...Object.keys(served), 'http://localhost:3000/static/js/gone.js']) h.index.scriptLoaded(url);
+  assert.equal(await h.lookup('http://127.0.0.1:8080/admin/reset?all=1'), undefined, 'a URL only a stack names');
+  assert.equal(requests.length, 0, 'is never fetched');
   assert.deepEqual(await h.lookup('http://localhost:5173/src/App.tsx?t=1'), {
     file: 'src/App.tsx',
     line: 9,
@@ -179,6 +182,8 @@ test('a server that cannot be reached is asked again only after a while', async 
     throw new Error('ECONNREFUSED');
   });
   t.after(() => h.loader.dispose());
+  h.index.scriptLoaded('http://localhost:3000/app.js');
+  h.index.scriptLoaded('https://example.com/app.js');
   assert.equal(await h.lookup('http://localhost:3000/app.js'), undefined);
   h.later(3000);
   await h.lookup('http://localhost:3000/app.js');

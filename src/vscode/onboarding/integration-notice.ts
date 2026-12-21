@@ -39,6 +39,8 @@ export interface NoticeCause {
   cause: IntegrationCause;
   version?: string;
   profileRuns?: boolean;
+  /** The terminal it describes, which the fix button acts on. */
+  terminal?: object;
 }
 
 /**
@@ -84,7 +86,7 @@ export class IntegrationNotice {
     );
     if (answer !== undefined && answer === fix) {
       record?.('accepted');
-      await vscode.commands.executeCommand('logline.fixShellIntegration');
+      await vscode.commands.executeCommand('logline.fixShellIntegration', found?.terminal);
     } else if (answer === OPEN_POWERSHELL) {
       record?.('accepted');
       await vscode.commands.executeCommand('logline.openReadablePowershell');

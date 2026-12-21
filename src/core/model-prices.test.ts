@@ -7,12 +7,14 @@ import {
   costParts,
   dollars,
   modelKey,
+  modelTotal,
   priceTable,
   pricesNote,
   pricing,
   providerOf,
   readCostSettings,
   tokensCost,
+  type PricedTokens,
 } from './model-prices';
 
 test('a model is found under the names providers and agents give it', () => {
@@ -156,4 +158,14 @@ test('a cost is given by kind of token, and tokens of an unpriced model are coun
   addTokens(models, 'm', { input: 1, output: 2 });
   addTokens(models, 'm', { input: 1, output: 2, cacheRead: 3, cacheWrite: 4, cacheWrite1h: 5 });
   assert.deepEqual(models, { m: { input: 2, output: 4, cacheRead: 3, cacheWrite: 4, cacheWrite1h: 5 } });
+});
+
+test('a model named __proto__ is an entry of its own, and nothing reaches Object.prototype', () => {
+  const models: Record<string, Required<PricedTokens>> = {};
+  addTokens(models, '__proto__', { input: 3, output: 1 });
+  addTokens(models, '__proto__', { input: 2, output: 0 });
+  assert.deepEqual(Object.keys(models), ['__proto__']);
+  assert.equal(modelTotal(models, '__proto__').input, 5);
+  assert.equal(Object.getPrototypeOf(models), Object.prototype);
+  assert.equal(({} as { input?: number }).input, undefined);
 });

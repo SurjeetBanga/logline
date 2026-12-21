@@ -51,6 +51,11 @@ test("Claude Code is registered by its user configuration, a folder CLAUDE_CONFI
     'yes',
   );
   assert.equal(check({ [join(home, '.claude.json')]: '{"mcpServers":{}}' }).found.registered('claude'), 'no');
+  const elsewhere = {
+    [join(home, '.claude.json')]: JSON.stringify({ projects: { '/old': { mcpServers: { logline: {} } } } }),
+  };
+  assert.equal(check(elsewhere, { folders: () => ['/repo'] }).found.registered('claude'), 'no', 'another project');
+  assert.equal(check(elsewhere, { folders: () => ['/old'] }).found.registered('claude'), 'yes', 'this one');
   assert.equal(check({ [join(home, '.claude.json')]: '{ half' }).found.registered('claude'), 'unknown');
 });
 
@@ -133,4 +138,14 @@ test('the command that registers Logline is followed until the agent has it, the
   const quiet = check().found.watchRegistration('claude', terminal, 60_000, 1000);
   t.mock.timers.tick(60_000);
   assert.deepEqual(await quiet, { result: 'unknown' });
+
+  // Registered before the command ran: only the command's end says how it went.
+  const before = check({ [file]: '[mcp_servers.logline]' }).found;
+  const rerun = before.watchRegistration('codex', terminal, 60_000, 1000);
+  t.mock.timers.tick(5000);
+  ended(1);
+  assert.deepEqual(await rerun, { result: 'failed', exitCode: 1 });
+  const unheard = before.watchRegistration('codex', terminal, 60_000, 1000);
+  t.mock.timers.tick(60_000);
+  assert.deepEqual(await unheard, { result: 'registered' }, 'without its end, the configuration after a minute');
 });

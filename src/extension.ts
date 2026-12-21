@@ -442,9 +442,11 @@ function start(context: vscode.ExtensionContext): { provider: LogsProvider } {
   context.subscriptions.push(
     registerIntegrationFix(
       {
-        current: () => {
-          const terminal = capture.firstUnreadable();
-          return terminal && diagnosis.of(terminal);
+        current: (terminal) => {
+          const found = terminal && diagnosis.of(terminal);
+          if (found) return found;
+          const first = capture.firstUnreadable();
+          return first && diagnosis.of(first);
         },
       },
       usage,
@@ -464,6 +466,7 @@ function start(context: vscode.ExtensionContext): { provider: LogsProvider } {
         cause: found.cause,
         version: found.powershell?.version,
         profileRuns: runsProfile(found.args),
+        terminal,
       });
     });
   };

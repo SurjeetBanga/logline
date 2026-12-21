@@ -203,6 +203,8 @@ interface Entry {
 }
 
 const MAX_MAPS = 200;
+// The script URLs the capture browser loaded, remembered so their maps may be fetched.
+const MAX_SCRIPTS = 5000;
 // How long a loaded map is trusted before the loader checks whether its file was rebuilt.
 const RECHECK_MS = 2000;
 
@@ -218,6 +220,7 @@ export class SourceMapIndex {
   onMissing?: (file: string) => void;
   private readonly entries = new Map<string, Entry>();
   private readonly asked = new Set<string>();
+  private readonly scripts = new Set<string>();
 
   constructor(private readonly now: () => number = Date.now) {}
 
@@ -254,6 +257,21 @@ export class SourceMapIndex {
     this.asked.delete(file);
     const entry = this.entries.get(file);
     if (entry) entry.checked = this.now();
+  }
+
+  /** The capture browser loaded this script, so its map may be fetched from the server that served it. */
+  scriptLoaded(url: string): void {
+    this.scripts.delete(url);
+    this.scripts.add(url);
+    if (this.scripts.size > MAX_SCRIPTS) this.scripts.delete(this.scripts.keys().next().value!);
+  }
+
+  /**
+   * Whether the capture browser loaded this script. A stack's text is the page's to write, so a URL
+   * in it is fetched only when the browser itself fetched it.
+   */
+  loadedScript(url: string): boolean {
+    return this.scripts.has(url);
   }
 
   /** Forget every map, such as when the workspace changes. */

@@ -39,8 +39,10 @@ test('a saved rule goes to the workspace settings, replacing one of the same nam
   fake.settings.set(
     'logline.parsers',
     [
-      { name: 'old', pattern: '(?<a>.)' },
+      { name: 'old', pattern: '(?<a>.)', note: 'kept' },
+      { name: 'wip', pattern: '' },
       { name: 'mine', pattern: '(?<b>.)' },
+      { name: 'old', pattern: '(?<copy>.)' },
     ],
     'workspace',
   );
@@ -49,10 +51,16 @@ test('a saved rule goes to the workspace settings, replacing one of the same nam
     ok: true,
     text: 'Updated "mine" in your workspace settings. It reads lines captured from now on.',
   });
-  assert.deepEqual(fake.settings.get('logline.parsers'), [
-    { name: 'old', pattern: '(?<a>.)' },
-    { name: 'mine', pattern: '(?<c>.)', source: 'api' },
-  ]);
+  assert.deepEqual(
+    fake.settings.get('logline.parsers'),
+    [
+      { name: 'old', pattern: '(?<a>.)', note: 'kept' },
+      { name: 'wip', pattern: '' },
+      { name: 'mine', pattern: '(?<c>.)', source: 'api' },
+      { name: 'old', pattern: '(?<copy>.)' },
+    ],
+    'every other entry stays as written, in its place',
+  );
   assert.equal(fake.settings.updates.at(-1)?.scope, 'workspace');
   // Without a workspace, the user's settings.
   fake.workspace.folders = undefined;

@@ -50,8 +50,9 @@ function parse(text: string | undefined, resolve: (source: string) => string | u
  * Loads the source maps frames ask for: a compiled file's
  * `sourceMappingURL` (a file beside it or an inline data URL) or its
  * `.map` neighbour, and for a browser frame the script's map from the local
- * dev server that served it. Reads stay inside the workspace and requests
- * on loopback, and a rebuilt file's map is read again.
+ * dev server that served it. Reads stay inside the workspace, and requests
+ * go only to scripts on loopback that the capture browser loaded itself, and
+ * a rebuilt file's map is read again.
  */
 export class SourceMapLoader {
   private readonly loaded = new Map<string, Loaded>();
@@ -201,9 +202,9 @@ export class SourceMapLoader {
   }
 
   private async fromServer(url: string): Promise<Found> {
+    if (!loopback(url) || !this.options.index.loadedScript(url)) return undefined;
     const previous = this.loaded.get(url);
     if (previous?.fetched !== undefined && this.now() - previous.fetched < REFETCH_MS) return 'unchanged';
-    if (!loopback(url)) return undefined;
     const script = await this.get(url, MAX_SCRIPT);
     const fetched = this.now();
     if (!script) return { map: null, loaded: { stamp: '', fetched } };
