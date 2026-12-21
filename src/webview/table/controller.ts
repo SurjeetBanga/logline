@@ -381,13 +381,14 @@ export function createTable(
   let currentColumns: string[] = [];
   const baseColumns = [
     { key: 'base:time', label: 'Time' },
-    { key: 'base:since', label: 'Since previous' },
+    // Its header is short, to fit beside its sort arrow at the width of a gap such as `+1.204 s`.
+    { key: 'base:since', label: 'Since previous', header: 'Since' },
     { key: 'base:level', label: 'Level' },
     { key: 'base:message', label: 'Message' },
     { key: 'base:source', label: 'Source' },
   ];
 
-  let displayedColumns = [...baseColumns];
+  let displayedColumns: { key: string; label: string; header?: string }[] = [...baseColumns];
 
   let availableColumns: string[] = [];
 
@@ -429,7 +430,7 @@ export function createTable(
     displayedColumns = [
       ...state.columnOrder
         .map((key) => known.get(key))
-        .filter((column): column is { key: string; label: string } => Boolean(column)),
+        .filter((column): column is { key: string; label: string; header?: string } => Boolean(column)),
       ...allColumns.filter((column) => !state.columnOrder.includes(column.key)),
     ];
     state.columnOrder = displayedColumns.map((column) => column.key);
@@ -445,7 +446,7 @@ export function createTable(
     const head = element('head-row');
     head.replaceChildren(
       ...displayedColumns.map((column) => {
-        const { key, label } = column;
+        const { key, label, header } = column;
         const th = create('th');
         th.dataset.column = key;
         const grip = create('span', 'column-grip', '⠿');
@@ -453,7 +454,7 @@ export function createTable(
         grip.draggable = true;
         th.append(grip);
         const sortButton = create('button', 'column-sort');
-        const labelText = create('span', 'column-label', label);
+        const labelText = create('span', 'column-label', header ?? label);
         sortButton.append(labelText);
         const sortKey =
           key === 'base:time' || key === 'base:since'

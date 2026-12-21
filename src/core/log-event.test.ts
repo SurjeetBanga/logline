@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { normalizeLevel, parseLogLine, stripAnsi } from './log-event';
+import { formatLabel, normalizeLevel, parseLogLine, stripAnsi } from './log-event';
 const now = new Date('2026-09-06T18:00:00.123Z');
 
 test('payload keys named like object prototype properties remain ordinary fields', () => {
@@ -228,4 +228,11 @@ test('imported JSON keeps its own level, or info without one', () => {
   const level = (line: string) => parseLogLine(line, 'import', 1, new Date()).level;
   assert.equal(level('{"level":"warn","msg":"x"}'), 'warn');
   assert.equal(level('{"msg":"ERROR in the text"}'), 'info');
+});
+
+test('the inspector names the format a plain-text line was read with, and nothing for JSON', () => {
+  assert.equal(formatLabel('127.0.0.1 - - [10/Oct/2026:13:55:36 +0000] "GET /orders HTTP/1.1" 500 2326'), 'Access log');
+  assert.equal(formatLabel('level=info msg="cart loaded" items=2'), 'logfmt');
+  assert.equal(formatLabel('{"level":"info","msg":"cart loaded"}'), undefined, 'JSON is read as JSON');
+  assert.equal(formatLabel('just some words'), undefined, 'a line of no known shape');
 });

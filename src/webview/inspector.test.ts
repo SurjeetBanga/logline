@@ -158,3 +158,14 @@ test('the inspector shows one thing: leaving a tab closes its selection, and ano
   assert.equal(get('traceRows').children.length, 0, 'the trace is forgotten');
   assert.deepEqual(sent(messages).at(-1), { type: 'aiCall', traceId: 't1', spanId: 's3' });
 });
+
+test('the inspector says which format an event was read with, above its details', () => {
+  const { get, receive } = viewer();
+  get('logs').listeners.get('click')!(clickOn('.message-button', rowButton(get, 42)));
+  receive({ type: 'details', id: 42, target: 'main', text: 'GET /orders 500', exceptions: [], format: 'Access log' });
+  const [first] = get('inspectorBody').children;
+  assert.equal(first.classList.contains('detail-format'), true);
+  assert.equal(first.textContent, 'Parsed as Access log');
+  receive({ type: 'details', id: 42, target: 'main', text: '{}', exceptions: [] });
+  assert.equal(get('inspectorBody').querySelector('.detail-format'), undefined, 'none for an event of no format');
+});

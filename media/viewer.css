@@ -4167,9 +4167,10 @@ td[data-column]:focus-visible {
 .ai-calls-table th:nth-child(6) {
   width: 110px;
 }
+/* Wide enough for a small call's cost, such as `≈ $0.00045`, on one line. */
 .ai-calls-table th.ai-cost-head,
 .ai-sessions-table th.ai-cost-head {
-  width: 80px;
+  width: 104px;
   text-align: right;
 }
 .ai-sessions-table th:nth-child(2) {
@@ -4195,6 +4196,7 @@ td[data-column]:focus-visible {
 .ai-tokens {
   text-align: right;
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 .ai-finish.ai-cut-short {
   color: var(--warning-text);
@@ -6753,6 +6755,23 @@ body.vscode-high-contrast .about-author {
 .parser-fields input,
 .parser-fields select {
   margin-top: 8px;
+}
+/* In a narrow side bar each label sits above its field, so the fields keep their width, and Save may wrap. */
+@media (max-width: 420px) {
+  .parser-fields {
+    grid-template-columns: 1fr;
+  }
+  .parser-fields label {
+    margin: 10px 0 4px;
+  }
+  .parser-fields input,
+  .parser-fields select {
+    margin-top: 0;
+  }
+  .parser-dialog .feedback-actions button {
+    max-width: 100%;
+    white-space: normal;
+  }
 }
 .parser-label {
   display: block;
