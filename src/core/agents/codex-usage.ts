@@ -2,7 +2,15 @@ import { shortCount } from '../counts';
 import type { ClaudeUsage } from './claude-usage';
 import type { CopilotToday } from './copilot-usage';
 import { callTokens, summarizeGenAiCalls, type GenAiCall } from '../otel/gen-ai';
-import { addTokens, dollars, pricesNote, tokensCost, type Pricing, type PricedTokens } from '../model-prices';
+import {
+  addTokens,
+  dollars,
+  modelTotal,
+  pricesNote,
+  tokensCost,
+  type Pricing,
+  type PricedTokens,
+} from '../model-prices';
 
 /** One fact read from a Codex session file. Times are epoch milliseconds. */
 export type CodexRecord =
@@ -119,7 +127,7 @@ export class CodexUsageTally {
       today.tokens += record.tokens;
       if (record.input !== undefined) {
         const model = this.model.get(source) ?? '';
-        const spent = (today.models[model] ??= { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, cacheWrite1h: 0 });
+        const spent = modelTotal(today.models, model);
         spent.input += record.input;
         spent.output += record.output ?? 0;
         spent.cacheRead += record.cached ?? 0;

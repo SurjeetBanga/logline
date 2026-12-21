@@ -628,6 +628,27 @@ test('a removed run leaves the session stats and the usage counts until sessions
   }
 });
 
+test('a removed run is counted again with its session once agent sessions are turned off and on', async () => {
+  const t = setup(true);
+  try {
+    const file = t.claudeFile();
+    writeFileSync(file, t.jsonl(...claudeSession(t.folder)));
+    await t.capture.poll();
+    const [run] = [...t.registry.records.values()];
+    t.capture.forgetRun(run.id);
+    assert.deepEqual(t.capture.removedTranscripts(), new Set([file]));
+    t.settings['agentSessions.enabled'] = false;
+    await t.capture.poll();
+    t.settings['agentSessions.enabled'] = true;
+    t.clock.now += AGENT_SCAN_MS;
+    await t.capture.poll();
+    assert.equal(t.capture.sessionStats().length, 1, 'listed again');
+    assert.deepEqual(t.capture.removedTranscripts(), new Set(), 'and in the usage counted');
+  } finally {
+    t.cleanup();
+  }
+});
+
 test('a session whose transcript is deleted leaves the session stats at the next scan', async () => {
   const t = setup(true);
   try {

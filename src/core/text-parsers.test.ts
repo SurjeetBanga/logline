@@ -155,6 +155,16 @@ test('a pattern that would backtrack forever is answered by RE2 without stalling
   assert.deepEqual(parser.match('aaab', receivedAt)?.fields, { a: 'aaa' });
 });
 
+test('a line that matches only after a run that would backtrack is read from where RE2 found the match', () => {
+  const [parser] = compile({ name: 'late', pattern: '(?<a>(a+)+)b' });
+  const started = performance.now();
+  assert.deepEqual(parser.match('a'.repeat(40) + 'X ab', receivedAt)?.fields, { a: 'a' });
+  assert.ok(performance.now() - started < 1000);
+  assert.deepEqual(parser.match('😀日 status=204', receivedAt), undefined);
+  const [status] = compile({ name: 'status', pattern: 'status=(?<status>\\d+)' });
+  assert.deepEqual(status.match('😀日 status=204 😀 status=500', receivedAt)?.fields, { status: 204 });
+});
+
 test('the setting keeps rules with a name and a pattern, each name once', () => {
   assert.deepEqual(
     normalizeParsers([

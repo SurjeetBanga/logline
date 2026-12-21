@@ -1,11 +1,14 @@
 import assert from 'node:assert/strict';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import * as path from 'node:path';
 import { test } from 'node:test';
 import { fakeVscode } from '../test/vscode-fake';
 import { withVscode } from '../test/vscode-mock';
 import type { Diagnosis } from './integration-diagnosis';
 
 const fake = fakeVscode();
-const { fixShellIntegration } = withVscode(
+const { appendText, fixShellIntegration, readText } = withVscode(
   fake.vscode,
   () => require('./integration-fix') as typeof import('./integration-fix'),
 );
@@ -26,7 +29,7 @@ function files(initial?: string) {
   return {
     written,
     read: () => initial,
-    write: (path: string, text: string) => void written.push({ path, text }),
+    append: (path: string, text: string) => void written.push({ path, text }),
   };
 }
 
@@ -74,7 +77,7 @@ test("a terminal of its own arguments gets VS Code's documented line at the end 
   assert.equal(disk.written[0].path, PROFILE, "the user's own profile for this PowerShell");
   assert.match(
     disk.written[0].text,
-    /^Import-Module posh-git\n\n# Added by Logline: .*\nif \(\$env:TERM_PROGRAM -eq 'vscode'\) \{ try \{ \. "\$\(code --locate-shell-integration-path pwsh\)" \} catch \{\} \}\n$/,
+    /^\n\n# Added by Logline: .*\nif \(\$env:TERM_PROGRAM -eq 'vscode'\) \{ try \{ \. "\$\(code --locate-shell-integration-path pwsh\)" \} catch \{\} \}\n$/,
   );
 });
 
@@ -97,7 +100,7 @@ test('a profile that cannot be written is said, with the line copied', async () 
   const failed = await fixShellIntegration({
     current: () => customArgs,
     read: () => undefined,
-    write: () => {
+    append: () => {
       throw new Error('EACCES');
     },
   });
@@ -112,4 +115,46 @@ test('with nothing Logline can fix, it runs a command through Logline instead', 
   await fixShellIntegration({ current: () => undefined });
   await fixShellIntegration({ current: () => ({ ...customArgs, args: ['-NoProfile'] }) });
   assert.deepEqual(fake.commands.executed, ['logline.runCommand', 'logline.runCommand', 'logline.runCommand']);
+});
+
+test('the fix acts on the terminal it is given, and on the first unreadable one only when that has no diagnosis', async () => {
+  reset();
+  const noticed = {};
+  const asked: (object | undefined)[] = [];
+  const current = (terminal?: object) => {
+    asked.push(terminal);
+    return terminal === noticed ? customArgs : { cause: 'execution_policy' as const, shell: 'powershell' as const };
+  };
+  const disk = files('');
+  await fixShellIntegration({ current, ...disk }, noticed);
+  assert.deepEqual(asked, [noticed]);
+  assert.match(fake.messages.shown.at(-1)?.message ?? '', /PowerShell profile/, 'the noticed terminal’s fix');
+});
+
+test('a profile saved as UTF-16 gets the line in UTF-16, with what was there left as it was', (t) => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'logline-profile-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const line = '\n# Added\n. "$(code --locate-shell-integration-path pwsh)"\n';
+  const original = Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from('Set-Alias ll ls\r\n', 'utf16le')]);
+  const little = path.join(dir, 'le.ps1');
+  writeFileSync(little, original);
+  appendText(little, line);
+  const bytes = readFileSync(little);
+  assert.deepEqual(bytes.subarray(0, original.length), original);
+  assert.equal(readText(little), 'Set-Alias ll ls\r\n' + line);
+
+  const big = path.join(dir, 'be.ps1');
+  writeFileSync(big, Buffer.concat([Buffer.from([0xfe, 0xff]), Buffer.from('ls\n', 'utf16le').swap16()]));
+  appendText(big, line);
+  assert.equal(readText(big), 'ls\n' + line);
+
+  const utf8 = path.join(dir, 'bom.ps1');
+  writeFileSync(utf8, '\uFEFFImport-Module posh-git\n');
+  appendText(utf8, line);
+  assert.equal(readText(utf8), 'Import-Module posh-git\n' + line);
+
+  const fresh = path.join(dir, 'new', 'profile.ps1');
+  appendText(fresh, line);
+  assert.equal(readFileSync(fresh, 'utf8'), line);
+  assert.equal(readText(path.join(dir, 'missing.ps1')), undefined);
 });

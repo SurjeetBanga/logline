@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdirSync, readFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import * as vscode from 'vscode';
 import { editorCli, integrationRemedy, profileLine, runsProfile } from '../core/integration-cause';
@@ -10,24 +10,61 @@ const ADD = 'Add to Profile';
 const COPY = 'Copy Line';
 
 export interface IntegrationFixOptions {
-  /** Why the first terminal Logline cannot read cannot be read, once found. */
-  current: () => Diagnosis | undefined;
+  /**
+   * Why this terminal cannot be read, once found; with none given, or none found for it, the first terminal
+   * Logline cannot read.
+   */
+  current: (terminal?: object) => Diagnosis | undefined;
   read?: (path: string) => string | undefined;
-  write?: (path: string, text: string) => void;
+  /** Add text to the end of a file, in the file's own encoding. */
+  append?: (path: string, text: string) => void;
   appName?: () => string;
 }
 
-function readText(path: string): string | undefined {
+type Encoding = 'utf8' | 'utf16le' | 'utf16be';
+
+/**
+ * How a profile is saved: Windows PowerShell's `>`, `Out-File`, and `-Encoding Unicode` write UTF-16 with a byte
+ * order mark, and anything else is read as UTF-8.
+ */
+function encodingOf(bytes: Uint8Array): Encoding {
+  if (bytes[0] === 0xff && bytes[1] === 0xfe) return 'utf16le';
+  if (bytes[0] === 0xfe && bytes[1] === 0xff) return 'utf16be';
+  return 'utf8';
+}
+
+function decode(bytes: Buffer, encoding: Encoding): string {
+  if (encoding === 'utf8') return bytes.toString('utf8').replace(/^\uFEFF/, '');
+  const body = Buffer.from(bytes.subarray(2, bytes.length - (bytes.length % 2)));
+  return (encoding === 'utf16be' ? body.swap16() : body).toString('utf16le');
+}
+
+function encode(text: string, encoding: Encoding): Buffer {
+  if (encoding === 'utf8') return Buffer.from(text, 'utf8');
+  const bytes = Buffer.from(text, 'utf16le');
+  return encoding === 'utf16be' ? bytes.swap16() : bytes;
+}
+
+/** A profile's text, read in the encoding it was saved in. */
+export function readText(path: string): string | undefined {
   try {
-    return readFileSync(path, 'utf8');
+    const bytes = readFileSync(path);
+    return decode(bytes, encodingOf(bytes));
   } catch {
     return undefined;
   }
 }
 
-function writeText(path: string, text: string): void {
+/** Add to the end of a profile in its own encoding, leaving what is there as it is; a new one is UTF-8. */
+export function appendText(path: string, text: string): void {
   mkdirSync(dirname(path), { recursive: true });
-  writeFileSync(path, text);
+  let encoding: Encoding = 'utf8';
+  try {
+    encoding = encodingOf(readFileSync(path).subarray(0, 2));
+  } catch {
+    // No profile yet.
+  }
+  appendFileSync(path, encode(text, encoding));
 }
 
 /** Offer a new terminal, which is the one that picks up the fix. */
@@ -62,7 +99,7 @@ export async function loadFromProfile(
   profile: string,
   cli: string,
   read: (path: string) => string | undefined = readText,
-  write: (path: string, text: string) => void = writeText,
+  append: (path: string, text: string) => void = appendText,
 ): Promise<boolean> {
   const line = profileLine(cli);
   const existing = read(profile);
@@ -87,9 +124,9 @@ export async function loadFromProfile(
     return false;
   }
   if (choice !== ADD) return false;
-  const before = existing && !existing.endsWith('\n') ? `${existing}\n` : (existing ?? '');
+  const before = existing && !existing.endsWith('\n') ? '\n' : '';
   try {
-    write(
+    append(
       profile,
       `${before}\n# Added by Logline: VS Code's shell integration, for terminals VS Code does not set up itself.\n${line}\n`,
     );
@@ -104,9 +141,12 @@ export async function loadFromProfile(
   return true;
 }
 
-/** Fix what stops the first unreadable terminal's shell integration, when Logline can; else run a command through it. */
-export async function fixShellIntegration(options: IntegrationFixOptions): Promise<boolean> {
-  const found = options.current();
+/**
+ * Fix what stops this terminal's shell integration, or the first unreadable one's, when Logline can; else run a
+ * command through it.
+ */
+export async function fixShellIntegration(options: IntegrationFixOptions, terminal?: object): Promise<boolean> {
+  const found = options.current(terminal);
   const remedy = found ? integrationRemedy(found.cause, false, runsProfile(found.args)) : undefined;
   if (remedy?.fix === 'setting') return turnOnShellIntegration();
   const profile = found?.powershell?.profiles.at(-1);
@@ -115,16 +155,18 @@ export async function fixShellIntegration(options: IntegrationFixOptions): Promi
       profile,
       editorCli(options.appName?.() ?? vscode.env.appName ?? ''),
       options.read,
-      options.write,
+      options.append,
     );
   await vscode.commands.executeCommand('logline.runCommand');
   return false;
 }
 
-/** The command behind the empty panel's and the notice's fix button. */
+/** The command behind the empty panel's and the notice's fix button; the notice passes the terminal it describes. */
 export function registerIntegrationFix(options: IntegrationFixOptions, usage?: Usage): vscode.Disposable {
   return vscode.commands.registerCommand(
     'logline.fixShellIntegration',
-    counted(usage, 'logline.fixShellIntegration', () => fixShellIntegration(options)),
+    counted(usage, 'logline.fixShellIntegration', (terminal?: unknown) =>
+      fixShellIntegration(options, typeof terminal === 'object' && terminal !== null ? terminal : undefined),
+    ),
   );
 }

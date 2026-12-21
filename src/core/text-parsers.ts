@@ -2,8 +2,10 @@
 // whose named groups become the event's time, level, message, and fields, for the sources it names.
 //
 // A pattern runs on every line of its sources, so it must never stall the extension host. RE2, which
-// never backtracks, decides whether a line matches; only a line it matched is read again with the
-// native expression of the same pattern, whose groups come back without RE2's slower extraction.
+// never backtracks, finds where a line matches; only a line it matched is read again with the native
+// expression of the same pattern, whose groups come back without RE2's slower extraction. The native run is
+// sticky at the place RE2 found, so it never retries the earlier start positions where a backtracking
+// expression can take exponential time.
 import { RE2 } from 're2-wasm';
 import { accessTime, clockTime, dateTime, levelName, type TextFields, type TextMatch } from './text-formats';
 
@@ -74,7 +76,7 @@ function compileParser(setting: ParserSetting): TextParser | { problem: string }
   if (!groups.length) return { problem: 'The pattern has no named groups, such as (?<status>\\d+).' };
   let native: RegExp;
   try {
-    native = new RegExp(setting.pattern, 'u');
+    native = new RegExp(setting.pattern, 'uy');
   } catch (error) {
     return { problem: `The pattern is not a valid regular expression: ${(error as Error).message}` };
   }
@@ -97,7 +99,9 @@ function compileParser(setting: ParserSetting): TextParser | { problem: string }
     name: setting.name,
     appliesTo: (serverId, server) => !sources || sources(serverId) || sources(server),
     match(line, receivedAt) {
-      if (!safe.test(line)) return undefined;
+      const start = safe.search(line);
+      if (start < 0) return undefined;
+      native.lastIndex = utf16Index(line, start);
       const found = native.exec(line)?.groups;
       if (!found) return undefined;
       const result: TextMatch = { format: setting.name, fields: {} };
@@ -113,6 +117,35 @@ function compileParser(setting: ParserSetting): TextParser | { problem: string }
     },
     dispose: () => (safe as unknown as { wrapper: { delete(): void } }).wrapper.delete(),
   };
+}
+
+/** Where `pattern` matches `line` and its named groups' spans, found as `match` finds them; undefined when it does not. */
+export function groupIndices(pattern: string, line: string): Record<string, [number, number] | undefined> | undefined {
+  let safe: RE2;
+  try {
+    safe = new RE2(pattern, 'u');
+  } catch {
+    return undefined;
+  }
+  try {
+    const start = safe.search(line);
+    if (start < 0) return undefined;
+    const native = new RegExp(pattern, 'duy');
+    native.lastIndex = utf16Index(line, start);
+    return native.exec(line)?.indices?.groups;
+  } finally {
+    (safe as unknown as { wrapper: { delete(): void } }).wrapper.delete();
+  }
+}
+
+/** The UTF-16 offset of the code point at `codePoints`: RE2 counts code points, JavaScript strings code units. */
+function utf16Index(line: string, codePoints: number): number {
+  let index = 0;
+  for (let n = 0; n < codePoints && index < line.length; n++) {
+    const pair = line.codePointAt(index)! > 0xffff;
+    index += pair ? 2 : 1;
+  }
+  return index;
 }
 
 function addField(fields: TextFields, name: string, value: string): void {

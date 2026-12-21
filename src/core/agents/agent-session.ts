@@ -5,7 +5,7 @@
 // and sharing treat an agent session like any other run.
 
 import { finishedTools, plainMessage, replayChatLine, replyText } from './copilot-chat';
-import type { ModelTokens, PricedTokens } from '../model-prices';
+import { modelTotal, type ModelTokens, type PricedTokens } from '../model-prices';
 
 export type AgentName = 'claude-code' | 'codex' | 'copilot';
 export const AGENT_LABELS: Record<AgentName, string> = {
@@ -339,7 +339,7 @@ export class AgentSessionParser {
     this.info.tokens.cached += tokens.cached - (before?.tokens.cached ?? 0);
     if (!model) return;
     const models = (this.info.models ??= {});
-    const spent = (models[model] ??= { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, cacheWrite1h: 0 });
+    const spent = modelTotal(models, model);
     for (const key of Object.keys(parts) as (keyof typeof parts)[])
       spent[key] += parts[key] - (before?.priced[key] ?? 0);
   }

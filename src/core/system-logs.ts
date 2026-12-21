@@ -149,8 +149,9 @@ export function systemLogCommand(
 
 /**
  * A Windows PowerShell 5.1 script that prints the newest records of each log, oldest first, then polls
- * for records past the last one it printed. Each record is one JSON line; a log that cannot be read
- * says so on stderr and stops the script.
+ * for records past the last one it printed. A poll reads oldest first, a thousand at a time until none
+ * are left, so a burst of records is read whole. Each record is one JSON line; a log that cannot be
+ * read says so on stderr and stops the script.
  */
 export function eventLogScript(logs: readonly string[], warningsOnly: boolean): string {
   const list = logs.map((log) => `'${log.replace(/'/g, "''")}'`).join(', ');
@@ -163,13 +164,13 @@ foreach ($log in $logs) {
   try { $null = Get-WinEvent -ListLog $log } catch { [Console]::Error.WriteLine("Cannot read the event log '$log': $($_.Exception.Message)"); exit 1 }
   $last[$log] = 0
 }
-function Read-New($count) {
-  $found = @()
-  foreach ($log in $logs) {
-    $events = @(Get-WinEvent -LogName $log -FilterXPath "*[System[EventRecordID>$($last[$log])${levels}]]" -MaxEvents $count -ErrorAction SilentlyContinue)
-    foreach ($e in $events) { if ($e.RecordId -gt $last[$log]) { $last[$log] = $e.RecordId } }
-    $found += $events
-  }
+function Read-Log($log, $count, $oldest) {
+  $filter = "*[System[EventRecordID>$($last[$log])${levels}]]"
+  $events = @(Get-WinEvent -LogName $log -FilterXPath $filter -MaxEvents $count -Oldest:$oldest -ErrorAction SilentlyContinue)
+  foreach ($e in $events) { if ($e.RecordId -gt $last[$log]) { $last[$log] = $e.RecordId } }
+  $events
+}
+function Write-Events($found) {
   foreach ($e in ($found | Sort-Object TimeCreated, RecordId)) {
     $message = $e.Message
     if ($null -eq $message) { $message = (@($e.Properties | ForEach-Object { $_.Value }) -join ' ') }
@@ -178,8 +179,18 @@ function Read-New($count) {
   }
   [Console]::Out.Flush()
 }
-Read-New ${BACKLOG}
-while ($true) { Start-Sleep -Seconds 2; Read-New 1000 }
+function Read-Backlog($count) {
+  $found = @()
+  foreach ($log in $logs) { $found += @(Read-Log $log $count $false) }
+  Write-Events $found
+}
+function Read-New {
+  foreach ($log in $logs) {
+    do { $batch = @(Read-Log $log 1000 $true); Write-Events $batch } while ($batch.Count -eq 1000)
+  }
+}
+Read-Backlog ${BACKLOG}
+while ($true) { Start-Sleep -Seconds 2; Read-New }
 `;
 }
 

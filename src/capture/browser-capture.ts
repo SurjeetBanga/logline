@@ -12,6 +12,7 @@ import {
   type MissingBodies,
   type RequestMode,
 } from '../core/browser-events';
+import { sourceMaps } from '../core/errors/source-maps';
 import { detailBody, wantsDetails } from '../core/request-details';
 import type { Settings } from '../core/settings';
 import type { SessionSummary } from '../core/types';
@@ -467,6 +468,11 @@ export class BrowserCapture {
       // request of an embedded frame, such as a payment form's, says nothing about the tab.
       if (method === 'Network.requestWillBeSent' && this.mainFrame(running, sessionId, params.frameId))
         this.visiting(running, sessionId, params.documentURL);
+      // A script the browser loaded is one whose map Logline may fetch; a URL in a stack alone is not.
+      if (method === 'Network.responseReceived' && params.type === 'Script') {
+        const url = (params.response as { url?: unknown } | undefined)?.url;
+        if (typeof url === 'string') sourceMaps.scriptLoaded(url);
+      }
       record = running.requests.handle(method, params, sessionId);
       const missing = record && running.requests.bodies(record);
       if (record && missing) {

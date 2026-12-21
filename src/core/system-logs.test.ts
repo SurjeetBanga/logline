@@ -66,7 +66,13 @@ test('the Event Log is read by Windows PowerShell from its own folder, with the 
   const script = Buffer.from(app.args[4], 'base64').toString('utf16le');
   assert.equal(script, eventLogScript(['Application'], false));
   assert.match(script, /\$logs = @\('Application'\)/);
-  assert.match(script, /Read-New 200\n/);
+  assert.match(script, /Read-Backlog 200\n/);
+  // A poll reads oldest first, a thousand at a time until fewer come back, so a burst loses nothing.
+  assert.match(script, /-MaxEvents \$count -Oldest:\$oldest /);
+  assert.match(
+    script,
+    /do \{ \$batch = @\(Read-Log \$log 1000 \$true\); Write-Events \$batch \} while \(\$batch\.Count -eq 1000\)/,
+  );
   assert.doesNotMatch(script, /Level=1/);
   assert.equal(app.id, 'system:eventlog:Application');
   assert.equal(app.label, 'Event Log · Application');

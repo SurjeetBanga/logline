@@ -1,6 +1,6 @@
 // What the Parse lines like this… form shows: how a rule reads the sample and the recent lines of its
 // source before it is saved.
-import { compileParsers, type ParserSetting } from './text-parsers';
+import { compileParsers, groupIndices, type ParserSetting } from './text-parsers';
 
 /** Where a named group matched in the sample line. */
 export interface GroupSpan {
@@ -68,10 +68,10 @@ export function previewParser(
   }
 }
 
-/** Where each named group matched the sample; RE2 has already said the pattern matches it, so this is quick. */
+/** Where each named group matched the sample. */
 function sampleGroups(pattern: string, sample: string, matches: boolean): GroupSpan[] {
   if (!matches) return [];
-  const indices = new RegExp(pattern, 'du').exec(sample)?.indices?.groups;
+  const indices = groupIndices(pattern, sample);
   if (!indices) return [];
   return Object.entries(indices)
     .filter((entry): entry is [string, [number, number]] => entry[1] !== undefined && entry[1][1] > entry[1][0])

@@ -19,9 +19,14 @@ test('an agent set up is registered, then connected once it starts Logline after
   );
 });
 
-test("Claude Code's configuration has Logline at user scope or for a project", () => {
+test("Claude Code's configuration has Logline at user scope or for this window's project", () => {
   assert.equal(claudeHasServer(JSON.stringify({ mcpServers: { logline: { command: 'code' } } })), true);
-  assert.equal(claudeHasServer(JSON.stringify({ projects: { '/repo': { mcpServers: { logline: {} } } } })), true);
+  const project = JSON.stringify({ projects: { '/repo': { mcpServers: { logline: {} } } } });
+  assert.equal(claudeHasServer(project, ['/repo/']), true);
+  assert.equal(claudeHasServer(project, ['/other']), false, "another project's server is not read here");
+  assert.equal(claudeHasServer(project), false);
+  const windows = JSON.stringify({ projects: { 'C:/Users/me/shop': { mcpServers: { logline: {} } } } });
+  assert.equal(claudeHasServer(windows, ['c:\\Users\\me\\shop']), true);
   assert.equal(claudeHasServer(JSON.stringify({ mcpServers: { other: {} }, projects: { '/repo': {} } })), false);
   assert.equal(claudeHasServer('{}'), false);
   assert.throws(() => claudeHasServer('not json'));
