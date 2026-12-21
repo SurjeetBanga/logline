@@ -6,6 +6,7 @@ import * as vscode from 'vscode';
 import type { BrowserCapture } from '../capture/browser-capture';
 import { locateBrowser } from '../capture/browser-locate';
 import { browserSource, browserUrl } from '../core/browser-events';
+import { requestOrigin, wantsDetails } from '../core/request-details';
 import type { Settings } from '../core/settings';
 import type { NudgeStep } from '../core/usage-events';
 import { OfferMemory } from './onboarding/offer-memory';
@@ -233,4 +234,23 @@ export class BrowserOffer {
       this.asking = false;
     }
   }
+}
+
+/**
+ * Keep the headers and bodies of later requests to the origin of `url`, by adding it to
+ * `logline.browser.requestDetails` in user settings, where a workspace cannot add one for you.
+ */
+export async function recordRequestDetails(url: string): Promise<void> {
+  const origin = requestOrigin(url);
+  if (!origin) return void vscode.window.showWarningMessage('Only http and https requests have headers and bodies.');
+  const config = vscode.workspace.getConfiguration('logline');
+  const origins = config.inspect<string[]>('browser.requestDetails')?.globalValue ?? [];
+  if (!wantsDetails(url, origins))
+    await config.update('browser.requestDetails', [...origins, origin], vscode.ConfigurationTarget.Global);
+  const choice = await vscode.window.showInformationMessage(
+    `Logline now keeps the headers and bodies of requests to ${origin}, with credentials redacted. Requests already captured stay as they were.`,
+    'Open Setting',
+  );
+  if (choice === 'Open Setting')
+    await vscode.commands.executeCommand('workbench.action.openSettings', 'logline.browser.requestDetails');
 }

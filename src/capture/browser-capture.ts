@@ -9,8 +9,10 @@ import {
   REQUEST_MODES,
   RequestTracker,
   type BrowserRecord,
+  type MissingBodies,
   type RequestMode,
 } from '../core/browser-events';
+import { detailBody, wantsDetails } from '../core/request-details';
 import type { Settings } from '../core/settings';
 import type { SessionSummary } from '../core/types';
 import type { Ingestion } from './ingestion';
@@ -154,6 +156,7 @@ export class CdpPipe {
       if (!this.skipping) {
         if (this.buffered + piece.length > MAX_MESSAGE_BYTES) {
           this.skipping = true;
+          this.tooLarge(this.chunks.length ? this.chunks[0] : piece);
           this.chunks = [];
           this.buffered = 0;
         } else if (piece.length) {
@@ -168,6 +171,16 @@ export class CdpPipe {
       this.buffered = 0;
       start = end + 1;
     }
+  }
+
+  /** An answer too large to keep fails its command now, rather than when it times out. */
+  private tooLarge(head: Buffer): void {
+    const id = /^\{"id":(\d+)[,}]/.exec(head.subarray(0, 32).toString('latin1'))?.[1];
+    const waiting = id !== undefined ? this.waiting.get(Number(id)) : undefined;
+    if (!waiting) return;
+    this.waiting.delete(Number(id));
+    clearTimeout(waiting.timer);
+    waiting.reject(new Error("The browser's answer was too large to read."));
   }
 
   private message(bytes: Buffer): void {
@@ -343,7 +356,10 @@ export class BrowserCapture {
       launch,
       process,
       pipe: new CdpPipe(process.input, process.output, (event) => this.event(running, event)),
-      requests: new RequestTracker(() => this.mode()),
+      requests: new RequestTracker(
+        () => this.mode(),
+        (url) => wantsDetails(url, this.config.get<string[]>('browser.requestDetails', [])),
+      ),
       first: url,
       claimed,
       tabs: new Map(),
@@ -452,8 +468,44 @@ export class BrowserCapture {
       if (method === 'Network.requestWillBeSent' && this.mainFrame(running, sessionId, params.frameId))
         this.visiting(running, sessionId, params.documentURL);
       record = running.requests.handle(method, params, sessionId);
+      const missing = record && running.requests.bodies(record);
+      if (record && missing) {
+        const requestId = String(params.requestId);
+        void this.withBodies(running, record, missing, requestId, sessionId).then((full) =>
+          this.ingest(running, full, sessionId),
+        );
+        return;
+      }
     }
     if (record) this.ingest(running, record, sessionId);
+  }
+
+  /** A request's record with the bodies the browser gives only when asked; one it cannot give is left out. */
+  private async withBodies(
+    running: Running,
+    record: BrowserRecord,
+    missing: MissingBodies,
+    requestId: string,
+    sessionId: string,
+  ): Promise<BrowserRecord> {
+    const ask = (method: string) =>
+      running.pipe.send(method, { requestId }, sessionId).catch((): Record<string, unknown> => ({}));
+    const [response, request] = await Promise.all([
+      missing.response ? ask('Network.getResponseBody') : undefined,
+      missing.request ? ask('Network.getRequestPostData') : undefined,
+    ]);
+    const headers = record.requestHeaders as Record<string, string> | undefined;
+    const requestBody = request && detailBody(request.postData, headers?.['content-type']);
+    // A body the browser sends as base64 is binary, such as an image.
+    const responseBody =
+      response && response.base64Encoded !== true
+        ? detailBody(response.body, typeof record.contentType === 'string' ? record.contentType : undefined)
+        : undefined;
+    return {
+      ...record,
+      ...(requestBody ? { requestBody } : {}),
+      ...(responseBody ? { responseBody } : {}),
+    };
   }
 
   /** Whether `frameId` is the tab's own page rather than a frame embedded in it; unknown counts as the page. */

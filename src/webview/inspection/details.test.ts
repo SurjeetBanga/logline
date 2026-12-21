@@ -34,7 +34,7 @@ reflectAria(Node);
   createElementNS: () => new Node(),
 };
 
-import { agentCallActions, buildEventFields } from './details';
+import { agentCallActions, buildEventFields, requestDetailActions } from './details';
 import { Element, clickOn, rowButton, viewer } from '../../test/webview-harness';
 
 const fields = (text: string | undefined) => buildEventFields(text) as unknown as Node | undefined;
@@ -356,4 +356,23 @@ test('a frame a source map placed says where it opens', () => {
   assert.equal(mapped.querySelector('.source-mapped')!.textContent, ' → cart.ts:52');
   assert.equal(plain.title, 'Open /app/src/main.ts:3');
   assert.equal(plain.querySelector('.source-mapped'), undefined);
+});
+
+test('a browser request without its details offers to record them for its origin', () => {
+  const entries = (fields: object) => Object.entries(fields);
+  const request = { kind: 'request', url: 'http://localhost:4000/api/orders?page=2' };
+  const [button] = requestDetailActions(7, 'browser', entries(request)) as unknown as Node[];
+  assert.equal(button.className, 'event-action request-details-button');
+  assert.equal(button.dataset.id, '7');
+  assert.match(String(button.title), /requests to http:\/\/localhost:4000,/);
+  for (const [stream, fields] of [
+    ['import', request],
+    ['browser', { ...request, requestHeaders: { accept: '*/*' } }],
+    ['browser', { kind: 'console', url: request.url }],
+    ['browser', { kind: 'request', url: 'ws://localhost:4000/socket' }],
+    ['browser', { kind: 'request', url: 'not a url' }],
+    ['browser', { kind: 'request' }],
+  ] as const)
+    assert.deepEqual(requestDetailActions(7, stream, entries(fields)), [], JSON.stringify(fields));
+  assert.deepEqual(requestDetailActions(7, 'browser', undefined), []);
 });

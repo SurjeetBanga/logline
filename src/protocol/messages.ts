@@ -135,6 +135,8 @@ export type ViewRequest =
   /** An agent's tool call: show the app's logs while it ran, open the session's transcript, or paste its command in a terminal. */
   | { type: 'agentCall'; id: number; action: 'logs' | 'transcript' | 'terminal' }
   | { type: 'shareEvent'; id: number }
+  /** Keep the headers and bodies of later requests to the origin of this browser request. */
+  | { type: 'recordRequestDetails'; id: number }
   | { type: 'toggleTerminalCapture'; enabled: boolean }
   | { type: 'showGuide'; section?: 'guide' | 'whatsNew' }
   | { type: 'run'; serverId?: string }
@@ -667,7 +669,8 @@ export function parseViewRequest(value: unknown): ViewRequest | undefined {
         msg.action === 'logs' || msg.action === 'transcript' || msg.action === 'terminal' ? msg.action : undefined;
       return id === undefined || !action ? undefined : { type: msg.type, id, action };
     }
-    case 'shareEvent': {
+    case 'shareEvent':
+    case 'recordRequestDetails': {
       const id = index('id');
       return id === undefined ? undefined : { type: msg.type, id };
     }

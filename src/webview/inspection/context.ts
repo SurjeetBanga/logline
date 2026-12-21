@@ -87,6 +87,7 @@ export function createInspection(
       ['.break-on-log-button', { type: 'breakOnEvent' }],
       ['.investigate-button', { type: 'investigate', from: 'inspector' }],
       ['.share-source-button', { type: 'shareEvent' }],
+      ['.request-details-button', { type: 'recordRequestDetails' }],
     ] as const) {
       const button = (event.target as HTMLElement).closest<HTMLElement>(selector);
       if (button) {

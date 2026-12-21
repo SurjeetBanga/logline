@@ -751,3 +751,96 @@ test('a browser that ignores being asked and told to end is killed outright, and
   await next;
   assert.equal(stuck.browsers.length, 2);
 });
+
+test('requests to an origin that keeps its details carry their headers and bodies, asked of the browser', async () => {
+  const h = harness({ 'browser.requestDetails': ['localhost:4000'] }, (browser) => {
+    browser.answer = (command) => {
+      if (command.method === 'Target.setAutoAttach') browser.attachPage('tab-1');
+      if (command.method === 'Network.getResponseBody') {
+        const { requestId } = command.params as { requestId: string };
+        if (requestId === 'img') return { body: 'iVBORw0KGgo=', base64Encoded: true };
+        if (requestId === 'gone') return { error: { code: -32000, message: 'No resource with given identifier' } };
+        return { body: '{"id":7,"token":"t"}', base64Encoded: false };
+      }
+      if (command.method === 'Network.getRequestPostData') return { postData: '{"item":7}' };
+      return undefined;
+    };
+  });
+  await h.capture.open('http://localhost:5173/', LAUNCH);
+  await settle();
+  const [browser] = h.browsers;
+  const request = (id: string, url: string, extra: { mime?: string; post?: object } = {}) => {
+    browser.emit(
+      'Network.requestWillBeSent',
+      {
+        requestId: id,
+        type: 'Fetch',
+        timestamp: 1,
+        request: {
+          url,
+          method: extra.post ? 'POST' : 'GET',
+          headers: { Authorization: 'secret', 'Content-Type': 'application/json' },
+          ...extra.post,
+        },
+      },
+      'tab-1',
+    );
+    browser.emit(
+      'Network.responseReceived',
+      {
+        requestId: id,
+        response: {
+          status: 200,
+          mimeType: extra.mime ?? 'application/json',
+          headers: { 'Set-Cookie': 'a=1', ETag: 'x' },
+        },
+      },
+      'tab-1',
+    );
+    browser.emit('Network.loadingFinished', { requestId: id, timestamp: 2, encodedDataLength: 10 }, 'tab-1');
+  };
+  request('a', 'http://localhost:4000/api/orders', { post: { hasPostData: true } });
+  request('img', 'http://localhost:4000/logo.png', { mime: 'text/plain' });
+  request('gone', 'http://localhost:4000/api/gone');
+  request('other', 'http://localhost:5173/api/elsewhere');
+  await settle(10);
+  const records = Object.fromEntries(
+    h.store.all().map((event) => [String(event.fields?.path), JSON.parse(event.raw!) as Record<string, unknown>]),
+  );
+  assert.deepEqual(records['/api/orders'].requestHeaders, {
+    authorization: '[REDACTED]',
+    'content-type': 'application/json',
+  });
+  assert.deepEqual(records['/api/orders'].responseHeaders, { 'set-cookie': '[REDACTED]', etag: 'x' });
+  assert.equal(records['/api/orders'].requestBody, '{"item":7}');
+  assert.equal(records['/api/orders'].responseBody, '{"id":7,"token":"[REDACTED]"}');
+  assert.ok(!('responseBody' in records['/logo.png']));
+  assert.ok(!('responseBody' in records['/api/gone']));
+  assert.ok(records['/api/gone'].requestHeaders);
+  assert.ok(!('requestHeaders' in records['/api/elsewhere']));
+  // Only the requests that keep their details are asked about, and only for what the browser did not send.
+  assert.deepEqual(
+    browser.commands
+      .filter((command) => command.method.startsWith('Network.get'))
+      .map((command) => [command.method, (command.params as { requestId: string }).requestId]),
+    [
+      ['Network.getResponseBody', 'a'],
+      ['Network.getRequestPostData', 'a'],
+      ['Network.getResponseBody', 'img'],
+      ['Network.getResponseBody', 'gone'],
+    ],
+  );
+});
+
+test('an answer too large to keep fails its command at once', async () => {
+  const p = pipe();
+  const answer = p.cdp.send('Network.getResponseBody');
+  await tick();
+  const big = Buffer.alloc(3 * 1024 * 1024, 0x61);
+  p.output.write(Buffer.from('{"id":1,"result":{"body":"'));
+  for (let part = 0; part < 3; part++) p.output.write(big);
+  await assert.rejects(answer, /too large/);
+  p.output.write(Buffer.from('"}}\0{"method":"After"}\0'));
+  await settle();
+  assert.deepEqual(p.events, [{ method: 'After', params: {} }]);
+});

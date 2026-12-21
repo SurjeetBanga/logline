@@ -1485,24 +1485,34 @@
             ],
             "default": "api",
             "order": 10,
-            "markdownDescription": "Which network requests of the browser opened by **Logline: Open Browser with Capture** become logs. Each is one line with its method, address, status, and duration; headers, cookies, and bodies are never recorded.",
+            "markdownDescription": "Which network requests of the browser opened by **Logline: Open Browser with Capture** become logs. Each is one line with its method, address, status, and duration. Headers and bodies are recorded only for the origins in `#logline.browser.requestDetails#`.",
             "enumDescriptions": [
               "Page loads, fetch and XHR calls, WebSocket connections, and any request that failed.",
               "Every request, including scripts, styles, and images.",
               "No requests: only the console, uncaught errors, and what the browser itself reports."
             ]
           },
+          "logline.browser.requestDetails": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "default": [],
+            "scope": "application",
+            "order": 11,
+            "markdownDescription": "Origins whose requests, in the browser opened by **Logline: Open Browser with Capture**, also keep their headers and text bodies, such as `http://localhost:4000`, or `localhost:4000` for any scheme. Credentials such as `Authorization` and `Cookie` are redacted, and each body is cut at 16 KiB. **Record headers and bodies** on a request in the Logs panel adds its origin. Set in user settings only."
+          },
           "logline.browser.offer": {
             "type": "boolean",
             "default": true,
-            "order": 11,
+            "order": 12,
             "markdownDescription": "Offer **Open Browser with Capture** the first time a captured dev server, such as `npm run dev`, prints a local address, such as `http://localhost:5173`. Once answered, Logline does not ask again in that workspace."
           },
           "logline.browser.executable": {
             "type": "string",
             "default": "",
             "scope": "machine",
-            "order": 12,
+            "order": 13,
             "markdownDescription": "The browser **Logline: Open Browser with Capture** opens: the path of a Chrome, Edge, Chromium, or Brave executable. Empty uses the first of those that is installed. Workspace settings cannot change this."
           }
         }
