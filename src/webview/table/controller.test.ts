@@ -825,6 +825,9 @@ test('Since previous adds a column after the time with each row’s gap', () => 
   get('showSince').checked = true;
   get('showSince').listeners.get('change')!();
   assert.deepEqual(columns().slice(0, 2), ['base:time', 'base:since']);
+  const header = get('head-row').children[1];
+  assert.equal(header.querySelector('.column-label')!.textContent, 'Since', 'a short header that fits its width');
+  assert.equal(header.querySelector('.column-sort')!.title, 'Sort by Since previous');
   const since = (id: number) =>
     get('logs')
       .querySelectorAll('.event-row')

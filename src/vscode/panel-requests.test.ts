@@ -49,13 +49,6 @@ test('About Logline opens in the panel with the next snapshot, once', async (t) 
   );
 });
 
-test('a saved search chosen in the editor opens in the panel with the next snapshot, once', async (t) => {
-  const controller = setup(t);
-  await controller.applySearch('s1');
-  assert.equal(controller.snapshot({ type: 'snapshot', limit: 50 } as any).applySearch, 's1');
-  assert.equal(controller.snapshot({ type: 'snapshot', limit: 50 } as any).applySearch, undefined, 'once');
-});
-
 test('a search can open Analyze on its result, with the next snapshot, once', async (t) => {
   const controller = setup(t);
   await controller.showQuery('level:error', 'analysis');
@@ -89,18 +82,18 @@ test('a request for one Logs view is left for it, and one for none is taken by t
   const snapshot = (surface?: 'panel' | 'side' | 'editor') =>
     controller.snapshot({ type: 'snapshot', limit: 50 } as any, surface);
 
-  await controller.applySearch('s1');
+  await controller.showQuery('q1');
   assert.deepEqual(shown, ['side']);
-  assert.equal(snapshot('panel').applySearch, undefined, 'the panel’s snapshot leaves it');
-  assert.equal(snapshot('editor').applySearch, undefined);
-  assert.equal(snapshot('side').applySearch, 's1', 'the side bar takes it');
-  assert.equal(snapshot('side').applySearch, undefined, 'once');
+  assert.equal(snapshot('panel').applyQuery, undefined, 'the panel’s snapshot leaves it');
+  assert.equal(snapshot('editor').applyQuery, undefined);
+  assert.equal(snapshot('side').applyQuery, 'q1', 'the side bar takes it');
+  assert.equal(snapshot('side').applyQuery, undefined, 'once');
 
   target = 'editor';
-  await controller.applySearch('s2');
-  assert.equal(snapshot().applySearch, 's2', 'a snapshot of no named view takes it');
-  await controller.applySearch('s3');
-  assert.equal(snapshot('editor').applySearch, 's3');
+  await controller.showQuery('q2');
+  assert.equal(snapshot().applyQuery, 'q2', 'a snapshot of no named view takes it');
+  await controller.showQuery('q3');
+  assert.equal(snapshot('editor').applyQuery, 'q3');
 });
 
 test('the Connection form is shown in the Logs view that requests go to', async () => {

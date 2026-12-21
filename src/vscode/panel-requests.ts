@@ -20,7 +20,6 @@ export interface PanelRequest {
   applyQuery?: string;
   applyName?: string;
   openView?: 'analysis';
-  applySearch?: string;
   openTrace?: string;
   applySource?: string;
   applyRun?: string;
@@ -62,11 +61,6 @@ export class PanelRequests {
     this.pending.applyQuery = query;
     this.pending.applyName = name;
     if (view) this.pending.openView = view;
-    return this.focus();
-  }
-  /** Restore a saved search, its source and levels included, in the Logs panel. */
-  applySearch(id: string): Promise<void> {
-    this.pending.applySearch = id;
     return this.focus();
   }
   /** A local run of the compared source finished: say what it means for the production errors. */

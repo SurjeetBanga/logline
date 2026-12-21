@@ -423,9 +423,6 @@ export function createViewer(api: WebviewApi) {
     // A filter requested from the editor (a log statement's CodeLens).
     if (data.applyQuery !== undefined && data.applyQuery !== search.query()) showQuery(data.applyQuery, data.applyName);
     if (data.openView) scope.frame(() => openView('analysis'));
-    // A saved search shown from its watch notification.
-    const saved = data.applySearch && data.searches?.saved.find((item) => item.id === data.applySearch);
-    if (saved) search.applySaved(saved);
     if (data.openTrace) traceView.show(data.openTrace);
     if (data.startTour) scope.frame(() => startTour());
     const openFeedback = data.openFeedback;

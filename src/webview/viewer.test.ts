@@ -891,7 +891,7 @@ test('the pager hides with one page, and an empty panel says there are no logs y
   assert.equal(get('page').textContent, 'No logs yet');
 });
 
-test('a saved search shown from its watch notification restores its query, source, and levels', () => {
+test('choosing a saved search restores its query, source, and levels', () => {
   const { get, app, receive } = viewer();
   const snapshot = (extra: Record<string, unknown>) =>
     receive({
@@ -915,9 +915,10 @@ test('a saved search shown from its watch notification restores its query, sourc
       ...extra,
     });
   const saved = [{ id: 's1', name: 'Slow', query: 'slow', levels: ['warn'], serverId: 'worker' }];
-  snapshot({ searches: { saved }, applySearch: 'nope' });
-  assert.notEqual(app.search.query(), 'slow', 'an unknown id changes nothing');
-  snapshot({ searches: { saved }, applySearch: 's1' });
+  snapshot({ searches: { saved } });
+  assert.notEqual(app.search.query(), 'slow', 'listing it changes nothing');
+  const button = get('savedSearchList').firstChild.firstChild as Element & { listeners: Map<string, Function> };
+  button.listeners.get('click')!({ stopPropagation() {}, preventDefault() {} });
   assert.equal(get('search').value, 'slow');
   assert.equal(app.state.selectedServer, 'worker');
   assert.deepEqual([...app.state.checkedLevels], ['warn']);

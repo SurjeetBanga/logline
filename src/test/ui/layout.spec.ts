@@ -341,6 +341,27 @@ test('an empty panel that cannot read a terminal fits, with its reason and its b
   await panel.fits('an unreadable terminal');
 });
 
+test('Parse lines like this… fits, its fields wide enough to type in and Save inside it', async ({ openPanel }) => {
+  const panel = await openPanel();
+  const { page } = panel;
+  await panel.post({ type: 'parserForm', sample: '2026-12-20 10:01:02 WARN [db] slow query', serverId: 'api' });
+  const dialog = page.getByRole('dialog', { name: 'Parse lines like this' });
+  await expect(dialog).toBeVisible();
+  await panel.fits('Parse lines like this');
+  const box = (await dialog.boundingBox())!;
+  for (const field of ['#parserName', '#parserSource', '#parserTimeFormat', '#parserLevels']) {
+    const { width } = (await page.locator(field).boundingBox())!;
+    expect(width, `${field} is wide enough to read what is typed`).toBeGreaterThanOrEqual(
+      Math.min(160, box.width - 40),
+    );
+  }
+  const save = page.locator('#parserSave');
+  await save.scrollIntoViewIfNeeded();
+  const button = (await save.boundingBox())!;
+  expect(button.x, 'Save starts inside the dialog').toBeGreaterThanOrEqual(box.x);
+  expect(button.x + button.width, 'Save ends inside the dialog').toBeLessThanOrEqual(box.x + box.width);
+});
+
 test('the Add logs menu fits', async ({ openPanel }) => {
   const panel = await openPanel();
   const { page } = panel;
