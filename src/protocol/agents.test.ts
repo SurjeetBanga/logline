@@ -12,11 +12,11 @@ test('agentsRequest cleans a filter', () => {
       type: 'filter',
       filter: { hiddenAgents: ['Codex', 1], activeOnly: true, sort: 'tokens', hiddenModels: ['x'] },
     }),
-    { type: 'filter', filter: { hiddenAgents: ['Codex'], activeOnly: true, sort: 'tokens' } },
+    { type: 'filter', filter: { hiddenAgents: ['Codex'], activeOnly: true, sort: 'tokens', period: 'month' } },
   );
   assert.deepEqual(agentsRequest({ type: 'filter' }), {
     type: 'filter',
-    filter: { hiddenAgents: [], activeOnly: false, sort: 'recent' },
+    filter: { hiddenAgents: [], activeOnly: false, sort: 'recent', period: 'month' },
   });
 });
 

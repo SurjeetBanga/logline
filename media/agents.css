@@ -196,7 +196,38 @@ button {
   box-sizing: border-box;
 }
 
-/* Each agent: its name and today's use, its plan limits, then its sessions. */
+/* The period each agent's use covers: one control of joined buttons. */
+.periods {
+  display: flex;
+  margin: 0 12px 6px;
+  border: 1px solid var(--vscode-input-border, var(--track));
+  border-radius: 4px;
+  font-size: 11.5px;
+}
+.period {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 22px;
+  padding: 0 4px;
+  overflow: hidden;
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted);
+}
+.period + .period {
+  border-left: 1px solid var(--vscode-input-border, var(--track));
+}
+.period:hover {
+  color: var(--vscode-foreground);
+}
+.period.on {
+  color: var(--vscode-inputOption-activeForeground, var(--vscode-foreground));
+  background: var(--vscode-inputOption-activeBackground);
+  box-shadow: inset 0 0 0 1px var(--vscode-inputOption-activeBorder, var(--vscode-focusBorder));
+}
+
+/* Each agent: its name and use, a bar for each day, its plan limits, then its sessions. */
 .agent {
   --agent: var(--vscode-charts-green);
   padding-bottom: 4px;
@@ -219,6 +250,69 @@ button {
 }
 .agent-name {
   font-weight: 600;
+}
+.use {
+  padding: 4px 12px 4px 27px;
+}
+.days {
+  display: flex;
+  gap: 4px;
+  height: 28px;
+  border-bottom: 1px solid var(--track);
+}
+.days.many {
+  gap: 2px;
+}
+.day {
+  display: flex;
+  flex: 1 1 0;
+  align-items: flex-end;
+}
+.day-bar {
+  flex: 1;
+  min-height: 2px;
+  border-radius: 1px 1px 0 0;
+  background: var(--agent);
+}
+.day-bar.none {
+  min-height: 1px;
+  background: var(--muted);
+  opacity: 0.4;
+}
+.day:hover .day-bar {
+  background: var(--vscode-foreground);
+}
+.days-foot {
+  display: flex;
+  gap: 8px;
+  padding-top: 2px;
+  font-size: 11px;
+  white-space: nowrap;
+}
+.busiest {
+  text-align: center;
+}
+/* The narrowest side bar still fits four periods, and the words under the bars. */
+@media (max-width: 260px) {
+  .periods {
+    font-size: 11px;
+  }
+  .period {
+    padding: 0 2px;
+  }
+  .agent-head {
+    flex-wrap: wrap;
+    row-gap: 0;
+  }
+  .agent-name {
+    flex: 1 0 auto;
+  }
+  .use {
+    padding-left: 12px;
+  }
+  .days-foot {
+    gap: 4px;
+  }
 }
 .limit {
   display: flex;

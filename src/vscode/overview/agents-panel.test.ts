@@ -107,7 +107,7 @@ function setup(
 }
 
 test('the filter is read from the workspace state, and anything unknown is dropped', async () => {
-  const filter: AgentFilter = { hiddenAgents: ['Codex'], activeOnly: true, sort: 'tokens' };
+  const filter: AgentFilter = { hiddenAgents: ['Codex'], activeOnly: true, sort: 'tokens', period: 'week' };
   const state = new FakeMemento({ [AGENT_FILTER_KEY]: { ...filter, extra: 1 } });
   const page = setup({ state });
   page.resolve();
@@ -194,7 +194,7 @@ test('a filter message is kept for the workspace, described, and not echoed', as
   page.resolve();
   page.panel.update(ai());
   page.receive({ type: 'filter', filter: { hiddenAgents: ['Codex'], activeOnly: false, sort: 'tokens', junk: 1 } });
-  const filter: AgentFilter = { hiddenAgents: ['Codex'], activeOnly: false, sort: 'tokens' };
+  const filter: AgentFilter = { hiddenAgents: ['Codex'], activeOnly: false, sort: 'tokens', period: 'month' };
   await Promise.resolve();
   assert.deepEqual(state.get(AGENT_FILTER_KEY), filter);
   assert.equal(page.filtered(), 1, 'a change of chips or sort is counted');
@@ -208,6 +208,9 @@ test('a filter message is kept for the workspace, described, and not echoed', as
     ai: ai({ sharing: { active: true, sources: 2 } }),
     filter,
   });
+  page.receive({ type: 'filter', filter: { ...filter, period: 'week' } });
+  assert.deepEqual(state.get(AGENT_FILTER_KEY), { ...filter, period: 'week' });
+  assert.equal(page.filtered(), 1, 'another period is no change of chips or sort');
 });
 
 test('a filter message works without state, and a failing state write is ignored', async () => {

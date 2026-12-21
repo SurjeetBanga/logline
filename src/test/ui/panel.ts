@@ -29,19 +29,23 @@ interface Theme {
 export function loadTheme(name: ThemeName): Theme {
   return JSON.parse(readFileSync(join(themes, `${name}.json`), 'utf8')) as Theme;
 }
-const html = readFileSync(join(media, 'viewer.html'), 'utf8')
-  .replace('<head>', `<head><link rel="stylesheet" href="${origin}/vscode-defaults.css" />`)
-  .replace(
-    /\{\{([A-Z_]+)\}\}/g,
-    (_, key: string) =>
-      ({
-        CSP_SOURCE: origin,
-        NONCE: 'layout',
-        STYLE_URI: `${origin}/viewer.css`,
-        SCRIPT_URI: `${origin}/viewer.js`,
-        FIRST_RUN: '{{FIRST_RUN}}',
-      })[key] ?? '',
-  );
+/** A page of `media`, filled in as the host does. */
+const filled = (name: 'viewer' | 'agents') =>
+  readFileSync(join(media, `${name}.html`), 'utf8')
+    .replace('<head>', `<head><link rel="stylesheet" href="${origin}/vscode-defaults.css" />`)
+    .replace(
+      /\{\{([A-Z_]+)\}\}/g,
+      (_, key: string) =>
+        ({
+          CSP_SOURCE: origin,
+          NONCE: 'layout',
+          STYLE_URI: `${origin}/${name}.css`,
+          SCRIPT_URI: `${origin}/${name}.js`,
+          FIRST_RUN: '{{FIRST_RUN}}',
+        })[key] ?? '',
+    );
+const html = filled('viewer');
+const agentsHtml = filled('agents').replace('<head>', `<head><link rel="stylesheet" href="${origin}/side-bar.css" />`);
 
 export interface Panel {
   page: Page;
@@ -60,6 +64,8 @@ export interface OpenOptions {
   saved?: Record<string, unknown>;
   /** The first message the host sends, a snapshot by default. */
   first?: unknown;
+  /** The Agents view of the side bar, in place of the Logs panel. */
+  agents?: boolean;
   /** A fresh install, which the host welcomes. */
   firstRun?: boolean;
 }
@@ -77,8 +83,15 @@ export const test = base.extend<{ theme: ThemeName; openPanel: (options?: OpenOp
     let firstRun = false;
     await page.route(`${origin}/**`, (route) => {
       const name = new URL(route.request().url()).pathname.slice(1);
+      // The view is transparent, and the editor paints the side bar behind it.
+      if (name === 'side-bar.css')
+        return route.fulfill({
+          contentType: 'text/css',
+          body: 'html { background: var(--vscode-sideBar-background); }',
+        });
       if (name === '')
         return route.fulfill({ contentType: 'text/html', body: html.replace('{{FIRST_RUN}}', String(firstRun)) });
+      if (name === 'agents') return route.fulfill({ contentType: 'text/html', body: agentsHtml });
       if (name === 'vscode-defaults.css') return route.fulfill({ contentType: 'text/css', body: VSCODE_DEFAULTS });
       return route.fulfill({ path: join(media, name) });
     });
@@ -117,7 +130,7 @@ export const test = base.extend<{ theme: ThemeName; openPanel: (options?: OpenOp
       });
       observer.observe(document, { childList: true, subtree: true });
     }, loadTheme(theme));
-    await use(async ({ saved, first = snapshot, firstRun: fresh = false } = {}) => {
+    await use(async ({ saved, first = snapshot, agents = false, firstRun: fresh = false } = {}) => {
       firstRun = fresh;
       await page.addInitScript((state) => {
         const posted: unknown[] = [];
@@ -131,7 +144,7 @@ export const test = base.extend<{ theme: ThemeName; openPanel: (options?: OpenOp
           }),
         });
       }, saved);
-      await page.goto(`${origin}/`);
+      await page.goto(`${origin}/${agents ? 'agents' : ''}`);
       await panel.post(first);
       return panel;
     });

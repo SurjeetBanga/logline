@@ -11,14 +11,17 @@ import {
   sessionTip,
   sessionTotal,
   type AgentFilter,
+  type AgentPanel as AgentPanelView,
   type PanelAgent,
 } from '../../core/agents/agent-panel';
+import type { UseBars } from '../../core/agents/usage-bars';
 import type { AgentsMessage, AgentsRequest } from '../../protocol/agents';
 import type { OverviewAgentSession } from '../../protocol/overview';
 
-// The Agents view: a full-width search, chips that hide agents or keep active sessions, the sort, whether
-// logs are shared, and each agent's token use and sessions with a bar of their tokens. The search is the
-// page's own; the chips and sort go to the editor, which keeps them for the workspace.
+// The Agents view: a full-width search, chips that hide agents or keep active sessions, the sort, the period each
+// agent's use covers, whether logs are shared, and each agent's token use, with a bar for each day, and sessions with a
+// bar of their tokens. The search is the page's own; the chips, sort, and period go to the editor, which keeps them for
+// the workspace.
 
 /** What the page keeps between visits, through the webview's own state. */
 export interface AgentsState {
@@ -156,6 +159,7 @@ export function createAgents(
           button('clear-filter', 'link', 'Clear', clearAll),
         ),
       );
+    if (ai.sessionsEnabled && panel.periods.length > 0) parts.push(periodSwitch(panel.periods));
     parts.push(sharingLine(ai.sharing.active, ai.agents, ai.sharing.sources));
     // Set up shows only until an agent is set up; the Share panel connects more after that.
     if (ai.connected === false)
@@ -190,13 +194,17 @@ export function createAgents(
           ),
         );
     }
+    // Drawing again, as a choice, new usage, or the timer does, leaves the keyboard where it was.
+    const focused = body.contains(doc.activeElement) ? (doc.activeElement as HTMLElement).dataset.key : undefined;
     body.replaceChildren(...parts);
+    if (focused)
+      [...body.querySelectorAll<HTMLElement>('[data-key]')].find(({ dataset }) => dataset.key === focused)?.focus();
   }
 
   function clearAll(): void {
     input.value = state.query = '';
     save();
-    setFilter({ ...NO_FILTER, sort: filter.sort });
+    setFilter({ ...NO_FILTER, sort: filter.sort, period: filter.period });
   }
 
   function chips(active: number, agents: { name: string; count: number; hidden: boolean }[]): HTMLElement {
@@ -246,6 +254,47 @@ export function createAgents(
     return group;
   }
 
+  /** What each agent's line and bars cover. The sessions stay as the chips and the sort have them. */
+  function periodSwitch(periods: AgentPanelView['periods']): HTMLElement {
+    const group = el(
+      'div',
+      'periods',
+      ...periods.map(({ period, title, on }) => {
+        const node = button(`period:${period}`, on ? 'period on' : 'period', title, () =>
+          setFilter({ ...filter, period }),
+        );
+        node.setAttribute('aria-pressed', String(on));
+        return node;
+      }),
+    );
+    group.setAttribute('role', 'group');
+    group.setAttribute('aria-label', 'Usage period');
+    return group;
+  }
+
+  /** A bar for each day, under the agent's name; a day's whole height answers the pointer, however short its bar. */
+  function dayBars({ label, days, from, busiest }: UseBars): HTMLElement {
+    const strip = el(
+      'div',
+      days.length > 7 ? 'days many' : 'days',
+      ...days.map(({ share, tip }) => {
+        const bar = el('span', share > 0 ? 'day-bar' : 'day-bar none');
+        if (share > 0) bar.style.height = `${share * 100}%`;
+        const day = el('span', 'day', bar);
+        day.title = tip;
+        return day;
+      }),
+    );
+    strip.setAttribute('role', 'img');
+    strip.setAttribute('aria-label', label);
+    return el(
+      'div',
+      'use',
+      strip,
+      el('div', 'days-foot muted', text('', from), text('grow busiest', busiest), text('', 'Today')),
+    );
+  }
+
   function sharingLine(active: boolean, agents: string[], sources: number): HTMLElement {
     const label = active ? (agents.length > 0 ? `Sharing with ${agents.join(', ')}` : 'Sharing on') : 'Not sharing';
     // The line opens the Logs panel's Share panel, where what is shared and with whom is chosen.
@@ -269,8 +318,9 @@ export function createAgents(
     const section = el('section', `agent ${agent.color}`);
     section.setAttribute('aria-label', agent.name);
     section.append(
-      el('div', 'agent-head', text('agent-name grow', agent.name), agent.today && text('muted', agent.today)),
+      el('div', 'agent-head', text('agent-name grow', agent.name), agent.use && text('muted agent-use', agent.use)),
     );
+    if (agent.bars) section.append(dayBars(agent.bars));
     for (const limit of agent.limits) {
       const reset = ageText(at, limit.resetsAt);
       section.append(

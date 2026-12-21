@@ -13,7 +13,7 @@ import {
   type AppUsage,
   type CodexUsage,
 } from './codex-usage';
-import { dayStart, periodStart, usagePeriods, type UsagePeriod, type UsageWindow } from './usage-ledger';
+import { dayStart, PERIOD_TITLES, periodStart, usagePeriods, type UsagePeriod, type UsageWindow } from './usage-ledger';
 
 // AI usage over more than today: the status bar item's text, and a hover with a column for each period.
 
@@ -90,12 +90,6 @@ export function periodStatusText(usage: CodexUsage, app: AppUsage, options: Peri
 
 /** Space between the columns, as VS Code draws a hover's table without any. */
 const GAP = '&nbsp;'.repeat(4);
-const TITLES: Record<UsagePeriod, string> = {
-  today: 'Today',
-  week: '7 days',
-  month: 'This month',
-  '30days': '30 days',
-};
 
 /** The hover: what each agent spent over each period, Codex's limits, the app's calls, and offers to read more. */
 export function periodHover(usage: CodexUsage, app: AppUsage, options: PeriodOptions): string {
@@ -109,8 +103,8 @@ export function periodHover(usage: CodexUsage, app: AppUsage, options: PeriodOpt
     timeZone,
   });
   const title = (period: UsagePeriod) => {
-    if (period !== 'month') return TITLES[period];
-    return `${window.monthStart === 1 ? TITLES.month : `Since ${since}`}${options.shows === 'month' ? ' ●' : ''}`;
+    if (period !== 'month') return PERIOD_TITLES[period];
+    return `${window.monthStart === 1 ? PERIOD_TITLES.month : `Since ${since}`}${options.shows === 'month' ? ' ●' : ''}`;
   };
   const tokensText = (tokens: number) => (tokens ? shortCount(tokens) : '–');
   const cell = ({ tokens, cost }: Cell, plan = false) => {

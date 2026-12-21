@@ -461,4 +461,38 @@ test('agentUsage carries only the agents whose usage is read, once they used som
     claude: { tokens: 1e6, cachedShare: 0, cost: 4 },
   });
   assert.equal(agentUsage(priced, pricing({ showCost: false }))?.claude?.cost, undefined);
+  // With more than today read, an agent used only on earlier days has each period and day, priced.
+  const calendar = {
+    today: '2026-12-20',
+    spans: [
+      { period: 'today' as const, from: '2026-12-20' },
+      { period: 'month' as const, from: '2026-12-01' },
+    ],
+  };
+  const none = { tokens: 0, models: {} };
+  const spent = { tokens: 1e6, models: opus };
+  const periods = { today: none, month: spent };
+  const days = { '2026-11-30': spent, '2026-12-02': spent, '2026-12-20': none };
+  const back = (claude: object) => ({
+    latest: () => ({
+      codex: { tokens: 0, limits: [], periods: { today: none } },
+      claude: { tokens: 0, cachedShare: 0, ...claude },
+      codexOn: true,
+      claudeOn: true,
+      calendar,
+    }),
+    onDidRead: () => ({ dispose() {} }),
+  });
+  assert.deepEqual(agentUsage(back({ periods, days, reading: 0.5 }), pricing()), {
+    calendar,
+    claude: {
+      tokens: 0,
+      cachedShare: 0,
+      periods: { today: { tokens: 0 }, month: { tokens: 1e6, cost: 4 } },
+      days: [{ day: '2026-12-02', tokens: 1e6, cost: 4 }],
+      reading: 0.5,
+    },
+  });
+  assert.deepEqual(agentUsage(back({ tokens: 5 })), { calendar, claude: { tokens: 5, cachedShare: 0 } });
+  assert.equal(agentUsage(back({})), undefined);
 });

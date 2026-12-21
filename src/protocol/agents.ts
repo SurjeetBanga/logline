@@ -24,7 +24,7 @@ export type AgentsCommand = (typeof AGENTS_COMMANDS)[number];
 export type AgentsRequest =
   /** The page loaded and wants the sessions. */
   | { type: 'ready' }
-  /** The chips or the sort changed: keep the filter for the workspace. */
+  /** The chips, the sort, or the usage period changed: keep the filter for the workspace. */
   | { type: 'filter'; filter: AgentFilter }
   /** Show an agent session's run in the Logs panel, by its run id. */
   | { type: 'showSession'; id: string }

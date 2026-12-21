@@ -1,6 +1,8 @@
-import type { OverviewAgentSession, OverviewAi } from '../../protocol/overview';
+import type { AgentUse, OverviewAgentSession, OverviewAi } from '../../protocol/overview';
 import { ageText, shortCount } from '../counts';
 import { dollars, tokensCost, type ModelTokens, type Pricing } from '../model-prices';
+import { shownSpan, spanTitle, useBars, useLine, type UseBars } from './usage-bars';
+import { usagePeriods, type UsagePeriod, type UsageSpan } from './usage-ledger';
 
 // What the Agents view shows, worked out the same way in the page and in the editor: which sessions the
 // filter and the search let through, grouped by agent with each agent's token use, and the summary its
@@ -12,8 +14,10 @@ export interface AgentFilter {
   /** Only sessions active in the last ten minutes. */
   activeOnly: boolean;
   sort: 'recent' | 'tokens';
+  /** What each agent's line and bars cover. It hides no session. */
+  period: UsagePeriod;
 }
-export const NO_FILTER: AgentFilter = { hiddenAgents: [], activeOnly: false, sort: 'recent' };
+export const NO_FILTER: AgentFilter = { hiddenAgents: [], activeOnly: false, sort: 'recent', period: 'month' };
 
 /** A session is active when it did something in the last 10 minutes. */
 export const ACTIVE_MS = 10 * 60_000;
@@ -32,10 +36,11 @@ export function readFilter(value: unknown): AgentFilter {
       : [],
     activeOnly: saved.activeOnly === true,
     sort: saved.sort === 'tokens' ? 'tokens' : 'recent',
+    period: usagePeriods('30days').find((period) => period === saved.period) ?? NO_FILTER.period,
   };
 }
 
-/** Whether the filter hides anything; the sort is not a filter. */
+/** Whether the filter hides anything; the sort and the period are not filters. */
 export const filtering = (filter: AgentFilter) => filter.hiddenAgents.length > 0 || filter.activeOnly;
 
 /** When a session was last active, as people say it: now, 5m ago, yesterday. */
@@ -163,8 +168,10 @@ export interface PanelLimit {
 export interface PanelAgent {
   name: string;
   color: ReturnType<typeof agentColor>;
-  /** Today's use beside its name, such as `44M today · 99% cache`. */
-  today?: string;
+  /** Its use beside its name, such as `44M today · 99% cache` or `786M · this month · ≈ $522`. */
+  use?: string;
+  /** A bar for each day of a period longer than today. */
+  bars?: UseBars;
   limits: PanelLimit[];
   sessions: OverviewAgentSession[];
 }
@@ -179,6 +186,8 @@ export interface AgentPanel {
   active: number;
   /** What the chips hide, such as `active only` or `Codex hidden`; empty when they hide nothing. */
   hidden: string[];
+  /** The periods to choose from, with the one shown; empty when only today is read or no agent shown has usage. */
+  periods: { period: UsagePeriod; title: string; on: boolean }[];
   /** The agents with something to show, the one active most recently first. */
   agents: PanelAgent[];
   /** The tokens of the largest session shown, which the bars are drawn against. */
@@ -195,13 +204,23 @@ export function agentPanel(ai: OverviewAi, filter: AgentFilter, now: number, que
     ...filter.hiddenAgents.filter((name) => names.includes(name)).map((name) => `${name} hidden`),
   ];
   const latest = (name: string) => Math.max(0, ...shown.filter((s) => s.agent === name).map((s) => s.lastAt ?? 0));
+  const calendar = ai.usage?.calendar;
+  const span = shownSpan(calendar, filter.period);
   const agents: PanelAgent[] = [];
   for (const name of names.filter((name) => !filter.hiddenAgents.includes(name))) {
     const sessions = shown.filter((session) => session.agent === name);
-    const usage = agentUsage(ai, name);
+    const usage = agentUsage(ai, name, span);
     // A search shows only the agents it matched; otherwise an agent shows while it has sessions or usage.
-    if (sessions.length === 0 && (query.trim() || !usage.today)) continue;
+    if (sessions.length === 0 && (query.trim() || !usage.use)) continue;
     agents.push({ name, color: agentColor(name), ...usage, sessions });
+  }
+  if (calendar && span && span.period !== 'today') {
+    const used = agents.flatMap(({ name }) => {
+      const use = agentUse(ai, name);
+      return use ? [{ name, use }] : [];
+    });
+    const bars = useBars(used, span, calendar.today);
+    for (const agent of agents) if (bars.has(agent.name)) agent.bars = bars.get(agent.name);
   }
   agents.sort((a, b) => latest(b.name) - latest(a.name) || a.name.localeCompare(b.name));
   return {
@@ -214,17 +233,27 @@ export function agentPanel(ai: OverviewAi, filter: AgentFilter, now: number, que
     })),
     active: ai.sessions.filter((session) => isActive(session, now)).length,
     hidden,
+    periods:
+      calendar && calendar.spans.length > 1 && agents.some((agent) => agent.use)
+        ? calendar.spans.map((each) => ({ period: each.period, title: spanTitle(each), on: each === span }))
+        : [],
     agents,
     largest: shown.reduce((most, session) => Math.max(most, sessionTotal(session)), 0),
   };
 }
 
-/** An agent's use of today and its plan limits, as the status bar reads them. */
-function agentUsage(ai: OverviewAi, name: string): Pick<PanelAgent, 'today' | 'limits'> {
+const agentUse = (ai: OverviewAi, name: string): AgentUse | undefined =>
+  name === 'Codex' ? ai.usage?.codex : name === 'Claude Code' ? ai.usage?.claude : undefined;
+
+/** An agent's use over the period shown and its plan limits, as the status bar reads them. */
+function agentUsage(ai: OverviewAi, name: string, span?: UsageSpan): Pick<PanelAgent, 'use' | 'limits'> {
+  const longer = span && span.period !== 'today' ? span : undefined;
   if (name === 'Codex' && ai.usage?.codex) {
     const { tokens, limits, cost } = ai.usage.codex;
     return {
-      today: [`${shortCount(tokens)} today`, ...(cost ? [costText(cost)] : [])].join(' · '),
+      use: longer
+        ? useLine(ai.usage.codex, longer)
+        : [`${shortCount(tokens)} today`, ...(cost ? [costText(cost)] : [])].join(' · '),
       limits: limits.map(({ window, usedPercent, resetsAt }) => ({
         window,
         percent: Math.min(100, Math.max(0, Math.floor(usedPercent))),
@@ -234,9 +263,10 @@ function agentUsage(ai: OverviewAi, name: string): Pick<PanelAgent, 'today' | 'l
     };
   }
   if (name === 'Claude Code' && ai.usage?.claude) {
+    if (longer) return { use: useLine(ai.usage.claude, longer), limits: [] };
     const { tokens, cachedShare, cost } = ai.usage.claude;
-    const parts = [`${shortCount(tokens)} today`, `${Math.round(cachedShare * 100)}% cache`];
-    return { today: [...parts, ...(cost ? [costText(cost)] : [])].join(' · '), limits: [] };
+    const parts = [`${shortCount(tokens)} today`, ...(tokens ? [`${Math.round(cachedShare * 100)}% cache`] : [])];
+    return { use: [...parts, ...(cost ? [costText(cost)] : [])].join(' · '), limits: [] };
   }
   return { limits: [] };
 }

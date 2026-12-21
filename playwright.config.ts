@@ -1,7 +1,7 @@
 import { defineConfig } from '@playwright/test';
 import { THEMES, type ThemeName } from './src/test/ui/panel';
 
-// The Logs panel's browser tests (src/test/ui). Run with `npm run test:layout`, after `npm run compile`
+// The browser tests of the Logs panel and the Agents view (src/test/ui). Run with `npm run test:layout`, after `npm run compile`
 // has built media/viewer.js. A failed test keeps its trace and a screenshot in test-results/, and
 // `npx playwright show-report` opens the report written to playwright-report/.
 
@@ -43,7 +43,7 @@ export default defineConfig({
     // Every layout check runs at each size.
     ...SIZES.map(({ name, width, height }) => ({
       name,
-      testMatch: /layout\.spec\.ts/,
+      testMatch: /(layout|agents-view)\.spec\.ts/,
       use: { viewport: { width, height } },
     })),
     // Behaviour tests choose their own sizes, starting from a wide editor panel.

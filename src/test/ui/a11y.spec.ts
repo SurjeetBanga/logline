@@ -2,6 +2,7 @@ import AxeBuilder from '@axe-core/playwright';
 import type { Page } from '@playwright/test';
 import {
   agentSessions,
+  agentsMessage,
   aiCallDetail,
   aiCalls,
   aiTab,
@@ -43,6 +44,12 @@ test('every tab', async ({ openPanel }) => {
     if (data[name]) await panel.post(data[name]);
     await audit(page, name);
   }
+});
+
+test('the Agents view, with a bar for each day', async ({ openPanel }) => {
+  const { page } = await openPanel({ agents: true, first: agentsMessage() });
+  await expect(page.getByRole('group', { name: 'Usage period' })).toBeVisible();
+  await audit(page, 'the Agents view');
 });
 
 test('a log event in the inspector', async ({ openPanel }) => {
