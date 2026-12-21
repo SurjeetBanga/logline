@@ -379,34 +379,73 @@ export class RequestTracker {
       ended !== undefined && request.started > 0 && ended >= request.started
         ? Math.round((ended - request.started) * 1000)
         : undefined;
-    let path = request.url;
-    let host: string | undefined;
-    try {
-      const parsed = new URL(request.url);
-      path = parsed.pathname;
-      host = parsed.host;
-    } catch {
-      // Kept as the browser reported it.
-    }
-    const outcome = result.failure ?? (status !== undefined ? String(status) : 'no response');
-    return {
-      timestamp: iso(request.wall !== undefined ? request.wall * 1000 + (durationMs ?? 0) : undefined, now),
-      level: failed && (result.failure || status! >= 500) ? 'error' : failed ? 'warn' : 'info',
-      message: `${request.method} ${clip(path, 200)} ${outcome}${durationMs !== undefined ? ` (${durationMs} ms)` : ''}`,
-      kind: 'request',
-      method: request.method,
-      url: clip(request.url, MAX_URL),
-      path: clip(path, MAX_URL),
-      ...(host ? { host } : {}),
-      ...(status !== undefined ? { status } : {}),
-      ...(request.type ? { type: request.type.toLowerCase() } : {}),
-      ...(durationMs !== undefined ? { durationMs } : {}),
-      ...(result.bytes !== undefined ? { bytes: Math.round(result.bytes) } : {}),
-      ...(request.mime ? { contentType: request.mime } : {}),
-      ...(result.failure ? { failure: clip(result.failure, 200) } : {}),
-      ...(request.traceId ? { traceId: request.traceId } : {}),
-    };
+    return requestRecord(
+      {
+        method: request.method,
+        url: request.url,
+        type: request.type,
+        status,
+        durationMs,
+        bytes: result.bytes,
+        contentType: request.mime,
+        failure: result.failure,
+        traceId: request.traceId,
+        endedMs: request.wall !== undefined ? request.wall * 1000 + (durationMs ?? 0) : undefined,
+      },
+      now,
+    );
   }
+}
+
+/** What is known of one request when it ends, from a browser or a HAR file. */
+export interface RequestOutcome {
+  method: string;
+  url: string;
+  /** The browser's resource type, such as `Fetch` or `Document`. */
+  type?: string;
+  status?: number;
+  durationMs?: number;
+  bytes?: number;
+  contentType?: string;
+  /** Why it got no answer, such as `net::ERR_CONNECTION_REFUSED`, or `canceled`. */
+  failure?: string;
+  traceId?: string;
+  /** When it ended, in milliseconds since the epoch. */
+  endedMs?: number;
+}
+
+/** A request as one record, such as `GET /api/orders 500 (212 ms)`, with the fields searches already know. */
+export function requestRecord(request: RequestOutcome, now = Date.now()): BrowserRecord {
+  const { status, durationMs, failure } = request;
+  // A request the page itself canceled, such as on navigation, is not a failure of the app.
+  const failed = (!!failure && failure !== 'canceled') || (status !== undefined && status >= 400);
+  let path = request.url;
+  let host: string | undefined;
+  try {
+    const parsed = new URL(request.url);
+    path = parsed.pathname;
+    host = parsed.host;
+  } catch {
+    // Kept as the browser reported it.
+  }
+  const outcome = failure ?? (status !== undefined ? String(status) : 'no response');
+  return {
+    timestamp: iso(request.endedMs, now),
+    level: failed && (failure || status! >= 500) ? 'error' : failed ? 'warn' : 'info',
+    message: `${request.method} ${clip(path, 200)} ${outcome}${durationMs !== undefined ? ` (${durationMs} ms)` : ''}`,
+    kind: 'request',
+    method: request.method,
+    url: clip(request.url, MAX_URL),
+    path: clip(path, MAX_URL),
+    ...(host ? { host } : {}),
+    ...(status !== undefined ? { status } : {}),
+    ...(request.type ? { type: request.type.toLowerCase() } : {}),
+    ...(durationMs !== undefined ? { durationMs } : {}),
+    ...(request.bytes !== undefined ? { bytes: Math.round(request.bytes) } : {}),
+    ...(request.contentType ? { contentType: request.contentType } : {}),
+    ...(failure ? { failure: clip(failure, 200) } : {}),
+    ...(request.traceId ? { traceId: request.traceId } : {}),
+  };
 }
 
 // The host must end there: `localhost.example.com` and `127.0.0.1.nip.io` are other machines.
