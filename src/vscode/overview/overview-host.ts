@@ -2,13 +2,14 @@ import * as vscode from 'vscode';
 import { APP_ERRORS_QUERY, fromAgentSession } from '../../core/agents/agent-session';
 import { groupErrors, type ErrorGroup } from '../../core/log-analysis';
 import { statusItems } from '../../core/status';
-import type { OverviewAi, OverviewCommand, OverviewRequest } from '../../protocol/overview';
+import type { AgentUse, OverviewAi, OverviewCommand, OverviewRequest } from '../../protocol/overview';
 import type { ClaudeUsage } from '../../core/agents/claude-usage';
 import type { CodexUsage } from '../../core/agents/codex-usage';
 import { pricedSession } from '../../core/agents/agent-panel';
 import { pricesNote, tokensCost, type Pricing } from '../../core/model-prices';
 import { currentPricing } from '../costs';
 import type { LogsController } from '../logs-controller';
+import type { LatestAiUsage } from '../status/ai-usage-status';
 import { statusInput } from '../status/status';
 import { errorTitle } from './overview-items';
 import type { OverviewHost } from './overview-trees';
@@ -205,33 +206,56 @@ export interface OverviewErrors {
   ids(): readonly number[];
 }
 
-/** Today's AI usage as the status bar item reads it, and hears when it was read again. */
+/** AI usage as the status bar item reads it, and hears when it was read again. */
 export interface OverviewAiUsage {
-  latest(): { codex: CodexUsage; claude: ClaudeUsage; codexOn: boolean; claudeOn: boolean };
+  latest(): LatestAiUsage;
   onDidRead(listener: () => void): { dispose(): void };
 }
 
 /**
  * The usage the Agents view shows: only an agent whose reading is on, and only once it read something, with what
- * today's tokens cost while costs are shown.
+ * its tokens cost while costs are shown, over each period and on each day when more than today is read.
  */
 export function agentUsage(usage: OverviewAiUsage | undefined, costs?: Pricing): OverviewAi['usage'] {
   if (!usage) return undefined;
-  const { codex, claude, codexOn, claudeOn } = usage.latest();
+  const { codex, claude, codexOn, claudeOn, calendar } = usage.latest();
   const cost = (models: CodexUsage['models']) => {
     const total = costs?.show && models ? tokensCost(models, costs.price).cost : 0;
     return total > 0 ? { cost: total } : {};
   };
+  const longer = ({ periods, days, reading }: CodexUsage | ClaudeUsage): Partial<AgentUse> => {
+    if (!calendar || !periods) return {};
+    const first = calendar.spans.map(({ from }) => from).sort()[0];
+    return {
+      periods: Object.fromEntries(
+        Object.entries(periods).map(([period, { tokens, models }]) => [period, { tokens, ...cost(models) }]),
+      ),
+      days: Object.entries(days ?? {})
+        .filter(([day, { tokens }]) => day >= first && tokens > 0)
+        .map(([day, { tokens, models }]) => ({ day, tokens, ...cost(models) })),
+      ...(reading === undefined ? {} : { reading }),
+    };
+  };
+  // An agent used earlier in the month but not today still has a line to show.
+  const used = ({ tokens, periods }: CodexUsage | ClaudeUsage) =>
+    tokens > 0 || (!!calendar && Object.values(periods ?? {}).some((period) => period.tokens > 0));
   const read: NonNullable<OverviewAi['usage']> = {};
-  if (codexOn && (codex.tokens > 0 || codex.limits.length > 0))
+  if (codexOn && (used(codex) || codex.limits.length > 0))
     read.codex = {
       tokens: codex.tokens,
       limits: codex.limits.map(({ window, usedPercent, resetsAt }) => ({ window, usedPercent, resetsAt })),
       ...cost(codex.models),
+      ...longer(codex),
     };
-  if (claudeOn && claude.tokens > 0)
-    read.claude = { tokens: claude.tokens, cachedShare: claude.cachedShare, ...cost(claude.models) };
-  return read.codex || read.claude ? read : undefined;
+  if (claudeOn && used(claude))
+    read.claude = {
+      tokens: claude.tokens,
+      cachedShare: claude.cachedShare,
+      ...cost(claude.models),
+      ...longer(claude),
+    };
+  if (!read.codex && !read.claude) return undefined;
+  return calendar ? { calendar, ...read } : read;
 }
 
 export function controllerOverview(

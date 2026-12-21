@@ -482,3 +482,76 @@ export const emptySnapshot = {
   captureTerminals: true,
   captureStatus: { state: 'waiting', detail: '', active: 0, failed: 0 },
 };
+
+/** The Agents view's message: both agents' use over the month, and sessions of each. */
+export function agentsMessage(period = 'month', history: 'today' | 'month' | '30days' = 'month') {
+  const now = Date.now();
+  const days = Array.from({ length: 30 }, (_, index) => `2026-${index < 10 ? '11' : '12'}-${two(index)}`);
+  const use = (costs: number[], tokensPerDollar: number, from = 10) => {
+    const spent = days.map((day, index) => ({
+      day,
+      tokens: costs[index % costs.length] * tokensPerDollar,
+      cost: costs[index % costs.length],
+    }));
+    const total = (first: number) => {
+      const covered = spent.slice(first);
+      return {
+        tokens: covered.reduce((sum, { tokens }) => sum + tokens, 0),
+        cost: covered.reduce((sum, { cost }) => sum + cost, 0),
+      };
+    };
+    const { tokens, cost } = spent[29];
+    return {
+      tokens,
+      cost,
+      days: spent.filter(({ tokens }) => tokens > 0),
+      periods: { today: { tokens, cost }, week: total(23), month: total(from), '30days': total(0) },
+    };
+  };
+  const session = (id: string, agent: string, title: string, input: number, minutes: number) => ({
+    id,
+    serverId: `src-${id}`,
+    agent,
+    title,
+    model: agent === 'Codex' ? 'gpt-5-codex' : 'claude-opus-5-5',
+    tokens: { input, output: 40_000, cached: 0 },
+    toolCalls: 3,
+    failedCalls: 0,
+    lastAt: now - minutes * 60_000,
+    cost: { total: input / 1.5e6, input: 1, output: 1, cacheRead: 1, cacheWrite: 1 },
+  });
+  const spans = [
+    { period: 'today', from: days[29] },
+    { period: 'week', from: days[23] },
+    { period: 'month', from: days[10] },
+    { period: '30days', from: days[0] },
+  ].slice(0, history === '30days' ? 4 : 3);
+  return {
+    type: 'agents',
+    filter: { hiddenAgents: [], activeOnly: false, sort: 'recent', period },
+    ai: {
+      sessionsEnabled: true,
+      sessions: [
+        session('a', 'Claude Code', 'Map stack frames through source maps', 18_400_000, 4),
+        session('b', 'Claude Code', 'Receive OTLP over gRPC', 9_200_000, 1500),
+        session('c', 'Codex', 'Fix the time-zone test on Windows', 4_400_000, 60),
+      ],
+      sharing: { active: true, sources: 1 },
+      agents: ['Claude Code'],
+      connected: true,
+      usage: {
+        ...(history === 'today' ? {} : { calendar: { today: days[29], spans } }),
+        claude: { ...use([20, 26, 0, 0, 31, 28, 66, 22, 18, 34.6], 1_506_000), cachedShare: 0.97 },
+        codex: {
+          ...use([6, 8, 0, 0, 0.1, 12, 22, 6, 0, 8.4], 1_440_000),
+          limits: [
+            { window: '5h', usedPercent: 38, resetsAt: now + 3 * 3_600_000 },
+            { window: 'weekly', usedPercent: 61, resetsAt: now + 4 * 86_400_000 },
+          ],
+        },
+      },
+    },
+  };
+}
+/** The day of the month at an index of the 30 days from Nov 21 to Dec 20. */
+const two = (index: number) => String(index < 10 ? index + 21 : index - 9).padStart(2, '0');

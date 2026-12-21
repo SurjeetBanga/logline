@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { CodexUsage } from '../../core/agents/codex-usage';
+import { usageCalendar } from '../../core/agents/usage-ledger';
 import type { GenAiCall } from '../../core/otel/gen-ai';
 import { fakeVscode, type FakeStatusBarItem, type MarkdownString } from '../../test/vscode-fake';
 import { withVscode } from '../../test/vscode-mock';
@@ -184,11 +185,14 @@ test('the latest usage is given with what is turned on, and listeners hear a rea
   let heard = 0;
   const listener = status.onDidRead(() => heard++);
   await status.refresh();
+  // The periods the month is read back for, by default.
+  const calendar = usageCalendar({ history: 'month', monthStart: 1 }, NOW);
   assert.deepEqual(status.latest(), {
     codex: { tokens: 0, limits: [limit(23)] },
     claude: { tokens: 0, cachedShare: 0 },
     codexOn: true,
     claudeOn: false,
+    calendar,
   });
   assert.equal(heard, 1);
   await status.refresh();
@@ -207,7 +211,11 @@ test('the latest usage is given with what is turned on, and listeners hear a rea
     claude: { tokens: 0, cachedShare: 0 },
     codexOn: false,
     claudeOn: false,
+    calendar,
   });
+  settings.set('logline.aiUsage.history', 'today');
+  assert.equal(status.latest().calendar, undefined, 'only today is read');
+  settings.set('logline.aiUsage.history', 'month');
   listener.dispose();
   settings.set('logline.aiUsage.enabled', true);
   await status.refresh();

@@ -79,6 +79,31 @@ export function windowStart({ history, monthStart }: UsageWindow, now: number): 
     .reduce((first, day) => (day < first ? day : first));
 }
 
+/** The periods as the hover and the Agents view name them. */
+export const PERIOD_TITLES: Record<UsagePeriod, string> = {
+  today: 'Today',
+  week: '7 days',
+  month: 'This month',
+  '30days': '30 days',
+};
+
+/** A period and its first day. */
+export interface UsageSpan {
+  period: UsagePeriod;
+  from: string;
+}
+/** Today and the periods up to it, as days of the time zone usage is read in. */
+export interface UsageCalendar {
+  today: string;
+  spans: UsageSpan[];
+}
+export function usageCalendar({ history, monthStart }: UsageWindow, now: number): UsageCalendar {
+  return {
+    today: dayKey(now),
+    spans: usagePeriods(history).map((period) => ({ period, from: periodStart(period, now, monthStart) })),
+  };
+}
+
 /** What is still to be read: the time of the newest file that is not read yet, and the share that is, 0 to 1. */
 export interface UsageReading {
   newest: number;

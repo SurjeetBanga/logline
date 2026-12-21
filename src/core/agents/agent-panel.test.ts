@@ -57,14 +57,24 @@ const filter = (over: Partial<AgentFilter> = {}): AgentFilter => ({ ...NO_FILTER
 
 test('a saved filter is read defensively, and only hiding agents or showing active ones filters', () => {
   for (const value of [undefined, null, 'x', 5, true]) assert.deepEqual(readFilter(value), NO_FILTER);
-  assert.deepEqual(readFilter({ sort: 'tokens' }), { hiddenAgents: [], activeOnly: false, sort: 'tokens' });
-  assert.deepEqual(readFilter({ activeOnly: true }), { hiddenAgents: [], activeOnly: true, sort: 'recent' });
+  assert.deepEqual(readFilter({ sort: 'tokens' }), {
+    hiddenAgents: [],
+    activeOnly: false,
+    sort: 'tokens',
+    period: 'month',
+  });
+  assert.deepEqual(readFilter({ activeOnly: true }), { ...NO_FILTER, activeOnly: true });
   assert.deepEqual(readFilter({ hiddenAgents: ['Codex', 3, null] }).hiddenAgents, ['Codex']);
   assert.deepEqual(
     readFilter({ hiddenAgents: 'Codex', activeOnly: 'yes', sort: 'bogus', hiddenModels: ['x'] }),
     NO_FILTER,
   );
-  assert.deepEqual(Object.keys(readFilter({ hiddenModels: ['x'] })).sort(), ['activeOnly', 'hiddenAgents', 'sort']);
+  assert.deepEqual(Object.keys(readFilter({ hiddenModels: ['x'] })).sort(), [
+    'activeOnly',
+    'hiddenAgents',
+    'period',
+    'sort',
+  ]);
   assert.equal(filtering(NO_FILTER), false);
   assert.equal(filtering(filter({ sort: 'tokens' })), false, 'the sort is not a filter');
   assert.equal(filtering(filter({ activeOnly: true })), true);
@@ -170,7 +180,7 @@ test("an agent with only today's usage shows without a search, and one with neit
   const all = ai([], { usage: { claude: { tokens: 44_000_000, cachedShare: 0.994 } } });
   const [claude] = agentPanel(all, NO_FILTER, NOW).agents;
   assert.deepEqual(
-    [claude!.name, claude!.color, claude!.today, claude!.limits, claude!.sessions.length],
+    [claude!.name, claude!.color, claude!.use, claude!.limits, claude!.sessions.length],
     ['Claude Code', 'orange', '44.0M today · 99% cache', [], 0],
   );
   assert.equal(agentPanel(all, NO_FILTER, NOW, 'foo').agents.length, 0);
@@ -202,7 +212,7 @@ test("Codex's limits are clamped to 0–100 and coloured from 75% and 90%", () =
   const codex = agentPanel(all, NO_FILTER, NOW).agents[0]!;
   assert.equal(codex.name, 'Codex');
   assert.equal(codex.color, 'blue');
-  assert.equal(codex.today, '2.5k today');
+  assert.equal(codex.use, '2.5k today');
   assert.deepEqual(
     codex.limits.map((l) => [l.percent, l.level]),
     [
@@ -217,6 +227,49 @@ test("Codex's limits are clamped to 0–100 and coloured from 75% and 90%", () =
   );
   assert.equal(codex.limits[0]!.resetsAt, resetsAt);
   assert.equal(codex.limits[0]!.window, 'w');
+});
+
+test('the period chosen changes each line and adds its bars, and leaves the sessions alone', () => {
+  const calendar = {
+    today: '2026-12-20',
+    spans: [
+      { period: 'today' as const, from: '2026-12-20' },
+      { period: 'week' as const, from: '2026-12-14' },
+      { period: 'month' as const, from: '2026-12-01' },
+    ],
+  };
+  const claude = {
+    tokens: 0,
+    cachedShare: 0,
+    periods: { week: { tokens: 0 }, month: { tokens: 3000, cost: 5 } },
+    days: [{ day: '2026-12-02', tokens: 3000, cost: 5 }],
+  };
+  const all = ai([session('a'), session('b', { agent: 'Copilot' })], { usage: { calendar, claude } });
+  const shown = (period?: AgentFilter['period']) => agentPanel(all, filter(period && { period }), NOW);
+  const lines = (panel: ReturnType<typeof shown>) => panel.agents.map((agent) => [agent.name, agent.use]);
+  const month = shown();
+  assert.deepEqual(month.periods, [
+    { period: 'today', title: 'Today', on: false },
+    { period: 'week', title: '7 days', on: false },
+    { period: 'month', title: 'This month', on: true },
+  ]);
+  assert.deepEqual(lines(month), [
+    ['Claude Code', '3.0k · this month · ≈ $5.00'],
+    ['Copilot', undefined],
+  ]);
+  assert.equal(month.agents[0]!.bars!.days.length, 20);
+  assert.equal(month.agents[1]!.bars, undefined);
+  assert.deepEqual(lines(shown('week'))[0], ['Claude Code', '0 · 7 days']);
+  assert.equal(shown('week').agents[0]!.bars, undefined, 'nothing used, so nothing to draw');
+  assert.deepEqual(lines(shown('today'))[0], ['Claude Code', '0 today']);
+  assert.equal(shown('today').agents[0]!.bars, undefined);
+  assert.equal(shown('today').shown, 2);
+  assert.equal(shown('30days').periods[2]!.on, true, 'a period no longer read shows the month');
+  // The switch goes with the lines it changes.
+  assert.deepEqual(agentPanel(all, filter({ hiddenAgents: ['Claude Code'] }), NOW).periods, []);
+  assert.deepEqual(agentPanel(ai([], { usage: { claude } }), NO_FILTER, NOW).periods, []);
+  assert.equal(readFilter({ period: 'week' }).period, 'week');
+  assert.equal(readFilter({ period: 'year' }).period, 'month');
 });
 
 test('the folded header sums up the sessions shown and whether logs are shared', () => {
@@ -258,7 +311,7 @@ test("a session's tokens are priced by model, Copilot's never, and the cost is s
   };
   const agents = agentPanel(ai([], { usage }), NO_FILTER, NOW).agents;
   assert.deepEqual(
-    agents.map((agent) => agent.today),
+    agents.map((agent) => agent.use),
     ['44.0M today · 50% cache · ≈ $31', '9 today · ≈ $0.50'],
   );
 });

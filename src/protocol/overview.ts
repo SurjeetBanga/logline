@@ -1,4 +1,5 @@
 // What the Logline overview in the side bar shows, and what it asks of the editor.
+import type { UsageCalendar, UsagePeriod } from '../core/agents/usage-ledger';
 import type { StatusState } from '../core/status';
 import type { RunnableOrigin } from '../core/runnables';
 import type { SourceKind } from '../core/types';
@@ -56,6 +57,21 @@ export interface SessionCost {
   partial?: boolean;
 }
 
+/** What an agent used: tokens, and what they cost while costs are shown. */
+export interface Used {
+  tokens: number;
+  cost?: number;
+}
+/** An agent's use of today, and over longer periods when more than today is read. */
+export interface AgentUse extends Used {
+  /** Over each period, without those whose files are not all read yet. */
+  periods?: Partial<Record<UsagePeriod, Used>>;
+  /** On each day with any use, in no set order. */
+  days?: (Used & { day: string })[];
+  /** The share of the older session files that is read, 0 to 1, until all of them are. */
+  reading?: number;
+}
+
 /** What the AI usage section shows: the agent sessions and sharing. Today's tokens are in the status bar. */
 export interface OverviewAi {
   /** `logline.agentSessions.enabled`: off offers to show agent sessions. */
@@ -67,12 +83,14 @@ export interface OverviewAi {
   agents: string[];
   /** Whether an agent such as Claude Code or Codex is set up to read shared logs; unknown when left out. */
   connected?: boolean;
-  /** Today's usage the status bar reads, for each agent whose reading is on. */
+  /** The usage the status bar reads, for each agent whose reading is on. */
   usage?: {
+    /** The periods to choose from, when more than today is read. */
+    calendar?: UsageCalendar;
     /** Codex's tokens of today and its plan limits that have not reset, shortest first. */
-    codex?: { tokens: number; limits: { window: string; usedPercent: number; resetsAt: number }[]; cost?: number };
+    codex?: AgentUse & { limits: { window: string; usedPercent: number; resetsAt: number }[] };
     /** Claude Code's tokens of today, and the share of its input read from the prompt cache, 0 to 1. */
-    claude?: { tokens: number; cachedShare: number; cost?: number };
+    claude?: AgentUse & { cachedShare: number };
   };
   /** Where costs' prices came from, such as `At API prices of 2026-12-19`, while costs are shown. */
   costNote?: string;

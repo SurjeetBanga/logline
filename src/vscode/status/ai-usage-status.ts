@@ -12,6 +12,7 @@ import {
 import { NO_CLAUDE_USAGE, type ClaudeUsage } from '../../core/agents/claude-usage';
 import type { CopilotToday } from '../../core/agents/copilot-usage';
 import { periodHover, periodStatusText, type PeriodOptions } from '../../core/agents/usage-hover';
+import { usageCalendar, type UsageCalendar } from '../../core/agents/usage-ledger';
 import type { GenAiCall } from '../../core/otel/gen-ai';
 import type { Settings } from '../../core/settings';
 import { currentPricing, usageWindow } from '../costs';
@@ -23,6 +24,15 @@ const PRIORITY = 1;
 const COMMANDS = ['logline.enableCodexUsage', 'logline.enableClaudeUsage', 'workbench.action.openSettings'];
 /** The Agents view in the side bar, where each agent's sessions and tokens are. */
 const AGENTS_VIEW = 'logline.agents';
+
+/** AI usage as last read. */
+export interface LatestAiUsage {
+  codex: CodexUsage;
+  claude: ClaudeUsage;
+  codexOn: boolean;
+  claudeOn: boolean;
+  calendar?: UsageCalendar;
+}
 
 export interface AiUsageSources {
   config: Settings;
@@ -95,14 +105,19 @@ export class AiUsageStatus implements vscode.Disposable {
     return this.sources.config.get('aiUsage.claude', false);
   }
 
-  /** What was last read, with whether each assistant's usage is on. Both are off while AI usage is disabled. */
-  latest(): { codex: CodexUsage; claude: ClaudeUsage; codexOn: boolean; claudeOn: boolean } {
+  /**
+   * What was last read, with whether each assistant's usage is on, and the periods when more than today is read. Both
+   * are off while AI usage is disabled.
+   */
+  latest(): LatestAiUsage {
+    const window = usageWindow(this.sources.config);
     const enabled = this.sources.config.get('aiUsage.enabled', true);
     return {
       codex: this.usage,
       claude: this.claudeUsage,
       codexOn: enabled && this.codex,
       claudeOn: enabled && this.claude && !!this.sources.claudeReader,
+      ...(window.history === 'today' ? {} : { calendar: usageCalendar(window, (this.sources.now ?? Date.now)()) }),
     };
   }
 

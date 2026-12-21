@@ -15,8 +15,8 @@ export interface OverviewState {
 
 /**
  * The Agents view: a page of its own, for a search that spans the view, chips, and real token bars. It is sent
- * the sessions only while on screen and only when they changed; the chips and sort come back to be kept for the
- * workspace, and the header says what it shows even while folded.
+ * the sessions only while on screen and only when they changed; the chips, sort, and usage period come back to be
+ * kept for the workspace, and the header says what it shows even while folded.
  */
 export class AgentsPanel implements vscode.WebviewViewProvider {
   private view?: vscode.WebviewView;
@@ -78,8 +78,10 @@ export class AgentsPanel implements vscode.WebviewViewProvider {
       this.sent = undefined;
       this.send();
     } else if (request.type === 'filter') {
+      const { period } = this.filter;
       this.filter = request.filter;
-      this.filtered();
+      // Another period filters nothing.
+      if (this.filter.period === period) this.filtered();
       void Promise.resolve(this.state?.update(AGENT_FILTER_KEY, this.filter)).catch(() => undefined);
       this.describe();
       // The page drew the change already.

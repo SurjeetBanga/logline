@@ -420,6 +420,52 @@ test('Claude usage shows today beside the name even with no sessions listed', ()
   assert.equal(page.classed('orange').length, 1);
 });
 
+test('the period switch changes the lines and bars, is kept, and stays through Clear', () => {
+  const page = setup();
+  const calendar = {
+    today: '2026-12-20',
+    spans: [
+      { period: 'today' as const, from: '2026-12-20' },
+      { period: 'week' as const, from: '2026-12-14' },
+      { period: 'month' as const, from: '2026-12-01' },
+    ],
+  };
+  const claude = {
+    tokens: 1000,
+    cachedShare: 0.5,
+    periods: { week: { tokens: 3000 }, month: { tokens: 3000 } },
+    days: [
+      { day: '2026-12-20', tokens: 1000 },
+      { day: '2026-12-15', tokens: 2000 },
+    ],
+  };
+  page.agents.render(message(ai({ usage: { calendar, claude } })));
+  assert.equal(page.need('period:month').getAttribute('aria-pressed'), 'true');
+  assert.equal(page.classed('periods')[0].getAttribute('aria-label'), 'Usage period');
+  assert.match(page.textOf(page.classed('agent-head')[0]), /3\.0k · this month/);
+  assert.equal(page.classed('day').length, 20);
+  assert.equal(page.classed('many').length, 1);
+  page.click('period:week');
+  assert.deepEqual(page.posted.at(-1), { type: 'filter', filter: { ...NO_FILTER, period: 'week' } });
+  assert.equal(page.agents.filtered, false, 'a period hides nothing');
+  assert.equal(page.classed('session').length, 3);
+  assert.deepEqual(
+    page.classed('day-bar').map((bar) => bar.style.height),
+    [undefined, '100%', undefined, undefined, undefined, undefined, '50%'],
+  );
+  assert.match(page.classed('day')[1].title, / · 2\.0k tok$/);
+  assert.equal(page.classed('days')[0].getAttribute('role'), 'img');
+  assert.match(page.classed('days')[0].getAttribute('aria-label')!, /^Claude Code, tokens per day, 7 days, 3\.0k tok/);
+  page.click('chip:active');
+  page.click('clear-filter');
+  assert.deepEqual(page.posted.at(-1), { type: 'filter', filter: { ...NO_FILTER, period: 'week' } });
+  page.click('period:today');
+  assert.equal(page.classed('days').length, 0);
+  assert.match(page.textOf(page.classed('agent-head')[0]), /1\.0k today · 50% cache/);
+  page.agents.render(message(ai({ usage: { claude } })));
+  assert.equal(page.classed('periods').length, 0, 'only today is read');
+});
+
 test('the active dot and ages are read again when the timer fires', () => {
   const page = setup();
   page.agents.render(message());

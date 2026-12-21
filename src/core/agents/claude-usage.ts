@@ -21,6 +21,8 @@ export interface ClaudeUsage {
   models?: Record<string, Required<PricedTokens>>;
   /** What was spent over each period, once usage is read back further than today. */
   periods?: PeriodTotals;
+  /** What was spent on each day, with the periods. */
+  days?: DayTotals;
   /** The share of the older session files that is read, 0 to 1, until all of them are. */
   reading?: number;
 }

@@ -70,8 +70,9 @@ export class CodexUsageReader {
     const usage = this.tally.totals(now);
     if (window.history === 'today') return usage;
     const reading = this.files.reading();
-    const periods = periodTotals(this.tally.byDay(now), window, now, reading);
-    return { ...usage, periods, ...(reading ? { reading: reading.share } : {}) };
+    const days = this.tally.byDay(now);
+    const periods = periodTotals(days, window, now, reading);
+    return { ...usage, periods, days, ...(reading ? { reading: reading.share } : {}) };
   }
 
   /**
