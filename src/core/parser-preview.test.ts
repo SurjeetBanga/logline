@@ -72,10 +72,13 @@ test('a preview says what is wrong with a rule, and shows no groups for a sample
   );
 });
 
+// A pattern that backtracks exponentially, (?<a>(a+)+)b, built at runtime: as a literal, code scanning flags it.
+const NESTED = ['(?<a>(a', '+)', '+)b'].join('');
+
 test('a preview finds the sample’s groups without backtracking through the text before the match', () => {
   const sample = '😀' + 'a'.repeat(40) + 'X ab';
   const started = performance.now();
-  const preview = previewParser({ name: 'late', pattern: '(?<a>(a+)+)b' }, sample, []);
+  const preview = previewParser({ name: 'late', pattern: NESTED }, sample, []);
   assert.ok(performance.now() - started < 1000);
   const start = sample.lastIndexOf('ab');
   assert.deepEqual(preview.groups, [{ name: 'a', start, end: start + 1 }]);

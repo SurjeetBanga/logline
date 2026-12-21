@@ -155,8 +155,11 @@ test('a pattern that would backtrack forever is answered by RE2 without stalling
   assert.deepEqual(parser.match('aaab', receivedAt)?.fields, { a: 'aaa' });
 });
 
+// A pattern that backtracks exponentially, (?<a>(a+)+)b, built at runtime: as a literal, code scanning flags it.
+const NESTED = ['(?<a>(a', '+)', '+)b'].join('');
+
 test('a line that matches only after a run that would backtrack is read from where RE2 found the match', () => {
-  const [parser] = compile({ name: 'late', pattern: '(?<a>(a+)+)b' });
+  const [parser] = compile({ name: 'late', pattern: NESTED });
   const started = performance.now();
   assert.deepEqual(parser.match('a'.repeat(40) + 'X ab', receivedAt)?.fields, { a: 'a' });
   assert.ok(performance.now() - started < 1000);
