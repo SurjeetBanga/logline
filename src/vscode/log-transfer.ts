@@ -17,6 +17,7 @@ import {
   type ExportRequest,
 } from '../transfer/log-export';
 import { writeExportFile } from '../storage/export-file';
+import { harRecords } from '../transfer/har-import';
 import { importRecords } from '../transfer/log-import';
 import { LinePipeline, linePipelineOptions } from '../capture/line-pipeline';
 import type { ContainerTag } from '../core/container-prefix';
@@ -202,7 +203,12 @@ export class LogTransfer {
       canSelectMany: true,
       canSelectFiles: true,
       canSelectFolders: false,
-      filters: { Logs: ['jsonl', 'ndjson', 'json', 'log', 'txt', 'csv'], CSV: ['csv'], 'Plain text': ['txt', 'log'] },
+      filters: {
+        Logs: ['jsonl', 'ndjson', 'json', 'log', 'txt', 'csv', 'har'],
+        CSV: ['csv'],
+        'Plain text': ['txt', 'log'],
+        'HAR (network requests)': ['har'],
+      },
       openLabel: 'Import logs',
     });
     if (!uris?.length) return;
@@ -234,13 +240,14 @@ export class LogTransfer {
           pending++;
         };
         // Only line-based text files carry stack traces and container
-        // prefixes as separate lines; JSON and CSV records frame themselves.
+        // prefixes as separate lines; JSON, CSV, and HAR records frame themselves.
         const joiner =
-          format !== 'json' && format !== 'csv'
+          format !== 'json' && format !== 'csv' && format !== 'har'
             ? new LinePipeline(ingest, linePipelineOptions(this.config, limit, 0))
             : undefined;
         try {
-          for await (const record of importRecords(chunks, format, limit)) {
+          const records = format === 'har' ? harRecords(chunks) : importRecords(chunks, format, limit);
+          for await (const record of records) {
             if (joiner) joiner.write(record.raw, record.truncated);
             else ingest(record.raw, record.truncated);
             if (pending >= 500) {
