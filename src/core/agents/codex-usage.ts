@@ -3,7 +3,15 @@ import type { ClaudeUsage } from './claude-usage';
 import type { CopilotToday } from './copilot-usage';
 import { callTokens, summarizeGenAiCalls, type GenAiCall } from '../otel/gen-ai';
 import { dollars, pricesNote, tokensCost, type Pricing, type PricedTokens } from '../model-prices';
-import { dayBefore, dayKey, DayNames, LEDGER_DAYS, UsageLedger, type DayTotals } from './usage-ledger';
+import {
+  dayBefore,
+  dayKey,
+  DayNames,
+  LEDGER_DAYS,
+  UsageLedger,
+  type DayTotals,
+  type PeriodTotals,
+} from './usage-ledger';
 
 /** One fact read from a Codex session file. Times are epoch milliseconds. */
 export type CodexRecord =
@@ -26,6 +34,10 @@ export interface CodexUsage {
   limits: CodexLimit[];
   /** Those tokens by model, to price them. */
   models?: Record<string, Required<PricedTokens>>;
+  /** What was spent over each period, once usage is read back further than today. */
+  periods?: PeriodTotals;
+  /** The share of the older session files that is read, 0 to 1, until all of them are. */
+  reading?: number;
 }
 export const NO_CODEX_USAGE: CodexUsage = { tokens: 0, limits: [] };
 
@@ -159,6 +171,12 @@ export class CodexUsageTally {
     return { tokens, limits, models };
   }
 
+  /** What was spent on each day kept. */
+  byDay(now: number): DayTotals {
+    this.roll(now);
+    return this.ledger.byDay();
+  }
+
   /** A new day begins its own count, and the oldest one kept is dropped; limits carry over until they reset. */
   private roll(now: number): void {
     const day = startOfDay(now);
@@ -226,7 +244,7 @@ export function pieIcon(percent: number): string {
   const shown = step === 100 && percent < 100 ? 95 : step === 0 && percent > 0 ? 5 : step;
   return `$(logline-pie-${shown})`;
 }
-const percentText = (percent: number) => `${Math.min(100, Math.floor(percent))}%`;
+export const percentText = (percent: number) => `${Math.min(100, Math.floor(percent))}%`;
 
 /** `████████░░` for 80%. */
 export function progressBar(percent: number, width = 10): string {
@@ -240,7 +258,7 @@ export const fullest = (limits: readonly CodexLimit[]) =>
     (most, limit) => (most && most.usedPercent >= limit.usedPercent ? most : limit),
     undefined,
   );
-const callsText = (calls: number) => `${shortCount(calls)} call${calls === 1 ? '' : 's'}`;
+export const callsText = (calls: number) => `${shortCount(calls)} call${calls === 1 ? '' : 's'}`;
 
 const NO_CLAUDE: ClaudeUsage = { tokens: 0, cachedShare: 0 };
 /** Opens the AI Usage settings, where prices, a discount, and showing costs are set. */
@@ -258,11 +276,14 @@ export function aiUsageText(
   copilot?: CopilotToday,
   cost?: number,
 ): string {
+  return statusText(usage, app, usage.tokens + claude.tokens + (copilot?.tokens ?? 0), cost);
+}
+
+/** The item's text for these tokens and their cost, with what they cover after them when it is not today. */
+export function statusText(usage: CodexUsage, app: AppUsage, tokens: number, cost?: number, covers = ''): string {
   const limit = fullest(usage.limits);
-  const tokens = usage.tokens + claude.tokens + (copilot?.tokens ?? 0);
   const parts: string[] = [];
-  if (tokens > 0) parts.push(`${shortCount(tokens)} tok`);
-  if (tokens > 0 && cost) parts.push(shortCost(cost));
+  if (tokens > 0) parts.push(`${shortCount(tokens)} tok${cost ? `  ${shortCost(cost)}` : ''}${covers}`);
   if (limit) parts.push(`${pieIcon(limit.usedPercent)} Codex ${percentText(limit.usedPercent)}`);
   if (!parts.length && app.calls) parts.push(callsText(app.calls));
   return parts.length ? `$(logline-mark) ${parts.join('  ')}` : '$(logline-mark)';
@@ -318,9 +339,34 @@ function colored(text: string, percent: number): string {
   return severity ? `<span style="color:var(--vscode-${COLORS[severity]});">${text}</span>` : text;
 }
 
+/** Codex's plan limits, each with a bar, and when the fullest resets. */
+export function limitBars(usage: CodexUsage, options: AiUsageTooltipOptions): string {
+  const top = fullest(usage.limits);
+  const windows = usage.limits.map((limit) => {
+    const reset = limit === top ? ` until ${resetText(limit.resetsAt, options)}` : '';
+    return colored(
+      `${progressBar(limit.usedPercent)} ${limit.window} ${percentText(limit.usedPercent)}${reset}`,
+      limit.usedPercent,
+    );
+  });
+  return windows.join(' · ');
+}
+
+/** The hover's last lines: offers to read more, and how fresh the limits are. */
+export function hoverEnd(usage: CodexUsage, options: AiUsageTooltipOptions): string[] {
+  const lines: string[] = [];
+  const offers = [
+    ...(options.codex ? [] : ['[Codex usage](command:logline.enableCodexUsage)']),
+    ...(options.claude === false ? ['[Claude Code usage](command:logline.enableClaudeUsage)'] : []),
+  ];
+  if (offers.length) lines.push(`Turn on ${offers.join(' · ')}  \nRead on this machine only. Nothing is sent.`);
+  const newest = Math.max(0, ...usage.limits.map((limit) => limit.asOf));
+  lines.push([...(newest ? [`Limits as of ${agoText(options.now - newest)}`] : []), 'Click for Agents'].join(' · '));
+  return lines;
+}
+
 /** The item's hover: today's tokens of each agent, Codex's limits, the app's calls, and offers to read more. */
 export function aiUsageTooltip(usage: CodexUsage, app: AppUsage, options: AiUsageTooltipOptions): string {
-  const { now } = options;
   const costs = todayCosts(usage, app, options.claudeUsage, options.costs);
   // A column of costs only once something has one; Copilot bills by plan request, not by token.
   const priced = costs.total !== undefined;
@@ -329,15 +375,8 @@ export function aiUsageTooltip(usage: CodexUsage, app: AppUsage, options: AiUsag
   const rows: string[] = [];
   const top = fullest(usage.limits);
   if (top || usage.tokens) {
-    const windows = usage.limits.map((limit) => {
-      const reset = limit === top ? ` until ${resetText(limit.resetsAt, options)}` : '';
-      return colored(
-        `${progressBar(limit.usedPercent)} ${limit.window} ${percentText(limit.usedPercent)}${reset}`,
-        limit.usedPercent,
-      );
-    });
     rows.push(
-      `| Codex | ${windows.join(' · ')} | ${usage.tokens ? `${shortCount(usage.tokens)} tok` : ''} |${cost(costs.codex)}`,
+      `| Codex | ${limitBars(usage, options)} | ${usage.tokens ? `${shortCount(usage.tokens)} tok` : ''} |${cost(costs.codex)}`,
     );
   }
   const claude = options.claudeUsage;
@@ -352,12 +391,5 @@ export function aiUsageTooltip(usage: CodexUsage, app: AppUsage, options: AiUsag
     lines.push(
       `**Today ≈ ${dollars(costs.total!)}**  \n${pricesNote(options.costs)}. Plans such as Claude Max or ChatGPT Pro bill differently: this is what the same tokens would cost on the API. [Prices…](${PRICES_SETTINGS})`,
     );
-  const offers = [
-    ...(options.codex ? [] : ['[Codex usage](command:logline.enableCodexUsage)']),
-    ...(options.claude === false ? ['[Claude Code usage](command:logline.enableClaudeUsage)'] : []),
-  ];
-  if (offers.length) lines.push(`Turn on ${offers.join(' · ')}  \nRead on this machine only. Nothing is sent.`);
-  const newest = Math.max(0, ...usage.limits.map((limit) => limit.asOf));
-  lines.push([...(newest ? [`Limits as of ${agoText(now - newest)}`] : []), 'Click for Agents'].join(' · '));
-  return lines.join('\n\n');
+  return [...lines, ...hoverEnd(usage, options)].join('\n\n');
 }

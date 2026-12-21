@@ -9,7 +9,9 @@ export function plural(count: number, one: string, many = `${one}s`): string {
 export function shortCount(n: number): string {
   if (n < 999.5) return String(Math.round(n));
   if (n < 9_950) return `${(n / 1000).toFixed(1)}k`;
-  return n < 999_500 ? `${Math.round(n / 1000)}k` : `${(n / 1e6).toFixed(1)}M`;
+  if (n < 999_500) return `${Math.round(n / 1000)}k`;
+  if (n < 999.5e6) return `${(n / 1e6).toFixed(n < 99.95e6 ? 1 : 0)}M`;
+  return `${(n / 1e9).toFixed(2)}B`;
 }
 
 /** How long from `from` to `to`, coarsely and never negative: now, 5m, 2h, 3d. */

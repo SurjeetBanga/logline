@@ -58,7 +58,7 @@ function claude(root: string, options: { history?: UsageHistory; cache?: boolean
   const state = { now: NOW, history: options.history ?? 'month', removed: new Set<string>() };
   const reader = new ClaudeUsageReader({
     claudeDirs: async () => options.dirs ?? [root],
-    history: () => state.history,
+    window: () => ({ history: state.history, monthStart: 1 }),
     removed: () => state.removed,
     ...(options.cache === false ? {} : { cache: new UsageCache(join(root, 'storage', 'usage-claude.json')) }),
     now: () => state.now,
@@ -86,7 +86,17 @@ test('files are read back over the period, each day counted, and older files are
     const { reader, state, month } = claude(root);
     assert.equal(await month(), 7);
     assert.deepEqual(files.take(), ['early.jsonl', 'today.jsonl']);
-    assert.equal((await reader.poll()).tokens, 2, 'what is shown is still today');
+    const usage = await reader.poll();
+    assert.equal(usage.tokens, 2, 'its own count is still of today');
+    assert.deepEqual(
+      Object.entries(usage.periods!).map(([period, total]) => [period, total.tokens]),
+      [
+        ['today', 2],
+        ['week', 3],
+        ['month', 7],
+      ],
+    );
+    assert.equal(usage.reading, undefined);
     assert.deepEqual(files.take(), ['today.jsonl'], 'a file that is done is left alone');
     // The setting applies at once, not at the next scan.
     state.history = '30days';
@@ -199,8 +209,16 @@ test('a poll stops at its budget with the newest files read, and the next goes o
   await files.scan([older, newer, join(root, 'missing.jsonl')], on(12, 1), startOfDay(NOW), NOW);
   await files.read(1, startOfDay(NOW), NOW);
   assert.deepEqual(lines, ['two']);
+  assert.deepEqual(files.reading(), { newest: on(12, 5), share: 0.5 });
   await files.read(1, startOfDay(NOW), NOW);
   assert.deepEqual(lines, ['two', 'one']);
+  assert.equal(files.reading(), undefined);
+  // A file that cannot be read any more is not waited for.
+  writeFileSync(older, 'one\nmore\n');
+  await files.scan([older, newer], on(12, 1), startOfDay(NOW), NOW);
+  rmSync(older);
+  await files.read(1, startOfDay(NOW), NOW);
+  assert.equal(files.reading(), undefined);
 });
 
 test('Codex sessions are found in the folders of the period, and in the newest ones before it', async () => {
@@ -216,7 +234,7 @@ test('Codex sessions are found in the folders of the period, and in the newest o
   const start = () =>
     new CodexUsageReader({
       codexDir: root,
-      history: () => 'month',
+      window: () => ({ history: 'month', monthStart: 1 }),
       cache: new UsageCache(join(root, 'storage', 'usage-codex.json')),
       now: () => NOW,
     });

@@ -91,7 +91,7 @@ test("the item sits on the right and shows Codex's limit, with the colours of th
   assert.equal(item.text, '$(logline-mark) 1.2k tok  $(logline-pie-25) Codex 23%');
   assert.equal(background(), undefined);
   assert.equal(item.shown, true);
-  assert.match(item.tooltip!.value, /AI usage today/);
+  assert.match(item.tooltip!.value, /^\*\*AI usage\*\*\n/);
   assert.equal(item.tooltip!.supportHtml, true);
   assert.deepEqual((item.tooltip!.isTrusted as { enabledCommands: string[] }).enabledCommands, [
     'logline.enableCodexUsage',
@@ -247,7 +247,26 @@ test("the hover shows Copilot's tokens of today, and a change to them is redrawn
   assert.doesNotMatch(item.tooltip!.value, /Copilot/);
   state.copilot = { tokens: 48_000 };
   await status.refresh();
-  assert.match(item.tooltip!.value, /\| Copilot \| \| 48k tok \|/);
+  assert.match(item.tooltip!.value, /\| Copilot \| 48k \| 48k \| 48k \|/);
   assert.match(item.text, /48k tok/, 'the total counts every agent the hover lists');
+  status.dispose();
+});
+
+test('the item and its hover follow the settings for how far back, and for what the item counts', async () => {
+  const total = (tokens: number) => ({ tokens, models: {} });
+  const periods = { today: total(1200), week: total(5000), month: total(48_000) };
+  const { status } = setup({ tokens: 1200, limits: [], periods });
+  await status.refresh();
+  assert.equal(item.text, '$(logline-mark) 1.2k tok');
+  assert.match(item.tooltip!.value, /\| Codex \| 1\.2k \| 5\.0k \| 48k \|/);
+  settings.set('logline.aiUsage.statusBarPeriod', 'month');
+  await status.refresh();
+  assert.equal(item.text, '$(logline-mark) 48k tok this month');
+  assert.match(item.tooltip!.value, /This month ●/);
+  // Only today is read: the hover is of today, and there is no month to count.
+  settings.set('logline.aiUsage.history', 'today');
+  await status.refresh();
+  assert.equal(item.text, '$(logline-mark) 1.2k tok');
+  assert.match(item.tooltip!.value, /^\*\*AI usage today\*\*/);
   status.dispose();
 });

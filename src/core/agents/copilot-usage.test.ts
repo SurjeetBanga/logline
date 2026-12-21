@@ -19,6 +19,7 @@ test('Copilot today adds up its sessions active since midnight, input and output
     session('agent:claude-code', 1_600, NOW),
   ];
   assert.deepEqual(copilotToday(sessions, NOW), { tokens: 320 });
+  assert.deepEqual(copilotToday(sessions, NOW, MIDNIGHT - 1), { tokens: 730 }, 'or since an earlier time');
 });
 
 test('Copilot today is nothing without a Copilot session active today', () => {

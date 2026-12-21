@@ -50,13 +50,64 @@ export function dayStart(day: string): number {
   return new Date(`${day}T00:00`).getTime();
 }
 
-/** The first day `history` covers: the month so far and the last 7 days, and with `30days` the last 30 too. */
-export function historyStart(history: UsageHistory, now: number): string {
-  const today = dayKey(now);
-  if (history === 'today') return today;
-  const month = `${today.slice(0, 8)}01`;
-  const rolling = dayBefore(now, history === '30days' ? 29 : 6);
-  return month < rolling ? month : rolling;
+/** What usage is read back for: how far, and the day of the month a billing cycle starts, 1 to 28. */
+export interface UsageWindow {
+  history: UsageHistory;
+  monthStart: number;
+}
+
+/** The periods usage is added up over, in the order they show. */
+export type UsagePeriod = 'today' | 'week' | 'month' | '30days';
+export function usagePeriods(history: UsageHistory): UsagePeriod[] {
+  if (history === 'today') return ['today'];
+  return history === 'month' ? ['today', 'week', 'month'] : ['today', 'week', 'month', '30days'];
+}
+
+/** The first day of a period: for the month, the last day a billing cycle started. */
+export function periodStart(period: UsagePeriod, now: number, monthStart: number): string {
+  if (period === 'today') return dayKey(now);
+  if (period !== 'month') return dayBefore(now, period === 'week' ? 6 : 29);
+  const date = new Date(now);
+  const month = date.getDate() >= monthStart ? date.getMonth() : date.getMonth() - 1;
+  return dayKey(new Date(date.getFullYear(), month, monthStart, 12).getTime());
+}
+
+/** The first day that any period of the window covers. */
+export function windowStart({ history, monthStart }: UsageWindow, now: number): string {
+  return usagePeriods(history)
+    .map((period) => periodStart(period, now, monthStart))
+    .reduce((first, day) => (day < first ? day : first));
+}
+
+/** What is still to be read: the time of the newest file that is not read yet, and the share that is, 0 to 1. */
+export interface UsageReading {
+  newest: number;
+  share: number;
+}
+/** What was spent over each period, without the ones whose files are not all read yet. */
+export type PeriodTotals = Partial<Record<UsagePeriod, UsageTotal>>;
+
+/** Add the days up over each period of the window. Today is always given, as its files are read first. */
+export function periodTotals(
+  days: DayTotals,
+  { history, monthStart }: UsageWindow,
+  now: number,
+  reading?: UsageReading,
+): PeriodTotals {
+  const totals: PeriodTotals = {};
+  for (const period of usagePeriods(history)) {
+    const from = periodStart(period, now, monthStart);
+    if (period !== 'today' && reading && reading.newest >= dayStart(from)) continue;
+    const sum: UsageTotal = { tokens: 0, models: {} };
+    for (const [day, total] of Object.entries(days)) if (day >= from) addTotal(sum, total);
+    totals[period] = sum;
+  }
+  return totals;
+}
+
+function addTotal(sum: UsageTotal, total: UsageTotal): void {
+  sum.tokens += total.tokens;
+  for (const [model, spent] of Object.entries(total.models)) addTokens(sum.models, model, spent);
 }
 
 /**
@@ -102,12 +153,15 @@ export class UsageLedger {
   /** What every file spent from the day `from` on. */
   total(from: string): UsageTotal {
     const sum: UsageTotal = { tokens: 0, models: {} };
-    for (const days of this.files.values())
-      for (const [day, total] of days) {
-        if (day < from) continue;
-        sum.tokens += total.tokens;
-        for (const [model, spent] of Object.entries(total.models)) addTokens(sum.models, model, spent);
-      }
+    for (const days of this.files.values()) for (const [day, total] of days) if (day >= from) addTotal(sum, total);
     return sum;
+  }
+
+  /** What every file spent, by day. */
+  byDay(): DayTotals {
+    const sums: DayTotals = {};
+    for (const days of this.files.values())
+      for (const [day, total] of days) addTotal((sums[day] ??= { tokens: 0, models: {} }), total);
+    return sums;
   }
 }
