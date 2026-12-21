@@ -23,6 +23,21 @@ export function dayKey(at: number): string {
   return `${date.getFullYear()}-${two(date.getMonth() + 1)}-${two(date.getDate())}`;
 }
 
+/** Names days as `dayKey` does, and remembers the last: a session file's lines mostly fall on one day. */
+export class DayNames {
+  private name = '';
+  private start = 0;
+  private end = 0;
+
+  of(at: number): string {
+    if (at >= this.start && at < this.end) return this.name;
+    this.name = dayKey(at);
+    this.start = new Date(at).setHours(0, 0, 0, 0);
+    this.end = new Date(at).setHours(24, 0, 0, 0);
+    return this.name;
+  }
+}
+
 /** The local day `days` before the one that holds `now`. Counted on the calendar, as a day may last 23 or 25 hours. */
 export function dayBefore(now: number, days: number): string {
   const date = new Date(now);

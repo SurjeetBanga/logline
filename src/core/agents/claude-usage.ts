@@ -1,6 +1,6 @@
 import { startOfDay } from './codex-usage';
 import { addTokens, type PricedTokens } from '../model-prices';
-import { dayBefore, dayKey, dayStart, LEDGER_DAYS, UsageLedger, type DayTotals } from './usage-ledger';
+import { dayBefore, dayKey, DayNames, dayStart, LEDGER_DAYS, UsageLedger, type DayTotals } from './usage-ledger';
 
 /** Claude Code's tokens of today, or over the days asked for, from the session files it keeps under ~/.claude/projects. */
 export interface ClaudeUsage {
@@ -99,6 +99,7 @@ export class ClaudeUsageTally {
   private oldestAt = 0;
   private readonly replies = new Map<string, Map<string, ClaudeUsageRecord>>();
   private readonly ledger = new UsageLedger();
+  private readonly dayNames = new DayNames();
   /** The last reply each file added to the ledger, which its next line may write again. */
   private readonly last = new Map<string, ClaudeUsageRecord>();
 
@@ -162,21 +163,26 @@ export class ClaudeUsageTally {
     if (last?.id === record.id) {
       // Nearly always the same usage again, so there is nothing to change.
       if (last.output === record.output && last.input === record.input && last.cached === record.cached) return;
-      this.count(last, source, -1);
+      this.uncount(last, source);
     }
     if (record.at < this.oldestAt) return;
-    this.count(record, source, 1);
+    this.count(record, source);
     this.last.set(source, record);
   }
 
-  private count(reply: ClaudeUsageRecord, source: string, sign: 1 | -1): void {
+  private count(reply: ClaudeUsageRecord, source: string): void {
+    this.ledger.add(source, this.dayNames.of(reply.at), tokensOf(reply), reply.model, spentOn(reply));
+  }
+
+  /** Take back a reply that was counted, as its next line says more. */
+  private uncount(reply: ClaudeUsageRecord, source: string): void {
     const { input, output, cacheRead, cacheWrite, cacheWrite1h } = spentOn(reply);
-    this.ledger.add(source, dayKey(reply.at), sign * tokensOf(reply), reply.model, {
-      input: sign * input,
-      output: sign * output,
-      cacheRead: sign * cacheRead,
-      cacheWrite: sign * cacheWrite,
-      cacheWrite1h: sign * cacheWrite1h,
+    this.ledger.add(source, this.dayNames.of(reply.at), -tokensOf(reply), reply.model, {
+      input: -input,
+      output: -output,
+      cacheRead: -cacheRead,
+      cacheWrite: -cacheWrite,
+      cacheWrite1h: -cacheWrite1h,
     });
   }
 
@@ -190,7 +196,7 @@ export class ClaudeUsageTally {
     const seen = new Set<string>();
     for (const [source, replies] of this.replies)
       for (const reply of replies.values()) {
-        if (!seen.has(reply.id)) this.count(reply, source, 1);
+        if (!seen.has(reply.id)) this.count(reply, source);
         seen.add(reply.id);
         this.last.set(source, reply);
       }

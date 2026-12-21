@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { dayBefore, dayKey, dayStart, historyStart, UsageLedger } from './usage-ledger';
+import { dayBefore, dayKey, DayNames, dayStart, historyStart, UsageLedger } from './usage-ledger';
 
 /** Runs `check` as if the computer were in another time zone. */
 function inZone(zone: string, check: () => void): void {
@@ -82,4 +82,14 @@ test("a file's days can be saved and restored, without those before a day", () =
   const restarted = new UsageLedger();
   restarted.restore('a', saved, '2026-12-19');
   assert.deepEqual(restarted.total('2026-12-01'), ledger.total('2026-12-19'));
+});
+
+test('days are named alike whether or not the last one is remembered, whatever order they come in', () => {
+  inZone('America/New_York', () => {
+    const names = new DayNames();
+    // Over a day of 23 hours, forwards and back, with the first and last moment of each.
+    const start = new Date(2026, 2, 7).getTime();
+    const times = Array.from({ length: 24 * 4 }, (_, hour) => [start + hour * 3600_000 - 1, start + hour * 3600_000]);
+    for (const at of [...times.flat(), ...times.flat().reverse()]) assert.equal(names.of(at), dayKey(at));
+  });
 });

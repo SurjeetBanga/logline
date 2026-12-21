@@ -3,7 +3,7 @@ import type { ClaudeUsage } from './claude-usage';
 import type { CopilotToday } from './copilot-usage';
 import { callTokens, summarizeGenAiCalls, type GenAiCall } from '../otel/gen-ai';
 import { dollars, pricesNote, tokensCost, type Pricing, type PricedTokens } from '../model-prices';
-import { dayBefore, dayKey, LEDGER_DAYS, UsageLedger, type DayTotals } from './usage-ledger';
+import { dayBefore, dayKey, DayNames, LEDGER_DAYS, UsageLedger, type DayTotals } from './usage-ledger';
 
 /** One fact read from a Codex session file. Times are epoch milliseconds. */
 export type CodexRecord =
@@ -106,6 +106,7 @@ export class CodexUsageTally {
   private today = '';
   private oldest = '';
   private readonly ledger = new UsageLedger();
+  private readonly dayNames = new DayNames();
   /** The model each session file's turns use now. */
   private readonly model = new Map<string, string>();
   private readonly limits = new Map<string, CodexRecord & { kind: 'limit' }>();
@@ -117,7 +118,7 @@ export class CodexUsageTally {
       if ((this.limits.get(record.window)?.at ?? -1) <= record.at) this.limits.set(record.window, record);
     } else if (record.kind === 'model') this.model.set(source, record.model);
     else {
-      const day = record.at >= this.day ? this.today : dayKey(record.at);
+      const day = record.at >= this.day ? this.today : this.dayNames.of(record.at);
       if (day < this.oldest) return;
       if (record.input === undefined) this.ledger.add(source, day, record.tokens);
       else
