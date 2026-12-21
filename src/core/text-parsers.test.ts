@@ -216,3 +216,45 @@ test('the setting keeps rules with a name and a pattern, each name once', () => 
   );
   assert.deepEqual(normalizeParsers({}), []);
 });
+
+test('a time without a year read after New Year is of the year before, with a zone or without', () => {
+  const [parser] = compile({ name: 'y', pattern: '^(?<time>\\w+ \\d+ [\\d:]+)', timeFormat: 'MMM D HH:mm:ss' });
+  const newYear = new Date(2027, 0, 1, 0, 0, 5);
+  assert.equal(parser.match('Dec 31 23:59:58 x', newYear)!.timeMs, new Date(2026, 11, 31, 23, 59, 58).getTime());
+  assert.equal(parser.match('Jan 1 00:00:04 x', newYear)!.timeMs, new Date(2027, 0, 1, 0, 0, 4).getTime());
+  const [zoned] = compile({ name: 'z', pattern: '^(?<time>[^|]+)', timeFormat: 'MMM D HH:mm:ss Z' });
+  const utc = new Date('2027-01-01T00:00:05Z');
+  assert.equal(zoned.match('Dec 31 23:59:58 Z', utc)!.timeMs, Date.parse('2026-12-31T23:59:58Z'));
+  // It is still 2026 there.
+  assert.equal(zoned.match('Dec 31 19:00:04 -05:00', utc)!.timeMs, Date.parse('2027-01-01T00:00:04Z'));
+  const [clock] = compile({ name: 'c', pattern: '^(?<time>[^|]+)', timeFormat: 'HH:mm Z' });
+  assert.equal(clock.match('23:59 Z', utc)!.timeMs, Date.parse('2026-12-31T23:59:00Z'), 'the day before');
+});
+
+test('a number that is no time gives none, and an epoch in the wrong unit is not a date past all dates', () => {
+  const [auto] = compile({ name: 'a', pattern: '^\\[(?<time>[\\d.]+)\\]' });
+  for (const uptime of ['[5] up', '[123] up', '[12.345678] up'])
+    assert.equal(auto.match(uptime, receivedAt)!.timeMs, undefined, uptime);
+  assert.equal(auto.match('[1766224862] up', receivedAt)!.timeMs, 1766224862000);
+  const [epoch] = compile({ name: 'e', pattern: '^(?<time>\\d+)', timeFormat: 'epoch' });
+  assert.equal(epoch.match('1734688862123456', receivedAt)!.timeMs, undefined);
+});
+
+test('levels may be named as people name them, and one letter is a level', () => {
+  const [parser] = compile({
+    name: 'l',
+    pattern: '^(?<level>\\w+)',
+    levels: { warning: 'attention', critical: ['dead'] },
+  });
+  const level = (line: string) => parser.match(line, receivedAt)!.level;
+  assert.deepEqual(['attention', 'dead', 'E', 'W', 'I', 'D', 'F', 'x'].map(level), [
+    'warn',
+    'fatal',
+    'error',
+    'warn',
+    'info',
+    'debug',
+    'fatal',
+    undefined,
+  ]);
+});

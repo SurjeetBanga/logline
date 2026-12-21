@@ -40,7 +40,11 @@ export function pickPowershell(
   onPath: (name: string) => boolean,
   platform: NodeJS.Platform,
 ): string {
-  if (remembered && /(^|[\\/])(pwsh|powershell)(\.exe)?$/i.test(remembered)) return remembered;
+  const named = remembered && /(^|[\\/])(pwsh|powershell)(\.exe)?$/i.test(remembered) ? remembered : undefined;
+  if (named && (/[\\/]/.test(named) || platform !== 'win32')) return named;
+  // VS Code calls Windows PowerShell `pwsh` too, so a bare name is taken only when there is such a program.
+  const bare = named && (/\.exe$/i.test(named) ? named : `${named}.exe`);
+  if (bare && onPath(bare)) return bare;
   const pwsh = platform === 'win32' ? 'pwsh.exe' : 'pwsh';
   return onPath(pwsh) || platform !== 'win32' ? pwsh : 'powershell.exe';
 }

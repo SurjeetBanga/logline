@@ -23,7 +23,7 @@ import { looksLikeDevServer } from './capture/dev-command';
 import { IntegrationNotice } from './vscode/onboarding/integration-notice';
 import { IntegrationDiagnosis } from './vscode/integration-diagnosis';
 import { registerIntegrationFix } from './vscode/integration-fix';
-import { runsProfile } from './core/integration-cause';
+import { profileAllowed } from './core/integration-cause';
 import { ReadablePowershell, registerReadablePowershell } from './vscode/readable-powershell';
 import { claudeConfigDirs, namedClaudeDirs } from './capture/claude-dirs';
 import { ClaudeUsageReader } from './capture/claude-usage-reader';
@@ -446,7 +446,13 @@ function start(context: vscode.ExtensionContext): { provider: LogsProvider } {
   const capture = agentController.terminalCapture;
   capture.cause = (terminal) => {
     const found = diagnosis.of(terminal);
-    return found && { cause: found.cause, version: found.powershell?.version, profileRuns: runsProfile(found.args) };
+    return (
+      found && {
+        cause: found.cause,
+        version: found.powershell?.version,
+        profileRuns: profileAllowed(found.powershell, found.args),
+      }
+    );
   };
   context.subscriptions.push(
     registerIntegrationFix(
@@ -474,7 +480,7 @@ function start(context: vscode.ExtensionContext): { provider: LogsProvider } {
       void integrationNotice.noIntegration(shell, {
         cause: found.cause,
         version: found.powershell?.version,
-        profileRuns: runsProfile(found.args),
+        profileRuns: profileAllowed(found.powershell, found.args),
         terminal,
       });
     });

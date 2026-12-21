@@ -43,7 +43,12 @@ test('a model without a price of its own has none, and a Codex variant costs its
   assert.equal(price(undefined), undefined);
   assert.equal(price('gpt-5.3-codex')?.output, 14);
   assert.deepEqual(price('gpt-5.5-codex'), price('gpt-5.5'));
-  assert.deepEqual(price('gpt-5.4-codex-mini'), price('gpt-5.4'));
+  assert.deepEqual(price('gpt-5.4-codex-max'), price('gpt-5.4'));
+  assert.deepEqual(price('gpt-5.4-codex-mini'), price('gpt-5.4-mini'), 'a mini one costs what the base’s mini does');
+  assert.equal(price('gpt-5.2-codex-mini'), undefined, 'never the full model’s price');
+  // Bedrock's global and government profiles, under the bundled price and the person's own.
+  assert.deepEqual(price('global.anthropic.claude-opus-4-8-v1:0'), price('claude-opus-4-8'));
+  assert.deepEqual(price('us-gov.anthropic.claude-sonnet-4-5-20250929-v1:0'), price('claude-sonnet-4-5'));
 });
 
 test('Claude pays more to write its cache, and an hour costs more than five minutes', () => {

@@ -8,7 +8,7 @@ import { withVscode } from '../test/vscode-mock';
 import type { Diagnosis } from './integration-diagnosis';
 
 const fake = fakeVscode();
-const { appendText, fixShellIntegration, readText } = withVscode(
+const { appendText, currentCli, fixShellIntegration, readText } = withVscode(
   fake.vscode,
   () => require('./integration-fix') as typeof import('./integration-fix'),
 );
@@ -64,10 +64,7 @@ test('a setting Logline cannot change is named, not claimed fixed', async () => 
 test("a terminal of its own arguments gets VS Code's documented line at the end of the profile, once asked", async () => {
   reset('Add to Profile');
   const disk = files('Import-Module posh-git');
-  assert.equal(
-    await fixShellIntegration({ current: () => customArgs, appName: () => 'Visual Studio Code', ...disk }),
-    true,
-  );
+  assert.equal(await fixShellIntegration({ current: () => customArgs, cli: () => 'code', ...disk }), true);
   const modal = fake.messages.shown.find((notice) => notice.modal)!;
   assert.match(
     modal.options?.detail ?? '',
@@ -84,7 +81,7 @@ test("a terminal of its own arguments gets VS Code's documented line at the end 
 test('Copy Line copies it and changes nothing; a profile that loads it already is left alone', async () => {
   reset('Copy Line');
   const disk = files(undefined);
-  assert.equal(await fixShellIntegration({ current: () => customArgs, appName: () => 'Cursor', ...disk }), false);
+  assert.equal(await fixShellIntegration({ current: () => customArgs, cli: () => 'cursor', ...disk }), false);
   assert.match(fake.clipboard.written[0], /cursor --locate-shell-integration-path pwsh/);
   assert.deepEqual(disk.written, []);
 
@@ -157,4 +154,14 @@ test('a profile saved as UTF-16 gets the line in UTF-16, with what was there lef
   appendText(fresh, line);
   assert.equal(readFileSync(fresh, 'utf8'), line);
   assert.equal(readText(path.join(dir, 'missing.ps1')), undefined);
+});
+
+test("the editor's CLI is the one its product file names, else the one its name suggests", (t) => {
+  const root = mkdtempSync(path.join(tmpdir(), 'logline-cli-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  assert.equal(currentCli(root, 'Cursor'), 'cursor');
+  writeFileSync(path.join(root, 'product.json'), '{"applicationName":"devin"}');
+  assert.equal(currentCli(root, 'Devin Desktop'), 'devin');
+  writeFileSync(path.join(root, 'product.json'), '{"applicationName":"code; rm"}');
+  assert.equal(currentCli(root, 'Visual Studio Code'), 'code', 'only a plain name goes into the profile');
 });

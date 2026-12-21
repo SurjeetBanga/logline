@@ -178,6 +178,14 @@ test('the command that registers Logline is followed until the agent has it, the
   t.mock.timers.tick(5000);
   ended(1);
   assert.deepEqual(await rerun, { result: 'failed', exitCode: 1 });
+  // Claude Code refuses to add a server it has, which is no failure; a CLI that is not there is.
+  const claude = check({ [join(home, '.claude.json')]: '{"mcpServers":{"logline":{}}}' }).found;
+  const again = claude.watchRegistration('claude', terminal);
+  ended(1);
+  assert.deepEqual(await again, { result: 'registered', already: true });
+  const missing = claude.watchRegistration('claude', terminal);
+  ended(127);
+  assert.deepEqual(await missing, { result: 'failed', exitCode: 127 });
   const unheard = before.watchRegistration('codex', terminal, 60_000, 1000);
   t.mock.timers.tick(60_000);
   assert.deepEqual(await unheard, { result: 'registered' }, 'without its end, the configuration after a minute');

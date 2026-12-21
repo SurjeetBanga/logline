@@ -278,3 +278,18 @@ test('the item and its hover follow the settings for how far back, and for what 
   assert.match(item.tooltip!.value, /^\*\*AI usage today\*\*/);
   status.dispose();
 });
+
+test("the item's cost is of the tokens beside it, without the app's own calls", async () => {
+  const usage = {
+    tokens: 1000,
+    limits: [],
+    models: { 'gpt-5.5': { input: 1_000_000, output: 0, cacheRead: 0, cacheWrite: 0, cacheWrite1h: 0 } },
+  };
+  const { status, state } = setup(usage);
+  settings.set('logline.aiUsage.history', 'today');
+  state.calls = [call()].map((each) => ({ ...each, model: 'gpt-5.5', inputTokens: 1_000_000, outputTokens: 0 }));
+  await status.refresh();
+  assert.equal(item.text, '$(logline-mark) 1.0k tok  ≈ $5');
+  assert.match(item.tooltip!.value, /\*\*Today ≈ \$10\*\*/, 'the hover adds the app, which it names');
+  status.dispose();
+});

@@ -291,3 +291,25 @@ test('the inspector names the format a line was read from, or none for JSON and 
   const { parsers } = compileParsers([{ name: 'mine', pattern: '^(?<word>hello) ' }]);
   assert.equal(formatLabel('hello there', parsers), 'Parsing rule "mine"');
 });
+
+test('a long line is read for its format in a bounded time, and keeps its whole message', () => {
+  const started = performance.now();
+  for (const line of [
+    `2026-12-20 10:01:02 INFO 1 --- [${' '.repeat(60_000)}x`,
+    `2026-12-20 10:01:02${' '.repeat(60_000)}\u2028`,
+    `INFO [${' '.repeat(60_000)}x`,
+  ])
+    parse(line);
+  assert.ok(performance.now() - started < 1000, 'no expression runs over the whole line');
+  const long = matchTextFormat(`2026-12-20 10:01:02 ERROR ${'ab '.repeat(5000)}end`, receivedAt)!;
+  assert.equal(long.level, 'error');
+  assert.equal(long.message, `${'ab '.repeat(5000)}end`);
+});
+
+test('an elapsed time at the start of a line is not a time of day', () => {
+  const build = parse('00:00:12 Compiling module');
+  assert.equal(build.timestampMs, receivedAt.getTime());
+  assert.equal(build.message, '00:00:12 Compiling module');
+  assert.equal(parse('11:59:58 listening on :8080').timestampMs, local(11, 59, 58), 'close to its arrival, it is one');
+  assert.equal(parse('10:01:02 ERROR failed').timestampMs, local(10, 1, 2), 'as is one with a level');
+});

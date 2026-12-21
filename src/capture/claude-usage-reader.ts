@@ -34,6 +34,7 @@ export class ClaudeUsageReader {
     this.files = new UsageFiles({
       tally: this.tally,
       removed: options.removed,
+      owner: (file) => file.replace(/[\\/]subagents[\\/].*$/, '.jsonl'),
       cache: options.cache,
       onLine: (line, file, now) => {
         const record = readClaudeUsageLine(line);
@@ -61,7 +62,10 @@ export class ClaudeUsageReader {
     return { ...usage, periods, days, ...(reading ? { reading: reading.share } : {}) };
   }
 
-  /** Every session file, once: a folder linked into two accounts is listed for the first. */
+  /**
+   * Every session file, once: a folder linked into two accounts is listed for the first. A session's subagents write
+   * files of their own, under `<session>/subagents`, and what they spend is in no other.
+   */
   private async list(): Promise<string[]> {
     const found: string[] = [];
     const listed = new Set<string>();
@@ -72,9 +76,22 @@ export class ClaudeUsageReader {
         const real = await fs.realpath(folder).catch(() => folder);
         if (listed.has(real)) continue;
         listed.add(real);
-        for (const name of await listFolder(folder)) if (name.endsWith('.jsonl')) found.push(join(folder, name));
+        for (const name of await listFolder(folder)) {
+          if (name.endsWith('.jsonl')) found.push(join(folder, name));
+          else if (!name.includes('.')) found.push(...(await subagentFiles(join(folder, name, 'subagents'))));
+        }
       }
     }
     return found;
+  }
+}
+
+/** The transcripts of a session's subagents, some in folders of their own; none for a session without any. */
+async function subagentFiles(folder: string): Promise<string[]> {
+  try {
+    const names = await fs.readdir(folder, { recursive: true });
+    return names.filter((name) => name.endsWith('.jsonl')).map((name) => join(folder, name));
+  } catch {
+    return [];
   }
 }

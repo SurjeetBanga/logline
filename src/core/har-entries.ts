@@ -26,7 +26,9 @@ export function harEntryRecord(entry: unknown, now = Date.now()): BrowserRecord 
   const postData = isObject(request.postData) ? request.postData : {};
   // A request that got no answer has status 0, and Chromium says why in `_error`.
   const answered = known(response.status) || undefined;
-  const failure = answered ? undefined : (text(response._error) ?? 'no response');
+  const error = text(response._error);
+  // A request the page gave up on did not fail, as browser capture reports it.
+  const failure = answered ? undefined : error === 'net::ERR_ABORTED' ? 'canceled' : (error ?? 'no response');
   const started = Date.parse(text(entry.startedDateTime) ?? '');
   const durationMs = known(entry.time) !== undefined ? Math.round(entry.time as number) : undefined;
   const headers = Object.fromEntries(headerPairs(request.headers));

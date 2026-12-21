@@ -1,6 +1,6 @@
-import type { AgentUse } from '../../protocol/overview';
 import { shortCount } from '../counts';
 import { dollars } from '../model-prices';
+import type { AgentUse } from './overview-ai';
 import { dayStart, PERIOD_TITLES, type UsageCalendar, type UsagePeriod, type UsageSpan } from './usage-ledger';
 
 // What the Agents view shows of an agent's use over more than today: the line beside its name, and a bar for each

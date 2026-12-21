@@ -208,3 +208,28 @@ test('browser frames map by script URL, and only from browser capture', (t) => {
   sourceMaps.set(url, new SourceMap({ version: 3, sources: ['src/App.tsx'], mappings: ';;AAIA' }, same));
   assert.deepEqual(extractExceptions(browser)[0].lines[1].source, { file: 'src/App.tsx', line: 5, column: 1 });
 });
+
+test('a map whose mappings are damaged maps nothing, and does not fail what reads the frame', () => {
+  const index = new SourceMapIndex(() => 0);
+  index.set('/out/bad.js', new SourceMap({ version: 3, sources: ['a.ts'], mappings: 'AA!A' }, (source) => source));
+  assert.equal(index.map({ file: '/out/bad.js', line: 1, column: 1 }), undefined);
+  assert.equal(index.map({ file: '/out/bad.js', line: 1, column: 1 }), undefined);
+});
+
+test('the least recently used map makes room, and is not loaded again at once', () => {
+  let now = 0;
+  const index = new SourceMapIndex(() => now);
+  const asked: string[] = [];
+  index.onMissing = (file) => asked.push(file);
+  const map = () => new SourceMap({ version: 3, sources: ['a.ts'], mappings: 'AAAA' }, (source) => source);
+  for (let i = 0; i < 200; i++) index.set(`/out/${i}.js`, map());
+  assert.ok(index.map({ file: '/out/0.js', line: 1, column: 1 }), 'used, so it stays');
+  index.set('/out/200.js', map());
+  assert.equal(index.has('/out/0.js'), true);
+  assert.equal(index.has('/out/1.js'), false);
+  index.map({ file: '/out/1.js', line: 1, column: 1 });
+  assert.deepEqual(asked, [], 'logs that name more files than are kept do not load maps without end');
+  now += 5 * 60_000;
+  index.map({ file: '/out/1.js', line: 1, column: 1 });
+  assert.deepEqual(asked, ['/out/1.js']);
+});

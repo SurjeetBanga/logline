@@ -438,12 +438,22 @@ export class AgentSessionCapture {
       files.map((file) =>
         fs.access(file).then(
           () => true,
-          () => false,
+          // Only a file that is not there was deleted: a full file table or a folder away for a moment is not that.
+          (error: NodeJS.ErrnoException) => error.code !== 'ENOENT' && error.code !== 'ENOTDIR',
         ),
       ),
     );
     const gone = files.filter((_, index) => !present[index]);
-    for (const file of gone) this.ignore(file);
+    for (const file of gone) {
+      const { record } = (this.followed.get(file) ?? this.parked.get(file))!;
+      this.ignore(file);
+      // One that comes back, such as with a home folder that was away, is read again.
+      this.ignored.delete(file);
+      // Its logs stay, as those of a run that ended.
+      record.status = 'exited';
+      record.endedAt ??= now;
+      record.captureComplete = true;
+    }
     if (gone.length) this.state.notify();
     const found = await this.recent(now);
     for (const { agent, file, modifiedAt, exact } of found) {

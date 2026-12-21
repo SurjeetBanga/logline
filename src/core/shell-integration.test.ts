@@ -93,4 +93,13 @@ test('the PowerShell started is the one that could not be read, else PowerShell 
     pickPowershell(undefined, () => false, 'darwin'),
     'pwsh',
   );
+  // VS Code names Windows PowerShell `pwsh` as well, which is no program where only it is installed.
+  assert.equal(
+    pickPowershell('pwsh', () => false, 'win32'),
+    'powershell.exe',
+  );
+  assert.equal(
+    pickPowershell('pwsh', (name) => name === 'pwsh.exe', 'win32'),
+    'pwsh.exe',
+  );
 });

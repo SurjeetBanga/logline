@@ -1,7 +1,7 @@
 import { appendFileSync, mkdirSync, readFileSync } from 'node:fs';
-import { dirname } from 'node:path';
+import { dirname, join } from 'node:path';
 import * as vscode from 'vscode';
-import { editorCli, integrationRemedy, profileLine, runsProfile } from '../core/integration-cause';
+import { editorCli, integrationRemedy, profileAllowed, profileLine } from '../core/integration-cause';
 import type { Diagnosis } from './integration-diagnosis';
 import { counted, type Usage } from './usage';
 
@@ -18,7 +18,22 @@ export interface IntegrationFixOptions {
   read?: (path: string) => string | undefined;
   /** Add text to the end of a file, in the file's own encoding. */
   append?: (path: string, text: string) => void;
-  appName?: () => string;
+  /** The editor's own CLI, such as `code` or `cursor`. */
+  cli?: () => string;
+}
+
+/** The CLI of this editor: the name its product file gives it, else the one its name suggests. */
+export function currentCli(appRoot = vscode.env.appRoot, appName = vscode.env.appName ?? ''): string {
+  try {
+    const { applicationName } = JSON.parse(readFileSync(join(appRoot, 'product.json'), 'utf8')) as {
+      applicationName?: unknown;
+    };
+    // It goes into the user's profile as a command, so only a plain name is taken.
+    if (typeof applicationName === 'string' && /^[\w-]+$/.test(applicationName)) return applicationName;
+  } catch {
+    /* an editor that keeps it elsewhere */
+  }
+  return editorCli(appName);
 }
 
 type Encoding = 'utf8' | 'utf16le' | 'utf16be';
@@ -147,16 +162,13 @@ export async function loadFromProfile(
  */
 export async function fixShellIntegration(options: IntegrationFixOptions, terminal?: object): Promise<boolean> {
   const found = options.current(terminal);
-  const remedy = found ? integrationRemedy(found.cause, false, runsProfile(found.args)) : undefined;
+  const remedy = found
+    ? integrationRemedy(found.cause, false, profileAllowed(found.powershell, found.args))
+    : undefined;
   if (remedy?.fix === 'setting') return turnOnShellIntegration();
   const profile = found?.powershell?.profiles.at(-1);
   if (remedy?.fix === 'profile' && profile)
-    return loadFromProfile(
-      profile,
-      editorCli(options.appName?.() ?? vscode.env.appName ?? ''),
-      options.read,
-      options.append,
-    );
+    return loadFromProfile(profile, (options.cli ?? currentCli)(), options.read, options.append);
   await vscode.commands.executeCommand('logline.runCommand');
   return false;
 }

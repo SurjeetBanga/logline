@@ -102,3 +102,26 @@ test('a preview marks the groups RE2 read when the native expression could backt
     { name: 'again', start: 5, end: 8 },
   ]);
 });
+
+test('a preview shows a group under the name the pattern gives it', () => {
+  const line = '2026-12-20T10:01:02Z WARN slow';
+  const preview = previewParser({ name: 'p', pattern: '^(?<timestamp>\\S+) (?<severity>\\w+) (?<msg>.*)$' }, line, [
+    line,
+  ]);
+  assert.deepEqual(preview.rows[0].values, {
+    timestamp: Date.parse('2026-12-20T10:01:02Z'),
+    severity: 'warn',
+    msg: 'slow',
+  });
+});
+
+test('a name in Level words that is no level is said', () => {
+  const preview = previewParser({ name: 'p', pattern: '^(?<level>\\w+)', levels: { loud: ['X'] } }, 'X y', ['X y']);
+  assert.match(preview.problem!, /^"loud" is not a level\. Use trace, debug/);
+});
+
+test('the suggested rule for one-letter levels reads them', () => {
+  const line = '2026-12-20 10:01:02 E connection lost';
+  const preview = previewParser({ name: 'p', pattern: suggestPattern(line) }, line, [line]);
+  assert.equal(preview.rows[0].values.level, 'error');
+});

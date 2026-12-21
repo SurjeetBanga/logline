@@ -111,11 +111,12 @@ export function profileLine(cli: string): string {
   return `if ($env:TERM_PROGRAM -eq 'vscode') { try { . "$(${cli} --locate-shell-integration-path pwsh)" } catch {} }`;
 }
 
-/** The CLI of the editor Logline runs in, which knows where its shell integration script is. */
+/** The CLI an editor's name suggests, which knows where its shell integration script is. */
 export function editorCli(appName: string): string {
   if (/insiders/i.test(appName)) return 'code-insiders';
   if (/cursor/i.test(appName)) return 'cursor';
   if (/windsurf/i.test(appName)) return 'windsurf';
+  if (/kiro/i.test(appName)) return 'kiro';
   if (/vscodium/i.test(appName)) return 'codium';
   return 'code';
 }
@@ -123,6 +124,15 @@ export function editorCli(appName: string): string {
 // Policies under which no unsigned script runs, VS Code's shell integration script included.
 const BLOCKING = ['restricted', 'allsigned'];
 const blocks = (policy: string | undefined) => BLOCKING.includes((policy ?? '').toLowerCase());
+
+/** Whether PowerShell can run the user's profile: an execution policy that blocks scripts blocks it too. */
+export function profileAllowed(facts: PowershellFacts | undefined, args?: readonly string[] | string): boolean {
+  if (!runsProfile(args)) return false;
+  // A terminal that sets a policy of its own, as many developer profiles do, runs it whatever the default is.
+  const list = (typeof args === 'string' ? args.split(/\s+/) : [...(args ?? [])]).map((arg) => arg.toLowerCase());
+  const at = list.findIndex((arg) => /^-(ex|exec|executionpolicy|ep)$/.test(arg));
+  return !blocks(at >= 0 && list[at + 1] ? list[at + 1] : facts?.policy);
+}
 
 /** Whether a version such as `5.0` is older than 5.1, the oldest PowerShell VS Code's script supports. */
 function older(version: string | undefined): boolean {
@@ -137,12 +147,14 @@ export function integrationCause(facts: IntegrationFacts): IntegrationCause {
   if (facts.settingOff) return 'setting_off';
   if (facts.shell === 'cmd') return 'no_support';
   if (facts.shell !== 'powershell') return 'unknown';
-  if (!injectableArgs(facts.args)) return 'custom_args';
+  const custom = !injectableArgs(facts.args);
   const ps = facts.powershell;
-  if (!ps) return 'unknown';
+  if (!ps) return custom ? 'custom_args' : 'unknown';
+  // What no terminal can get around comes first: under it, a fix for the arguments would not run either.
   if (older(ps.version)) return 'old_powershell';
   if (ps.languageMode && ps.languageMode.toLowerCase() !== 'fulllanguage') return 'constrained_language';
   if (blocks(ps.machinePolicy) || blocks(ps.userPolicy)) return 'group_policy';
+  if (custom) return 'custom_args';
   if (blocks(ps.policy)) return 'execution_policy';
   return 'unknown';
 }

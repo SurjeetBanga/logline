@@ -263,7 +263,9 @@ export class AgentSessionParser {
     if (entry.type === 'assistant') {
       const model = text(message.model);
       if (model && !model.startsWith('<')) this.info.model = model;
-      this.usage(text(message.id), object(message.usage), model && !model.startsWith('<') ? model : this.info.model);
+      // The replies a branched session was copied with were paid for in the session they came from.
+      if (!entry.forkedFrom)
+        this.usage(text(message.id), object(message.usage), model && !model.startsWith('<') ? model : this.info.model);
       for (const part of Array.isArray(message.content) ? message.content : []) {
         const block = object(part);
         if (block?.type === 'tool_use' && typeof block.id === 'string' && at !== undefined)

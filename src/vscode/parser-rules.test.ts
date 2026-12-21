@@ -62,6 +62,15 @@ test('a saved rule goes to the workspace settings, replacing one of the same nam
     'every other entry stays as written, in its place',
   );
   assert.equal(fake.settings.updates.at(-1)?.scope, 'workspace');
+  // The workspace's first rule brings the user's with it, as its list replaces theirs.
+  fake.settings.clear();
+  fake.settings.set('logline.parsers', [{ name: 'yours', pattern: '(?<a>.)' }], 'global');
+  const first = await parserRules.save({ name: 'mine', pattern: '(?<c>.)' });
+  assert.match(first.text, /^Saved "mine" in your workspace settings, with a copy of the rules in your user settings/);
+  assert.deepEqual(fake.settings.get('logline.parsers'), [
+    { name: 'yours', pattern: '(?<a>.)' },
+    { name: 'mine', pattern: '(?<c>.)' },
+  ]);
   // Without a workspace, the user's settings.
   fake.workspace.folders = undefined;
   assert.match(

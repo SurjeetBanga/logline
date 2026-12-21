@@ -82,6 +82,15 @@ test('a request with no answer is a failure, and unknown sizes and times are lef
   assert.equal(harEntryRecord({ request: { url: 'x' }, response: {} }, NOW)!.failure, 'no response');
 });
 
+test('a request the page gave up on is canceled, not an error', () => {
+  const canceled = harEntryRecord({
+    request: { method: 'GET', url: 'http://localhost/search?q=a' },
+    response: { status: 0, _error: 'net::ERR_ABORTED' },
+  })!;
+  assert.equal(canceled.failure, 'canceled');
+  assert.notEqual(canceled.level, 'error');
+});
+
 test('sizes fall back to the body and headers, and a base64 body is not kept', () => {
   const record = harEntryRecord(
     {

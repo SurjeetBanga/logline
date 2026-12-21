@@ -92,24 +92,25 @@ export function statusItems(input: StatusInput): StatusItem[] {
             detail: `Apps Logline starts are pointed at the new port, but apps configured for port ${receiver.requestedPort ?? receiver.port} send their telemetry to whatever is using it. Free the port or set logline.otlp.port.`,
             action: setting('Change the receiver port', 'logline.otlp.port'),
           }
-        : receiver.grpcError
-          ? {
-              area: 'OpenTelemetry receiver',
-              state: 'problem',
-              summary: receiver.grpcError,
-              detail: `OTLP/HTTP is received on ${receiver.endpoint}, and apps Logline starts send there. Apps configured to export over gRPC send their telemetry to whatever is using the port. Free it, or set logline.otlp.grpcPort (0 turns gRPC off).`,
-              action: setting('Change the gRPC port', 'logline.otlp.grpcPort'),
-            }
-          : {
-              area: 'OpenTelemetry receiver',
-              state: 'ok',
-              summary: `Receiving on ${receiver.endpoint}${receiver.grpcEndpoint ? ` and gRPC ${receiver.grpcEndpoint.replace(/^http:\/\//, '')}` : ''} · ${received}`,
-              detail: receiver.injectEnvironment
-                ? 'New servers, tasks, debug sessions, and terminals send their telemetry here.'
-                : 'Environment injection is off: set OTEL_EXPORTER_OTLP_ENDPOINT in your apps yourself.',
-              action: { label: 'Stop the receiver', command: 'logline.stopOtlpReceiver' },
-            },
+        : {
+            area: 'OpenTelemetry receiver',
+            state: 'ok',
+            summary: `Receiving on ${receiver.endpoint}${receiver.grpcEndpoint ? ` and gRPC ${receiver.grpcEndpoint.replace(/^http:\/\//, '')}` : ''} · ${received}`,
+            detail: receiver.injectEnvironment
+              ? 'New servers, tasks, debug sessions, and terminals send their telemetry here.'
+              : 'Environment injection is off: set OTEL_EXPORTER_OTLP_ENDPOINT in your apps yourself.',
+            action: { label: 'Stop the receiver', command: 'logline.stopOtlpReceiver' },
+          },
     );
+    if (receiver.grpcError)
+      items.push({
+        area: 'OpenTelemetry over gRPC',
+        state: 'problem',
+        summary: receiver.grpcError,
+        detail:
+          'Apps Logline starts send over HTTP instead. Apps configured to export over gRPC send their telemetry to whatever is using the port. Free it, and Logline takes it within half a minute, or set logline.otlp.grpcPort (0 turns gRPC off).',
+        action: setting('Change the gRPC port', 'logline.otlp.grpcPort'),
+      });
   } else
     items.push({
       area: 'OpenTelemetry receiver',

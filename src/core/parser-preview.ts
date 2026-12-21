@@ -1,6 +1,14 @@
 // What the Parse lines like this… form shows: how a rule reads the sample and the recent lines of its
 // source before it is saved.
-import { compileParsers, groupIndices, type ParserSetting } from './text-parsers';
+import {
+  compileParsers,
+  groupIndices,
+  LEVEL_GROUPS,
+  levelProblem,
+  MESSAGE_GROUPS,
+  TIME_GROUPS,
+  type ParserSetting,
+} from './text-parsers';
 
 /** Where a named group matched in the sample line. */
 export interface GroupSpan {
@@ -13,7 +21,7 @@ export interface GroupSpan {
 export interface PreviewRow {
   text: string;
   matched: boolean;
-  /** Every named group the rule filled, the time as epoch milliseconds. */
+  /** Every named group the rule filled, by its name in the pattern, the time as epoch milliseconds. */
   values: Record<string, string | number>;
 }
 
@@ -45,15 +53,25 @@ export function previewParser(
   const empty = { groups: [], matched: 0, total: lines.length, rows: [], names };
   if (problems.length) return { ...empty, problem: problems[0].problem };
   const [parser] = parsers;
+  const wrongLevel = levelProblem(rule.levels);
+  if (wrongLevel) {
+    parser.dispose();
+    return { ...empty, problem: wrongLevel };
+  }
   try {
     let matched = 0;
     const read = lines.slice(-200).map((text) => {
       const match = parser.match(text, receivedAt);
       if (match) matched++;
       const values: Record<string, string | number> = { ...match?.fields };
-      if (match?.timeMs !== undefined) values.time = match.timeMs;
-      if (match?.level !== undefined) values.level = match.level;
-      if (match?.message !== undefined) values.message = match.message;
+      // Under the name the pattern gives the group, such as `timestamp` or `msg`.
+      const set = (groups: ReadonlySet<string>, value: string | number | undefined) => {
+        const name = names.find((each) => groups.has(each));
+        if (name !== undefined && value !== undefined) values[name] = value;
+      };
+      set(TIME_GROUPS, match?.timeMs);
+      set(LEVEL_GROUPS, match?.level);
+      set(MESSAGE_GROUPS, match?.message);
       return { text, matched: !!match, values };
     });
     return {

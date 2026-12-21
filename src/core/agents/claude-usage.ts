@@ -49,6 +49,8 @@ const count = (value: unknown): number => (typeof value === 'number' && Number.i
 /** What a line of a Claude Code session file may hold, each value still to be checked. */
 interface ClaudeLine {
   type?: unknown;
+  /** The session and message this line was copied from, when the session was branched off another. */
+  forkedFrom?: unknown;
   requestId?: unknown;
   timestamp?: unknown;
   message?: { id?: unknown; model?: unknown; usage?: Record<string, unknown> | null };
@@ -66,6 +68,8 @@ export function readClaudeUsageLine(line: string): ClaudeUsageRecord | undefined
   const message = entry?.message;
   const usage = message?.usage;
   if (entry?.type !== 'assistant' || !usage || typeof usage !== 'object') return undefined;
+  // A branched session begins with a copy of the replies before it, which the session they came from counts.
+  if (entry.forkedFrom) return undefined;
   const id = typeof message.id === 'string' ? message.id : typeof entry.requestId === 'string' ? entry.requestId : '';
   const at = typeof entry.timestamp === 'string' ? Date.parse(entry.timestamp) || 0 : 0;
   if (!id || !at) return undefined;

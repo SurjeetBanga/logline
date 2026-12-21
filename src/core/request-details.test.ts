@@ -109,3 +109,10 @@ test('a request keeps its details when its origin, or its host for any scheme, i
   assert.ok(!wantsDetails('not a url', origins));
   assert.ok(!wantsDetails('http://localhost:4000/', []));
 });
+
+test('a token longer than a header value may be is redacted, not cut into something that no longer reads as one', () => {
+  const part = (value: object) => Buffer.from(JSON.stringify(value)).toString('base64url');
+  const jwt = [part({ alg: 'RS256' }), part({ sub: 'x'.repeat(1800) }), 'c2lnbmF0dXJl'].join('.');
+  const kept = detailHeaders({ 'x-assertion-of-user': jwt })!;
+  assert.doesNotMatch(kept['x-assertion-of-user'], /eyJ/);
+});

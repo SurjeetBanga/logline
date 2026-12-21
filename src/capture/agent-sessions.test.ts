@@ -3,6 +3,7 @@ import {
   appendFileSync,
   mkdirSync,
   mkdtempSync,
+  promises,
   realpathSync,
   rmSync,
   symlinkSync,
@@ -656,10 +657,13 @@ test('a session whose transcript is deleted leaves the session stats at the next
     writeFileSync(file, t.jsonl(...claudeSession(t.folder)));
     await t.capture.poll();
     assert.equal(t.capture.sessionStats().length, 1);
+    const [run] = [...t.registry.records.values()];
+    assert.equal(run.status, 'running');
     rmSync(file);
     t.clock.now += AGENT_SCAN_MS;
     await t.capture.poll();
     assert.deepEqual(t.capture.sessionStats(), []);
+    assert.deepEqual([run.status, run.captureComplete], ['exited', true], 'its run, whose logs stay, has ended');
   } finally {
     t.cleanup();
   }
@@ -938,6 +942,23 @@ test('session stats list each session with its run id and spending', async () =>
     assert.equal(stat.toolCalls, 1);
     assert.equal(stat.failedCalls, 1);
     assert.ok(stat.lastAt);
+  } finally {
+    t.cleanup();
+  }
+});
+
+test('a transcript that cannot be checked for a moment is not one that was deleted', async (context) => {
+  const t = setup(true);
+  try {
+    writeFileSync(t.claudeFile(), t.jsonl(...claudeSession(t.folder)));
+    await t.capture.poll();
+    const access = context.mock.method(promises, 'access', async () => {
+      throw Object.assign(new Error('too many open files'), { code: 'EMFILE' });
+    });
+    t.clock.now += AGENT_SCAN_MS;
+    await t.capture.poll();
+    assert.ok(access.mock.callCount() > 0);
+    assert.equal(t.capture.sessionStats().length, 1);
   } finally {
     t.cleanup();
   }
