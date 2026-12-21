@@ -1,4 +1,4 @@
-import { USAGE_HISTORY, type UsageHistory } from '../core/agents/usage-ledger';
+import { USAGE_HISTORY, type UsageWindow } from '../core/agents/usage-ledger';
 import { pricing, readCostSettings, type CostSettings, type Pricing } from '../core/model-prices';
 import type { Settings } from '../core/settings';
 
@@ -21,8 +21,12 @@ export function currentPricing(config: Settings): Pricing {
   return last.pricing;
 }
 
-/** `logline.aiUsage.history`, or its default when it is none of its choices. */
-export function usageHistory(config: Settings): UsageHistory {
-  const value = config.get<unknown>('aiUsage.history', 'month');
-  return USAGE_HISTORY.find((history) => history === value) ?? 'month';
+/** `logline.aiUsage.history` and `.monthStartDay`, each its default when it is not one of its choices. */
+export function usageWindow(config: Settings): UsageWindow {
+  const history = config.get<unknown>('aiUsage.history', 'month');
+  const day = config.get<unknown>('aiUsage.monthStartDay', 1);
+  return {
+    history: USAGE_HISTORY.find((choice) => choice === history) ?? 'month',
+    monthStart: typeof day === 'number' && Number.isInteger(day) && day >= 1 && day <= 28 ? day : 1,
+  };
 }

@@ -81,7 +81,7 @@ New to it? The Logs panel welcomes you with ways to get logs in, and offers a on
 | **Import and export** | Import JSONL, JSON, CSV, plain text, or HAR files; export JSONL, JSON, CSV, or Markdown for AI tools, redacted by default. |
 | **Retention** | Keeps the newest logs within a memory budget you set, optionally written to disk. |
 | **Where it lives** | The Logs sit in the panel, the secondary side bar (VS Code 1.104 or later), or an editor tab: **Logline: Open Logs in Side Bar**, **in Panel**, or **in New Tab**. |
-| **Outside the panel** | A status bar item counts captured logs and errors without interrupting you, another shows today's tokens across your agents, what they cost, and Codex's fullest plan limit, and opens the **Agents** view, and **Open in Logline** shows a `.log` or `.jsonl` file. |
+| **Outside the panel** | A status bar item counts captured logs and errors without interrupting you, another shows today's tokens across your agents, what they cost, and Codex's fullest plan limit, with the last 7 days and this month on hover, and opens the **Agents** view, and **Open in Logline** shows a `.log` or `.jsonl` file. |
 | **Troubleshooting** | The check mark in the Logs panel's status bar opens a Status panel for capture, the OpenTelemetry receiver, agents, log issues, and memory, and **Logline: Show Status** shows what is on, off, or broken, with the fix. |
 | **Feedback** | **More actions → Send feedback…** suggests a feature or votes on what to build next. |
 

@@ -1,5 +1,5 @@
 import { promises as fs } from 'node:fs';
-import type { DayTotals } from '../core/agents/usage-ledger';
+import type { DayTotals, UsageReading } from '../core/agents/usage-ledger';
 import { JsonlTail } from './jsonl-tail';
 import type { UsageCache } from './usage-cache';
 
@@ -28,6 +28,8 @@ interface Followed {
   tail?: JsonlTail;
   /** It is read to its end, and its totals saved. */
   saved?: boolean;
+  /** It could not be read, so it is not waited for. */
+  unreadable?: boolean;
 }
 
 /**
@@ -93,17 +95,33 @@ export class UsageFiles {
       const done = () => mtimeMs < today && tail.offset === size;
       if (!done()) {
         if (budget <= 0) break;
-        budget -= await tail.read(
+        const read = await tail.read(
           budget,
           (line) => onLine(line, file, now),
           () => tally.forget(file),
         );
+        budget -= read;
+        followed.unreadable = read === 0 && tail.offset < size;
       }
       if (!done()) continue;
       cache?.set(file, { size, mtimeMs, days: tally.days(file, now) });
       followed.saved = true;
     }
     await cache?.save();
+  }
+
+  /** What is still to be read, or nothing once every file is read to where the last scan found its end. */
+  reading(): UsageReading | undefined {
+    let newest: number | undefined;
+    let size = 0;
+    let read = 0;
+    for (const followed of this.files.values()) {
+      if (!followed.tail || followed.unreadable) continue;
+      size += followed.size;
+      read += Math.min(followed.tail.offset, followed.size);
+      if (followed.tail.offset < followed.size) newest ??= followed.mtimeMs;
+    }
+    return newest === undefined ? undefined : { newest, share: read / size };
   }
 
   /** Stop counting the transcripts whose session was removed; restored, the next scan counts them again. */

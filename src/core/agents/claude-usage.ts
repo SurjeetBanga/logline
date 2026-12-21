@@ -1,6 +1,15 @@
 import { startOfDay } from './codex-usage';
 import { addTokens, type PricedTokens } from '../model-prices';
-import { dayBefore, dayKey, DayNames, dayStart, LEDGER_DAYS, UsageLedger, type DayTotals } from './usage-ledger';
+import {
+  dayBefore,
+  dayKey,
+  DayNames,
+  dayStart,
+  LEDGER_DAYS,
+  UsageLedger,
+  type DayTotals,
+  type PeriodTotals,
+} from './usage-ledger';
 
 /** Claude Code's tokens of today, or over the days asked for, from the session files it keeps under ~/.claude/projects. */
 export interface ClaudeUsage {
@@ -10,6 +19,10 @@ export interface ClaudeUsage {
   cachedShare: number;
   /** Those tokens by model, with cache writes apart from other input, to price them. */
   models?: Record<string, Required<PricedTokens>>;
+  /** What was spent over each period, once usage is read back further than today. */
+  periods?: PeriodTotals;
+  /** The share of the older session files that is read, 0 to 1, until all of them are. */
+  reading?: number;
 }
 export const NO_CLAUDE_USAGE: ClaudeUsage = { tokens: 0, cachedShare: 0 };
 
@@ -145,6 +158,18 @@ export class ClaudeUsageTally {
       output += spent.output;
     }
     return { tokens: sum, cachedShare: sum > output ? cached / (sum - output) : 0, models };
+  }
+
+  /** What was spent on each day kept. */
+  byDay(now: number): DayTotals {
+    this.roll(now);
+    const days = this.ledger.byDay();
+    const today = (days[dayKey(now)] ??= { tokens: 0, models: {} });
+    for (const reply of this.unique()) {
+      today.tokens += tokensOf(reply);
+      addTokens(today.models, reply.model ?? '', spentOn(reply));
+    }
+    return days;
   }
 
   /** Today's replies. One found in two files, such as a session in two linked or copied Claude Code folders, comes once. */

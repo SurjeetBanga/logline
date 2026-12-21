@@ -2,7 +2,7 @@ import { promises as fs } from 'node:fs';
 import { join } from 'node:path';
 import { ClaudeUsageTally, readClaudeUsageLine, type ClaudeUsage } from '../core/agents/claude-usage';
 import { startOfDay } from '../core/agents/codex-usage';
-import { dayStart, historyStart, type UsageHistory } from '../core/agents/usage-ledger';
+import { dayStart, periodTotals, windowStart, type UsageWindow } from '../core/agents/usage-ledger';
 import { CODEX_POLL_BYTES, CODEX_SCAN_MS } from './codex-usage-reader';
 import { listFolder } from './jsonl-tail';
 import type { UsageCache } from './usage-cache';
@@ -13,8 +13,8 @@ export interface ClaudeUsageReaderOptions {
   claudeDirs: () => Promise<readonly string[]>;
   /** Transcripts whose session was removed in Logline, left out of the count. */
   removed?: () => ReadonlySet<string>;
-  /** How far back to read; only today without it. */
-  history?: () => UsageHistory;
+  /** How far back to read, and over which periods to add up; only today without it. */
+  window?: () => UsageWindow;
   /** Where the daily totals of files read before are saved. */
   cache?: UsageCache;
   now?: () => number;
@@ -45,14 +45,19 @@ export class ClaudeUsageReader {
   async poll(): Promise<ClaudeUsage> {
     const now = (this.options.now ?? Date.now)();
     const today = startOfDay(now);
-    const since = dayStart(historyStart(this.options.history?.() ?? 'today', now));
+    const window = this.options.window?.() ?? { history: 'today', monthStart: 1 };
+    const since = dayStart(windowStart(window, now));
     if (now - this.scanned >= CODEX_SCAN_MS || since !== this.since) {
       this.scanned = now;
       this.since = since;
       await this.files.scan(await this.list(), since, today, now);
     }
     await this.files.read(CODEX_POLL_BYTES, today, now);
-    return this.tally.totals(now);
+    const usage = this.tally.totals(now);
+    if (window.history === 'today') return usage;
+    const reading = this.files.reading();
+    const periods = periodTotals(this.tally.byDay(now), window, now, reading);
+    return { ...usage, periods, ...(reading ? { reading: reading.share } : {}) };
   }
 
   /** Every session file, once: a folder linked into two accounts is listed for the first. */

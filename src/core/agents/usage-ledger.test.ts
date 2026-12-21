@@ -1,6 +1,15 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { dayBefore, dayKey, DayNames, dayStart, historyStart, UsageLedger } from './usage-ledger';
+import {
+  dayBefore,
+  dayKey,
+  DayNames,
+  dayStart,
+  periodStart,
+  periodTotals,
+  UsageLedger,
+  windowStart,
+} from './usage-ledger';
 
 /** Runs `check` as if the computer were in another time zone. */
 function inZone(zone: string, check: () => void): void {
@@ -60,16 +69,52 @@ test('the ledger sums the files from a day on, by model', () => {
   assert.deepEqual(ledger.total('2026-12-01'), { tokens: 0, models: {} });
 });
 
+const on = (month: number, day: number) => new Date(2026, month - 1, day, 15).getTime();
+
 test('history reaches back to the first of the month, and at least 7 or 30 days', () => {
-  const on = (month: number, day: number) => new Date(2026, month - 1, day, 15).getTime();
-  assert.equal(historyStart('today', on(12, 20)), '2026-12-20');
-  assert.equal(historyStart('month', on(12, 20)), '2026-12-01');
+  const start = (history: 'today' | 'month' | '30days', now: number) => windowStart({ history, monthStart: 1 }, now);
+  assert.equal(start('today', on(12, 20)), '2026-12-20');
+  assert.equal(start('month', on(12, 20)), '2026-12-01');
   // Early in a month the last 7 days begin before it.
-  assert.equal(historyStart('month', on(12, 3)), '2026-11-27');
-  assert.equal(historyStart('30days', on(12, 20)), '2026-11-21');
+  assert.equal(start('month', on(12, 3)), '2026-11-27');
+  assert.equal(start('30days', on(12, 20)), '2026-11-21');
   // The 31st is a day further from the first than 30 days reach.
-  assert.equal(historyStart('30days', on(12, 31)), '2026-12-01');
+  assert.equal(start('30days', on(12, 31)), '2026-12-01');
   assert.equal(dayStart('2026-12-01'), new Date(2026, 11, 1).getTime());
+});
+
+test('a month may start on the day a billing cycle does', () => {
+  assert.equal(periodStart('month', on(12, 20), 15), '2026-12-15');
+  assert.equal(periodStart('month', on(12, 15), 15), '2026-12-15');
+  assert.equal(periodStart('month', on(12, 14), 15), '2026-11-15');
+  assert.equal(periodStart('month', on(1, 3), 28), '2025-12-28');
+  assert.equal(windowStart({ history: 'month', monthStart: 15 }, on(12, 14)), '2026-11-15');
+});
+
+test('days add up over each period, without those still being read', () => {
+  const ledger = new UsageLedger();
+  ledger.add('a', '2026-11-25', 1000, 'opus', spent(1000));
+  ledger.add('a', '2026-12-02', 100, 'opus', spent(100));
+  ledger.add('b', '2026-12-16', 10, 'opus', spent(10));
+  ledger.add('b', '2026-12-20', 1, 'opus', spent(1));
+  const tokens = (history: 'today' | 'month' | '30days', newest?: number) =>
+    Object.fromEntries(
+      Object.entries(
+        periodTotals(
+          ledger.byDay(),
+          { history, monthStart: 1 },
+          on(12, 20),
+          newest === undefined ? undefined : { newest, share: 0.5 },
+        ),
+      ).map(([period, total]) => [period, total.tokens]),
+    );
+  assert.deepEqual(tokens('today'), { today: 1 });
+  assert.deepEqual(tokens('month'), { today: 1, week: 11, month: 111 });
+  assert.deepEqual(tokens('30days'), { today: 1, week: 11, month: 111, '30days': 1111 });
+  assert.equal(ledger.byDay()['2026-12-16'].models.opus.input, 10);
+  // A file of the 10th is unread: the last 7 days are whole, the month is not.
+  assert.deepEqual(tokens('30days', on(12, 10)), { today: 1, week: 11 });
+  assert.deepEqual(tokens('month', on(12, 20)), { today: 1 });
 });
 
 test("a file's days can be saved and restored, without those before a day", () => {

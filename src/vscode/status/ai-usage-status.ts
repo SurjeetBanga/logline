@@ -11,9 +11,10 @@ import {
 } from '../../core/agents/codex-usage';
 import { NO_CLAUDE_USAGE, type ClaudeUsage } from '../../core/agents/claude-usage';
 import type { CopilotToday } from '../../core/agents/copilot-usage';
+import { periodHover, periodStatusText, type PeriodOptions } from '../../core/agents/usage-hover';
 import type { GenAiCall } from '../../core/otel/gen-ai';
 import type { Settings } from '../../core/settings';
-import { currentPricing } from '../costs';
+import { currentPricing, usageWindow } from '../costs';
 
 /** How often usage is read again. Session files are only read where they grew. */
 export const AI_USAGE_POLL_MS = 5000;
@@ -30,8 +31,8 @@ export interface AiUsageSources {
   reader: { poll(): Promise<CodexUsage> };
   /** Claude Code's tokens of today. */
   claudeReader?: { poll(): Promise<ClaudeUsage> };
-  /** What Copilot's sessions active today spent, while agent sessions are read. */
-  copilot?: () => CopilotToday | undefined;
+  /** What Copilot's sessions active today, or since an earlier time, spent, while agent sessions are read. */
+  copilot?: (since?: number) => CopilotToday | undefined;
   /** Show the agent sessions captured in the Logs panel. */
   showAgentSessions?: () => void;
   /** The item was chosen, for usage counts. */
@@ -40,8 +41,8 @@ export interface AiUsageSources {
 }
 
 /**
- * AI usage in the status bar: today's tokens and Codex's fullest plan limit, with each agent's tokens and the app's own
- * LLM calls behind a hover. Choosing it opens the Agents view.
+ * AI usage in the status bar: the tokens of today, or of the month, and Codex's fullest plan limit, with what each agent
+ * spent over each period and the app's own LLM calls behind a hover. Choosing it opens the Agents view.
  */
 export class AiUsageStatus implements vscode.Disposable {
   private readonly item: vscode.StatusBarItem | undefined;
@@ -144,24 +145,14 @@ export class AiUsageStatus implements vscode.Disposable {
     if (!this.item) return;
     const calls = this.sources.calls();
     if (this.app?.calls !== calls) this.app = { calls, usage: appUsage(calls) };
-    const copilot = this.sources.copilot?.();
-    const costs = currentPricing(this.sources.config);
-    const today = todayCosts(this.usage, this.app.usage, this.claudeUsage, costs);
-    const text = this.sources.config.get('aiUsage.enabled', true)
-      ? aiUsageText(this.usage, this.app.usage, this.claudeUsage, copilot, today.total)
-      : '';
+    const { text, tooltip } = this.sources.config.get('aiUsage.enabled', true)
+      ? this.describe(this.app.usage)
+      : { text: '', tooltip: '' };
     if (!text) {
       if (this.shown !== undefined) this.item.hide();
       this.shown = undefined;
       return;
     }
-    const tooltip = aiUsageTooltip(this.usage, this.app.usage, {
-      codex: this.codex,
-      ...(this.sources.claudeReader ? { claude: this.claude, claudeUsage: this.claudeUsage } : {}),
-      ...(copilot ? { copilot } : {}),
-      costs,
-      now: (this.sources.now ?? Date.now)(),
-    });
     const severity = aiUsageSeverity(this.usage);
     const shown = `${text}\n${severity}\n${tooltip}`;
     if (shown === this.shown) return;
@@ -175,6 +166,30 @@ export class AiUsageStatus implements vscode.Disposable {
     this.shown = shown;
   }
 
+  /** The item's text and hover: over each period, or for today alone when no more is read. */
+  private describe(app: AppUsage): { text: string; tooltip: string } {
+    const { config, copilot, claudeReader } = this.sources;
+    const costs = currentPricing(config);
+    const options = {
+      codex: this.codex,
+      ...(claudeReader ? { claude: this.claude, claudeUsage: this.claudeUsage } : {}),
+      costs,
+      now: (this.sources.now ?? Date.now)(),
+    };
+    const window = usageWindow(config);
+    if (window.history !== 'today') {
+      const shows = config.get<unknown>('aiUsage.statusBarPeriod', 'today') === 'month' ? 'month' : 'today';
+      const periods: PeriodOptions = { ...options, window, shows, ...(copilot ? { copilotSince: copilot } : {}) };
+      return { text: periodStatusText(this.usage, app, periods), tooltip: periodHover(this.usage, app, periods) };
+    }
+    const spent = copilot?.();
+    const today = todayCosts(this.usage, app, this.claudeUsage, costs);
+    return {
+      text: aiUsageText(this.usage, app, this.claudeUsage, spent, today.total),
+      tooltip: aiUsageTooltip(this.usage, app, { ...options, ...(spent ? { copilot: spent } : {}) }),
+    };
+  }
+
   private async update(key: string, value: unknown): Promise<void> {
     await vscode.workspace.getConfiguration('logline').update(key, value, vscode.ConfigurationTarget.Global);
   }
@@ -185,7 +200,7 @@ export class AiUsageStatus implements vscode.Disposable {
       {
         modal: true,
         detail:
-          'Logline reads the session files Codex keeps under ~/.codex for the plan limits it records and the tokens of today. Nothing is sent anywhere.',
+          'Logline reads the session files Codex keeps under ~/.codex for the plan limits it records and its tokens, back to the start of the month unless you choose otherwise. Nothing is sent anywhere.',
       },
       'Show Usage',
     );
@@ -200,7 +215,7 @@ export class AiUsageStatus implements vscode.Disposable {
       {
         modal: true,
         detail:
-          'Logline reads the session files Claude Code keeps under ~/.claude/projects, and in each other folder it keeps an account in, for the tokens of today. Claude Code does not record its plan limits there, so there is no percentage to show. Nothing is sent anywhere.',
+          'Logline reads the session files Claude Code keeps under ~/.claude/projects, and in each other folder it keeps an account in, for its tokens, back to the start of the month unless you choose otherwise. Claude Code does not record its plan limits there, so there is no percentage to show. Nothing is sent anywhere.',
       },
       'Show Usage',
     );

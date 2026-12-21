@@ -496,7 +496,7 @@ export const GUIDE_CARDS: GuideCard[] = [
     section: 'traces',
     title: 'See Codex and Claude Code usage',
     where: ['VS Code status bar', 'Logline icon'],
-    text: 'The item with the Logline icon on the right of the VS Code status bar shows today’s tokens across your agents and what they cost in dollars at API prices, and opens the Agents view. Turn on Codex usage and it adds how much of Codex’s plan limit is used, with each limit and when it resets on hover; Show Claude Code Usage adds Claude Code’s tokens of today. Session files are read on this machine only.',
+    text: 'The item with the Logline icon on the right of the VS Code status bar shows today’s tokens across your agents and what they cost in dollars at API prices, and opens the Agents view. Turn on Codex usage and it adds how much of Codex’s plan limit is used, with each limit and when it resets on hover; Show Claude Code Usage adds Claude Code’s. The hover also adds up the last 7 days and this month. Session files are read on this machine only.',
     command: 'logline.enableCodexUsage',
     docs: 'ai-usage-in-the-status-bar',
   },

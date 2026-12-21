@@ -1,6 +1,6 @@
 import { join } from 'node:path';
 import { CodexUsageTally, readCodexLine, startOfDay, type CodexUsage } from '../core/agents/codex-usage';
-import { dayStart, historyStart, type UsageHistory } from '../core/agents/usage-ledger';
+import { dayStart, periodTotals, windowStart, type UsageWindow } from '../core/agents/usage-ledger';
 import { listFolder } from './jsonl-tail';
 import type { UsageCache } from './usage-cache';
 import { UsageFiles } from './usage-files';
@@ -10,8 +10,8 @@ export interface CodexUsageReaderOptions {
   codexDir: string;
   /** Transcripts whose session was removed in Logline, left out of the count; their limits still count. */
   removed?: () => ReadonlySet<string>;
-  /** How far back to read; only today without it. */
-  history?: () => UsageHistory;
+  /** How far back to read, and over which periods to add up; only today without it. */
+  window?: () => UsageWindow;
   /** Where the daily totals of files read before are saved. */
   cache?: UsageCache;
   now?: () => number;
@@ -54,7 +54,8 @@ export class CodexUsageReader {
   async poll(): Promise<CodexUsage> {
     const now = (this.options.now ?? Date.now)();
     const today = startOfDay(now);
-    const first = historyStart(this.options.history?.() ?? 'today', now);
+    const window = this.options.window?.() ?? { history: 'today', monthStart: 1 };
+    const first = windowStart(window, now);
     const since = dayStart(first);
     if (now - this.scanned >= CODEX_SCAN_MS || since !== this.since) {
       this.scanned = now;
@@ -66,7 +67,11 @@ export class CodexUsageReader {
       await this.files.scan(found, since, today, now, newest);
     }
     await this.files.read(CODEX_POLL_BYTES, today, now);
-    return this.tally.totals(now);
+    const usage = this.tally.totals(now);
+    if (window.history === 'today') return usage;
+    const reading = this.files.reading();
+    const periods = periodTotals(this.tally.byDay(now), window, now, reading);
+    return { ...usage, periods, ...(reading ? { reading: reading.share } : {}) };
   }
 
   /**
