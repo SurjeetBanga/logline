@@ -88,6 +88,13 @@ test("the tally counts only today's tokens and starts again the next day", () =>
   assert.equal(tally.totals(tomorrow).tokens, 0);
   add(codexLine(tomorrow, 7), 'a', tomorrow);
   assert.equal(tally.totals(tomorrow).tokens, 7);
+  // The days before stay, for a longer period to add up.
+  assert.equal(tally.totals(tomorrow, '2026-11-15').tokens, 107);
+  assert.equal(tally.totals(tomorrow, '2026-11-14').tokens, 407);
+  const month = NOON + 31 * 24 * 3600_000;
+  assert.equal(tally.totals(month, '2026-01-01').tokens, 7, 'until they are older than the days kept');
+  add(codexLine(NOON, 100), 'a', month);
+  assert.equal(tally.totals(month, '2026-01-01').tokens, 7, 'and are not read back');
 });
 
 test('the tally keeps each turn by the model the session file last named, to price the day', () => {

@@ -1316,6 +1316,42 @@ timed('codex-usage', 'Read 10,000 Codex session lines', async () => {
   };
 });
 
+// The first read of a month of Claude Code's session files, where a reply's usage is on each of its lines.
+timed('claude-usage', 'Read 30 days of Claude Code session lines', async () => {
+  const { ClaudeUsageTally, readClaudeUsageLine } = await load('core/agents/claude-usage.js');
+  const now = Date.now();
+  const lines = Array.from({ length: 10000 }, (_, i) => {
+    const reply = i >> 2;
+    // Oldest first, as the files are, with a prompt or a tool's output before each two lines of a reply.
+    const timestamp = new Date(now - (30 - (reply * 30) / 2500) * 86400000).toISOString();
+    return i % 4 < 2
+      ? JSON.stringify({ type: 'user', timestamp, message: { role: 'user', content: 'y'.repeat(400) } })
+      : JSON.stringify({
+          type: 'assistant',
+          timestamp,
+          message: {
+            id: `msg_${reply}`,
+            model: reply % 5 ? 'claude-opus-5-5' : 'claude-haiku-5-5',
+            content: [{ type: 'text', text: 'y'.repeat(200) }],
+            usage: {
+              input_tokens: 9,
+              cache_creation_input_tokens: 90,
+              cache_read_input_tokens: 900,
+              output_tokens: 40,
+            },
+          },
+        });
+  });
+  return () => {
+    const tally = new ClaudeUsageTally();
+    for (const line of lines) {
+      const record = readClaudeUsageLine(line);
+      if (record) tally.add(record, 'claude', now);
+    }
+    assert.ok(tally.totals(now).tokens >= 1039);
+  };
+});
+
 if (args.list) {
   const unknown = Object.keys(WEIGHTS).filter((name) => !cases.some((c) => c.name === name));
   assert.deepEqual(unknown, [], 'WEIGHTS names cases that do not exist');

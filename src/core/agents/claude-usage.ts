@@ -1,13 +1,14 @@
 import { startOfDay } from './codex-usage';
 import { addTokens, type PricedTokens } from '../model-prices';
+import { dayBefore, dayKey, LEDGER_DAYS, UsageLedger } from './usage-ledger';
 
-/** Claude Code's tokens of today, from the session files it keeps under ~/.claude/projects. */
+/** Claude Code's tokens of today, or over the days asked for, from the session files it keeps under ~/.claude/projects. */
 export interface ClaudeUsage {
-  /** Input, cache, and output tokens used today. */
+  /** Input, cache, and output tokens. */
   tokens: number;
-  /** The share of today's input read from the prompt cache, 0 to 1. */
+  /** The share of the input read from the prompt cache, 0 to 1. */
   cachedShare: number;
-  /** Today's tokens by model, with cache writes apart from other input, to price them. */
+  /** Those tokens by model, with cache writes apart from other input, to price them. */
   models?: Record<string, Required<PricedTokens>>;
 }
 export const NO_CLAUDE_USAGE: ClaudeUsage = { tokens: 0, cachedShare: 0 };
@@ -27,6 +28,7 @@ export interface ClaudeUsageRecord {
   written1h?: number;
 }
 
+const tokensOf = (reply: ClaudeUsageRecord) => reply.input + reply.cached + reply.output;
 const count = (value: unknown): number => (typeof value === 'number' && Number.isFinite(value) ? value : 0);
 
 /** What a line of a Claude Code session file may hold, each value still to be checked. */
@@ -72,14 +74,36 @@ export function readClaudeUsageLine(line: string): ClaudeUsageRecord | undefined
   };
 }
 
-/** Adds up today's replies across session files, each reply once. */
+/** A reply's tokens by price, with cache writes apart from other input. */
+function spentOn(reply: ClaudeUsageRecord): Required<PricedTokens> {
+  const cacheWrite = reply.written ?? 0;
+  const cacheWrite1h = reply.written1h ?? 0;
+  return {
+    input: reply.input - cacheWrite - cacheWrite1h,
+    output: reply.output,
+    cacheRead: reply.cached,
+    cacheWrite,
+    cacheWrite1h,
+  };
+}
+
+/**
+ * Adds up the replies of each day across session files, each reply once. Today's are held by id, so one found in two
+ * files counts once. Older days keep only their sums, as a month of ids is a lot to hold: there a reply is known by
+ * the line before it, since Claude Code writes a reply's parts in a row.
+ */
 export class ClaudeUsageTally {
   private day = 0;
+  /** When the first day kept begins. */
+  private oldestAt = 0;
   private readonly replies = new Map<string, Map<string, ClaudeUsageRecord>>();
+  private readonly ledger = new UsageLedger();
+  /** The last reply each file added to the ledger, which its next line may write again. */
+  private readonly last = new Map<string, ClaudeUsageRecord>();
 
   add(record: ClaudeUsageRecord, source: string, now: number): void {
     this.roll(now);
-    if (record.at < this.day) return;
+    if (record.at < this.day) return this.addPast(record, source);
     let replies = this.replies.get(source);
     if (!replies) this.replies.set(source, (replies = new Map()));
     replies.set(record.id, record);
@@ -87,40 +111,77 @@ export class ClaudeUsageTally {
 
   forget(source: string): void {
     this.replies.delete(source);
+    this.ledger.forget(source);
+    this.last.delete(source);
   }
 
-  totals(now: number): ClaudeUsage {
+  /** The tokens from the day `from` on, today's by default. */
+  totals(now: number, from = dayKey(now)): ClaudeUsage {
     this.roll(now);
-    let input = 0;
-    let output = 0;
+    const { tokens, models } = this.ledger.total(from);
+    let sum = tokens;
+    for (const reply of this.unique()) {
+      sum += tokensOf(reply);
+      addTokens(models, reply.model ?? '', spentOn(reply));
+    }
     let cached = 0;
-    const models: Record<string, Required<PricedTokens>> = {};
-    // A reply found in two files, such as a session in two linked or copied Claude Code folders, counts once.
+    let output = 0;
+    for (const spent of Object.values(models)) {
+      cached += spent.cacheRead;
+      output += spent.output;
+    }
+    return { tokens: sum, cachedShare: sum > output ? cached / (sum - output) : 0, models };
+  }
+
+  /** Today's replies. One found in two files, such as a session in two linked or copied Claude Code folders, comes once. */
+  private *unique(): Generator<ClaudeUsageRecord> {
     const seen = new Set<string>();
     for (const replies of this.replies.values())
       for (const reply of replies.values()) {
         if (seen.has(reply.id)) continue;
         seen.add(reply.id);
-        input += reply.input;
-        output += reply.output;
-        cached += reply.cached;
-        const written = (reply.written ?? 0) + (reply.written1h ?? 0);
-        addTokens(models, reply.model ?? '', {
-          input: reply.input - written,
-          output: reply.output,
-          cacheRead: reply.cached,
-          cacheWrite: reply.written ?? 0,
-          cacheWrite1h: reply.written1h ?? 0,
-        });
+        yield reply;
       }
-    const read = input + cached;
-    return { tokens: read + output, cachedShare: read ? cached / read : 0, models };
   }
 
+  private addPast(record: ClaudeUsageRecord, source: string): void {
+    const last = this.last.get(source);
+    if (last?.id === record.id) {
+      // Nearly always the same usage again, so there is nothing to change.
+      if (last.output === record.output && last.input === record.input && last.cached === record.cached) return;
+      this.count(last, source, -1);
+    }
+    if (record.at < this.oldestAt) return;
+    this.count(record, source, 1);
+    this.last.set(source, record);
+  }
+
+  private count(reply: ClaudeUsageRecord, source: string, sign: 1 | -1): void {
+    const { input, output, cacheRead, cacheWrite, cacheWrite1h } = spentOn(reply);
+    this.ledger.add(source, dayKey(reply.at), sign * tokensOf(reply), reply.model, {
+      input: sign * input,
+      output: sign * output,
+      cacheRead: sign * cacheRead,
+      cacheWrite: sign * cacheWrite,
+      cacheWrite1h: sign * cacheWrite1h,
+    });
+  }
+
+  /** A new day begins: the day that ended is kept as sums, and the oldest one kept is dropped. */
   private roll(now: number): void {
     const day = startOfDay(now);
     if (day === this.day) return;
     this.day = day;
+    const oldest = dayBefore(now, LEDGER_DAYS - 1);
+    this.oldestAt = new Date(`${oldest}T00:00`).getTime();
+    const seen = new Set<string>();
+    for (const [source, replies] of this.replies)
+      for (const reply of replies.values()) {
+        if (!seen.has(reply.id)) this.count(reply, source, 1);
+        seen.add(reply.id);
+        this.last.set(source, reply);
+      }
     this.replies.clear();
+    this.ledger.prune(oldest);
   }
 }

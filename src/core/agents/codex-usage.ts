@@ -2,15 +2,8 @@ import { shortCount } from '../counts';
 import type { ClaudeUsage } from './claude-usage';
 import type { CopilotToday } from './copilot-usage';
 import { callTokens, summarizeGenAiCalls, type GenAiCall } from '../otel/gen-ai';
-import {
-  addTokens,
-  dollars,
-  modelTotal,
-  pricesNote,
-  tokensCost,
-  type Pricing,
-  type PricedTokens,
-} from '../model-prices';
+import { dollars, pricesNote, tokensCost, type Pricing, type PricedTokens } from '../model-prices';
+import { dayBefore, dayKey, LEDGER_DAYS, UsageLedger } from './usage-ledger';
 
 /** One fact read from a Codex session file. Times are epoch milliseconds. */
 export type CodexRecord =
@@ -27,11 +20,11 @@ export interface CodexLimit {
   asOf: number;
 }
 export interface CodexUsage {
-  /** Tokens used today. */
+  /** Tokens used today, or over the days asked for. */
   tokens: number;
   /** Limit windows that have not reset, shortest first. */
   limits: CodexLimit[];
-  /** Today's tokens by model, to price them. */
+  /** Those tokens by model, to price them. */
   models?: Record<string, Required<PricedTokens>>;
 }
 export const NO_CODEX_USAGE: CodexUsage = { tokens: 0, limits: [] };
@@ -106,11 +99,13 @@ export function startOfDay(now: number): number {
   return date.getTime();
 }
 
-/** Adds up what Codex's session files say: today's tokens, and the newest reading of each limit window. */
+/** Adds up what Codex's session files say: the tokens of each day, and the newest reading of each limit window. */
 export class CodexUsageTally {
   private day = 0;
-  /** Today's tokens by session file, all and by model. */
-  private readonly today = new Map<string, { tokens: number; models: Record<string, Required<PricedTokens>> }>();
+  /** Today, and the first day kept, as the ledger names them. */
+  private today = '';
+  private oldest = '';
+  private readonly ledger = new UsageLedger();
   /** The model each session file's turns use now. */
   private readonly model = new Map<string, string>();
   private readonly limits = new Map<string, CodexRecord & { kind: 'limit' }>();
@@ -121,47 +116,44 @@ export class CodexUsageTally {
     if (record.kind === 'limit') {
       if ((this.limits.get(record.window)?.at ?? -1) <= record.at) this.limits.set(record.window, record);
     } else if (record.kind === 'model') this.model.set(source, record.model);
-    else if (record.at >= this.day) {
-      let today = this.today.get(source);
-      if (!today) this.today.set(source, (today = { tokens: 0, models: {} }));
-      today.tokens += record.tokens;
-      if (record.input !== undefined) {
-        const model = this.model.get(source) ?? '';
-        const spent = modelTotal(today.models, model);
-        spent.input += record.input;
-        spent.output += record.output ?? 0;
-        spent.cacheRead += record.cached ?? 0;
-      }
+    else {
+      const day = record.at >= this.day ? this.today : dayKey(record.at);
+      if (day < this.oldest) return;
+      if (record.input === undefined) this.ledger.add(source, day, record.tokens);
+      else
+        this.ledger.add(source, day, record.tokens, this.model.get(source), {
+          input: record.input,
+          output: record.output ?? 0,
+          cacheRead: record.cached ?? 0,
+        });
     }
   }
 
   /** Forget a session file that is no longer read. */
   forget(source: string): void {
-    this.today.delete(source);
+    this.ledger.forget(source);
     this.model.delete(source);
   }
 
-  totals(now: number): CodexUsage {
+  /** The tokens from the day `from` on, today's by default, and the limits as they are now. */
+  totals(now: number, from?: string): CodexUsage {
     this.roll(now);
     for (const [key, limit] of this.limits) if (limit.resetsAt <= now) this.limits.delete(key);
     const limits = [...this.limits.values()]
       .sort((a, b) => a.minutes - b.minutes)
       .map(({ window, usedPercent, resetsAt, at }) => ({ window, usedPercent, resetsAt, asOf: at }));
-    let tokens = 0;
-    const models: Record<string, Required<PricedTokens>> = {};
-    for (const today of this.today.values()) {
-      tokens += today.tokens;
-      for (const [model, spent] of Object.entries(today.models)) addTokens(models, model, spent);
-    }
+    const { tokens, models } = this.ledger.total(from ?? this.today);
     return { tokens, limits, models };
   }
 
-  /** A new day starts the count again; limits carry over until they reset. */
+  /** A new day begins its own count, and the oldest one kept is dropped; limits carry over until they reset. */
   private roll(now: number): void {
     const day = startOfDay(now);
     if (day === this.day) return;
     this.day = day;
-    this.today.clear();
+    this.today = dayKey(now);
+    this.oldest = dayBefore(now, LEDGER_DAYS - 1);
+    this.ledger.prune(this.oldest);
   }
 }
 

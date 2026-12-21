@@ -68,7 +68,7 @@ test('lines that are not an assistant reply with usage and a time are skipped', 
   );
 });
 
-test('the tally counts each reply once, per file, for today only', () => {
+test('the tally counts each reply once, per file, and today unless asked for more', () => {
   const tally = new ClaudeUsageTally();
   assert.deepEqual(tally.totals(NOON), { tokens: 0, cachedShare: 0, models: {} });
   tally.add(record('a', NOON), 'one.jsonl', NOON);
@@ -88,6 +88,44 @@ test('the tally counts each reply once, per file, for today only', () => {
   assert.deepEqual(tally.totals(TOMORROW), { tokens: 0, cachedShare: 0, models: {} });
   tally.add(record('c', TOMORROW, 1, 1, 0), 'one.jsonl', TOMORROW);
   assert.equal(tally.totals(TOMORROW).tokens, 2);
+});
+
+test('a day that ended keeps its sums, with each reply still counted once', () => {
+  const tally = new ClaudeUsageTally();
+  tally.add({ ...record('a', NOON, 15, 20, 100), model: 'opus', written: 5 }, 'one.jsonl', NOON);
+  tally.add(record('b', NOON, 5, 5, 0), 'one.jsonl', NOON);
+  tally.add(record('b', NOON, 5, 5, 0), 'copy/one.jsonl', NOON);
+  const before = tally.totals(NOON);
+  // Midnight passes, and the last reply of the day is written once more, longer.
+  assert.equal(tally.totals(TOMORROW).tokens, 0);
+  assert.deepEqual(tally.totals(TOMORROW, '2026-11-15'), before);
+  tally.add(record('b', NOON, 5, 9, 0), 'one.jsonl', TOMORROW);
+  assert.equal(tally.totals(TOMORROW, '2026-11-15').tokens, before.tokens + 4);
+  tally.add(record('c', TOMORROW, 1, 1, 0), 'one.jsonl', TOMORROW);
+  assert.equal(tally.totals(TOMORROW, '2026-11-15').tokens, before.tokens + 6);
+  assert.equal(tally.totals(TOMORROW).tokens, 2);
+  tally.forget('one.jsonl');
+  assert.equal(tally.totals(TOMORROW, '2026-11-15').tokens, 0);
+});
+
+test('replies of past days are counted once though each part repeats them, back to the oldest day kept', () => {
+  const tally = new ClaudeUsageTally();
+  const first = new Date(2026, 9, 16, 1).getTime();
+  const tooOld = new Date(2026, 9, 15, 23).getTime();
+  tally.add(record('older', tooOld), 'one.jsonl', NOON);
+  tally.add(record('a', first, 1, 1, 0), 'one.jsonl', NOON);
+  tally.add(record('a', first, 1, 1, 0), 'one.jsonl', NOON);
+  tally.add(record('b', YESTERDAY, 2, 1, 2), 'one.jsonl', NOON);
+  tally.add(record('b', YESTERDAY, 2, 6, 2), 'one.jsonl', NOON);
+  assert.deepEqual(tally.totals(NOON, '2026-01-01'), {
+    tokens: 12,
+    cachedShare: 2 / 5,
+    models: { '': { input: 3, output: 7, cacheRead: 2, cacheWrite: 0, cacheWrite1h: 0 } },
+  });
+  assert.equal(tally.totals(NOON, '2026-11-14').tokens, 10);
+  assert.equal(tally.totals(NOON).tokens, 0);
+  // A day later the oldest day is dropped.
+  assert.equal(tally.totals(TOMORROW, '2026-01-01').tokens, 10);
 });
 
 test('a reply keeps its model and its cache writes for five minutes and for an hour, to price the day', () => {

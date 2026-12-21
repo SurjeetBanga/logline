@@ -1,0 +1,67 @@
+import { addTokens, type PricedTokens } from '../model-prices';
+
+/** Tokens spent, all of them and by model, to price them. */
+export interface UsageTotal {
+  tokens: number;
+  models: Record<string, Required<PricedTokens>>;
+}
+
+/** How many days are kept, today among them: enough for the longest month and for the last 30 days. */
+export const LEDGER_DAYS = 31;
+
+/** The local day that holds `at`, such as `2026-12-20`: keys in order of time, whatever a day's length. */
+export function dayKey(at: number): string {
+  const date = new Date(at);
+  const two = (value: number) => (value < 10 ? `0${value}` : `${value}`);
+  return `${date.getFullYear()}-${two(date.getMonth() + 1)}-${two(date.getDate())}`;
+}
+
+/** The local day `days` before the one that holds `now`. Counted on the calendar, as a day may last 23 or 25 hours. */
+export function dayBefore(now: number, days: number): string {
+  const date = new Date(now);
+  // Noon, which no clock change skips.
+  return dayKey(new Date(date.getFullYear(), date.getMonth(), date.getDate() - days, 12).getTime());
+}
+
+/**
+ * What each session file spent on each local day. It keeps sums and not the replies behind them, so it grows with the
+ * days and files it covers and not with how much was used.
+ */
+export class UsageLedger {
+  private readonly files = new Map<string, Map<string, UsageTotal>>();
+
+  /** Add what `source`, a session file, spent on `day`; less than nothing takes back what was added before. */
+  add(source: string, day: string, tokens: number, model?: string, spent?: PricedTokens): void {
+    let days = this.files.get(source);
+    if (!days) this.files.set(source, (days = new Map()));
+    let total = days.get(day);
+    if (!total) days.set(day, (total = { tokens: 0, models: {} }));
+    total.tokens += tokens;
+    if (spent) addTokens(total.models, model ?? '', spent);
+  }
+
+  /** Forget a session file that no longer counts. */
+  forget(source: string): void {
+    this.files.delete(source);
+  }
+
+  /** Forget the days before `from`. */
+  prune(from: string): void {
+    for (const [source, days] of this.files) {
+      for (const day of days.keys()) if (day < from) days.delete(day);
+      if (!days.size) this.files.delete(source);
+    }
+  }
+
+  /** What every file spent from the day `from` on. */
+  total(from: string): UsageTotal {
+    const sum: UsageTotal = { tokens: 0, models: {} };
+    for (const days of this.files.values())
+      for (const [day, total] of days) {
+        if (day < from) continue;
+        sum.tokens += total.tokens;
+        for (const [model, spent] of Object.entries(total.models)) addTokens(sum.models, model, spent);
+      }
+    return sum;
+  }
+}
