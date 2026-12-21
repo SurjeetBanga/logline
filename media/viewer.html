@@ -1540,8 +1540,14 @@
       </div>
       <div id="contextDetails" aria-live="polite"></div>
     </dialog>
-    <dialog id="aboutDialog" class="about-dialog" aria-labelledby="aboutTitle" aria-describedby="aboutTagline">
-      <div class="about-hero">
+    <dialog
+      id="aboutDialog"
+      class="about-dialog"
+      tabindex="-1"
+      aria-labelledby="aboutTitle"
+      aria-describedby="aboutTagline"
+    >
+      <div class="about-header">
         <span class="about-mark" aria-hidden="true"
           ><svg width="100%" height="100%" viewBox="0 0 128 128" xmlns="http://www.w3.org/2000/svg">
             <defs>
@@ -1566,65 +1572,58 @@
         <div class="about-name">
           <h2 id="aboutTitle">Logline</h2>
           <span id="aboutVersion" class="about-version"></span>
+          <p id="aboutTagline" class="about-tagline">All your logs in one searchable view, ready for your AI agent.</p>
         </div>
-        <p id="aboutTagline" class="about-tagline">All your logs in one searchable view, ready for your AI agent.</p>
-        <p class="about-legal">MIT License · Your logs stay on this machine</p>
+        <button id="aboutClose" class="about-close" type="button" aria-label="Close" title="Close">
+          <svg
+            aria-hidden="true"
+            viewBox="0 0 16 16"
+            width="14"
+            height="14"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.4"
+            stroke-linecap="round"
+          >
+            <path d="M4 4l8 8M12 4l-8 8" />
+          </svg>
+        </button>
       </div>
-      <div class="about-body">
-        <div class="about-links">
-          <button id="aboutWhatsNew" type="button">
-            <svg class="about-icon" aria-hidden="true" viewBox="0 0 16 16" width="16" height="16">
-              <path d="M8 1.5l1.6 4.2 4.4.3-3.4 2.8 1.1 4.3L8 10.7l-3.7 2.4 1.1-4.3L2 6l4.4-.3z" /></svg
-            ><span>What's new</span>
-          </button>
-          <button id="aboutGithub" type="button">
-            <svg class="about-icon" aria-hidden="true" viewBox="0 0 16 16" width="16" height="16">
-              <path
-                d="M8 1.2a6.8 6.8 0 0 0-2.15 13.25c.34.06.46-.15.46-.33v-1.2c-1.9.41-2.3-.8-2.3-.8-.31-.79-.76-1-.76-1-.62-.42.05-.41.05-.41.69.05 1.05.7 1.05.7.61 1.05 1.6.75 1.99.57.06-.44.24-.75.43-.92-1.51-.17-3.1-.76-3.1-3.36 0-.74.27-1.35.7-1.83-.07-.17-.3-.86.07-1.8 0 0 .57-.18 1.87.7a6.5 6.5 0 0 1 3.4 0c1.3-.88 1.87-.7 1.87-.7.37.94.14 1.63.07 1.8.44.48.7 1.09.7 1.83 0 2.61-1.6 3.19-3.11 3.36.24.21.46.62.46 1.25v1.85c0 .18.12.4.47.33A6.8 6.8 0 0 0 8 1.2z"
-              /></svg
-            ><span>GitHub</span>
-          </button>
-          <button id="aboutIssue" type="button">
-            <svg class="about-icon" aria-hidden="true" viewBox="0 0 16 16" width="16" height="16">
-              <path
-                d="M8 2.5a2.5 2.5 0 0 1 2.45 2H5.55A2.5 2.5 0 0 1 8 2.5zM4.5 6h7v4a3.5 3.5 0 0 1-7 0zM2 8h2.5M11.5 8H14M2.5 12l2-1M13.5 12l-2-1M2.5 4.5l2 1.5M13.5 4.5l-2 1.5"
-              /></svg
-            ><span>Report an issue</span>
-          </button>
-          <button id="aboutClose" class="about-close" type="button" autofocus aria-label="Close" title="Close">
-            <svg
-              aria-hidden="true"
-              viewBox="0 0 16 16"
-              width="12"
-              height="12"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="1.6"
-              stroke-linecap="round"
-            >
-              <path d="M4 4l8 8M12 4l-8 8" />
-            </svg>
-          </button>
-        </div>
-        <div class="about-author">
-          <span class="about-avatar" aria-hidden="true">SB</span>
-          <div class="about-author-text">
-            <strong>Made by Surjeet Banga</strong><span>Logline is free and open source.</span>
-          </div>
-          <button id="aboutAuthor" type="button">About me</button>
-        </div>
-        <div class="about-details">
-          <dl>
-            <dt>Editor</dt>
-            <dd id="aboutEditor"></dd>
-            <dt>System</dt>
-            <dd id="aboutSystem"></dd>
-          </dl>
-          <button id="aboutCopy" type="button" title="Copy the version, editor, and system for a bug report">
-            Copy
-          </button>
-        </div>
+      <div class="about-details">
+        <dl>
+          <dt>Editor</dt>
+          <dd id="aboutEditor"></dd>
+          <dt>System</dt>
+          <dd id="aboutSystem"></dd>
+        </dl>
+        <button id="aboutCopy" type="button" title="Copy the version, editor, and system for a bug report">Copy</button>
       </div>
+      <div class="about-links">
+        <button id="aboutWhatsNew" type="button">
+          <svg class="about-icon" aria-hidden="true" viewBox="0 0 16 16" width="16" height="16">
+            <path d="M8 1.5l1.6 4.2 4.4.3-3.4 2.8 1.1 4.3L8 10.7l-3.7 2.4 1.1-4.3L2 6l4.4-.3z" /></svg
+          ><span>What's new</span>
+        </button>
+        <button id="aboutGithub" type="button">
+          <svg class="about-icon" aria-hidden="true" viewBox="0 0 16 16" width="16" height="16">
+            <path
+              d="M8 1.2a6.8 6.8 0 0 0-2.15 13.25c.34.06.46-.15.46-.33v-1.2c-1.9.41-2.3-.8-2.3-.8-.31-.79-.76-1-.76-1-.62-.42.05-.41.05-.41.69.05 1.05.7 1.05.7.61 1.05 1.6.75 1.99.57.06-.44.24-.75.43-.92-1.51-.17-3.1-.76-3.1-3.36 0-.74.27-1.35.7-1.83-.07-.17-.3-.86.07-1.8 0 0 .57-.18 1.87.7a6.5 6.5 0 0 1 3.4 0c1.3-.88 1.87-.7 1.87-.7.37.94.14 1.63.07 1.8.44.48.7 1.09.7 1.83 0 2.61-1.6 3.19-3.11 3.36.24.21.46.62.46 1.25v1.85c0 .18.12.4.47.33A6.8 6.8 0 0 0 8 1.2z"
+            /></svg
+          ><span>GitHub</span>
+        </button>
+        <button id="aboutIssue" type="button">
+          <svg class="about-icon" aria-hidden="true" viewBox="0 0 16 16" width="16" height="16">
+            <path
+              d="M8 2.5a2.5 2.5 0 0 1 2.45 2H5.55A2.5 2.5 0 0 1 8 2.5zM4.5 6h7v4a3.5 3.5 0 0 1-7 0zM2 8h2.5M11.5 8H14M2.5 12l2-1M13.5 12l-2-1M2.5 4.5l2 1.5M13.5 4.5l-2 1.5"
+            /></svg
+          ><span>Report an issue</span>
+        </button>
+      </div>
+      <p class="about-legal">
+        <span>Made by <button id="aboutAuthor" type="button">Surjeet Banga</button></span>
+        <span>MIT License</span>
+        <span>Your logs stay on this machine</span>
+      </p>
     </dialog>
     <div id="tourHint" class="tour-hint" role="status" hidden>
       <span><strong>Your first logs are here.</strong> Take a 1-minute tour of what you can do with them?</span>
