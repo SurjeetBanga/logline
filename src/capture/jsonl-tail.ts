@@ -16,8 +16,11 @@ export class JsonlTail {
 
   constructor(readonly file: string) {}
 
-  /** Read up to `budget` bytes of what was appended, passing each whole line on; returns how many bytes were read. */
-  async read(budget: number, onLine: (line: string) => void): Promise<number> {
+  /**
+   * Read up to `budget` bytes of what was appended, passing each whole line on; returns how many bytes were read.
+   * `onRestart` is told before a rewritten file is read from its start again.
+   */
+  async read(budget: number, onLine: (line: string) => void, onRestart?: () => void): Promise<number> {
     let handle: fs.FileHandle | undefined;
     let read = 0;
     try {
@@ -27,6 +30,7 @@ export class JsonlTail {
       if (size < this.offset) {
         this.offset = 0;
         this.partial = Buffer.alloc(0);
+        onRestart?.();
       }
       const buffer = Buffer.allocUnsafe(Math.min(CHUNK, Math.max(0, size - this.offset)));
       while (this.offset < size && read < budget) {

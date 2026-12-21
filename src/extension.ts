@@ -29,6 +29,8 @@ import { claudeConfigDirs, namedClaudeDirs } from './capture/claude-dirs';
 import { ClaudeUsageReader } from './capture/claude-usage-reader';
 import { copilotToday } from './core/agents/copilot-usage';
 import { CodexUsageReader } from './capture/codex-usage-reader';
+import { UsageCache } from './capture/usage-cache';
+import { usageHistory } from './vscode/costs';
 import { AiUsageStatus } from './vscode/status/ai-usage-status';
 import { CaptureStatus } from './vscode/status/capture-status';
 import { WatchStatus } from './vscode/status/watch-status';
@@ -316,16 +318,23 @@ function start(context: vscode.ExtensionContext): { provider: LogsProvider } {
       }),
     );
   agentController.agentSessions.claudeDirs = claudeDirs;
+  const history = () => usageHistory(agentController.config);
+  const usageCache = (agent: string) =>
+    context.globalStorageUri && new UsageCache(join(context.globalStorageUri.fsPath, `usage-${agent}.json`));
   const aiUsage = new AiUsageStatus({
     config: agentController.config,
     calls: () => agentController.aiCallRecords(),
     reader: new CodexUsageReader({
       codexDir: process.env.CODEX_HOME || join(homedir(), '.codex'),
       removed: () => agentController.agentSessions.removedTranscripts(),
+      history,
+      cache: usageCache('codex'),
     }),
     claudeReader: new ClaudeUsageReader({
       claudeDirs,
       removed: () => agentController.agentSessions.removedTranscripts(),
+      history,
+      cache: usageCache('claude'),
     }),
     copilot: () =>
       agentController.agentSessions.enabled

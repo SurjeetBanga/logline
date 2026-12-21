@@ -37,8 +37,12 @@ test('a file that shrank is read again from its start, and a missing file reads 
     const lines: string[] = [];
     await tail.read(1024, (line) => lines.push(line));
     await writeFile(file, 'new\n');
-    await tail.read(1024, (line) => lines.push(line));
-    assert.deepEqual(lines, ['first line', 'second line', 'new']);
+    await tail.read(
+      1024,
+      (line) => lines.push(line),
+      () => lines.push('(restart)'),
+    );
+    assert.deepEqual(lines, ['first line', 'second line', '(restart)', 'new']);
     assert.equal(await new JsonlTail(join(dir, 'missing')).read(1024, () => void assert.fail('no lines')), 0);
     assert.deepEqual(await listFolder(join(dir, 'missing')), []);
     assert.deepEqual(await listFolder(dir), ['a.jsonl']);

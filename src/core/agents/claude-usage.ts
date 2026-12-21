@@ -1,6 +1,6 @@
 import { startOfDay } from './codex-usage';
 import { addTokens, type PricedTokens } from '../model-prices';
-import { dayBefore, dayKey, LEDGER_DAYS, UsageLedger } from './usage-ledger';
+import { dayBefore, dayKey, DayNames, dayStart, LEDGER_DAYS, UsageLedger, type DayTotals } from './usage-ledger';
 
 /** Claude Code's tokens of today, or over the days asked for, from the session files it keeps under ~/.claude/projects. */
 export interface ClaudeUsage {
@@ -94,10 +94,12 @@ function spentOn(reply: ClaudeUsageRecord): Required<PricedTokens> {
  */
 export class ClaudeUsageTally {
   private day = 0;
-  /** When the first day kept begins. */
+  /** The first day kept, and when it begins. */
+  private oldest = '';
   private oldestAt = 0;
   private readonly replies = new Map<string, Map<string, ClaudeUsageRecord>>();
   private readonly ledger = new UsageLedger();
+  private readonly dayNames = new DayNames();
   /** The last reply each file added to the ledger, which its next line may write again. */
   private readonly last = new Map<string, ClaudeUsageRecord>();
 
@@ -113,6 +115,18 @@ export class ClaudeUsageTally {
     this.replies.delete(source);
     this.ledger.forget(source);
     this.last.delete(source);
+  }
+
+  /** What a session file spent on each day before today, whose replies are still held one by one. */
+  days(source: string, now: number): DayTotals {
+    this.roll(now);
+    return this.ledger.days(source);
+  }
+
+  /** Count a session file by the days saved for it. */
+  restore(source: string, days: DayTotals, now: number): void {
+    this.roll(now);
+    this.ledger.restore(source, days, this.oldest);
   }
 
   /** The tokens from the day `from` on, today's by default. */
@@ -149,21 +163,26 @@ export class ClaudeUsageTally {
     if (last?.id === record.id) {
       // Nearly always the same usage again, so there is nothing to change.
       if (last.output === record.output && last.input === record.input && last.cached === record.cached) return;
-      this.count(last, source, -1);
+      this.uncount(last, source);
     }
     if (record.at < this.oldestAt) return;
-    this.count(record, source, 1);
+    this.count(record, source);
     this.last.set(source, record);
   }
 
-  private count(reply: ClaudeUsageRecord, source: string, sign: 1 | -1): void {
+  private count(reply: ClaudeUsageRecord, source: string): void {
+    this.ledger.add(source, this.dayNames.of(reply.at), tokensOf(reply), reply.model, spentOn(reply));
+  }
+
+  /** Take back a reply that was counted, as its next line says more. */
+  private uncount(reply: ClaudeUsageRecord, source: string): void {
     const { input, output, cacheRead, cacheWrite, cacheWrite1h } = spentOn(reply);
-    this.ledger.add(source, dayKey(reply.at), sign * tokensOf(reply), reply.model, {
-      input: sign * input,
-      output: sign * output,
-      cacheRead: sign * cacheRead,
-      cacheWrite: sign * cacheWrite,
-      cacheWrite1h: sign * cacheWrite1h,
+    this.ledger.add(source, this.dayNames.of(reply.at), -tokensOf(reply), reply.model, {
+      input: -input,
+      output: -output,
+      cacheRead: -cacheRead,
+      cacheWrite: -cacheWrite,
+      cacheWrite1h: -cacheWrite1h,
     });
   }
 
@@ -172,16 +191,16 @@ export class ClaudeUsageTally {
     const day = startOfDay(now);
     if (day === this.day) return;
     this.day = day;
-    const oldest = dayBefore(now, LEDGER_DAYS - 1);
-    this.oldestAt = new Date(`${oldest}T00:00`).getTime();
+    this.oldest = dayBefore(now, LEDGER_DAYS - 1);
+    this.oldestAt = dayStart(this.oldest);
     const seen = new Set<string>();
     for (const [source, replies] of this.replies)
       for (const reply of replies.values()) {
-        if (!seen.has(reply.id)) this.count(reply, source, 1);
+        if (!seen.has(reply.id)) this.count(reply, source);
         seen.add(reply.id);
         this.last.set(source, reply);
       }
     this.replies.clear();
-    this.ledger.prune(oldest);
+    this.ledger.prune(this.oldest);
   }
 }

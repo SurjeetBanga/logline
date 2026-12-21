@@ -40,9 +40,9 @@ test('session files are read where they grew, and a line is counted once it is w
   assert.equal(grown.limits[0].usedPercent, 12);
   // Nothing new: nothing is counted twice.
   assert.equal((await reader.poll()).tokens, 123);
-  // A file that was rewritten is read from its start.
+  // A file that was rewritten is read from its start, in place of what it said before.
   writeFileSync(session, codex(clock.now, 5, 12, resets));
-  assert.equal((await reader.poll()).tokens, 128);
+  assert.equal((await reader.poll()).tokens, 5);
 });
 
 test("Codex's newest session gives its limits even when it was not used today", async () => {
@@ -88,7 +88,7 @@ test('a transcript whose session was removed in Logline leaves the count, but it
   const resets = clock.now + 3600_000;
   const kept = join(folder, 'rollout-a.jsonl');
   const gone = join(folder, 'rollout-b.jsonl');
-  writeFileSync(kept, codex(clock.now, 100, 10, resets));
+  writeFileSync(kept, codex(clock.now - 1, 100, 10, resets));
   writeFileSync(gone, codex(clock.now, 20, 40, resets));
   let removed = new Set<string>();
   const reader = new CodexUsageReader({ codexDir, removed: () => removed, now: () => clock.now });
