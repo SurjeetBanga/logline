@@ -252,6 +252,11 @@ export class SourceMapIndex {
     if ((previous?.map ?? null) !== map) this.version++;
   }
 
+  /** Whether the file's map, or that it has none, is kept: false before it is loaded and once it is evicted. */
+  has(file: string): boolean {
+    return this.entries.has(file);
+  }
+
   /** The loader found the file unchanged: keep its map and check again later. */
   confirm(file: string): void {
     this.asked.delete(file);

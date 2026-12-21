@@ -424,6 +424,7 @@ async function route(services: MessageServices, send: (message: HostMessage) => 
       if (event?.truncated)
         text += `\n[Truncated: line exceeded ${config.get('maxLineLength', 65536).toLocaleString()} characters]`;
       if (msg.type === 'copy' && event) await vscode.env.clipboard.writeText(text);
+      const format = msg.type === 'details' && event ? services.parserRules?.formatOf(event) : undefined;
       if (msg.type === 'details')
         send({
           type: 'details',
@@ -432,7 +433,7 @@ async function route(services: MessageServices, send: (message: HostMessage) => 
           target: msg.target ?? 'main',
           exceptions: event ? extractExceptions(event) : [],
           ...(event ? services.detailLinks(event) : { missing: true }),
-          ...(event && services.parserRules?.formatOf(event) ? { format: services.parserRules.formatOf(event) } : {}),
+          ...(format ? { format } : {}),
         });
       return;
     }

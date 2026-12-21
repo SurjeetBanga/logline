@@ -477,8 +477,11 @@ export class BrowserCapture {
       const missing = record && running.requests.bodies(record);
       if (record && missing) {
         const requestId = String(params.requestId);
+        // The request ended before the browser was closed, so its row is kept under its tab's source even when the
+        // bodies come after the tab closed.
+        const source = running.tabs.get(sessionId);
         void this.withBodies(running, record, missing, requestId, sessionId).then((full) =>
-          this.ingest(running, full, sessionId),
+          this.ingest(running, full, sessionId, source ?? running.record),
         );
         return;
       }
@@ -528,10 +531,16 @@ export class BrowserCapture {
     if (tab.serverId !== serverId) running.tabs.set(sessionId, { ...tab, serverId, server });
   }
 
-  private ingest(running: Running, record: BrowserRecord, tab: string): void {
-    // A browser being closed adds nothing more, so a source removed while it closes stays removed.
-    if (running.stopping) return;
-    const source = running.tabs.get(tab) ?? running.record;
+  private ingest(
+    running: Running,
+    record: BrowserRecord,
+    tab: string,
+    ended?: { serverId: string; server: string },
+  ): void {
+    // A browser being closed adds nothing more, so a source removed while it closes stays removed; a request that
+    // ended before the user closed the browser is kept.
+    if (running.stopping && !(ended && running.closedByUser)) return;
+    const source = running.tabs.get(tab) ?? ended ?? running.record;
     const event = this.ingestion.accept(JSON.stringify(record), 'browser', {
       serverId: source.serverId,
       server: source.server,

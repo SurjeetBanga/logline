@@ -4,7 +4,7 @@ import { Ingestion } from '../capture/ingestion';
 import { parseLogLine } from './log-event';
 import { LogStore } from './log-store';
 import { normalizeParsers } from './settings';
-import { compileParsers, matchParsers, type ParserSetting } from './text-parsers';
+import { compileParsers, groupIndices, matchParsers, type ParserSetting } from './text-parsers';
 
 const receivedAt = new Date(2026, 11, 20, 12, 0, 0);
 const compile = (...settings: ParserSetting[]) => {
@@ -182,6 +182,18 @@ test('a pattern that may backtrack where the line matches, or a long line, takes
     durationMs: 214,
   });
   assert.equal(orders.match(long, receivedAt)?.message, 'x'.repeat(4000));
+});
+
+test('a line JavaScript reads differently from RE2, such as one with a carriage return, is read as RE2 matched it', () => {
+  const pattern = '^(?<word>\\S+) (?<message>.*)$';
+  const [rule] = compile({ name: 'cr', pattern });
+  const line = 'GET orders\rfailed\u2028again';
+  assert.deepEqual(rule.match(line, receivedAt), {
+    format: 'cr',
+    fields: { word: 'GET' },
+    message: 'orders\rfailed\u2028again',
+  });
+  assert.deepEqual({ ...groupIndices(pattern, line) }, { word: [0, 3], message: [4, line.length] });
 });
 
 test('the setting keeps rules with a name and a pattern, each name once', () => {
