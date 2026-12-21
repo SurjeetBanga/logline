@@ -37,7 +37,10 @@ export function createAboutDialog(elements: AboutElements, api: WebviewApi, scop
       elements.version.textContent = `v${next.version}`;
       elements.editor.textContent = next.editor;
       elements.system.textContent = next.system;
-      if (!elements.dialog.open) elements.dialog.showModal?.();
+      if (elements.dialog.open) return;
+      elements.dialog.showModal?.();
+      // Opening focuses the first button, which then looks chosen; the dialog itself takes it until Tab.
+      elements.dialog.focus();
     },
   };
 }

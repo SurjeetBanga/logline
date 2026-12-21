@@ -392,6 +392,7 @@ test('the About dialog fits', async ({ openPanel }) => {
   await panel.post({ ...snapshot, openAbout: info });
   const dialog = page.getByRole('dialog', { name: 'Logline' });
   await expect(dialog, 'the About dialog opens').toBeVisible();
+  await expect(dialog, 'no button looks chosen when it opens').toBeFocused();
   await panel.fits('the About dialog');
   const box = (await dialog.boundingBox())!;
   const width = page.viewportSize()!.width;
