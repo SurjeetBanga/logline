@@ -121,6 +121,14 @@ test('global and sticky regex queries start fresh for every event and scan', () 
   }
 });
 
+test('thousands of new patterns in one turn of the event loop all compile, and a held query still matches', () => {
+  // Bounded, so no plan answers them natively and each one is compiled by RE2.
+  const held = parseQuery('message:/retry.+held/');
+  for (let i = 0; i < 20_000; i++) assert.equal(queryError(`message:/retry.+${i}/`), undefined, `pattern ${i}`);
+  assert.equal(matchesQuery({ id: 1, level: 'info', message: 'retry 3 held' }, held), true);
+  assert.equal(matchesQuery({ id: 2, level: 'info', message: 'retry 19999' }, 'message:/retry.+19999/'), true);
+});
+
 test('resolves field aliases', () => {
   assert.equal(matchesQuery(event, 'severity:error'), true);
   assert.equal(matchesQuery(event, 'statuscode:503'), true);
