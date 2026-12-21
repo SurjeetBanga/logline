@@ -108,6 +108,19 @@ test('a rebuilt file is read again, and an unchanged one is not', async (t) => {
   assert.equal(h.index.version, version + 1);
 });
 
+test('a map evicted from the index is read again, though its file is unchanged', async (t) => {
+  const root = workspace(t);
+  const compiled = path.join(root, 'out', 'cart.js');
+  writeFileSync(compiled, 'a();\nb();\n//# sourceMappingURL=cart.js.map\n');
+  writeFileSync(path.join(root, 'out', 'cart.js.map'), map('../src/cart.ts', 12));
+  const h = harness([root]);
+  t.after(() => h.loader.dispose());
+  assert.equal((await h.lookup(compiled))?.line, 12);
+  for (let i = 0; i < 200; i++) h.index.set(`other-${i}.js`, null);
+  assert.equal(h.index.has(compiled), false);
+  assert.equal((await h.lookup(compiled))?.line, 12);
+});
+
 test('files outside the workspace folders are never read', async (t) => {
   const root = workspace(t);
   const elsewhere = workspace(t);

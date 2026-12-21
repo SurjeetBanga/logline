@@ -91,5 +91,16 @@ test('a statement’s newest line opens the form, and the inspector names the ru
   assert.equal(parserRules.forSite('missing'), undefined);
   assert.equal(parserRules.formatOf(newest!), undefined);
   ingestion.setParsers(compileParsers([{ name: 'orders', pattern: '^order (?<order>\\d+) ' }]).parsers);
-  assert.equal(parserRules.formatOf(newest!), 'Parsing rule "orders"');
+  // The line was read before the rule, which did not read it, so no format is named for it.
+  assert.equal(parserRules.formatOf(newest!), undefined);
+  const read = capture('order 3 shipped in 12 ms');
+  assert.equal(parserRules.formatOf(read!), 'Parsing rule "orders"');
+  ingestion.setParsers([]);
+  assert.equal(parserRules.formatOf(read!), undefined, 'nor once the rule that read it is gone');
+  // A rule that read an access log line names itself, not the access log format that would read it without the rule.
+  ingestion.setParsers(compileParsers([{ name: 'access', pattern: '^(?<client>\\S+) ' }]).parsers);
+  const access = capture('127.0.0.1 - - [20/Dec/2026:10:01:02 +0000] "GET /orders HTTP/1.1" 200 512');
+  assert.equal(parserRules.formatOf(access!), 'Parsing rule "access"');
+  ingestion.setParsers([]);
+  assert.equal(parserRules.formatOf(access!), undefined);
 });

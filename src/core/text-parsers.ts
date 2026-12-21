@@ -109,7 +109,9 @@ function compileParser(setting: ParserSetting): TextParser | { problem: string }
       if (nativeAffordable(cost, line.length - at)) {
         native.lastIndex = at;
         found = native.exec(line)?.groups;
-      } else found = safe.exec(line)?.groups;
+      }
+      // JavaScript reads some patterns differently, such as `.` before a `\r`: what RE2 matched, it reads.
+      found ??= safe.exec(line)?.groups;
       if (!found) return undefined;
       const result: TextMatch = { format: setting.name, fields: {} };
       for (const name of groups) {
@@ -141,7 +143,8 @@ export function groupIndices(pattern: string, line: string): Record<string, [num
     if (nativeAffordable(regexCost(pattern, 'u'), line.length - at)) {
       const native = new RegExp(pattern, 'duy');
       native.lastIndex = at;
-      return native.exec(line)?.indices?.groups;
+      const spans = native.exec(line)?.indices?.groups;
+      if (spans) return spans;
     }
     const found = safe.exec(line);
     return found ? spansOf(pattern, line, at, at + found[0]!.length, found.groups ?? {}) : undefined;

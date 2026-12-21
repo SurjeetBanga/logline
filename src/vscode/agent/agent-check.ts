@@ -24,32 +24,47 @@ export const START_WAIT_MS = 120_000;
 
 type Times = Partial<Record<SetUpAgent, number>>;
 
-/** Read a configuration file at most once for each change to it. */
+/** A configuration file this large is read again at most every five minutes, unless asked to be read fresh. */
+const LARGE_FILE = 1024 * 1024;
+const LARGE_EVERY_MS = 5 * 60_000;
+
+/**
+ * Read a configuration file at most once for each change to it. Claude Code rewrites its `.claude.json` often, and
+ * it can grow to megabytes, so a large one is not read and parsed again on every change.
+ */
 export class ConfigReader {
-  private readonly cache = new Map<string, { stamp: string; result: Registered | 'absent' }>();
+  private readonly cache = new Map<
+    string,
+    { stamp: string; variant: string; at: number; result: Registered | 'absent' }
+  >();
 
   constructor(
     private readonly stat: (path: string) => { mtimeMs: number; size: number } | undefined = statOf,
     private readonly read: (path: string) => string = (path) => readFileSync(path, 'utf8'),
+    private readonly now: () => number = Date.now,
   ) {}
 
   /**
    * Whether the file names the Logline server: `absent` when there is no file, `unknown` when it cannot be read.
-   * `variant` names what else `has` depends on, such as the folders it looks for.
+   * `variant` names what else `has` depends on, such as the folders it looks for. `fresh` reads a large file that
+   * changed even when it was read a moment ago.
    */
-  check(path: string, has: (text: string) => boolean, variant = ''): Registered | 'absent' {
+  check(path: string, has: (text: string) => boolean, variant = '', fresh = false): Registered | 'absent' {
     const info = this.stat(path);
     if (!info) return 'absent';
-    const stamp = `${info.mtimeMs}:${info.size}:${variant}`;
+    const stamp = `${info.mtimeMs}:${info.size}`;
     const cached = this.cache.get(path);
-    if (cached?.stamp === stamp) return cached.result;
+    if (cached?.variant === variant) {
+      if (cached.stamp === stamp) return cached.result;
+      if (!fresh && info.size >= LARGE_FILE && this.now() - cached.at < LARGE_EVERY_MS) return cached.result;
+    }
     let result: Registered;
     try {
       result = has(this.read(path)) ? 'yes' : 'no';
     } catch {
       result = 'unknown';
     }
-    this.cache.set(path, { stamp, result });
+    this.cache.set(path, { stamp, variant, at: this.now(), result });
     return result;
   }
 }
@@ -104,11 +119,16 @@ export class AgentCheck {
     this.now = options.now ?? Date.now;
   }
 
-  /** Whether Claude Code or Codex has Logline's server in its configuration. */
-  registered(agent: 'claude' | 'codex'): Registered {
+  /** Whether Claude Code or Codex has Logline's server in its configuration; `fresh` reads any file that changed. */
+  registered(agent: 'claude' | 'codex', fresh = false): Registered {
     if (agent === 'codex')
       return anyOf([
-        this.reader.check(join(this.env.CODEX_HOME || join(this.home, '.codex'), 'config.toml'), codexHasServer),
+        this.reader.check(
+          join(this.env.CODEX_HOME || join(this.home, '.codex'), 'config.toml'),
+          codexHasServer,
+          '',
+          fresh,
+        ),
       ]);
     // Claude Code keeps its configuration in `.claude.json`, in the home folder or in the folder CLAUDE_CONFIG_DIR names;
     // there a project's own servers count only for this window's folders, as Claude Code started in them reads no other.
@@ -120,7 +140,7 @@ export class AgentCheck {
       ...(this.options.claudeDirs?.() ?? []).map((dir) => join(dir, '.claude.json')),
       ...folders.map((folder) => join(folder, '.mcp.json')),
     ];
-    return anyOf([...new Set(files)].map((file) => this.reader.check(file, has, variant)));
+    return anyOf([...new Set(files)].map((file) => this.reader.check(file, has, variant, fresh)));
   }
 
   /** An agent was set up just now: it has yet to start the server it was given. */
@@ -198,13 +218,14 @@ export class AgentCheck {
         for (const disposable of disposables) disposable.dispose();
         resolve(outcome);
       };
-      const already = this.registered(agent) === 'yes';
+      // Read fresh, so the command's change to a large configuration is seen at once.
+      const already = this.registered(agent, true) === 'yes';
       const look = () => {
-        if (!already && this.registered(agent) === 'yes') finish({ result: 'registered' });
+        if (!already && this.registered(agent, true) === 'yes') finish({ result: 'registered' });
       };
       const poll = setInterval(look, every);
       const timer = setTimeout(
-        () => finish({ result: already && this.registered(agent) === 'yes' ? 'registered' : 'unknown' }),
+        () => finish({ result: already && this.registered(agent, true) === 'yes' ? 'registered' : 'unknown' }),
         ms,
       );
       poll.unref?.();

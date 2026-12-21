@@ -840,6 +840,37 @@ test('requests to an origin that keeps its details carry their headers and bodie
   );
 });
 
+test('a request still waiting for its body when the user closes the browser keeps its row', async () => {
+  const h = harness({ 'browser.requestDetails': ['localhost:4000'] }, (browser) => {
+    browser.answer = (command) => {
+      if (command.method === 'Target.setAutoAttach') browser.attachPage('tab-1');
+      // The body never comes: the browser closes first.
+      if (command.method === 'Network.getResponseBody') return 'silent';
+      return undefined;
+    };
+  });
+  await h.capture.open('http://localhost:5173/', LAUNCH);
+  await settle();
+  const [browser] = h.browsers;
+  const url = 'http://localhost:4000/api/orders';
+  browser.emit(
+    'Network.requestWillBeSent',
+    { requestId: 'a', type: 'Fetch', timestamp: 1, request: { url, method: 'POST', headers: {} } },
+    'tab-1',
+  );
+  const response = { status: 500, mimeType: 'application/json', headers: {} };
+  browser.emit('Network.responseReceived', { requestId: 'a', response }, 'tab-1');
+  browser.emit('Network.loadingFinished', { requestId: 'a', timestamp: 2, encodedDataLength: 10 }, 'tab-1');
+  await settle();
+  assert.ok(browser.methods().includes('Network.getResponseBody'), 'the body is asked for');
+  assert.equal(h.store.all().length, 0);
+  browser.emit('Target.detachedFromTarget', { sessionId: 'tab-1' });
+  await settle(10);
+  const [event] = h.store.all();
+  assert.equal(event?.fields?.status, 500);
+  assert.ok(!('responseBody' in (JSON.parse(event!.raw!) as object)));
+});
+
 test('an answer too large to keep fails its command at once', async () => {
   const p = pipe();
   const answer = p.cdp.send('Network.getResponseBody');

@@ -76,6 +76,39 @@ test('Codex is registered by config.toml in CODEX_HOME or ~/.codex, and a file i
   );
 });
 
+test('a large configuration that changes is read again only every five minutes, unless read fresh', () => {
+  const file = join(home, '.claude.json');
+  const files: Record<string, string> = {
+    [file]: JSON.stringify({ mcpServers: {}, history: 'x'.repeat(1024 * 1024) }),
+  };
+  let stamp = 1;
+  let now = 0;
+  const reads: string[] = [];
+  const reader = new ConfigReader(
+    () => ({ mtimeMs: stamp, size: files[file].length }),
+    (path) => {
+      reads.push(path);
+      return files[path];
+    },
+    () => now,
+  );
+  const found = new AgentCheck({ global: new FakeMemento(), home, env: {}, reader });
+  assert.equal(found.registered('claude'), 'no');
+  files[file] = JSON.stringify({ mcpServers: { logline: {} }, history: 'x'.repeat(1024 * 1024) });
+  stamp++;
+  now += 60_000;
+  assert.equal(found.registered('claude'), 'no', 'changed a minute later, so not read yet');
+  assert.equal(reads.length, 1);
+  assert.equal(found.registered('claude', true), 'yes', 'read fresh, as after setup');
+  assert.equal(found.registered('claude'), 'yes');
+  assert.equal(reads.length, 2);
+  files[file] = JSON.stringify({ mcpServers: {}, history: 'x'.repeat(1024 * 1024) });
+  stamp++;
+  now += 5 * 60_000;
+  assert.equal(found.registered('claude'), 'no', 'read again after five minutes');
+  assert.equal(reads.length, 3);
+});
+
 test('an agent is connected once its server greets Logline after it was set up', () => {
   const { found, global, tick } = check();
   assert.equal(found.stage('claude', true, 'yes'), 'not_started');

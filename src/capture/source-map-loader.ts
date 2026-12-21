@@ -119,6 +119,8 @@ export class SourceMapLoader {
     const { index } = this.options;
     const before = index.version;
     const served = /^https?:/i.test(file);
+    // A map evicted from the index is read again, even with its file unchanged.
+    if (!index.has(file)) this.loaded.delete(file);
     let found: Found;
     try {
       found = served ? await this.fromServer(file) : await this.fromDisk(file);

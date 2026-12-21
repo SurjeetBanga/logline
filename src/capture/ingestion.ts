@@ -52,10 +52,31 @@ export class Ingestion {
     return parseLogLine(raw, stream, ++this.sequence, receivedAt, source && this.parsersFor(source));
   }
 
-  /** The plain-text format an event's fields were read from, by the rules for its source. */
+  /**
+   * The plain-text format an event's fields were read from, by the rules for its source. Rules changed since it was
+   * captured may read it otherwise, so a format is named only when they read the message and fields it has.
+   */
   formatOf(event: LogEvent): string | undefined {
     if (event.isJson || event.raw === undefined) return undefined;
-    return formatLabel(event.raw, this.parsersFor({ serverId: event.serverId ?? '', server: event.server ?? '' }));
+    const parsers = this.parsersFor({ serverId: event.serverId ?? '', server: event.server ?? '' });
+    const again = parseLogLine(
+      event.raw,
+      event.stream ?? '',
+      event.id,
+      new Date(event.timestampMs ?? Date.now()),
+      parsers,
+    );
+    const fields = event.fields ?? {};
+    const read = again.fields ?? {};
+    // A container's name and pod are added after the line is read.
+    const keys = new Set([
+      ...Object.keys(read),
+      ...Object.keys(fields).filter((key) => key !== 'container' && key !== 'pod'),
+    ]);
+    const same =
+      again.message === event.message &&
+      [...keys].every((key) => Object.hasOwn(read, key) && Object.hasOwn(fields, key) && read[key] === fields[key]);
+    return same ? formatLabel(event.raw, parsers) : undefined;
   }
 
   private parsersFor({ serverId, server }: { serverId: string; server: string }): readonly TextParser[] {
