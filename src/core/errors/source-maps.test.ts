@@ -216,6 +216,22 @@ test('a map whose mappings are damaged maps nothing, and does not fail what read
   assert.equal(index.map({ file: '/out/bad.js', line: 1, column: 1 }), undefined);
 });
 
+test('a file whose map placed a frame is counted once, however often it is read or rebuilt', () => {
+  const index = new SourceMapIndex(() => 0);
+  const map = () => new SourceMap({ version: 3, sources: ['a.ts'], mappings: 'AAAA' }, same);
+  index.set('/out/a.js', map());
+  index.set('/out/none.js', null);
+  assert.equal(index.used, 0, 'a loaded map alone is not used');
+  index.map({ file: '/out/none.js', line: 1, column: 1 });
+  index.map({ file: '/out/a.js', line: 9, column: 1 });
+  assert.equal(index.used, 0, 'nor one that does not cover the frame');
+  index.map({ file: '/out/a.js', line: 1, column: 1 });
+  index.map({ file: '/out/a.js', line: 1, column: 1 });
+  index.set('/out/a.js', map());
+  index.map({ file: '/out/a.js', line: 1, column: 1 });
+  assert.equal(index.used, 1);
+});
+
 test('the least recently used map makes room, and is not loaded again at once', () => {
   let now = 0;
   const index = new SourceMapIndex(() => now);

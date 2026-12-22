@@ -22,9 +22,15 @@ import { importRecords } from '../transfer/log-import';
 import { LinePipeline, linePipelineOptions } from '../capture/line-pipeline';
 import type { ContainerTag } from '../core/container-prefix';
 
+/** The kind of file an extension names, as usage counts say it: never the extension itself, which can be anything. */
+function importFormat(extension: string): string {
+  if (extension === 'jsonl' || extension === 'ndjson') return 'jsonl';
+  return ['json', 'csv', 'har'].includes(extension) ? extension : 'text';
+}
+
 export class LogTransfer {
-  /** Told how long an import took and how many events it brought, for usage counts. */
-  imported?: (ms: number, events: number) => void;
+  /** Told how long an import took, how many events it brought, and the kinds of file it read, for usage counts. */
+  imported?: (ms: number, events: number, formats: string[]) => void;
   /** Told that a file could not be written or read, for usage counts. */
   failed?: (area: 'export' | 'import') => void;
   constructor(
@@ -214,6 +220,7 @@ export class LogTransfer {
     if (!uris?.length) return;
     const started = performance.now();
     let imported = 0;
+    const formats = new Set<string>();
     for (const uri of uris) {
       // Keep surrounding context from crossing between independently imported files.
       const sessionId = randomBytes(8).toString('hex');
@@ -259,6 +266,7 @@ export class LogTransfer {
         } finally {
           joiner?.end();
         }
+        formats.add(importFormat(format));
       } catch (error) {
         this.failed?.('import');
         void vscode.window.showWarningMessage(
@@ -270,7 +278,7 @@ export class LogTransfer {
       this.state.status = `Imported ${imported.toLocaleString()} events`;
       this.state.notify();
     }
-    this.imported?.(performance.now() - started, imported);
+    this.imported?.(performance.now() - started, imported, [...formats]);
     vscode.window.showInformationMessage(`Imported ${imported.toLocaleString()} log events.`);
   }
 

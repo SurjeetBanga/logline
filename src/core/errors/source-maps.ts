@@ -200,6 +200,8 @@ export function parseScriptLocation(text: string): SourceLocation | undefined {
 interface Entry {
   map: SourceMap | null;
   checked: number;
+  /** Its map has placed a frame, so the file is counted in `used`. */
+  used?: boolean;
 }
 
 const MAX_MAPS = 200;
@@ -219,6 +221,8 @@ const MAX_EVICTED = 5000;
 export class SourceMapIndex {
   /** Changes whenever a lookup could now answer differently. */
   version = 0;
+  /** How many files had a map that placed a frame, for usage counts. */
+  used = 0;
   /** Asked to load the map for a file or URL, or to check that a loaded one is current. */
   onMissing?: (file: string) => void;
   private readonly entries = new Map<string, Entry>();
@@ -250,7 +254,12 @@ export class SourceMapIndex {
       this.entries.set(location.file, entry);
     }
     try {
-      return entry.map.lookup(location.line, location.column);
+      const source = entry.map.lookup(location.line, location.column);
+      if (source && !entry.used) {
+        entry.used = true;
+        this.used++;
+      }
+      return source;
     } catch {
       // Mappings are decoded only now; a file whose are damaged has no map.
       entry.map = null;
@@ -263,7 +272,8 @@ export class SourceMapIndex {
     this.asked.delete(file);
     const previous = this.entries.get(file);
     this.entries.delete(file);
-    this.entries.set(file, { map, checked: this.now() });
+    // A rebuilt file is the same file, counted once.
+    this.entries.set(file, { map, checked: this.now(), used: previous?.used });
     this.evicted.delete(file);
     if (this.entries.size > MAX_MAPS) {
       const oldest = this.entries.keys().next().value!;

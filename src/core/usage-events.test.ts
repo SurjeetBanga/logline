@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { parseQuery } from './query/query';
+import { FORMAT_LABELS } from './text-formats';
 import {
   agentClient,
   shellVariant,
@@ -12,6 +13,7 @@ import {
   cpusBucket,
   durationBucket,
   hostApp,
+  LINE_FORMATS,
   msBucket,
   queryFeatures,
   ramBucket,
@@ -210,6 +212,10 @@ test('a search is counted by the operators it used and Logline’s own field nam
     fields: ['changed', 'last', 'level', 'path'],
   });
   assert.deepEqual(features('payment failed'), { operators: [], fields: [] });
+});
+
+test('every plain-text format Logline knows can be counted', () => {
+  assert.deepEqual([...LINE_FORMATS].sort(), [...Object.keys(FORMAT_LABELS), 'logfmt', 'rule', 'none'].sort());
 });
 
 test('telemetry.json lists every event and property, so code --telemetry shows what is sent', () => {

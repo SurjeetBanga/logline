@@ -2,6 +2,12 @@
 
 All notable changes to Logline are documented in this file.
 
+## Unreleased
+
+### Changes
+
+- Anonymous usage counts now say which kinds of plain-text log Logline can read: how many lines each format it knows read, how many a parsing rule read, and how many nothing read, in ranges, never which rule or what a line said. They also say that a rule was saved from **Parse lines like this…**, how many compiled files had a source map that placed a stack frame, whether OpenTelemetry data came over HTTP or gRPC, and which kinds of file an import read. [PRIVACY.md](PRIVACY.md) lists them.
+
 ## 1.29.1 — 2026-12-21
 
 ### Fixes

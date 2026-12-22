@@ -1,6 +1,9 @@
 import * as vscode from 'vscode';
 import type { AgentSessionCapture } from '../capture/agent-sessions';
+import type { Ingestion } from '../capture/ingestion';
+import type { OtlpReceiver } from '../capture/otlp-receiver';
 import type { SessionRegistry } from '../capture/session-registry';
+import { sourceMaps } from '../core/errors/source-maps';
 import type { LogStore } from '../core/log-store';
 import type { SessionSummary } from '../core/types';
 import { CONNECTION_TYPES, shellVariant } from '../core/usage-events';
@@ -11,7 +14,7 @@ import type { RuntimeErrors } from './editor/runtime-errors';
 import type { LogTransfer } from './log-transfer';
 import type { OtelIntegration } from './otel-integration';
 import type { TerminalCapture } from './terminal-capture';
-import type { Usage, UsageSummarySource } from './usage';
+import type { Usage } from './usage';
 
 /** The services that count their own failures and timings. */
 export interface CountingServices {
@@ -24,7 +27,8 @@ export interface CountingServices {
 /** Give each service what it counts with, or with no usage take it away. */
 export function attachUsage(services: CountingServices, usage: Usage | undefined): void {
   services.connections.usage = usage;
-  services.transfer.imported = usage && ((ms, events) => usage.record('perf', { op: 'import', ms, events }));
+  services.transfer.imported =
+    usage && ((ms, events, formats) => usage.record('perf', { op: 'import', ms, events, formats }));
   services.transfer.failed =
     usage && ((area) => usage.record('error', { area, code: area === 'export' ? 'write_failed' : 'read_failed' }));
   services.otel.failed = usage && (() => usage.record('error', { area: 'otlp', code: 'start_failed' }));
@@ -44,11 +48,43 @@ export function attachUsage(services: CountingServices, usage: Usage | undefined
     });
 }
 
+/** What a session summary reads from the rest of Logline when it is sent. */
+export interface UsageSummarySource {
+  eventsCaptured(): number;
+  sources(): number;
+  memoryMb(): number;
+  trimmed(): boolean;
+  connections(): Record<string, number>;
+  /** Runtime errors and test failures marked in the editor now. */
+  runtimeErrors?(): number;
+  /** Agent sessions read, and which agents they came from. */
+  agentSessions?(): { sessions: number; agents: string[] };
+  /** Terminal commands captured, run while capture was off, or with no stream to read; terminals without integration. */
+  terminal?(): { captured: number; uncaptured: number; unreadable: number; unintegrated: number; late: number };
+  /** Log statements showing their latest value at the end of their line now. */
+  inlineValues?(): number;
+  /** Whether terminal capture is on only because nobody set it. */
+  captureDefault?(): boolean;
+  /** Events dropped to stay within limits, and events cut short. */
+  discarded?(): number;
+  truncated?(): number;
+  /** How the newest retained events parsed, as percentages; nothing when there are none. */
+  quality?(): { json: number; unclassified: number; multiline: number } | undefined;
+  /** How many plain-text lines each format read. */
+  lineFormats?(): Record<string, number>;
+  /** Compiled files whose source map placed a stack frame. */
+  sourceMapsUsed?(): number;
+  /** The protocols the OpenTelemetry receiver took telemetry over. */
+  otlpProtocols?(): string[];
+}
+
 /** What a usage summary reads from the window; the lens and runtime errors are attached at activation. */
 export interface SummaryHost {
   readonly terminalCapture: TerminalCapture;
   readonly agentSessions: AgentSessionCapture;
   readonly store: LogStore;
+  readonly ingestion: Ingestion;
+  readonly otlp: OtlpReceiver;
   readonly registry: SessionRegistry;
   readonly connections: ConnectionManager;
   readonly lens?: LogLens;
@@ -82,6 +118,9 @@ export function usageSummary(host: SummaryHost): UsageSummarySource {
         multiline: percent((event) => event.raw?.includes('\n') === true),
       };
     },
+    lineFormats: () => ({ ...host.ingestion.lineFormats }),
+    sourceMapsUsed: () => sourceMaps.used,
+    otlpProtocols: () => [...host.otlp.protocols],
     connections: () => {
       const counts: Record<string, number> = {};
       for (const connection of host.connections.list())
