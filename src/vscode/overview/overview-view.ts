@@ -6,6 +6,7 @@ import type { StatusItem } from '../../core/status';
 import type { ConnectionView } from '../../protocol/messages';
 import type {
   OverviewAi,
+  OverviewAlert,
   OverviewErrorGroup,
   OverviewFix,
   OverviewRequests,
@@ -35,6 +36,7 @@ export interface OverviewInput {
   connections: Pick<ConnectionView, 'sourceId' | 'label' | 'tailing'>[];
   run: OverviewRunSection;
   fixes?: OverviewFix[];
+  alerts?: OverviewAlert[];
   requests?: OverviewRequests;
   ai: OverviewAi;
 }
@@ -121,6 +123,7 @@ export function overviewView(input: OverviewInput): OverviewView {
     connections,
     run: input.run,
     fixes: input.fixes ?? [],
+    alerts: input.alerts ?? [],
     requests: input.requests ?? { list: [], total: 0, failed: 0, slow: 0 },
     ai: input.ai,
   };

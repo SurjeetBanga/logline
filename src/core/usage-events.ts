@@ -92,6 +92,9 @@ export const OVERVIEW_ACTIONS = [
   'showErrors',
   'pickRunnable',
   'openShare',
+  'showAlert',
+  'editAlert',
+  'removeAlert',
   'aiUsageStatus',
   'filterSessions',
 ] as const;

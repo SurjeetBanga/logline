@@ -173,6 +173,7 @@ export function registerCommands(
     registerCommand('logline.removeConnection', (id?: unknown) =>
       controller.connections.remove(typeof id === 'string' ? id : undefined),
     ),
+    registerCommand('logline.addAlert', () => controller.alerts?.add()),
     registerCommand('logline.stopCommand', () => controller.stop()),
     // While agent sessions are off there is nothing to read again: offer to turn them on instead.
     registerCommand('logline.reloadAgentSessions', async () => {
