@@ -461,8 +461,8 @@ export class LogStore {
     return { events, page, pages, matched, ...this.stats() };
   }
 
-  /** The row predicate of a search and its filters, for a scan of the whole ring. */
-  private filterFor(options: PageOptions): (event: LogEvent) => boolean {
+  /** The row predicate of a search and its filters, for a scan of the whole ring or for events kept elsewhere. */
+  filterFor(options: PageOptions): (event: LogEvent) => boolean {
     let before = options.before ?? Infinity;
     if (!Number.isFinite(before)) before = Infinity;
     return rowFilter(options, before, parseSearch(options.query ?? '').parsed, this.changeScope);

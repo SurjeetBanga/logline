@@ -493,6 +493,7 @@ export class LogsController {
         openLogSite: (id) => this.openLogSite(id),
         traceView: (traceId, by) => this.traceView(traceId, by),
         requestList: (operation) => this.telemetry.requestList(operation),
+        traceViews: this.telemetry,
         metricList: () => this.metricList(),
         aiCallList: () => this.aiCallList(),
         aiCallDetail: (traceId, spanId) => this.aiCallDetail(traceId, spanId),

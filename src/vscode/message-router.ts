@@ -32,6 +32,7 @@ import type { ConnectionManager } from './connections/connections';
 import type { EmptyAction } from '../protocol/empty-actions';
 import type { AboutInfo, CompareRequest, CompareView } from '../protocol/messages';
 import type { Usage } from './usage';
+import { answerTraceView, type TraceViews } from './trace-view-requests';
 import type { ParserRules } from './parser-rules';
 import type { PanelAction } from '../core/usage-events';
 import { type FeedbackRequest, type FeedbackResult, scrubFeedback } from '../core/feedback';
@@ -127,6 +128,8 @@ interface MessageServices {
   openLogSite(id: number): Promise<void>;
   traceView(traceId: string, by?: 'requestId'): TraceView;
   requestList(operation?: string): RequestList;
+  /** The service map, flame graphs, and trace comparisons. */
+  traceViews: TraceViews;
   metricList(): MetricSeriesView[];
   aiCallList(): GenAiSummary;
   aiCallDetail(traceId: string, spanId: string): GenAiCallDetail | undefined;
@@ -230,6 +233,12 @@ async function route(services: MessageServices, send: (message: HostMessage) => 
       } catch (error) {
         send({ type: 'viewError', view: 'traces', message: errorText(error) });
       }
+      return;
+    case 'serviceMap':
+    case 'flameGraph':
+    case 'compareTraces':
+    case 'compareCandidates':
+      send(answerTraceView(services.traceViews, msg));
       return;
     case 'metrics':
       send({ type: 'metrics', metrics: services.metricList() });

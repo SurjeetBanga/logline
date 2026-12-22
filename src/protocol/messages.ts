@@ -26,6 +26,12 @@ import type { ReceiverStatus } from '../capture/otlp-receiver';
 import type { RemoteRunInfo } from '../capture/remote-source';
 import { RANGE_CHOICES, type ConnectionType } from '../core/connections/connections';
 import type { CompareRequest, CompareView } from './compare-messages';
+import {
+  parseTraceViewRequest,
+  type TraceViewMessage,
+  type TraceViewRequest,
+  type TraceViewType,
+} from './trace-view-messages';
 import type { MetricSeriesData } from '../core/query/metric-query';
 import { FEEDBACK_TEXT_LIMIT, type FeedbackOpen, type FeedbackRequest, type FeedbackResult } from '../core/feedback';
 import { EMPTY_ACTIONS, type EmptyAction } from './empty-actions';
@@ -119,6 +125,7 @@ export type ViewRequest =
   | ({ type: 'breakOnQuery' } & Filter)
   | { type: 'trace'; traceId: string; by?: 'requestId' }
   | { type: 'traces'; operation?: string }
+  | TraceViewRequest
   | { type: 'metrics' }
   | { type: 'aiCalls' }
   | { type: 'aiCall' | 'copyAiCall'; traceId: string; spanId: string }
@@ -411,7 +418,7 @@ export type HostMessage =
   /** A view's request failed on the host; `traceId` names the trace a waterfall asked for. */
   | {
       type: 'viewError';
-      view: 'analysis' | 'traces' | 'trace' | 'span';
+      view: 'analysis' | 'traces' | 'trace' | 'span' | TraceViewType;
       requestId?: number;
       traceId?: string;
       spanId?: string;
@@ -419,6 +426,7 @@ export type HostMessage =
     }
   | { type: 'trace'; trace: TraceView; by?: 'requestId' }
   | ({ type: 'traces'; operation?: string } & RequestList)
+  | TraceViewMessage
   | { type: 'span'; traceId: string; spanId: string; detail?: SpanDetail }
   | { type: 'aiCalls'; aiCalls: GenAiSummary }
   | { type: 'aiCall'; traceId: string; spanId: string; detail?: GenAiCallDetail }
@@ -591,6 +599,11 @@ export function parseViewRequest(value: unknown): ViewRequest | undefined {
       const operation = string('operation')?.slice(0, 512);
       return { type: msg.type, ...(operation ? { operation } : {}) };
     }
+    case 'serviceMap':
+    case 'flameGraph':
+    case 'compareTraces':
+    case 'compareCandidates':
+      return parseTraceViewRequest(msg);
     case 'metrics':
       return { type: msg.type };
     case 'trace': {
