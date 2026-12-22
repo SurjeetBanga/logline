@@ -1319,7 +1319,8 @@ timed('codex-usage', 'Read 10,000 Codex session lines', async () => {
 // The first read of a month of Claude Code's session files, where a reply's usage is on each of its lines.
 timed('claude-usage', 'Read 30 days of Claude Code session lines', async () => {
   const { ClaudeUsageTally, readClaudeUsageLine } = await load('core/agents/claude-usage.js');
-  const now = Date.now();
+  // Noon, so some replies are today's: just after midnight the newest would still be yesterday's.
+  const now = new Date().setHours(12, 0, 0, 0);
   const lines = Array.from({ length: 10000 }, (_, i) => {
     const reply = i >> 2;
     // Oldest first, as the files are, with a prompt or a tool's output before each two lines of a reply.

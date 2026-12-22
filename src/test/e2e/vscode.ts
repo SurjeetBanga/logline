@@ -189,11 +189,12 @@ export const test = base.extend<{ vscode: VsCode }>({
           await expect(async () => {
             await window.keyboard.press('F1');
             await expect(input).toBeVisible({ timeout: 5_000 });
-            await input.fill(`>${title}`);
             try {
+              // Short, as a view that takes the focus late closes the palette, and it is then opened again.
+              await input.fill(`>${title}`, { timeout: 3_000 });
               await expect(command, `the Command Palette lists ${title}`).toBeVisible({ timeout: 3_000 });
             } catch (error) {
-              await window.keyboard.press('Escape');
+              if (await input.isVisible()) await window.keyboard.press('Escape');
               await expect(input).toBeHidden({ timeout: 5_000 });
               throw error;
             }

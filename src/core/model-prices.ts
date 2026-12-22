@@ -4,9 +4,9 @@ export interface ModelPrice {
   output: number;
   /** Input read from the prompt cache. */
   cacheRead: number;
-  /** Input written to the prompt cache for five minutes, or by a provider with one cache lifetime. */
+  /** Input written to the prompt cache for the provider's default lifetime: five minutes for Claude, 30 for OpenAI. */
   cacheWrite: number;
-  /** Input written to the prompt cache for an hour. */
+  /** Input written to the prompt cache for the provider's longer lifetime: an hour for Claude, 12 for OpenAI. */
   cacheWrite1h: number;
 }
 
@@ -20,7 +20,7 @@ export interface PricedTokens {
 }
 
 /** The day the bundled prices were read from the providers' price pages. */
-export const PRICES_AS_OF = '2026-12-19';
+export const PRICES_AS_OF = '2026-12-21';
 
 /** Claude writes to its cache at 1.25 times the input price for five minutes, or twice it for an hour. */
 const claude = (input: number, output: number, cacheRead: number): ModelPrice => ({
@@ -30,13 +30,21 @@ const claude = (input: number, output: number, cacheRead: number): ModelPrice =>
   cacheWrite: input * 1.25,
   cacheWrite1h: input * 2,
 });
-/** OpenAI charges nothing extra to cache a prompt; a model without a cached price bills cached input in full. */
+/** Before GPT-5.6, OpenAI charges nothing extra to cache a prompt; a model without a cached price bills cached input in full. */
 const openai = (input: number, cacheRead: number | undefined, output: number): ModelPrice => ({
   input,
   output,
   cacheRead: cacheRead ?? input,
   cacheWrite: input,
   cacheWrite1h: input,
+});
+/** From GPT-5.6 on, OpenAI writes to its cache at 1.25 times the input price for 30 minutes, or 2.5 times it for 12 hours. */
+const openaiPaidWrites = (input: number, cacheRead: number, output: number): ModelPrice => ({
+  input,
+  output,
+  cacheRead,
+  cacheWrite: input * 1.25,
+  cacheWrite1h: input * 2.5,
 });
 
 /**
@@ -50,6 +58,7 @@ const PRICES: Record<string, ModelPrice> = {
   'claude-mythos-5-1': claude(10, 50, 0.25),
   'claude-fable-5': claude(10, 50, 1),
   'claude-mythos-5': claude(10, 50, 1),
+  'claude-opus-5-6': claude(4, 20, 0.2),
   'claude-opus-5-5': claude(4, 20, 0.2),
   'claude-opus-5': claude(5, 25, 0.5),
   'claude-opus-4-8': claude(5, 25, 0.5),
@@ -58,6 +67,7 @@ const PRICES: Record<string, ModelPrice> = {
   'claude-opus-4-5': claude(5, 25, 0.5),
   'claude-opus-4-1': claude(15, 75, 1.5),
   'claude-opus-4': claude(15, 75, 1.5),
+  'claude-sonnet-5-6': claude(2, 10, 0.1),
   'claude-sonnet-5-5': claude(2, 10, 0.1),
   'claude-sonnet-5': claude(2, 10, 0.2),
   'claude-sonnet-4-6': claude(3, 15, 0.3),
@@ -65,17 +75,17 @@ const PRICES: Record<string, ModelPrice> = {
   'claude-sonnet-4': claude(3, 15, 0.3),
   'claude-haiku-5-5': claude(0.1, 0.5, 0.01),
   'claude-haiku-4-5': claude(1, 5, 0.1),
-  'gpt-6-3-astra': openai(8, 0.4, 40),
-  'gpt-6-2-astra': openai(8, 0.4, 40),
-  'gpt-6-astra': openai(10, 1, 50),
-  'gpt-6-2-sol': openai(2, 0.1, 10),
-  'gpt-6-1-sol': openai(2, 0.1, 10),
-  'gpt-6-sol': openai(2, 0.2, 10),
-  'gpt-6-1-terra': openai(1, 0.05, 5),
-  'gpt-6-luna': openai(0.1, 0.01, 0.5),
-  'gpt-5-6-sol': openai(5, 0.5, 30),
-  'gpt-5-6-terra': openai(2, 0.2, 12),
-  'gpt-5-6-luna': openai(0.2, 0.02, 1.2),
+  'gpt-6-3-astra': openaiPaidWrites(8, 0.4, 40),
+  'gpt-6-2-astra': openaiPaidWrites(8, 0.4, 40),
+  'gpt-6-astra': openaiPaidWrites(10, 1, 50),
+  'gpt-6-2-sol': openaiPaidWrites(2, 0.1, 10),
+  'gpt-6-1-sol': openaiPaidWrites(2, 0.1, 10),
+  'gpt-6-sol': openaiPaidWrites(2, 0.2, 10),
+  'gpt-6-1-terra': openaiPaidWrites(1, 0.05, 5),
+  'gpt-6-luna': openaiPaidWrites(0.1, 0.01, 0.5),
+  'gpt-5-6-sol': openaiPaidWrites(5, 0.5, 30),
+  'gpt-5-6-terra': openaiPaidWrites(2, 0.2, 12),
+  'gpt-5-6-luna': openaiPaidWrites(0.2, 0.02, 1.2),
   'gpt-5-5': openai(5, 0.5, 30),
   'gpt-5-5-pro': openai(30, undefined, 180),
   'gpt-5-4': openai(2.5, 0.25, 15),

@@ -62,7 +62,39 @@ test('Claude pays more to write its cache, and an hour costs more than five minu
   assert.equal(cost.toFixed(6), '15.400000');
 });
 
-test('OpenAI caches without a write charge, and a model with no cached price bills cached input in full', () => {
+test('the newest Claude models have a price', () => {
+  const price = priceTable();
+  assert.deepEqual(price('claude-opus-5-6[1m]'), {
+    input: 4,
+    output: 20,
+    cacheRead: 0.2,
+    cacheWrite: 5,
+    cacheWrite1h: 8,
+  });
+  assert.deepEqual(price('us.anthropic.claude-sonnet-5-6'), {
+    input: 2,
+    output: 10,
+    cacheRead: 0.1,
+    cacheWrite: 2.5,
+    cacheWrite1h: 4,
+  });
+});
+
+test('OpenAI charges for cache writes from GPT-5.6 on', () => {
+  const price = priceTable();
+  assert.deepEqual(price('gpt-6.3-astra'), {
+    input: 8,
+    output: 40,
+    cacheRead: 0.4,
+    cacheWrite: 10,
+    cacheWrite1h: 20,
+  });
+  assert.equal(price('gpt-5.6-sol')?.cacheWrite, 6.25);
+  assert.equal(price('gpt-6-luna')?.cacheWrite, 0.125);
+  assert.equal(price('gpt-5.5')?.cacheWrite, 5, 'a write costs no more than other input before then');
+});
+
+test('OpenAI caches earlier models without a write charge, and a model with no cached price bills cached input in full', () => {
   const price = priceTable();
   assert.deepEqual(price('gpt-5.2'), {
     input: 1.75,
