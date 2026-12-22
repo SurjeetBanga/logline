@@ -21,6 +21,18 @@ const KUBERNETES = /^\[pod\/([^/\]\s]{1,253})\/([^\]\s]{1,63})\] ?/;
 // `--timestamps` puts an RFC 3339 time with up to nanosecond precision first.
 const DOCKER_TIME = /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})(?:\.(\d{1,9}))?(Z|[+-]\d{2}:\d{2}) /;
 
+/** Splits where a line came from off it, or returns undefined for a line that does not say. */
+export type LineSplit = (line: string) => { tag: ContainerTag; payload: string } | undefined;
+
+/** The time `--timestamps` put first on a line, in epoch ms, and the line without it. */
+export function splitDockerTime(line: string): { time: number; payload: string } | undefined {
+  const match = DOCKER_TIME.exec(line);
+  if (!match) return undefined;
+  // Date parses at most millisecond precision.
+  const time = Date.parse(`${match[1]}.${(match[2] ?? '').padEnd(3, '0').slice(0, 3)}${match[3]}`);
+  return Number.isFinite(time) ? { time, payload: line.slice(match[0].length) } : undefined;
+}
+
 /**
  * Split a container log prefix from a line, so the payload can be parsed as
  * JSON, logfmt or text like any other line. Returns undefined for lines
@@ -46,14 +58,10 @@ export function splitContainerPrefix(line: string): { tag: ContainerTag; payload
     tag = { service, container };
     rest = text.slice(compose[0].length);
   }
-  const time = DOCKER_TIME.exec(rest);
-  if (time) {
-    // Date parses at most millisecond precision.
-    const parsed = Date.parse(`${time[1]}.${(time[2] ?? '').padEnd(3, '0').slice(0, 3)}${time[3]}`);
-    if (Number.isFinite(parsed)) {
-      tag.time = parsed;
-      rest = rest.slice(time[0].length);
-    }
+  const timed = splitDockerTime(rest);
+  if (timed) {
+    tag.time = timed.time;
+    rest = timed.payload;
   }
   return { tag, payload: rest };
 }
