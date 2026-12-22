@@ -167,6 +167,15 @@ test('a failed fetch is a failed run that says why', async () => {
   assert.equal(state.status, 'SQLite · app: no such table: app_logs');
 });
 
+test('a store that returned only a part of a result keeps those rows, and says why', async () => {
+  const { remote, target, registry, messages } = setup();
+  const part = { ...result([row(1, 'info', 'kept')]), partial: 'one node did not answer' };
+  const info = await remote.fetch(target({ fetchLogs: async () => part }), { query: '', title: 'All rows' });
+  assert.deepEqual([info.error, info.partial, info.kept], ['one node did not answer', true, 1]);
+  assert.deepEqual(messages(), ['kept']);
+  assert.equal(registry.records.get(info.sessionId)?.status, 'exited', 'the run did not fail');
+});
+
 test('stopping a fetch cancels the query and keeps none of its rows', async () => {
   const { remote, target, registry, messages } = setup();
   let release!: (value: FetchResult) => void;

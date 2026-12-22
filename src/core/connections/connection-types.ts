@@ -2,6 +2,7 @@
 // and the connection form ask this instead of testing for each type, so a new
 // kind of store is one entry here and one connector.
 import type {
+  AzureConnection,
   CloudWatchConnection,
   ConnectionConfig,
   ConnectionType,
@@ -90,6 +91,22 @@ export const CONNECTION_KINDS: Record<ConnectionType, ConnectionKind> = {
     traceQuery: (traceId) => `trace:${JSON.stringify(traceId)}`,
     fields:
       'Searches become the Logging query language: words are searched as Cloud Logging does, and fields such as level:error match severity and the fields of JSON payloads.',
+    services: false,
+    maxRowsSetting: 'logServiceMaxRows',
+    secret: 'none',
+  },
+  azure: {
+    label: 'Azure Monitor',
+    description: 'Search a Log Analytics workspace, with its Application Insights and container logs',
+    service: true,
+    icon: 'cloud',
+    noun: 'log',
+    native: {
+      label: 'KQL',
+      title: "Type a KQL query, sent as you type it; one that starts with | reads the connection's tables",
+    },
+    fields:
+      'Searches become KQL: words match any column without case, and fields such as service:checkout or status:5xx match columns, custom properties, and the fields of JSON logs.',
     services: false,
     maxRowsSetting: 'logServiceMaxRows',
     secret: 'none',
@@ -209,7 +226,7 @@ export function keepsSecret(
   connection: ConnectionConfig,
 ): connection is Exclude<
   ConnectionConfig,
-  SqliteConnection | CloudWatchConnection | GcpConnection | GitHubActionsConnection
+  SqliteConnection | CloudWatchConnection | GcpConnection | AzureConnection | GitHubActionsConnection
 > {
   return CONNECTION_KINDS[connection.type].secret !== 'none';
 }

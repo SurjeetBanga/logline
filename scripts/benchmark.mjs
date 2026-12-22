@@ -92,6 +92,7 @@ const WEIGHTS = {
   'analysis-series': 5,
   'elastic-logs': 4,
   'gcp-logs': 4,
+  'azure-logs': 4,
   sort: 4,
   'agent-search': 4,
   'agent-analyze': 4,
@@ -517,6 +518,39 @@ timed('gcp-logs', 'Turn 5,000 Cloud Logging entries, JSON and text, into events'
       ingestion.accept(gcpLine(entry).line, 'remote', {
         serverId: 'conn:prod',
         server: 'Cloud Logging · prod',
+        sessionId: 'run',
+      });
+  };
+});
+timed('azure-logs', 'Turn 5,000 Log Analytics rows, traces and container logs, into events', async () => {
+  const { LogStore } = await load('core/log-store.js');
+  const { Ingestion } = await load('capture/ingestion.js');
+  const { azureLine } = await load('capture/connectors/azure.js');
+  const rows = Array.from({ length: 5000 }, (_, i) => {
+    const level = i % 10 ? 'info' : 'error';
+    const message = `request ${i} took ${i % 900} ms`;
+    const TimeGenerated = new Date(receivedAt.getTime() + i * 10).toISOString();
+    const logRow =
+      i % 2
+        ? {
+            ...{ TimeGenerated, Type: 'AppTraces', logTable: 'AppTraces', Message: message, message, level },
+            ...{ service: 'checkout', AppRoleName: 'checkout', AppRoleInstance: 'checkout-0042', SeverityLevel: 1 },
+            ...{ traceId: `trace${i % 100}`, OperationId: `trace${i % 100}`, SDKVersion: 'dotnet:2.22', ItemCount: 1 },
+            Properties: { orderId: `o-${i}`, CategoryName: 'Shop.Checkout', env: 'prod' },
+          }
+        : {
+            ...{ TimeGenerated, Type: 'ContainerLogV2', logTable: 'ContainerLogV2', message, level },
+            ...{ service: 'payments', ContainerName: 'payments', PodName: 'payments-7f9', PodNamespace: 'shop' },
+            LogMessage: { msg: message, level, orderId: `o-${i}`, user: { id: i % 97 } },
+          };
+    return { TimeGenerated, logRow };
+  });
+  return () => {
+    const ingestion = new Ingestion(new LogStore(10000, 100 * 1024 * 1024), () => {});
+    for (const row of rows)
+      ingestion.accept(azureLine(row).line, 'remote', {
+        serverId: 'conn:prod',
+        server: 'Azure Monitor · prod',
         sessionId: 'run',
       });
   };

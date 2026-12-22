@@ -81,6 +81,8 @@ export interface ProductionFetchResult {
   local: string[];
   statement?: string;
   error?: string;
+  /** Why the store returned only a part of what matched, with the logs it did return. */
+  partial?: string;
 }
 
 /** Saved connections, for agents: which they may query, and the queries themselves. Attached by the controller. */
@@ -462,6 +464,7 @@ export class AgentLogAccess {
       fetched: result.fetched,
       kept: result.kept,
       ...(result.total !== undefined ? { totalInRange: result.total } : {}),
+      ...(result.partial ? { incomplete: this.redactor.text(result.partial) } : {}),
       ...(result.local.length ? { filteredLocally: result.local } : {}),
       ...(result.statement ? { sentAs: this.redactor.text(result.statement) } : {}),
       errorGroups: groupErrors(events)

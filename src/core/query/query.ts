@@ -102,6 +102,11 @@ export function canonicalField(field: string): string {
   return groupFor(field)?.[0] ?? field;
 }
 
+/** The names a field filter reads, in order: the one typed, then the others of its group. */
+export function fieldNames(field: string): string[] {
+  return [...new Set([field, ...(groupFor(field) ?? [])])];
+}
+
 export function parseQuery(input = ''): ParsedQuery {
   const tokens = queryTokens(input);
   const groups: TokenGroup[] = [[]];
@@ -454,7 +459,8 @@ function readField(event: LogEvent, field: string): FieldValue {
   return event.fields && Object.hasOwn(event.fields, field) ? event.fields[field] : undefined;
 }
 
-const EVENT_PROPERTIES = new Set([
+/** Fields every event has of its own, which no logged value of the same name replaces. */
+export const EVENT_PROPERTIES: ReadonlySet<string> = new Set([
   'id',
   'timestampMs',
   'level',

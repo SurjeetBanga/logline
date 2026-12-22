@@ -79,6 +79,9 @@ export function createConnectionForm(api: FormApi, root: HTMLElement) {
       case 'gcp':
         children.push(...services.gcpDetails());
         break;
+      case 'azure':
+        children.push(...services.azureDetails());
+        break;
       case 'github-actions':
         children.push(...services.githubDetails());
         break;

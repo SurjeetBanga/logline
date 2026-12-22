@@ -59,6 +59,7 @@ export const CONNECTION_TYPES: readonly ConnectionType[] = [
   'gitlab-ci',
   'elasticsearch',
   'gcp',
+  'azure',
 ];
 /** The panel's views: its tabs, and one trace or AI call opened beside its list; and the overview in the side bar. */
 export const USAGE_VIEWS = [...PANEL_VIEWS, 'trace', 'aiCall', 'overview'] as const;

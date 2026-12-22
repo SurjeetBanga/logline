@@ -1,6 +1,7 @@
 // Saved connections to log stores outside the editor: the `logline.connections`
 // setting. Secrets (passwords) never appear here; the VS Code adapter keeps
 // them in secret storage under `secretKey`.
+import { isAzureCloud, isAzureTable, isGuid, MAX_AZURE_TABLES, type AzureCloud } from './azure';
 import { CONNECTION_KINDS } from './connection-types';
 
 export type ConnectionType =
@@ -13,6 +14,7 @@ export type ConnectionType =
   | 'loki'
   | 'elasticsearch'
   | 'gcp'
+  | 'azure'
   | 'github-actions'
   | 'gitlab-ci';
 /** How a timestamp column stores time; `native` is a database date/time type. */
@@ -127,6 +129,18 @@ export interface GcpConnection extends BaseConnection {
   /** A Cloud Logging API in place of Google's, on this machine, for tests. */
   endpoint?: string;
 }
+/** Tables of an Azure Log Analytics workspace, read with the Microsoft account VS Code is signed in to. */
+export interface AzureConnection extends BaseConnection {
+  type: 'azure';
+  /** The workspace id, a GUID. */
+  workspace: string;
+  /** The public cloud when left out. */
+  cloud?: Exclude<AzureCloud, 'public'>;
+  /** The directory (tenant) to sign in to, a GUID, when it is not the account's own. */
+  tenant?: string;
+  /** The tables a search reads; AZURE_TABLES when left out. */
+  tables?: string[];
+}
 /** The CI runs of a GitHub repository, read with the GitHub account VS Code is signed in to. */
 export interface GitHubActionsConnection extends BaseConnection {
   type: 'github-actions';
@@ -175,6 +189,7 @@ export type ConnectionConfig =
   | GitHubActionsConnection
   | GitLabCiConnection
   | GcpConnection
+  | AzureConnection
   | ElasticConnection
   | SqliteConnection
   | PostgresConnection
@@ -305,7 +320,7 @@ export function connectionLabel(connection: Pick<ConnectionConfig, 'type' | 'lab
 export function secretKey(
   connection: Exclude<
     ConnectionConfig,
-    SqliteConnection | CloudWatchConnection | GcpConnection | GitHubActionsConnection
+    SqliteConnection | CloudWatchConnection | GcpConnection | AzureConnection | GitHubActionsConnection
   >,
 ): string {
   if (connection.type === 'elasticsearch')
@@ -464,6 +479,27 @@ export function normalizeConnections(value: unknown): ConnectionConfig[] {
           ...(filter ? { filter } : {}),
           ...(serviceField && /^[A-Za-z_][\w.]*$/.test(serviceField) ? { serviceField } : {}),
           ...(endpoint && /^http:\/\/(?:127\.0\.0\.1|localhost|\[::1\])[:/]/.test(`${endpoint}/`) ? { endpoint } : {}),
+        };
+    } else if (item.type === 'azure') {
+      const workspace = text(item.workspace, 64);
+      const tenant = text(item.tenant, 64);
+      const listed: unknown[] = Array.isArray(item.tables) ? item.tables : [];
+      const tables = [
+        ...new Set(listed.filter((table): table is string => typeof table === 'string').map((table) => table.trim())),
+      ]
+        .filter(isAzureTable)
+        .slice(0, MAX_AZURE_TABLES);
+      // A cloud that is not known is not taken for the public one: the sign-in would go to the wrong place.
+      const cloud = item.cloud === undefined ? 'public' : item.cloud;
+      if (workspace && isGuid(workspace) && isAzureCloud(cloud))
+        connection = {
+          id,
+          label,
+          type: 'azure',
+          workspace: workspace.toLowerCase(),
+          ...(cloud !== 'public' ? { cloud } : {}),
+          ...(tenant && isGuid(tenant) ? { tenant: tenant.toLowerCase() } : {}),
+          ...(tables.length ? { tables } : {}),
         };
     } else if (item.type === 'elasticsearch') {
       const url = typeof item.url === 'string' ? apiUrl(item.url.trim()) : undefined;
