@@ -81,6 +81,8 @@ export function completeQuery(input: string, fields: string[], values: { value: 
   else if (target.stage === 'byField') options = names.map((field) => prefix + field);
   else if (target.field) options = values.map(({ value }) => prefix + target.fieldText + JSON.stringify(value));
   else options = names.map((field) => `${prefix}${field}:`);
+  // With nothing typed after the `|`, only what makes it a summary.
+  if (target.stage === 'function' && !target.value) options = [];
   if (target.stage === 'function')
     options.unshift(
       ...AGGREGATE_FUNCTIONS.filter((name) => name.startsWith(target.value.toLowerCase())).map(

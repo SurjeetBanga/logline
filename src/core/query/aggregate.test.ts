@@ -142,7 +142,7 @@ test('says what is left out of the groups listed, tracked, and shown', () => {
   assert.equal(summarize(events, 'count by key', { limit: 1e6 }).groups.length, AGGREGATE_LIMITS.maxGroups);
 });
 
-test('the first groups come over time, in equal buckets with gaps where nothing was measured', () => {
+test('the listed groups come over time, in equal buckets with gaps where nothing was measured', () => {
   const at = (ms: number, fields: LogEvent['fields']) => log(fields, { timestampMs: start + ms });
   const events = [at(0, { s: 'a', ms: 10 }), at(1, { s: 'a', ms: 30 }), at(3000, { s: 'b', ms: 5 })];
   const average = summarize(events, 'avg(ms) by s', { series: true });
@@ -154,9 +154,14 @@ test('the first groups come over time, in equal buckets with gaps where nothing 
   assert.equal(count.series?.outside, 1, 'a log without a time');
   assert.deepEqual(summarize(events, 'sum(ms) by s', { series: true }).groups[0].buckets?.slice(0, 2), [40, 0]);
   assert.deepEqual(summarize(events, 'p95(ms)', { series: true }).groups[0].buckets?.[0], 30);
-  const many = Array.from({ length: 20 }, (_, index) => log({ s: `s${index}` }));
-  const charted = summarize(many, 'count by s', { series: true }).groups.filter((group) => group.buckets);
-  assert.equal(charted.length, AGGREGATE_LIMITS.charted);
+  const many = Array.from({ length: 300 }, (_, index) => log({ s: `s${index}`, ms: index / 7 }));
+  const { groups } = summarize(many, 'avg(ms) by s', { series: true, limit: 200 });
+  assert.equal(groups.filter((group) => group.buckets).length, AGGREGATE_LIMITS.maxGroups);
+  assert.equal(
+    groups[0].buckets?.find((value) => value !== null),
+    42.7143,
+    'to six digits',
+  );
   const undated = summarize([log({}, { timestampMs: undefined })], 'count', { series: true });
   assert.equal(undated.series, undefined);
   assert.equal(undated.groups[0].buckets, undefined);

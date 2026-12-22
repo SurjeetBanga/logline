@@ -56,6 +56,12 @@ export function filterText(query: string): string {
   return start < 0 ? query : query.slice(0, start).trim();
 }
 
+/** A search with its filters changed, and the stage it ends in, if any, still at the end. */
+export function changeFilters(query: string, change: (filters: string) => string): string {
+  const start = stageIndex(query);
+  return start < 0 ? change(query) : `${change(filterText(query))} ${query.slice(start).trim()}`.trim();
+}
+
 const FUNCTION_LIST = `${AGGREGATE_FUNCTIONS.slice(0, -1).join(', ')}, or ${AGGREGATE_FUNCTIONS.at(-1)}`;
 // A field as a search names it, or quoted when its name has other characters.
 const FIELD = /\s*(?:"((?:\\.|[^"\\])+)"|@?([A-Za-z_][\w.@/-]*))\s*/y;

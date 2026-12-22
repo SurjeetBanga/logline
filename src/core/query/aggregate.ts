@@ -12,8 +12,7 @@ export const AGGREGATE_LIMITS = {
   /** Groups returned unless asked for more, and the most that can be asked for. */
   groups: 50,
   maxGroups: 200,
-  /** The first groups, whose values over time are returned. */
-  charted: 8,
+  /** Parts of the time range each listed group's values over time have. */
   buckets: 30,
   /** Characters of a group's value. */
   value: 200,
@@ -29,8 +28,8 @@ export interface AggregateGroup {
   /** The logs it was computed from. */
   events: number;
   /**
-   * The same function over each bucket of `series`, for the first groups. A bucket without logs is 0 for `count`
-   * and `sum`, and null for the others, where a chart has a gap.
+   * The same function over each bucket of `series`, to six digits. A bucket without logs is 0 for `count` and
+   * `sum`, and null for the others, where a chart has a gap.
    */
   buckets?: (number | null)[];
 }
@@ -60,7 +59,7 @@ export interface AggregateResult {
     to: number;
     bucketMs: number;
     buckets: number;
-    /** Logs of the groups with `buckets` that are in none: without a time, or far outside the other logs' times. */
+    /** Logs of the listed groups that are in no bucket: without a time, or far outside the other logs' times. */
     outside: number;
   };
 }
@@ -70,7 +69,7 @@ export interface AggregateOptions {
   to?: number;
   /** Groups to return, at most `AGGREGATE_LIMITS.maxGroups`. */
   limit?: number;
-  /** Whether to return the first groups over time. */
+  /** Whether to return the listed groups over time. */
   series?: boolean;
 }
 
@@ -132,7 +131,7 @@ export function aggregateEvents(
   let missingNumber = 0;
   let lacking = 0;
   let untracked = 0;
-  // Which group each event is in, so the first groups are charted without reading every event's fields again.
+  // Which group each event is in, so the listed groups are charted without reading every event's fields again.
   const member = series ? new Int32Array(events.length).fill(-1) : undefined;
   const everything: Group = { ...newTally(fn), values: [] };
   if (!by.length) groups.set('', { group: everything, index: 0 });
@@ -213,7 +212,10 @@ export function aggregateEvents(
   };
 }
 
-/** The first listed groups over equal buckets of the events' time range; undefined when no event has a time. */
+/** A charted value to six digits: 200 groups of 30 averages in full would be over 100 KiB. */
+const rounded = (value: number | null) => value && Number(value.toPrecision(6));
+
+/** The listed groups over equal buckets of the events' time range; undefined when no event has a time. */
 function chartGroups(
   events: readonly LogEvent[],
   member: Int32Array,
@@ -226,9 +228,8 @@ function chartGroups(
   const count = AGGREGATE_LIMITS.buckets;
   const bucketMs = Math.max(1, (to - from) / count);
   const read = field === undefined ? undefined : numberReader([field]);
-  const charted = listed.slice(0, AGGREGATE_LIMITS.charted);
-  const tallies = charted.map(() => Array.from({ length: count }, () => newTally(fn)));
-  const line = new Map(charted.map(({ index }, at) => [index, tallies[at]]));
+  const tallies = listed.map(() => Array.from({ length: count }, () => newTally(fn)));
+  const line = new Map(listed.map(({ index }, at) => [index, tallies[at]]));
   let outside = 0;
   for (let i = 0; i < events.length; i++) {
     const buckets = line.get(member[i]);
@@ -242,7 +243,7 @@ function chartGroups(
     add(buckets[bucket], fn, read ? read(events[i])! : 0);
   }
   return {
-    lines: tallies.map((buckets) => buckets.map((tally) => (fn === 'sum' ? tally.total : answer(tally, fn)))),
+    lines: tallies.map((buckets) => buckets.map((tally) => rounded(fn === 'sum' ? tally.total : answer(tally, fn)))),
     series: { from, to, bucketMs, buckets: count, outside },
   };
 }
