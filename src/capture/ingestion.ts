@@ -99,6 +99,16 @@ export class Ingestion {
     this.store.add(event);
   }
 
+  /**
+   * Add an event read from a session a teammate shared, as it was captured there: it is not parsed, written to disk,
+   * or linked to a crash again. Gives it an id of this window.
+   */
+  addShared(event: LogEvent): number {
+    event.id = ++this.sequence;
+    this.store.addShared(event);
+    return event.id;
+  }
+
   accept(raw: string, stream: string, metadata: CaptureMetadata): LogEvent | undefined {
     const tag = metadata.container;
     const source = tag ? containerSource(metadata.serverId, tag) : metadata;
