@@ -141,7 +141,7 @@ export const GUIDE_CARDS: GuideCard[] = [
     section: 'capture',
     title: 'Follow a file, Compose, or Kubernetes',
     where: ['Command Palette', 'Logline: Follow Log File'],
-    text: 'Tail a log file like tail -F, or a Docker Compose project. Compose and kubectl logs --prefix output becomes one source per service.',
+    text: 'Tail a log file like tail -F, or a Docker Compose project. Add logs also picks running Docker containers and Kubernetes pods. Compose and kubectl logs --prefix output becomes one source per service.',
     example: 'kubectl logs --prefix',
     command: 'logline.followFile',
   },
@@ -358,6 +358,13 @@ export const GUIDE_CARDS: GuideCard[] = [
     example: 'level:error service:checkout',
     target: 'searchTools',
     docs: 'search-and-filters',
+  },
+  {
+    section: 'search',
+    title: 'Alerts',
+    where: ['Command Palette', 'Logline: Add Alert…'],
+    text: 'Be told when too many requests fail, their p95 goes over a limit, or a running source goes quiet. An alert that fires shows on the status bar item and in Needs attention, which opens its logs, and goes away when things recover.',
+    docs: 'alerts',
   },
   {
     section: 'search',
@@ -603,8 +610,8 @@ export const GUIDE_CARDS: GuideCard[] = [
     section: 'share',
     title: 'Export or copy',
     where: ['More actions', 'Export logs…'],
-    text: 'Save JSON Lines, JSON, CSV, or AI context Markdown with the current source, run, and filters, redacted by default.',
-    example: 'AI context (Markdown)',
+    text: 'Save JSON Lines, JSON, CSV, or AI context Markdown with the current source, run, and filters, redacted by default. Session for a teammate saves one file that opens in their Logline with the same rows, runs, and traces.',
+    example: 'Session for a teammate',
     target: 'export',
   },
   {

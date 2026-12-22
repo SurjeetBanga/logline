@@ -171,7 +171,7 @@ test('a store that returned only a part of a result keeps those rows, and says w
   const { remote, target, registry, messages } = setup();
   const part = { ...result([row(1, 'info', 'kept')]), partial: 'one node did not answer' };
   const info = await remote.fetch(target({ fetchLogs: async () => part }), { query: '', title: 'All rows' });
-  assert.deepEqual([info.error, info.partial, info.kept], ['one node did not answer', true, 1]);
+  assert.deepEqual([info.error, info.partial, info.kept], [undefined, 'one node did not answer', 1]);
   assert.deepEqual(messages(), ['kept']);
   assert.equal(registry.records.get(info.sessionId)?.status, 'exited', 'the run did not fail');
 });

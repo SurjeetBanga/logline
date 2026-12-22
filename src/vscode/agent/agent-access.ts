@@ -6,6 +6,7 @@ import { boundEvent, fitInspect, INSPECT_BUDGET_BYTES } from './agent-bounds';
 import { analyzeEvents, groupErrors, patternText } from '../../core/log-analysis';
 import { withChangedScope } from '../../core/query/changed-query';
 import { createRedactor, type RedactionOptions, type Redactor } from '../../core/redaction';
+import { fromSharedSession, sharedPrefixOf } from '../../core/shared-session';
 import type { LogStore, PageOptions } from '../../core/log-store';
 import type { AgentConnection, AgentRunStatus, AgentShareStatus } from '../../core/agents/agent-types';
 import type { CompareRequest, CompareView } from '../../protocol/messages';
@@ -795,7 +796,7 @@ export class AgentLogAccess {
   // Spans belong to the receiver run that accepted them; sharing selected
   // runs shares only those runs' spans.
   private sharedSpan(span: Span): boolean {
-    const runs = this.shared.get(`otel:${span.service}`);
+    const runs = this.shared.get(`${sharedPrefixOf(span.sessionId)}otel:${span.service}`);
     return Boolean(runs) && (this.shareAllRuns || span.sessionId === undefined || runs!.has(span.sessionId));
   }
 
@@ -922,7 +923,8 @@ export class AgentLogAccess {
         }
         searched = state;
         const result = this.search({ ...input, before: undefined, limit: 200 });
-        const events = result.events.filter((event) => event.id > watermark);
+        // A session opened from a file is no answer to a wait for what the app logs next.
+        const events = result.events.filter((event) => event.id > watermark && !fromSharedSession(event));
         if (events.length) {
           if (signal?.aborted || signal?.isCancellationRequested)
             throw new AgentAccessError('CANCELLED', 'The log wait was cancelled.');

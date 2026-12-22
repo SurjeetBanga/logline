@@ -187,3 +187,22 @@ test('removing a finished run drops its logs and record, and keeps a running one
   assert.equal(controller.state.status, 'Removed 2 finished runs of DB and their 2 logs');
   assert.equal(controller.removeFinishedRuns('db'), 0, 'only a running run is left');
 });
+
+test('a piped command counts as running, stops with the rest, and is not said to be ended by removing it', async (t) => {
+  const controller = setup(t);
+  const stopped: string[] = [];
+  const open = (name: string) => controller.pipes.open({ name }, () => stopped.push(name));
+  const one = open('one');
+  open('two');
+  open('three');
+  assert.equal(controller.snapshot({ type: 'snapshot', requestId: 1 } as never).running, true);
+  controller.stop(undefined, one.id);
+  assert.deepEqual(stopped, ['one']);
+  fake.messages.answer = 'Stop and Remove';
+  await controller.removeSource('pipe:two');
+  assert.match(fake.messages.shown[0].options!.detail!, /^Its command goes on without Logline, and its logs/);
+  assert.deepEqual(stopped, ['one', 'two']);
+  assert.equal([...controller.registry.records.values()].filter((run) => run.serverId === 'pipe:two').length, 0);
+  controller.stop();
+  assert.deepEqual(stopped, ['one', 'two', 'three']);
+});

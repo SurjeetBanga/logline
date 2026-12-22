@@ -31,6 +31,7 @@ export function attachUsage(services: CountingServices, usage: Usage | undefined
     usage && ((ms, events, formats) => usage.record('perf', { op: 'import', ms, events, formats }));
   services.transfer.failed =
     usage && ((area) => usage.record('error', { area, code: area === 'export' ? 'write_failed' : 'read_failed' }));
+  if (services.transfer.session) services.transfer.session.saved = usage && (() => usage.record('exported_session'));
   services.otel.failed = usage && (() => usage.record('error', { area: 'otlp', code: 'start_failed' }));
   services.terminalCapture.streamFailed =
     usage && (() => usage.record('error', { area: 'capture', code: 'stream_failed' }));
@@ -101,8 +102,13 @@ export function usageSummary(host: SummaryHost): UsageSummarySource {
     inlineValues: () => host.lens?.inlineValuesShown ?? 0,
     runtimeErrors: () => host.runtimeErrors?.marked ?? 0,
     agentSessions: () => host.agentSessions.summary(),
-    eventsCaptured: () => host.store.total,
-    sources: () => new Set([...host.registry.records.values()].map((record) => record.serverId)).size,
+    eventsCaptured: () => host.store.captured,
+    sources: () =>
+      new Set(
+        [...host.registry.records.values()]
+          .filter((record) => record.sourceKind !== 'import')
+          .map((record) => record.serverId),
+      ).size,
     memoryMb: () => host.store.bytes / (1024 * 1024),
     trimmed: () => host.store.discarded > 0,
     discarded: () => host.store.discarded,
@@ -136,6 +142,9 @@ export function captureKind(record: SessionSummary): string {
     case 'process':
     case undefined:
       if (record.serverId.startsWith('system:')) return 'system';
+      if (record.serverId.startsWith('docker:')) return 'docker';
+      if (record.serverId.startsWith('k8s:')) return 'kubernetes';
+      if (record.serverId.startsWith('pipe:')) return 'pipe';
       return record.serverId.startsWith('compose:') ? 'compose' : 'command';
     case 'otel':
       return 'otlp';

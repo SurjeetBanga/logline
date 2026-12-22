@@ -7,6 +7,8 @@ const ITEMS: (readonly [string, string, string, string, string?])[] = [
   ['manage', 'servers', 'Manage servers…', 'Start, stop, and watch dev servers'],
   ['railAddFile', 'file', 'Follow a log file…', 'Tail a file as it grows'],
   ['railAddSystem', 'system', 'Follow a system log…', 'Event Log, journald, or the macOS log'],
+  ['railAddDocker', 'container', 'Follow a Docker container…', 'Pick from the containers running now'],
+  ['railAddKubernetes', 'container', 'Follow Kubernetes pods…', 'Pick pods, or a label they share'],
   ['openBrowser', 'browser', 'Open a browser…', 'Capture console and network from a page'],
   ['railAddOtlp', 'otel', 'Receive OpenTelemetry', 'Accept logs, traces, and metrics on a local port'],
   [

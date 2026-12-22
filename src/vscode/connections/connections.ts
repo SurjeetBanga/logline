@@ -242,7 +242,8 @@ export class ConnectionManager implements vscode.Disposable {
       ...(info.total !== undefined ? { total: info.total } : {}),
       local: info.local,
       ...(info.statement ? { statement: info.statement } : {}),
-      ...(info.error ? { [info.partial ? 'partial' : 'error']: info.error } : {}),
+      ...(info.error ? { error: info.error } : {}),
+      ...(info.partial ? { partial: info.partial } : {}),
     };
   }
 

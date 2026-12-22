@@ -103,7 +103,8 @@ export class IntegrationDiagnosis {
     return diagnosis;
   }
 
-  private probe(shellPath: string | undefined): Promise<PowershellFacts | undefined> {
+  /** What a PowerShell says about itself, or nothing when it does not answer. */
+  probe(shellPath: string | undefined): Promise<PowershellFacts | undefined> {
     const program = shellPath || 'powershell.exe';
     let probe = this.probes.get(program.toLowerCase());
     if (!probe) {

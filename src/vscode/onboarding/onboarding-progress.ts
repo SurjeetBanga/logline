@@ -68,7 +68,7 @@ export class OnboardingProgress {
   }
   /** How far someone has got, for the guide's Get started steps. Each step stays done once it is. */
   guideProgress(): GuideProgress {
-    if (this.host.store.total > 0) this.markProgress('captured');
+    if (this.host.store.captured > 0) this.markProgress('captured');
     if (this.host.agentAccess.status().active) this.markProgress('shared');
     const done = this.globalState.get<Partial<GuideProgress>>(PROGRESS_KEY) ?? {};
     return { captured: done.captured === true, searched: done.searched === true, shared: done.shared === true };

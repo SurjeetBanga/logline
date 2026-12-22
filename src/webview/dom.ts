@@ -112,6 +112,8 @@ const BUTTONS = [
   'railAddRun',
   'railAddFile',
   'railAddSystem',
+  'railAddDocker',
+  'railAddKubernetes',
   'railAddService',
   'railAddCi',
   'railAddDatabase',

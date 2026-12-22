@@ -206,7 +206,7 @@ export function createConnectionBar(
         ? `Tail of ${following} stopped · ${rows}`
         : last.error
           ? `Tail of ${following} interrupted: ${last.error}`
-          : `Tailing ${following} · ${rows}`;
+          : `Tailing ${following} · ${rows}${last.partial ? ` · ${last.partial}` : ''}`;
     }
     if (last.running)
       return last.firstMs !== undefined
@@ -223,7 +223,8 @@ export function createConnectionBar(
       last.processMs !== undefined ? ` · shown in ${ms(last.processMs)}` : '',
       last.firstMs !== undefined ? ` · first rows after ${ms(last.firstMs)}` : '',
     ].join('');
-    return `Fetched ${numbers.format(last.fetched)}${of} ${noun(connection, last.fetched)}${kept}${time} · read-only`;
+    // What came is kept, so a part is not a failure; it is said first, as the counts are of that part.
+    return `${last.partial ? `${last.partial} ` : ''}Fetched ${numbers.format(last.fetched)}${of} ${noun(connection, last.fetched)}${kept}${time} · read-only`;
   }
 
   function render(): void {

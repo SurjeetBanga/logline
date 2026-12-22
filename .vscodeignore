@@ -19,6 +19,7 @@ scripts/**
 .claude/**
 CLAUDE.md
 out/mcp/**
+out/cli/**
 .vscode-test/**
 .oxlintrc.json
 .prettierrc.json

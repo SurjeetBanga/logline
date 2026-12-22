@@ -253,6 +253,62 @@ timed('frame', 'Frame 10,000 lines with stack traces and Compose prefixes', asyn
     pipeline.end();
   };
 });
+timed('pipe', 'Take 10,000 lines piped into the logline command', async () => {
+  const { PipeCapture } = await load('capture/pipe-capture.js');
+  const { Ingestion } = await load('capture/ingestion.js');
+  const { RuntimeState } = await load('capture/runtime-state.js');
+  const { SessionRegistry } = await load('capture/session-registry.js');
+  const { LogStore } = await load('core/log-store.js');
+  const { PIPE_DATA, PipeFrames, pipeHeader } = await load('protocol/pipe.js');
+  const text = Buffer.from(
+    Array.from({ length: 10000 }, (_, i) =>
+      i % 10 ? `{"level":"info","msg":"request ${i}"}\n` : `Compiled module ${i} in ${i % 90} ms\n`,
+    ).join(''),
+  );
+  // Output arrives in frames of about 4 KiB, each cut in two by the socket.
+  const chunks = [];
+  for (let at = 0; at < text.length; at += 4096) {
+    const output = text.subarray(at, at + 4096);
+    const frame = Buffer.concat([pipeHeader(PIPE_DATA, output.length), output]);
+    chunks.push(frame.subarray(0, 1000), frame.subarray(1000));
+  }
+  return () => {
+    const store = new LogStore(50000, 100 * 1024 * 1024);
+    const capture = new PipeCapture(
+      { get: (_key, fallback) => fallback },
+      new SessionRegistry(),
+      new Ingestion(store, () => {}),
+      new RuntimeState(() => {}),
+    );
+    const run = capture.open({ name: 'api' }, () => {});
+    const frames = new PipeFrames({ data: (chunk) => run.write(chunk), dropped() {}, end() {} });
+    for (const chunk of chunks) frames.write(chunk);
+    run.end('ended');
+  };
+});
+timed('frame-followed', 'Frame 5,000 docker logs and 5,000 kubectl logs lines of followed containers', async () => {
+  const { LinePipeline } = await load('capture/line-pipeline.js');
+  const { dockerFollowCommand } = await load('core/docker.js');
+  const { splitContainerPrefix } = await load('core/container-prefix.js');
+  const { split } = dockerFollowCommand({ id: 'a'.repeat(64), name: 'api', image: '', status: '' });
+  const lines = Array.from({ length: 5000 }, (_, i) =>
+    i % 10 === 9
+      ? `2026-09-14T12:00:00.123456789Z     at handler (/srv/app.js:${i}:5)`
+      : `2026-09-14T12:00:00.123456789Z {"level":"info","msg":"request ${i}"}`,
+  );
+  return () => {
+    let count = 0;
+    for (const [framing, prefix] of [
+      [split, ''],
+      [splitContainerPrefix, '[pod/api-7d9f8/api] '],
+    ]) {
+      const options = { join: true, containers: true, split: framing, limit: 65536 };
+      const pipeline = new LinePipeline(() => count++, options);
+      for (const text of lines) pipeline.write(prefix + text, false);
+      pipeline.end();
+    }
+  };
+});
 timed('otlp', 'Read an OTLP/JSON request of 2,000 log records', async () => {
   const { readLogs } = await load('core/otel/otlp.js');
   const request = {
@@ -1053,6 +1109,34 @@ timed('watch', 'Match 10,000 new events against 3 watched searches', async () =>
     assert.equal(counts[0], 200);
     assert.equal(counts[1], 200);
     assert.ok(counts[2] > 0, String(counts));
+  };
+});
+
+// Alerts (src/vscode/alerts.ts) reads what arrived since its last look, every two seconds. This is the most one look can
+// have to do: a full store of new events, read against the most rules, then measured.
+timed('alerts', 'Measure 20 alerts over 50,000 new events', async () => {
+  const { AlertMonitor } = await load('core/alerts.js');
+  const { MAX_ALERTS, readAlerts } = await load('core/alert-rules.js');
+  const { events } = await retained().then(({ store }) => ({ events: [...store.eventsAfter(0)] }));
+  const kinds = ['errorRate', 'p95', 'silence'];
+  const { rules, problems } = readAlerts(
+    Array.from({ length: MAX_ALERTS }, (_, i) => ({
+      name: `alert ${i}`,
+      kind: kinds[i % 3],
+      threshold: 1,
+      ...(i % 2 ? { search: i % 4 === 1 ? 'service:api' : 'request status:>=200' } : {}),
+    })),
+  );
+  assert.deepEqual(problems, []);
+  let now = receivedAt.getTime();
+  const monitor = new AlertMonitor({ now: () => now, running: () => true });
+  monitor.setRules(rules);
+  return () => {
+    now += 2000;
+    monitor.update(events);
+    // Of the kinds, the rates and the p95s fire; the silences hear every event.
+    assert.equal(monitor.firing().length, 14);
+    monitor.clear();
   };
 });
 

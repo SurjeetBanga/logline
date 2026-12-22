@@ -39,7 +39,7 @@ export class TestRuns {
   check(): TestRunResult[] {
     const results: TestRunResult[] = [];
     for (const record of this.registry.records.values()) {
-      if (this.read.has(record.id) || !finished(record)) continue;
+      if (this.read.has(record.id) || !finished(record) || record.sourceKind === 'import') continue;
       this.read.add(record.id);
       const command = record.command?.trim();
       if (!command || !looksLikeTestRun(command)) continue;

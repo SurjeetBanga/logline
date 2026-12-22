@@ -94,6 +94,9 @@ test('canRerun is true for a runnable, an owned command, and a debug run, and fa
   assert.equal(canRerun(runnables, record('x', { command: 'ls' })), false);
   assert.equal(canRerun(runnables, record('debug:Launch')), true);
   assert.equal(canRerun(runnables, record('other')), false);
+  // A followed container or pod is never run again as command text through a shell.
+  for (const id of ['docker:api', 'k8s:dev/default/pod/api-1'])
+    assert.equal(canRerun(runnables, record(id, { owned: true, command: 'docker logs x' })), false);
 });
 
 test('endedAndRerunnable is true only for an ended run that Logline can start again', () => {
