@@ -21,16 +21,19 @@ import { harRecords } from '../transfer/har-import';
 import { importRecords } from '../transfer/log-import';
 import { LinePipeline, linePipelineOptions } from '../capture/line-pipeline';
 import type { ContainerTag } from '../core/container-prefix';
+import { isSessionFile, type SessionShare } from './session-share';
 
 /** The kind of file an extension names, as usage counts say it: never the extension itself, which can be anything. */
 function importFormat(extension: string): string {
   if (extension === 'jsonl' || extension === 'ndjson') return 'jsonl';
-  return ['json', 'csv', 'har'].includes(extension) ? extension : 'text';
+  return ['json', 'csv', 'har', 'logline'].includes(extension) ? extension : 'text';
 }
 
 export class LogTransfer {
   /** Told how long an import took, how many events it brought, and the kinds of file it read, for usage counts. */
   imported?: (ms: number, events: number, formats: string[]) => void;
+  /** Saves and opens sessions shared with a teammate; the export menu offers one while it is set. */
+  session?: SessionShare;
   /** Told that a file could not be written or read, for usage counts. */
   failed?: (area: 'export' | 'import') => void;
   constructor(
@@ -47,7 +50,7 @@ export class LogTransfer {
     };
   }
 
-  async chooseExportFormat(): Promise<ExportFormat | 'md' | undefined> {
+  async chooseExportFormat(session = false): Promise<ExportFormat | 'md' | 'logline' | undefined> {
     const choice = await vscode.window.showQuickPick(
       [
         { label: 'JSON Lines', description: 'One redacted event per line', format: 'jsonl' as const },
@@ -58,6 +61,15 @@ export class LogTransfer {
           description: 'Up to 1,000 filtered events for AI tools',
           format: 'md' as const,
         },
+        ...(session
+          ? [
+              {
+                label: 'Session for a teammate',
+                description: 'Rows, runs, and traces to open in Logline, always redacted',
+                format: 'logline' as const,
+              },
+            ]
+          : []),
       ],
       { title: 'Export retained logs' },
     );
@@ -107,9 +119,18 @@ export class LogTransfer {
   }
 
   async exportLogs(request: ExportRequest = {}): Promise<void> {
-    const format = await this.chooseExportFormat();
+    const format = await this.chooseExportFormat(this.session !== undefined);
     if (!format) return;
     if (format === 'md') return this.exportForAI(request);
+    if (format === 'logline') {
+      try {
+        await this.session?.save(request, this.redactionOptions());
+      } catch (error) {
+        this.failed?.('export');
+        void vscode.window.showErrorMessage(`Could not save the session: ${(error as Error).message}`);
+      }
+      return;
+    }
     const uri = await this.chooseDestination(format, `logline-export.${format}`);
     if (!uri) return;
     await vscode.window.withProgress(
@@ -186,7 +207,7 @@ export class LogTransfer {
       .filter((event): event is LogEvent => event !== undefined)
       .map((event) => redactor.event(event));
     const format = await this.chooseExportFormat();
-    if (!format) return;
+    if (!format || format === 'logline') return;
     if (format === 'md') {
       const content = [
         '# Logline context',
@@ -210,17 +231,25 @@ export class LogTransfer {
       canSelectFiles: true,
       canSelectFolders: false,
       filters: {
-        Logs: ['jsonl', 'ndjson', 'json', 'log', 'txt', 'csv', 'har'],
+        Logs: ['jsonl', 'ndjson', 'json', 'log', 'txt', 'csv', 'har', 'logline'],
         CSV: ['csv'],
         'Plain text': ['txt', 'log'],
         'HAR (network requests)': ['har'],
+        'Logline session': ['logline'],
       },
       openLabel: 'Import logs',
     });
-    if (!uris?.length) return;
+    if (uris?.length) await this.importFiles(uris);
+  }
+
+  /** Read files into sources of their own, each as its extension says. */
+  async importFiles(uris: readonly vscode.Uri[]): Promise<void> {
     const started = performance.now();
     let imported = 0;
     const formats = new Set<string>();
+    // Sessions say themselves what they brought.
+    let sessions = 0;
+    let shared = 0;
     for (const uri of uris) {
       // Keep surrounding context from crossing between independently imported files.
       const sessionId = randomBytes(8).toString('hex');
@@ -233,6 +262,12 @@ export class LogTransfer {
             ? createReadStream(uri.fsPath, { highWaterMark: 64 * 1024 })
             : this.importFileChunks(await vscode.workspace.fs.readFile(uri));
         const format = path.extname(uri.path).slice(1).toLowerCase();
+        if (this.session && isSessionFile(uri)) {
+          sessions++;
+          shared += await this.session.open(path.basename(uri.path), chunks);
+          formats.add(importFormat(format));
+          continue;
+        }
         const limit = this.config.get('maxLineLength', 65536);
         let pending = 0;
         const ingest = (raw: string, truncated: boolean, container?: ContainerTag) => {
@@ -278,8 +313,9 @@ export class LogTransfer {
       this.state.status = `Imported ${imported.toLocaleString()} events`;
       this.state.notify();
     }
-    this.imported?.(performance.now() - started, imported, [...formats]);
-    vscode.window.showInformationMessage(`Imported ${imported.toLocaleString()} log events.`);
+    this.imported?.(performance.now() - started, imported + shared, [...formats]);
+    if (sessions < uris.length)
+      vscode.window.showInformationMessage(`Imported ${imported.toLocaleString()} log events.`);
   }
 
   private async *importFileChunks(bytes: Uint8Array): AsyncGenerator<Uint8Array> {

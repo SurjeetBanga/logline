@@ -1,6 +1,7 @@
 import { genAiOperation, readGenAiCall, type GenAiCall, type GenAiKind } from './gen-ai';
 import { isGenAiContentKey, spanDurationMs, SPAN_KINDS, type AttrValue, type Span } from './otlp';
 import { getField } from '../query/query';
+import { sharedPrefixOf } from '../shared-session';
 import type { LogEvent } from '../types';
 
 // Approximate retained size of a span: its strings and attribute JSON, plus overhead.
@@ -67,9 +68,10 @@ export class SpanStore {
     return this.traces.get(traceId.toLowerCase())?.spans ?? [];
   }
 
-  /** Every retained trace with its spans. */
-  *entries(): IterableIterator<[string, readonly Span[]]> {
-    for (const [traceId, trace] of this.traces) yield [traceId, trace.spans];
+  /** Every retained trace with its spans; without `shared`, only those received here, not opened from a session. */
+  *entries(shared = true): IterableIterator<[string, readonly Span[]]> {
+    for (const [traceId, trace] of this.traces)
+      if (shared || !sharedPrefixOf(trace.spans[0]?.sessionId)) yield [traceId, trace.spans];
   }
 
   get traceCount(): number {

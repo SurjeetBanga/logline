@@ -33,6 +33,7 @@ import { UsageCache } from './capture/usage-cache';
 import { usageWindow } from './vscode/costs';
 import { AiUsageStatus } from './vscode/status/ai-usage-status';
 import { CaptureStatus } from './vscode/status/capture-status';
+import { Alerts } from './vscode/alerts';
 import { WatchStatus } from './vscode/status/watch-status';
 import { controllerOverview } from './vscode/overview/overview-host';
 import { WorkspaceRunnables } from './vscode/overview/runnables';
@@ -120,7 +121,7 @@ function start(context: vscode.ExtensionContext): { provider: LogsProvider } {
   const logs = controller;
   const rating = new RatingPrompt(
     context.globalState,
-    () => logs.store.total > 0,
+    () => logs.store.captured > 0,
     undefined,
     (answer) => usage?.record('prompt_answered', { prompt: 'rating', answer }),
   );
@@ -128,7 +129,7 @@ function start(context: vscode.ExtensionContext): { provider: LogsProvider } {
   const feedback = new FeedbackPrompt(
     context.globalState,
     () => logs.openFeedback('vote'),
-    () => logs.store.total > 0,
+    () => logs.store.captured > 0,
     undefined,
     (answer) => usage?.record('prompt_answered', { prompt: 'feedback', answer }),
   );
@@ -389,7 +390,10 @@ function start(context: vscode.ExtensionContext): { provider: LogsProvider } {
     searches: () => agentController.searches.savedSearches(),
     changed: () => agentController.notifications.notify(),
   });
+  // Alerts on thresholds, shown in the same two places.
+  const alerts = (agentController.alerts = new Alerts(agentController));
   const captured = new CaptureStatus({
+    alerts: () => alerts.views(),
     watched: () => watch.total,
     store: agentController.store,
     generation: () => agentController.state.generation,
@@ -539,7 +543,7 @@ function start(context: vscode.ExtensionContext): { provider: LogsProvider } {
     controllerOverview(agentController, { ids: () => captured.errorIdList() }, runnables, aiUsage),
     { extensionUri: context.extensionUri, state: context.workspaceState },
   );
-  context.subscriptions.push(overview, watch);
+  context.subscriptions.push(overview, watch, alerts);
   const opensPanel = opensPanelOnInstall(usage.newInstall, context.extensionMode, vscode.env?.remoteName);
   if (opensPanel) void vscode.commands.executeCommand('logline.showLogs');
   // The Get started walkthrough is listed on the Welcome page, but not opened over the panel's own welcome. Where

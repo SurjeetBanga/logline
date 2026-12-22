@@ -16,6 +16,8 @@ const { LogsController } = withVscode(
   () => require('./logs-controller') as typeof import('./logs-controller'),
 );
 
+const { Alerts } = withVscode(fake.vscode, () => require('./alerts') as typeof import('./alerts'));
+
 function setup(t: { after(fn: () => Promise<void>): void }) {
   fake.messages.clear();
   copied.length = 0;
@@ -295,4 +297,33 @@ test('capture chosen for every workspace holds in a workspace whose own setting 
   assert.equal(controller.terminalCapture.isEnabled, true);
   fake.settings.fire();
   assert.equal(controller.terminalCapture.isEnabled, true, 'the window keeps the yes it was given');
+});
+
+test('an alert follows its setting, reads what the window captures, and is cleared with the logs', async (t) => {
+  const controller = setup(t);
+  const alerts = (controller.alerts = new Alerts(controller));
+  t.after(async () => alerts.dispose());
+  await fake.settings
+    .configuration('logline')
+    .update('alerts', [{ name: 'api errors', kind: 'errorRate', source: 'api' }], true);
+  const fail = () => {
+    for (let index = 0; index < 20; index++)
+      controller.ingestion.accept('{"level":"error","status":500}', 'stdout', {
+        serverId: 'api',
+        server: 'api',
+        sessionId: 'run',
+      });
+    alerts.refresh();
+  };
+  fail();
+  assert.deepEqual(
+    alerts.views().map(({ name, text }) => `${name}: ${text}`),
+    ['api errors: 100% failing'],
+  );
+  controller.clear();
+  assert.deepEqual(alerts.views(), []);
+  fail();
+  assert.equal(alerts.views().length, 1, 'and it goes on with what comes after');
+  await fake.settings.configuration('logline').update('alerts', [], true);
+  assert.deepEqual(alerts.views(), []);
 });

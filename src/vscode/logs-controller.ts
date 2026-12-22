@@ -70,8 +70,10 @@ import type { FeedbackOpen } from '../core/feedback';
 import type { UpdateCheck } from './onboarding/update-check';
 import type { PanelMarkers } from './markers';
 import { sendFeedback } from './onboarding/feedback';
+import type { Alerts } from './alerts';
 import { applyParsers } from './text-parsers';
 import { ParserRules } from './parser-rules';
+import { SessionShare } from './session-share';
 
 export { SHARE_ON_START_KEY } from './agent/agent-sharing';
 export { agentCallQuery } from './agent/agent-session-actions';
@@ -159,6 +161,8 @@ export class LogsController {
   /** Keeps `changedLines` up to date from git, and the dividers between rows; attached at activation. */
   gitChanges?: GitChanges;
   markers?: PanelMarkers;
+  /** The alerts of `logline.alerts`; attached at activation. */
+  alerts?: Alerts;
   /** Sensitive values in output that no indexed statement accounts for. */
   readonly sensitiveScanner = new SensitiveScanner();
   /** From captured events to the log statements that wrote them. */
@@ -183,6 +187,16 @@ export class LogsController {
   /** What the next snapshot carries to the Logs panel. */
   readonly requests = new PanelRequests(this);
   readonly transfer = new LogTransfer(this.store, this.config, this.ingestion, this.state);
+  /** Saves and opens sessions shared with a teammate. */
+  readonly sharedSessions = (this.transfer.session = new SessionShare({
+    store: this.store,
+    config: this.config,
+    ingestion: this.ingestion,
+    state: this.state,
+    registry: this.registry,
+    spans: this.spans,
+    search: (query, sourceId) => (sourceId ? this.showSource(sourceId, undefined, query) : this.showQuery(query)),
+  }));
   readonly searches: SavedSearches;
   private readonly configSubscription: vscode.Disposable;
   private readonly sharingSubscriptions: vscode.Disposable[];
@@ -315,6 +329,7 @@ export class LogsController {
         this.notifications.send({ type: 'update' });
       }
       if (event.affectsConfiguration('logline.parsers')) applyParsers(this.config, this.ingestion);
+      if (event.affectsConfiguration('logline.alerts')) this.alerts?.apply();
       if (event.affectsConfiguration('logline.otlp.enabled')) this.otel.settingChanged();
       if (event.affectsConfiguration('logline.otlp')) void this.otel.sync();
     });
@@ -324,7 +339,9 @@ export class LogsController {
   snapshot(request: Extract<ViewRequest, { type: 'snapshot' }>, surface?: SurfaceId) {
     this.terminalCapture.pruneStale();
     // A connection's run stays even when it matched nothing: that is its result.
-    this.registry.pruneEmptyCompleted(['debug', 'otel'], (serverId, id) => this.store.sessionEventCount(serverId, id));
+    this.registry.pruneEmptyCompleted(['debug', 'otel', 'import'], (serverId, id) =>
+      this.store.sessionEventCount(serverId, id),
+    );
     this.compare.check();
     const {
       applyQuery,
@@ -724,10 +741,10 @@ export class LogsController {
     }
     return undefined;
   }
-  /** A browser's events hold the addresses it requested, and a connection's those of another machine. */
+  /** A browser's events hold the addresses it requested, and a connection's or a shared session's those of another machine. */
   private printsOtherAddresses(sessionId?: string): boolean {
     const kind = sessionId ? this.registry.records.get(sessionId)?.sourceKind : undefined;
-    return kind === 'browser' || kind === 'remote';
+    return kind === 'browser' || kind === 'remote' || kind === 'import';
   }
   /** Whether terminal capture is on only because nobody set it; on a remote host it is off by default. */
   captureByDefault(): boolean {

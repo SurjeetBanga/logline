@@ -126,7 +126,7 @@
       "kind": {
         "classification": "SystemMetaData",
         "purpose": "FeatureInsight",
-        "comment": "One of: terminal, debug, task, file, compose, command, otlp, import, connection, browser, agent, system, pipe."
+        "comment": "One of: terminal, debug, task, file, compose, command, otlp, import, connection, browser, agent, system, docker, kubernetes, pipe."
       },
       "auto": {
         "classification": "SystemMetaData",
@@ -145,7 +145,7 @@
       "action": {
         "classification": "SystemMetaData",
         "purpose": "FeatureInsight",
-        "comment": "One of: showSource, stopSource, runStatus, showSession, showError, investigateError, runRunnable, rerun, openUrl, fix, showRequest, showLogs, addConnection, shareWithAgent, stopSharing, captureTerminals, openFile, setUpAgent, showStatus, addLogs, showAgentSessions, showErrors, pickRunnable, openShare, aiUsageStatus, filterSessions."
+        "comment": "One of: showSource, stopSource, runStatus, showSession, showError, investigateError, runRunnable, rerun, openUrl, fix, showRequest, showLogs, addConnection, shareWithAgent, stopSharing, captureTerminals, openFile, setUpAgent, showStatus, addLogs, showAgentSessions, showErrors, pickRunnable, openShare, showAlert, editAlert, removeAlert, aiUsageStatus, filterSessions."
       }
     },
     "surjeetbanga.logline/run_from_overview": {
@@ -372,6 +372,10 @@
       "owner": "SurjeetBanga",
       "comment": "Logs were exported for an AI assistant."
     },
+    "surjeetbanga.logline/exported_session": {
+      "owner": "SurjeetBanga",
+      "comment": "Logs were saved as a session file for a teammate."
+    },
     "surjeetbanga.logline/ask_copilot": {
       "owner": "SurjeetBanga",
       "comment": "Ask Copilot was used."
@@ -590,7 +594,7 @@
       "formats": {
         "classification": "SystemMetaData",
         "purpose": "FeatureInsight",
-        "comment": "One of: jsonl, json, csv, har, text."
+        "comment": "One of: jsonl, json, csv, har, text, logline."
       }
     },
     "surjeetbanga.logline/doctor_finding": {

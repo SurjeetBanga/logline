@@ -37,6 +37,7 @@ export interface CaptureHost {
   readonly debug: DebugCapture;
   readonly remote: RemoteSource;
   readonly markers?: { clear(): void };
+  readonly alerts?: { clear(): void };
 }
 
 /** Stopping what the window captures, and clearing or removing its sources and runs with their logs. */
@@ -55,6 +56,7 @@ export class CaptureControl {
     // Agent sessions are a record of the agents' work, not of the app being debugged, so a clear keeps them.
     this.host.store.clearExcept(fromAgentSession);
     this.host.markers?.clear();
+    this.host.alerts?.clear();
     this.host.ingestion.crashes.clear();
     this.host.spans.clear();
     this.host.metrics.clear();

@@ -1,6 +1,7 @@
 import * as vscode from 'vscode';
 import type { LogStore } from '../../core/log-store';
 import { parseSearch, rowFilter } from '../../core/store/search-plan';
+import { fromSharedSession } from '../../core/shared-session';
 import type { LogEvent } from '../../core/types';
 import type { SavedSearch } from '../../storage/saved-searches';
 import { STATUS_POLL_MS } from './capture-status';
@@ -75,7 +76,7 @@ export class WatchStatus implements vscode.Disposable {
     const watches = [...this.watches];
     for (const event of store.eventsAfter(this.watermark)) {
       this.watermark = event.id;
-      if (!counting) continue;
+      if (!counting || fromSharedSession(event)) continue;
       for (const [id, watch] of watches)
         if (watch.matches(event)) {
           this.counts.set(id, this.count(id) + 1);

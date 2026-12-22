@@ -8,6 +8,7 @@ import {
   type SensitiveValue,
 } from '../log-findings';
 import { getField } from '../query/query';
+import { fromSharedSession } from '../shared-session';
 import type { LogEvent } from '../types';
 
 /** A logging call in source code whose first argument is a string literal. */
@@ -800,6 +801,7 @@ export class LogSiteTracker {
     for (const event of events) {
       if (event.id <= this.watermark) continue;
       this.watermark = event.id;
+      if (fromSharedSession(event)) continue;
       this.total++;
       const match = this.index.match(event);
       // Whether structured logs usually carry a request id is a property of all of them.

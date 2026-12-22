@@ -85,6 +85,9 @@ function newestRun(host: RunHost, serverId: string): SessionSummary | undefined 
 
 /** Whether Logline can start a source's newest run again: a runnable, a command it ran, or a launch configuration. */
 export function canRerun(runnables: RunnableList, record: SessionSummary): boolean {
+  // A followed container or pod runs without a shell and reads its lines its own way; running its command
+  // text again would do neither. It is followed again from its command, into the same source.
+  if (record.serverId.startsWith('docker:') || record.serverId.startsWith('k8s:')) return false;
   return (
     runnables.find(record.serverId) !== undefined ||
     (record.owned === true && Boolean(record.command)) ||
