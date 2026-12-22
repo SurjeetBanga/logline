@@ -43,7 +43,7 @@ export default defineConfig({
     // Every layout check runs at each size.
     ...SIZES.map(({ name, width, height }) => ({
       name,
-      testMatch: /(layout|agents-view|trace-views)\.spec\.ts/,
+      testMatch: /(layout|agents-view|summary|trace-views)\.spec\.ts/,
       use: { viewport: { width, height } },
     })),
     // Behaviour tests choose their own sizes, starting from a wide editor panel.

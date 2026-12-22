@@ -399,7 +399,17 @@ export const LINE_FORMATS = [
 /** The kinds of file Import logs… reads. */
 export const IMPORT_FORMATS = ['jsonl', 'json', 'csv', 'har', 'text', 'logline'] as const;
 /** What a search used, counted per session; field names only when they are Logline's own. */
-export const SEARCH_OPERATORS = ['field', 'negation', 'regex', 'time', 'compare', 'glob', 'changed', 'or'] as const;
+export const SEARCH_OPERATORS = [
+  'field',
+  'negation',
+  'regex',
+  'time',
+  'compare',
+  'glob',
+  'changed',
+  'or',
+  'summary',
+] as const;
 export type SearchOperator = (typeof SEARCH_OPERATORS)[number];
 const FIELD_NAMES = [...BUILT_IN_FIELDS];
 

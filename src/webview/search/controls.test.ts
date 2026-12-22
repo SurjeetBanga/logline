@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { suggested, viewer } from '../../test/webview-harness';
+import { clickOn, suggested, viewer } from '../../test/webview-harness';
 
 test('saved searches restore visible filter controls and expose useful empty states', () => {
   const { get, receive, app } = viewer();
@@ -337,4 +337,76 @@ test('a saved search can be watched or unwatched from its row', () => {
       { type: 'watchSavedSearch', id: 'b', watch: false },
     ],
   );
+});
+
+test('filters are added before the summary a search ends in, and a new summary replaces it', () => {
+  const { get, app } = viewer({ query: '| count' });
+  const type = (value: string) => {
+    get('search').value = value;
+    get('search').listeners.get('keydown')!({ key: 'Enter', preventDefault() {} });
+    return app.search.query();
+  };
+  assert.equal(get('searchChart').hidden, true, 'a summary on its own chooses no logs to chart');
+  assert.equal(get('searchHighlight').hidden, true);
+  assert.equal(type('OR timeout'), '| count');
+  assert.match(get('searchError').textContent, /both sides/);
+  assert.equal(type('timeout'), 'timeout | count');
+  assert.equal(get('searchChart').hidden, false);
+  assert.equal(type('OR level:error'), 'timeout OR level:error | count');
+  assert.equal(type('refused | p95(ms) by service'), 'timeout OR level:error refused | p95(ms) by service');
+  assert.equal(type('slow OR | count'), 'timeout OR level:error refused | p95(ms) by service');
+  const chips = get('searchChips').children;
+  assert.ok(chips.at(-1)!.classList.contains('summary'));
+  // The last filter goes, and the OR before it, but not the summary.
+  assert.equal(app.search.setQuery('a OR b | count'), true);
+  get('searchChips').querySelectorAll('.filter-chip-remove')[1].listeners.get('click')!({ stopPropagation() {} });
+  assert.equal(app.search.query(), 'a | count');
+});
+
+test('a mistake in a summary says why, and that the last result stays', () => {
+  const { get, app } = viewer({ query: 'a | count' });
+  get('search').value = '| median(ms)';
+  get('search').listeners.get('keydown')!({ key: 'Enter', preventDefault() {} });
+  assert.match(get('searchError').textContent, /Unknown function "median"/);
+  assert.equal(get('searchError').hidden, false);
+  assert.match(get('searchError').children.at(-1)!.textContent, /last result stays/);
+  assert.equal(get('search').value, '| median(ms)', 'what was typed is there to fix');
+  assert.equal(app.search.query(), 'a | count');
+});
+
+test('the summary in its chip can be edited, or replaced by a filter', () => {
+  const { get, app } = viewer({ query: 'a | count' });
+  const edit = (value: string) => {
+    get('searchChips').querySelectorAll('.filter-chip-label').at(-1)!.listeners.get('click')!({ stopPropagation() {} });
+    const input = get('searchChips').querySelector('.filter-chip-input')!;
+    input.value = value;
+    input.listeners.get('keydown')!({ key: 'Enter', preventDefault() {} });
+    return app.search.query();
+  };
+  assert.equal(edit('| count by service'), 'a | count by service');
+  assert.equal(edit('b'), 'a b');
+});
+
+test('a function picked from the suggestions stays in the box to be finished', () => {
+  const { get, app, dom, receive, timers, messages } = viewer({ query: '' });
+  const box = get('search');
+  dom.activeElement = box;
+  const reply = (value: string) => {
+    box.value = value;
+    receive({ type: 'autocomplete', input: value, serverId: 'api', fields: ['service'], values: [] });
+  };
+  const pick = (index: number) =>
+    get('fieldSuggestions').listeners.get('click')!(
+      clickOn('[role="option"]', get('fieldSuggestions').children[index]),
+    );
+  reply('| ');
+  assert.equal(suggested(get('fieldSuggestions'))[0], 'count');
+  pick(0);
+  assert.equal(box.value, '| count ');
+  assert.equal(app.search.query(), '');
+  for (const run of timers.values()) run();
+  assert.equal(messages.filter((message) => message.type === 'autocomplete').at(-1)?.input, '| count ');
+  reply('| count by ');
+  pick(0);
+  assert.equal(app.search.query(), '| count by service');
 });

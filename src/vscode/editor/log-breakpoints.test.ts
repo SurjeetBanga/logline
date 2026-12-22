@@ -26,6 +26,9 @@ test('log breakpoint rules match by search and level, and pause at most once per
   );
   assert.throws(() => rules.add('message:/(/'), /regular expression|Invalid/i);
   assert.throws(() => rules.add('  '), /Enter a search/);
+  assert.equal(rules.add('"payment failed" | count by route', ['error']).id, rule.id, 'a summary is left out');
+  assert.throws(() => rules.add('| count'), /Enter a search/, 'rather than pausing on every log');
+  assert.throws(() => rules.add('failed | median(x)'), /Unknown function/);
   assert.equal(rules.remove(rule.id), true);
   assert.equal(rules.size, 0);
 });

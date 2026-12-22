@@ -8,7 +8,8 @@ import type { WebviewApi } from '../types';
 import { createAnalysis } from './charts';
 import { createZoom } from './zoom';
 
-const ANALYSIS_REFRESH_MS = 5000;
+/** How often Analyze, and a summary in the Logs tab, are asked for again as logs arrive. */
+export const ANALYSIS_REFRESH_MS = 5000;
 
 /**
  * The Analyze tab: its charts, the requests that fill them for the current filter, source, run, and the window

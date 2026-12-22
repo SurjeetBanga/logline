@@ -1,5 +1,6 @@
 import { connectionKind, storeName } from '../../core/connections/connection-types';
 import { queryTokens } from '../../core/query/query-tokens';
+import { changeFilters, filterText } from '../../core/query/stage';
 import type { ConnectionView, HostMessage } from '../../protocol/messages';
 import type { Elements as PanelElements } from '../dom';
 import type { EventScope } from '../event-scope';
@@ -98,7 +99,7 @@ export function serviceOf(text: string): string {
  * than one, a wildcard, or a group, or combines terms with OR or NOT.
  */
 export function soleService(text: string): string | undefined {
-  const tokens = serviceTokens(text);
+  const tokens = serviceTokens(filterText(text));
   const terms = tokens.filter((token) => ANY_SERVICE_TERM.test(token));
   if (terms.length !== 1 || !SERVICE_TERM.test(terms[0])) return undefined;
   if (tokens.some((token) => token !== terms[0] && BOOLEAN.test(token))) return undefined;
@@ -107,11 +108,13 @@ export function soleService(text: string): string | undefined {
   return value && (quoted || !/[()*?]/.test(value)) ? value : undefined;
 }
 
-/** The query with its `service:` terms replaced by one for `service`, or removed when it is ''. */
+/** The query with its `service:` terms replaced by one for `service`, or removed when it is ''; before the summary it ends in. */
 export function withService(text: string, service: string): string {
-  const kept = serviceTokens(text).filter((token) => !SERVICE_TERM.test(token));
-  if (service) kept.push(`service:${/[\s"():]/.test(service) ? JSON.stringify(service) : service}`);
-  return kept.join(' ');
+  return changeFilters(text, (filters) => {
+    const kept = serviceTokens(filters).filter((token) => !SERVICE_TERM.test(token));
+    if (service) kept.push(`service:${/[\s"():]/.test(service) ? JSON.stringify(service) : service}`);
+    return kept.join(' ');
+  });
 }
 
 /**

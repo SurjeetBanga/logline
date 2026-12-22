@@ -1280,6 +1280,7 @@ select {
 }
 .search-group {
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-start;
   flex: 1 1 480px;
   min-width: 240px;
@@ -1343,13 +1344,17 @@ select {
   border: 1px solid var(--vscode-inputOption-activeBorder, #007acc);
   border-radius: 2px;
   background: var(--vscode-inputOption-activeBackground, rgba(0, 122, 204, 0.2));
-  color: var(--fg);
+  color: var(--vscode-inputOption-activeForeground, var(--fg));
 }
 .filter-chip.named {
   max-width: min(380px, 100%, 80vw);
 }
 .filter-chip.named .filter-chip-label {
   max-width: 340px;
+}
+.filter-chip.summary,
+.filter-chip.summary .filter-chip-label {
+  max-width: min(420px, 100%, 80vw);
 }
 .filter-chip.exclude {
   border-color: var(--vscode-testing-iconFailed, #f14c4c);
@@ -1420,18 +1425,27 @@ select {
   color: var(--vscode-foreground, #fff);
   background: var(--row-hover);
 }
+/* In the flow under the box, not over what is below: the toolbar scrolls sideways, so it cuts off what hangs from it. */
 .search-error {
-  position: absolute;
-  top: calc(100% + 3px);
-  left: 0;
-  z-index: 21;
-  max-width: 100%;
-  padding: 3px 7px;
+  flex: 1 0 100%;
+  box-sizing: border-box;
+  min-width: 0;
+  margin-top: 3px;
+  padding: 4px 7px;
   color: var(--error-text);
   background: var(--vscode-editorWidget-background, #252526);
   border: 1px solid var(--vscode-testing-iconFailed, #f14c4c);
   border-radius: 3px;
   font-size: 11px;
+  overflow-wrap: anywhere;
+}
+/* The box that holds what the message is about. */
+.search-editor:has(~ .search-error:not([hidden])) {
+  border-color: var(--vscode-testing-iconFailed, #f14c4c);
+}
+.search-error-note {
+  display: block;
+  color: var(--desc);
 }
 /* Metric query: a connection's time series, charted. */
 .metric-query {
@@ -3213,6 +3227,280 @@ button:disabled {
   flex-direction: column;
   gap: 8px;
   margin: 8px 0;
+}
+/* The summary a search ends in, in place of the rows it is of. Show logs leaves its header above them. */
+.summary-view {
+  display: flex;
+  flex-direction: column;
+  flex: none;
+  min-height: 0;
+  container: summary / inline-size;
+}
+body[data-summary='shown'] .summary-view {
+  flex: 1;
+}
+/* Until anything is captured, the ways to get logs in show instead. */
+body[data-empty='true'] .summary-view,
+body[data-summary='shown']:not([data-empty='true']) .table-scroll {
+  display: none;
+}
+body[data-summary='shown'] .pagination,
+body[data-summary='shown'] #follow,
+body[data-summary='shown'] .columns-control,
+body[data-summary='shown'] #rowHint {
+  display: none;
+}
+.summary-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  padding: 8px 14px;
+}
+.summary-title {
+  min-width: 0;
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.summary-note {
+  min-width: 0;
+  margin: 0;
+  color: var(--desc);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.summary-note:empty,
+.summary-status:empty {
+  display: none;
+}
+.summary-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px 8px;
+  margin-left: auto;
+}
+.summary-actions .jump-chip {
+  padding: 3px 11px;
+  border-radius: 12px;
+}
+.summary-status {
+  color: var(--desc);
+  font-size: 12px;
+}
+.summary-body {
+  flex: 1;
+  min-height: 0;
+  padding: 0 14px 8px;
+  overflow: auto;
+}
+.summary-empty,
+.summary-more {
+  margin: 0;
+  padding: 10px 0 2px;
+  color: var(--desc);
+  font-size: 12px;
+}
+.summary-more .link-button {
+  margin-left: 10px;
+}
+.summary-table {
+  min-width: 620px;
+  border-collapse: separate;
+  border-spacing: 0;
+}
+.summary-table tr > :is(th, td) {
+  padding: 7px 8px;
+  overflow: hidden;
+  border-bottom: 1px solid var(--line);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 400;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.summary-table thead tr > th {
+  padding: 6px 8px;
+  font-size: 11px;
+}
+.summary-table tbody tr > th {
+  position: static;
+  color: inherit;
+  background: none;
+}
+.summary-table thead .summary-value {
+  color: var(--fg);
+}
+.summary-table .summary-value,
+.summary-table .summary-trend {
+  width: 25%;
+}
+.summary-table .summary-logs {
+  width: 11%;
+  color: var(--desc);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.summary-table tr > .summary-trend {
+  padding-left: 16px;
+}
+.summary-link {
+  cursor: pointer;
+}
+.summary-table tbody tr:hover {
+  background: var(--row-hover);
+}
+.summary-group {
+  display: block;
+  max-width: 100%;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  background: none;
+  color: inherit;
+  text-align: left;
+  text-overflow: ellipsis;
+  /* A row brought into view stops below the headings. */
+  scroll-margin: 36px 0 8px;
+}
+.summary-group:hover {
+  background: none;
+}
+.summary-group[aria-disabled='true'] {
+  cursor: default;
+}
+.summary-group:focus-visible {
+  outline-offset: -1px;
+}
+.summary-measure {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.summary-number {
+  flex: 0 0 auto;
+  min-width: 56px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.summary-track {
+  flex: 1;
+  min-width: 0;
+}
+.summary-bar {
+  display: block;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--vscode-charts-blue, #75beff);
+}
+.summary-trend svg {
+  display: block;
+  width: 100%;
+  height: 20px;
+}
+.summary-trend path {
+  fill: none;
+  stroke: var(--vscode-charts-blue, #75beff);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+.summary-single {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px 20px;
+  padding-top: 4px;
+}
+.summary-big {
+  font-size: 32px;
+  font-weight: 600;
+  line-height: 38px;
+  font-variant-numeric: tabular-nums;
+}
+.summary-name,
+.summary-axis {
+  color: var(--desc);
+  font-size: 12px;
+}
+.summary-name {
+  overflow-wrap: anywhere;
+}
+.summary-chart {
+  flex: 1 1 200px;
+  min-width: 0;
+}
+.summary-bars {
+  display: flex;
+  height: 72px;
+  border-bottom: 1px solid var(--line);
+}
+.summary-slot {
+  display: flex;
+  flex: 1;
+  align-items: flex-end;
+  min-width: 0;
+  padding: 0 1px;
+}
+.summary-slot > span {
+  flex: 1;
+  background: var(--vscode-charts-blue, #75beff);
+}
+.summary-axis {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 2px;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+/* A short panel keeps the search to two lines of filters and scrolls the header with the groups, so that both stay in reach. */
+@media (max-height: 420px) {
+  .search-terms {
+    max-height: 52px;
+    overflow-y: auto;
+  }
+  .summary-view {
+    flex: 0 1 auto;
+    overflow: auto;
+  }
+  .summary-body {
+    flex: none;
+    overflow: visible;
+  }
+}
+/* In a side bar the trend, and then the bar, give way to the groups and their numbers. */
+@container summary (max-width: 620px) {
+  .summary-table {
+    min-width: 340px;
+  }
+  .summary-table .summary-trend {
+    display: none;
+  }
+  .summary-table .summary-value {
+    width: 38%;
+  }
+  .summary-table .summary-logs {
+    width: 18%;
+  }
+}
+@container summary (max-width: 340px) {
+  .summary-header {
+    padding: 6px 10px;
+  }
+  .summary-body {
+    padding: 0 10px 8px;
+  }
+  .summary-table {
+    min-width: 280px;
+  }
+  .summary-table .summary-track {
+    display: none;
+  }
 }
 /* Paging, Live, and columns only apply to the table. */
 body:not([data-view='logs']) .pagination,

@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { matchesQuery, parseQuery } from '../../core/query/query';
 import { queryTokens } from '../../core/query/query-tokens';
 import type { LogEvent } from '../../core/types';
-import { cellFilterQuery, valueForCell } from './cell-filter';
+import { addFilterTerm, cellFilterQuery, valueForCell } from './cell-filter';
 
 test('cell filters preserve literal values and use the existing matching rules', () => {
   for (const value of [
@@ -107,4 +107,13 @@ test('cell extraction handles metadata, payload fields, false and zero without r
     ],
   );
   assert.deepEqual(valueForCell(event, 'field:constructor'), { field: 'constructor', value: undefined });
+});
+
+test('a filter goes before the summary a search ends in', () => {
+  assert.equal(
+    addFilterTerm('a OR b | count by s', 'level:error').query,
+    'a level:error OR b level:error | count by s',
+  );
+  assert.equal(addFilterTerm('| count', 'level:error').query, 'level:error | count');
+  assert.equal(addFilterTerm('id | name', 'level:error').query, 'id | name level:error');
 });

@@ -174,3 +174,15 @@ test('dispose stops the timer and later refreshes do nothing', () => {
   h.status.refresh();
   assert.equal(h.status.total, 0);
 });
+
+test('a watched search with a summary counts what its filters match', () => {
+  const h = setup();
+  h.watch('a', 'level:error | count by route');
+  h.watch('b', 'level:error | median(x)');
+  h.status.refresh();
+  h.log('error');
+  h.log('info');
+  h.status.refresh();
+  assert.equal(h.status.count('a'), 1);
+  assert.equal(h.status.count('b'), 0, 'a summary that does not read matches nothing');
+});

@@ -1,4 +1,5 @@
 import { queryTokens } from '../../core/query/query-tokens';
+import { changeFilters } from '../../core/query/stage';
 import type { LogEvent } from '../../core/types';
 
 export interface CellValue {
@@ -34,14 +35,16 @@ export function cellFilterQuery(input: string, cell: CellValue, exclude: boolean
   return addFilterTerm(input, `${exclude ? '-' : ''}${cell.field}:${JSON.stringify(String(cell.value))}`, limit);
 }
 
-/** Narrow a search by one more term, in every `OR` branch so no branch escapes it. */
+/** Narrow a search by one more term, in every `OR` branch so no branch escapes it, and before the summary it ends in. */
 export function addFilterTerm(input: string, term: string, limit = 256): FilterChoice {
-  const groups: string[][] = [[]];
-  for (const token of queryTokens(input)) {
-    if (token === 'OR' || token === 'or') groups.push([]);
-    else groups.at(-1)!.push(token);
-  }
-  const branches = groups.filter((group) => group.length);
-  const query = (branches.length ? branches : [[]]).map((group) => [...group, term].join(' ')).join(' OR ');
+  const query = changeFilters(input, (filters) => {
+    const groups: string[][] = [[]];
+    for (const token of queryTokens(filters)) {
+      if (token === 'OR' || token === 'or') groups.push([]);
+      else groups.at(-1)!.push(token);
+    }
+    const branches = groups.filter((group) => group.length);
+    return (branches.length ? branches : [[]]).map((group) => [...group, term].join(' ')).join(' OR ');
+  });
   return query.length > limit ? { reason: `This filter would exceed the ${limit}-character search limit.` } : { query };
 }

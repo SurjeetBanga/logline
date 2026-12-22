@@ -150,3 +150,10 @@ test('Datadog: any search text gives a query whose phrases are all closed', () =
     fuzz(1000),
   );
 });
+
+test('Datadog: a summary the search ends in stays in Logline', () => {
+  for (const stage of ['| count by route', '| p95(durationMs) by service', '| median(x)'])
+    assert.deepEqual(datadogQuery(`level:error ${stage}`), datadogQuery('level:error'), stage);
+  assert.deepEqual(datadogQuery('| count'), datadogQuery(''));
+  assert.notDeepEqual(datadogQuery('id | name'), datadogQuery('id'));
+});

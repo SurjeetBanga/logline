@@ -8,6 +8,8 @@ export interface Suggestion {
   label?: string;
   /** A note at the row's end, such as how many logs it had. */
   detail?: string;
+  /** Picking it leaves more to type, so it is not used yet. */
+  unfinished?: boolean;
 }
 
 export interface SuggestionList {

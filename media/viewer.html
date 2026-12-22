@@ -389,6 +389,11 @@
                 <dd>Logged by, or failing in, code changed since the last commit</dd>
                 <dt>timestamp:[2026-01-01 TO 2026-01-02]</dt>
                 <dd>Absolute time range</dd>
+                <dt>level:error | count by service</dt>
+                <dd>
+                  Summary, last in the search: count, or sum, avg, min, max, p50, p95, or p99 of a field, as in
+                  p95(durationMs), by up to three fields
+                </dd>
               </dl>
             </div>
           </div>
@@ -933,6 +938,19 @@
                 </button>
                 <ul id="pinList" class="pin-list" aria-label="Pinned events"></ul>
               </div>
+              <section id="summaryView" class="summary-view" aria-label="Summary" hidden>
+                <div class="summary-header">
+                  <h2 id="summaryTitle" class="summary-title"></h2>
+                  <p id="summaryNote" class="summary-note"></p>
+                  <span id="summarySpoken" class="view-status announced" role="status"></span>
+                  <span class="summary-actions"
+                    ><span id="summaryStatus" class="summary-status" role="status"></span
+                    ><button id="summaryRows" class="jump-chip" type="button">Show logs</button
+                    ><button id="summaryCopy" class="jump-chip" type="button">Copy table</button></span
+                  >
+                </div>
+                <div id="summaryBody" class="summary-body"></div>
+              </section>
               <section class="table-scroll" aria-label="Log events">
                 <table id="eventsTable">
                   <colgroup id="eventColumns"></colgroup>

@@ -42,6 +42,7 @@ import {
 } from '../../core/connections/connections';
 import { connectionKind, keepsSecret } from '../../core/connections/connection-types';
 import { parseDatadogLink } from '../../core/query/datadog-query';
+import { filterText } from '../../core/query/stage';
 import { slugify } from '../../core/server-config';
 import type { Settings } from '../../core/settings';
 import type { ConnectionView } from '../../protocol/messages';
@@ -583,7 +584,7 @@ export class ConnectionManager implements vscode.Disposable {
         ...(native !== undefined ? { native } : {}),
         fromMs: window?.fromMs ?? now - span,
         toMs: window?.toMs ?? now,
-        title: `${(native ?? query).trim() || 'All rows'} · ${window ? `${time(window.fromMs)}–${time(window.toMs)}${zoneSuffix(window.toMs, zone)}` : `last ${range}`}`,
+        title: `${(native ?? filterText(query)).trim() || 'All rows'} · ${window ? `${time(window.fromMs)}–${time(window.toMs)}${zoneSuffix(window.toMs, zone)}` : `last ${range}`}`,
         // The panel shows the new run, not every earlier one of the same search, with that search.
         started: (runId) => void this.showSource(connectionSourceId(connection.id), runId, query),
         // A search still running is replaced by this one, rather than waited for.
@@ -646,7 +647,7 @@ export class ConnectionManager implements vscode.Disposable {
     // A tail of the same filter keeps going.
     const tail = this.remote.tailOf(connection.id);
     if (tail?.query === (native ?? query) && tail.native === (native !== undefined)) return;
-    const followed = (native ?? query).trim();
+    const followed = (native ?? filterText(query)).trim();
     // Every log of a Datadog organization can be thousands a minute: say so before tailing them all. A tail
     // already running stays when the answer is no.
     if (connectionKind(connection.type).service && (!followed || followed === '*')) {

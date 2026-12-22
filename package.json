@@ -970,7 +970,7 @@
         "toolReferenceName": "logline_analyze_logs",
         "canBeReferencedInPrompt": true,
         "userDescription": "Analyze errors, patterns, rates, latency, and status codes.",
-        "modelDescription": "Read-only analysis of shared logs, limited to the newest 10,000 matching events.",
+        "modelDescription": "Read-only analysis of shared logs, limited to the newest 10,000 matching events. To count or measure by a field, such as errors by route or p95 duration by service, set aggregate: the result is then that summary alone.",
         "inputSchema": {
           "type": "object",
           "required": [
@@ -999,6 +999,11 @@
             "changedOnly": {
               "type": "boolean",
               "description": "Only events from code changed since the last commit: the log statement that wrote the event, the code location it reports, or a stack frame in its exception is on an uncommitted line. The result's changedFiles is how many files differ from the last commit, or null when the workspace is not a git repository. Same as adding changed:true to the query."
+            },
+            "aggregate": {
+              "type": "string",
+              "maxLength": 256,
+              "description": "A summary to return instead of the analysis: count, or sum, avg, min, max, p50, p95, or p99 of a numeric field, optionally by up to 3 fields. For example `count by route`, `p95(durationMs) by service, method`, `max(bytes)`. Fields are named as in a query. The result's aggregate lists the 50 groups with the highest values, how many groups and logs were left out (omitted, untracked), and how many matching logs lack a field (missing, lacking)."
             },
             "levels": {
               "type": "array",

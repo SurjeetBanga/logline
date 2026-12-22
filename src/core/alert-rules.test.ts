@@ -50,6 +50,8 @@ test('a rule that cannot be used says why, and leaves the others alone', () => {
   assert.match(problemOf({ search: '/(unclosed/' }), /^The search cannot be used: /);
   assert.match(problemOf({ search: 'timeout OR last:5m' }), /time range of its own/);
   assert.match(problemOf({ search: 'timestamp:[* TO *]' }), /time range of its own/);
+  assert.match(problemOf({ search: 'level:error | count by route' }), /ends in a summary/);
+  assert.equal(problemOf({ search: 'id | name' }), 'none');
   const { rules, problems } = readAlerts([
     null,
     'x',
