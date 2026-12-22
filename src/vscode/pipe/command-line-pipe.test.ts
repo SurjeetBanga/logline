@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, posix } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import type { PipeCapture } from '../../capture/pipe-capture';
 import type { PowershellFacts } from '../../core/integration-cause';
@@ -53,7 +53,8 @@ function setup(
 
 test('setting up installs the command, and changes the profile only once its exact line was confirmed', async (t) => {
   const { pipe, home, launcher } = setup(t);
-  const profile = join(home, '.zshrc');
+  // The setup is for a POSIX shell, whatever this runs on.
+  const profile = posix.join(home, '.zshrc');
   writeFileSync(profile, 'alias x=y');
   const line = 'export PATH="$PATH:$HOME/.logline/bin"';
 

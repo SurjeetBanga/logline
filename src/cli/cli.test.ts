@@ -409,7 +409,9 @@ test('a window that freezes is not waited for once the input ends', async (t) =>
       cwd: '/',
       limits: { ...LIMITS, stallMs: 100 },
     });
-    input.end(text);
+    // In pieces, as a pipe gives it: Windows takes one write of any size whole, and then nothing was left unsent.
+    for (let at = 0; at < text.length; at += 65_536) input.write(text.slice(at, at + 65_536));
+    input.end();
     assert.equal(await pipe.done, 0);
     return said.join();
   };
