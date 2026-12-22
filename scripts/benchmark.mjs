@@ -1027,7 +1027,10 @@ timed('agent-aggregate', 'Agent summary of the newest 10,000', async () => {
   const { SessionRegistry } = await load('capture/session-registry.js');
   const access = new AgentLogAccess(store, new SessionRegistry(), () => RETAINED);
   const { shareId } = access.shareAll();
-  return () => access.analyze({ shareId, aggregate: 'p95(durationMs) by status' });
+  const input = { shareId, aggregate: 'p95(durationMs) by status' };
+  // A build without summaries ignores `aggregate` and analyzes instead, which is not the same work to compare with.
+  assert.ok(access.analyze(input).aggregate, 'the answer is a summary');
+  return () => access.analyze(input);
 });
 timed('traces', 'List traces from 20,000 spans and 50,000 events', async () => {
   const { store } = await retained();
