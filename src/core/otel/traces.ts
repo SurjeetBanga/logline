@@ -7,6 +7,8 @@ import type { LogEvent } from '../types';
 function spanBytes(span: Span): number {
   let bytes = 256 + (span.name.length + span.service.length) * 2 + JSON.stringify(span.attributes).length * 2;
   for (const event of span.events) bytes += 64 + event.name.length * 2 + JSON.stringify(event.attributes).length * 2;
+  // Two ids and their object.
+  bytes += (span.links?.length ?? 0) * 160;
   return bytes;
 }
 
@@ -242,14 +244,18 @@ export interface TraceView {
 const MAX_ROW_ATTRIBUTES = 24;
 const MAX_HOTSPOTS = 8;
 
-const roundMs = (ms: number) => Math.round(ms * 1000) / 1000;
+/** Milliseconds to the microsecond. */
+export const roundMs = (ms: number) => Math.round(ms * 1000) / 1000;
 
 /**
  * A span's duration less the time its children cover. Children are clipped
  * to the span and overlapping ones count once, so parallel calls are not
  * subtracted twice and work that outlives its parent is not subtracted at all.
  */
-export function selfTimeMs(span: Span, children: readonly Span[]): number {
+export function selfTimeMs(
+  span: Pick<Span, 'startMs' | 'endMs'>,
+  children: readonly Pick<Span, 'startMs' | 'endMs'>[],
+): number {
   const intervals = children
     .map((child) => [Math.max(child.startMs, span.startMs), Math.min(child.endMs, span.endMs)] as const)
     .filter(([start, end]) => end > start)

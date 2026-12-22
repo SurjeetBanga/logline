@@ -31,6 +31,8 @@ export interface Span {
   service: string;
   attributes: Attributes;
   events: { timeMs: number; name: string; attributes: Attributes }[];
+  /** Spans it says led to it without being its parent, as a consumer names the producers of a batch. */
+  links?: { traceId: string; spanId: string }[];
   /** OTLP StatusCode: 0 unset, 1 ok, 2 error. */
   status: { code: number; message?: string };
   scope?: string;
@@ -43,6 +45,7 @@ const MAX_STRING = 4096;
 const MAX_ARRAY = 64;
 const MAX_DEPTH = 6;
 const MAX_EVENTS = 128;
+const MAX_LINKS = 64;
 
 /** How much of one attribute value is kept: string length, array items, and nesting depth. */
 interface ValueLimits {
@@ -210,6 +213,7 @@ export function readSpans(request: unknown): Span[] {
         const endMs = Math.max(startMs, nanosToMs(record.endTimeUnixNano) ?? startMs);
         const status = object(record.status);
         const kind = Number(record.kind);
+        const links = readLinks(record.links);
         spans.push({
           traceId,
           spanId,
@@ -237,6 +241,7 @@ export function readSpans(request: unknown): Span[] {
                 ),
               };
             }),
+          ...(links.length ? { links } : {}),
           status: {
             code: Number(status?.code) === 2 ? 2 : Number(status?.code) === 1 ? 1 : 0,
             message: text(status?.message, 1024) || undefined,
@@ -246,6 +251,16 @@ export function readSpans(request: unknown): Span[] {
     }
   }
   return spans;
+}
+
+function readLinks(value: unknown): NonNullable<Span['links']> {
+  const links: NonNullable<Span['links']> = [];
+  for (const item of list(value).slice(0, MAX_LINKS)) {
+    const traceId = normalizeId(object(item)?.traceId, 16),
+      spanId = normalizeId(object(item)?.spanId, 8);
+    if (traceId && spanId) links.push({ traceId, spanId });
+  }
+  return links;
 }
 
 // Logline's own keys come first; an attribute with the same name is kept

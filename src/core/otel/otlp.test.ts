@@ -98,6 +98,7 @@ test('decodes protobuf trace requests including status and events', () => {
       ...str(2, 'exception'),
       ...kv('exception.type', str(1, 'TimeoutError'), 3),
     ]),
+    ...bytes(13, [...bytes(1, hexBytes(TRACE)), ...bytes(2, hexBytes('3333333333333333')), ...str(3, 'state')]),
     ...bytes(15, [...str(2, 'deadline exceeded'), ...num(3, 2)]),
   ];
   const request = bytes(1, [...bytes(1, kv('service.name', str(1, 'orders'))), ...bytes(2, bytes(2, span))]);
@@ -109,10 +110,29 @@ test('decodes protobuf trace requests including status and events', () => {
   assert.deepEqual([decoded.startMs, decoded.endMs, decoded.service], [1000, 1250, 'orders']);
   assert.deepEqual(decoded.status, { code: 2, message: 'deadline exceeded' });
   assert.equal(decoded.attributes['db.system'], 'postgresql');
+  assert.deepEqual(decoded.links, [{ traceId: TRACE, spanId: '3333333333333333' }]);
   assert.deepEqual(
     decoded.events.map((event) => [event.timeMs, event.name, event.attributes['exception.type']]),
     [[1200, 'exception', 'TimeoutError']],
   );
+});
+
+test('span links are kept when both ids are valid, at most 64 of them', () => {
+  const read = (links: unknown) =>
+    readSpans({
+      resourceSpans: [
+        {
+          scopeSpans: [
+            { spans: [{ traceId: TRACE, spanId: '1111111111111111', startTimeUnixNano: '1000000', links }] },
+          ],
+        },
+      ],
+    })[0].links;
+  const link = { traceId: TRACE, spanId: '3333333333333333' };
+  assert.deepEqual(read([link, { traceId: TRACE }, { ...link, spanId: '../x' }, null, 'x']), [link]);
+  assert.equal(read(Array.from({ length: 200 }, () => link))?.length, 64);
+  assert.equal(read([]), undefined);
+  assert.equal(read('none'), undefined);
 });
 
 test('rejects truncated or malformed protobuf input', () => {

@@ -211,6 +211,18 @@ function spanEvent(r: Reader, depth: number): Json {
   return value;
 }
 
+// Link { trace_id = 1; span_id = 2; trace_state = 3; attributes = 4; }: only the ids are read.
+function spanLink(r: Reader): Json {
+  const value: Json = {};
+  r.fields((field, wire) => {
+    if (field === 1 && wire === 2) value.traceId = hex(r.bytes());
+    else if (field === 2 && wire === 2) value.spanId = hex(r.bytes());
+    else return false;
+    return true;
+  });
+  return value;
+}
+
 function status(r: Reader): Json {
   const value: Json = {};
   r.fields((field, wire) => {
@@ -223,7 +235,7 @@ function status(r: Reader): Json {
 }
 
 function span(r: Reader, depth: number): Json {
-  const value: Json = { attributes: [], events: [] };
+  const value: Json = { attributes: [], events: [], links: [] };
   r.fields((field, wire) => {
     if (field === 1 && wire === 2) value.traceId = hex(r.bytes());
     else if (field === 2 && wire === 2) value.spanId = hex(r.bytes());
@@ -234,6 +246,7 @@ function span(r: Reader, depth: number): Json {
     else if (field === 8 && wire === 1) value.endTimeUnixNano = r.fixed64().toString();
     else if (field === 9 && wire === 2) (value.attributes as Json[]).push(sub(r, depth, keyValue));
     else if (field === 11 && wire === 2) (value.events as Json[]).push(sub(r, depth, spanEvent));
+    else if (field === 13 && wire === 2) (value.links as Json[]).push(spanLink(new Reader(r.bytes())));
     else if (field === 15 && wire === 2) value.status = status(new Reader(r.bytes()));
     else return false;
     return true;
