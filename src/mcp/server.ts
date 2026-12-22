@@ -1,16 +1,15 @@
-import { readdirSync, readFileSync } from 'node:fs';
 import { connect } from 'node:net';
-import { join, posix, win32 } from 'node:path';
+import { posix, win32 } from 'node:path';
 import { createInterface } from 'node:readline';
 import {
   BRIDGE_VERSION,
-  isAlive,
   type BridgeHello,
   type BridgeResponse,
   type BridgeToolsListed,
   type BridgeWindow,
 } from '../protocol/agent-bridge';
 import type { AgentWorkflow } from '../protocol/agent-workflows';
+import { discoverWindows, enclosingWindow } from '../protocol/windows';
 
 /**
  * The `logline` MCP server that Claude Code, Codex, and other MCP clients
@@ -61,31 +60,8 @@ export function mcpTools(tools: ManifestTool[]): McpTool[] {
 }
 
 /** Windows that are running Logline, from their discovery files. */
-export function readWindows(directory: string, alive: (pid: number) => boolean = isAlive): BridgeWindow[] {
-  let names: string[];
-  try {
-    names = readdirSync(directory);
-  } catch {
-    return [];
-  }
-  const windows: BridgeWindow[] = [];
-  for (const name of names) {
-    if (!name.endsWith('.json')) continue;
-    try {
-      const window = JSON.parse(readFileSync(join(directory, name), 'utf8')) as BridgeWindow;
-      if (
-        window.version === BRIDGE_VERSION &&
-        Number.isSafeInteger(window.port) &&
-        typeof window.token === 'string' &&
-        Array.isArray(window.folders) &&
-        alive(window.pid)
-      )
-        windows.push(window);
-    } catch {
-      /* a window may be writing its file */
-    }
-  }
-  return windows;
+export function readWindows(directory: string, alive?: (pid: number) => boolean): BridgeWindow[] {
+  return discoverWindows(directory, alive).filter((window) => window.version === BRIDGE_VERSION);
 }
 
 /**
@@ -113,21 +89,9 @@ export function pickWindow(
   platform: NodeJS.Platform = process.platform,
 ): { window?: BridgeWindow; error?: string } {
   if (!windows.length) return { error: NOT_RUNNING };
-  const paths = platform === 'win32' ? win32 : posix;
-  // Windows paths ignore case, and VS Code writes drive letters in lower case (`c:\`) where a shell has `C:\`.
-  const key = (path: string) => (platform === 'win32' ? paths.resolve(path).toLowerCase() : paths.resolve(path));
-  const target = paths.resolve(workspace || cwd);
-  const targetKey = key(target);
-  const contains = (folder: string) => {
-    const root = key(folder);
-    return targetKey === root || targetKey.startsWith(root.endsWith(paths.sep) ? root : root + paths.sep);
-  };
-  let best: { window: BridgeWindow; length: number } | undefined;
-  for (const window of windows)
-    for (const folder of window.folders) {
-      if (contains(folder) && (!best || folder.length > best.length)) best = { window, length: folder.length };
-    }
-  if (best) return { window: best.window };
+  const target = (platform === 'win32' ? win32 : posix).resolve(workspace || cwd);
+  const enclosing = enclosingWindow(windows, target, platform);
+  if (enclosing) return { window: enclosing };
   // A window's logs belong to its project; an agent started in another
   // project must not read them. A window without folders has no project.
   if (windows.length === 1 && !windows[0].folders.length && !workspace) return { window: windows[0] };
