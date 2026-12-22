@@ -36,7 +36,7 @@ Run your app the way you already do: in a terminal, with F5, as a task, in Docke
 ![Analyze: logs, errors, p95 latency, and error groups, above volume stacked by level with the spike marked](media/readme/analyze.webp)
 
 - **Analyze** shows error rate and latency over time, error groups, requests by route, status codes, and the patterns behind the noise. Drag across a spike to zoom into it or compare it with the rest, see which values set your errors apart, spot where the logs went silent, and chart any search or numeric field over time. Click anything to see its logs.
-- **Requests** lists each operation your app served, with its latency and errors, from plain logs or OpenTelemetry spans; a request opens as a waterfall across services, or as a timeline of its logs.
+- **Requests** lists each operation your app served, with its latency and errors, from plain logs or OpenTelemetry spans; a request opens as a waterfall across services, a flame graph, or a timeline of its logs, and beside another trace to compare them. A service map shows the calls between services, databases, queues, and outside hosts.
 - **LLM calls**, in the **AI** tab, list every LLM call your app makes, from OpenTelemetry GenAI spans: model, tokens, cost, cache share, latency, and the full conversation with each tool call.
 - **Log doctor** flags statements that log secrets or personal data, swallow exceptions, or are too noisy, with quick fixes.
 

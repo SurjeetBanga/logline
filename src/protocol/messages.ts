@@ -21,12 +21,20 @@ import type { LogEvent } from '../core/types';
 import type { SavedSearch } from '../storage/saved-searches';
 import type { AgentShareStatus } from '../core/agents/agent-types';
 import type { MetricSeriesView } from '../core/otel/metrics';
+import type { MapPart } from '../core/otel/service-map';
 import type { SpanDetail, TraceView } from '../core/otel/traces';
 import { isRequestId, isTraceId, type RequestList } from '../core/request-list';
 import type { ReceiverStatus } from '../capture/otlp-receiver';
 import type { RemoteRunInfo } from '../capture/remote-source';
 import { RANGE_CHOICES, type ConnectionType } from '../core/connections/connections';
 import type { CompareRequest, CompareView } from './compare-messages';
+import {
+  parseMapPart,
+  parseTraceViewRequest,
+  type TraceViewMessage,
+  type TraceViewRequest,
+  type TraceViewType,
+} from './trace-view-messages';
 import type { MetricSeriesData } from '../core/query/metric-query';
 import { FEEDBACK_TEXT_LIMIT, type FeedbackOpen, type FeedbackRequest, type FeedbackResult } from '../core/feedback';
 import { EMPTY_ACTIONS, type EmptyAction } from './empty-actions';
@@ -120,7 +128,9 @@ export type ViewRequest =
   | { type: 'emptyAction'; action: EmptyAction }
   | ({ type: 'breakOnQuery' } & Filter)
   | { type: 'trace'; traceId: string; by?: 'requestId' }
-  | { type: 'traces'; operation?: string }
+  /** With `through`, only the requests behind one part of the service map, drawn with the same filter. */
+  | { type: 'traces'; operation?: string; through?: MapPart & Filter }
+  | TraceViewRequest
   | { type: 'metrics' }
   | { type: 'aiCalls' }
   | { type: 'aiCall' | 'copyAiCall'; traceId: string; spanId: string }
@@ -415,14 +425,15 @@ export type HostMessage =
   /** A view's request failed on the host; `traceId` names the trace a waterfall asked for. */
   | {
       type: 'viewError';
-      view: 'analysis' | 'traces' | 'trace' | 'span';
+      view: 'analysis' | 'traces' | 'trace' | 'span' | TraceViewType;
       requestId?: number;
       traceId?: string;
       spanId?: string;
       message: string;
     }
   | { type: 'trace'; trace: TraceView; by?: 'requestId' }
-  | ({ type: 'traces'; operation?: string } & RequestList)
+  | ({ type: 'traces'; operation?: string; through?: MapPart } & RequestList)
+  | TraceViewMessage
   | { type: 'span'; traceId: string; spanId: string; detail?: SpanDetail }
   | { type: 'aiCalls'; aiCalls: GenAiSummary }
   | { type: 'aiCall'; traceId: string; spanId: string; detail?: GenAiCallDetail }
@@ -595,8 +606,14 @@ export function parseViewRequest(value: unknown): ViewRequest | undefined {
       return { type: msg.type, query: filter.query, levels: filter.levels };
     case 'traces': {
       const operation = string('operation')?.slice(0, 512);
-      return { type: msg.type, ...(operation ? { operation } : {}) };
+      const through = parseMapPart(msg.through);
+      return { type: msg.type, ...(operation ? { operation } : {}), ...(through ? { through } : {}) };
     }
+    case 'serviceMap':
+    case 'flameGraph':
+    case 'compareTraces':
+    case 'compareCandidates':
+      return parseTraceViewRequest(msg);
     case 'metrics':
       return { type: msg.type };
     case 'trace': {

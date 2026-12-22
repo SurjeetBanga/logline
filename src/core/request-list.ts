@@ -194,9 +194,16 @@ export class RequestIndex {
    * without logs.
    */
   list(
-    options: { operation?: string; spanTraces?: readonly TraceSummary[]; limit?: number; operations?: number } = {},
+    options: {
+      operation?: string;
+      /** The only traces to list requests of. */
+      only?: ReadonlySet<string>;
+      spanTraces?: readonly TraceSummary[];
+      limit?: number;
+      operations?: number;
+    } = {},
   ): RequestList {
-    const { operation, spanTraces = [], limit = 200 } = options;
+    const { operation, only, spanTraces = [], limit = 200 } = options;
     const spanned = new Map<string, TraceSummary>();
     for (const trace of spanTraces) if (trace.spans) spanned.set(trace.traceId, trace);
     const tracker = createRequestTracker();
@@ -215,7 +222,8 @@ export class RequestIndex {
           ...(traceId ? { traceId } : {}),
         });
       }
-      if (operation === undefined || named === operation) chosen.push({ unit, trace, start });
+      if ((operation === undefined || named === operation) && (!only || (trace && only.has(trace.traceId))))
+        chosen.push({ unit, trace, start });
     };
     for (const unit of this.units.values()) {
       const trace = unit.traceId ? spanned.get(unit.traceId) : undefined;

@@ -123,7 +123,8 @@ export const test = base.extend<{ vscode: VsCode }>({
     await setUserSettings({});
     await writeFile(
       join(workspace, '.vscode', 'settings.json'),
-      JSON.stringify({ 'logline.otlp.port': await freePort() }),
+      // Neither of the receiver's usual ports, which another program on this machine may be using.
+      JSON.stringify({ 'logline.otlp.port': await freePort(), 'logline.otlp.grpcPort': 0 }),
     );
 
     const env: Record<string, string> = {};

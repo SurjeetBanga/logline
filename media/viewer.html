@@ -1075,10 +1075,24 @@
             </section>
             <section id="tracesView" class="view-panel" role="tabpanel" aria-labelledby="traces" hidden>
               <div class="view-header">
+                <div class="section-sort" role="group" aria-label="Show requests as">
+                  <button id="requestsList" type="button" aria-pressed="true" title="Operations and their requests">
+                    List
+                  </button>
+                  <button
+                    id="requestsMap"
+                    type="button"
+                    aria-pressed="false"
+                    title="The services that sent spans, and the calls between them"
+                  >
+                    Service map
+                  </button>
+                </div>
                 <p id="tracesStatus" class="view-status" role="status">Loading…</p>
               </div>
               <div class="requests-body">
                 <div id="requestsEmpty" class="view-empty" hidden></div>
+                <div id="serviceMap" class="service-map" hidden></div>
                 <section
                   id="requestOperations"
                   class="requests-operations"
@@ -1316,31 +1330,56 @@
           </svg></button
       ></span>
       <div id="traceView" class="inspector-part">
-        <div class="inspector-actions">
-          <button id="traceFilter" type="button" title="Show every retained event with this trace id">
-            Show this trace's logs
-          </button>
-          <button id="traceCopyId" type="button" title="Copy this trace's id to the clipboard">Copy trace ID</button>
-        </div>
-        <div class="section-sort trace-modes" role="group" aria-label="Show this request as">
-          <button id="traceWaterfall" type="button" aria-pressed="true" title="Spans across services, with their logs">
-            Waterfall
-          </button>
-          <button
-            id="traceTimeline"
-            type="button"
-            aria-pressed="false"
-            title="This request's logs in time order, with how long after its start each came"
-          >
-            Log timeline
-          </button>
+        <div class="trace-head">
+          <div class="section-sort trace-modes" role="group" aria-label="Show this request as">
+            <button
+              id="traceWaterfall"
+              type="button"
+              aria-pressed="true"
+              title="Spans across services, with their logs"
+            >
+              Waterfall
+            </button>
+            <button
+              id="traceFlameGraph"
+              type="button"
+              aria-pressed="false"
+              title="Each span under its caller, as wide as the time it took"
+            >
+              Flame graph
+            </button>
+            <button
+              id="traceTimeline"
+              type="button"
+              aria-pressed="false"
+              title="This request's logs in time order, with how long after its start each came"
+            >
+              Log timeline
+            </button>
+            <button
+              id="traceCompareWith"
+              type="button"
+              aria-pressed="false"
+              title="What made this trace slower or faster than another"
+            >
+              Compare
+            </button>
+          </div>
+          <div class="trace-head-actions">
+            <button id="traceFilter" type="button" title="Show every retained event with this trace id">
+              Show this trace's logs
+            </button>
+            <button id="traceCopyId" type="button" title="Copy this trace's id to the clipboard">Copy trace ID</button>
+          </div>
         </div>
         <p id="traceStatus" class="view-status" role="status">Loading…</p>
         <section id="traceHotspots" class="trace-hotspots" aria-labelledby="traceHotspotsTitle" hidden>
           <h3 id="traceHotspotsTitle">Where the time went</h3>
           <ol id="traceHotspotList"></ol>
         </section>
-        <div class="trace-scroll">
+        <div id="traceFlame" class="flame" hidden></div>
+        <div id="traceCompare" class="compare" hidden></div>
+        <div id="traceTable" class="trace-scroll">
           <table class="trace-table" role="treegrid" aria-label="Spans and logs in this trace">
             <thead>
               <tr>

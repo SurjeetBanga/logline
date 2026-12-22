@@ -592,6 +592,17 @@ test('a view request that fails on the host answers with a view error, and analy
     traceView: () => {
       throw new Error('trace broke');
     },
+    traceViews: {
+      serviceMap: () => {
+        throw new Error('map broke');
+      },
+      flameGraph: () => {
+        throw new Error('graph broke');
+      },
+      compareTraces: () => {
+        throw new Error('comparison broke');
+      },
+    },
     spanDetail: () => {
       throw new Error('span broke');
     },
@@ -603,12 +614,18 @@ test('a view request that fails on the host answers with a view error, and analy
   await handleMessage(failing, send, { type: 'trace', traceId: 'ABC' });
   await handleMessage(failing, send, { type: 'span', traceId: 'ABC', spanId: 'DEF' });
   await handleMessage(failing, send, { type: 'trace', traceId: 'Req_1', by: 'requestId' });
+  await handleMessage(failing, send, { type: 'serviceMap', requestId: 3 });
+  await handleMessage(failing, send, { type: 'flameGraph', traceId: 'ABC' });
+  await handleMessage(failing, send, { type: 'compareTraces', a: 'ABC', b: 'DEF' });
   assert.deepEqual(sent, [
     { type: 'viewError', view: 'analysis', requestId: 4, message: 'analysis broke' },
     { type: 'viewError', view: 'traces', message: 'list broke' },
     { type: 'viewError', view: 'trace', traceId: 'abc', message: 'trace broke' },
     { type: 'viewError', view: 'span', traceId: 'abc', spanId: 'def', message: 'span broke' },
     { type: 'viewError', view: 'trace', traceId: 'Req_1', message: 'trace broke' },
+    { type: 'viewError', view: 'serviceMap', requestId: 3, message: 'map broke' },
+    { type: 'viewError', view: 'flameGraph', traceId: 'abc', message: 'graph broke' },
+    { type: 'viewError', view: 'compareTraces', traceId: 'def', message: 'comparison broke' },
   ]);
   const answered: any[] = [];
   await handleMessage(base, (message) => answered.push(message), { type: 'analysis', requestId: 9, query: 'failed' });
@@ -620,6 +637,55 @@ test('a view request that fails on the host answers with a view error, and analy
       ['analysis', undefined],
     ],
   );
+});
+
+test('requests behind a part of the service map are listed with the map’s filter, and the answer names the part', async () => {
+  const asked: unknown[] = [];
+  const sent: any[] = [];
+  const list = { operations: [], operationTotal: 0, requests: [], total: 0, withSpans: 0 };
+  const base: any = { ...(services() as any), requestList: (...args: unknown[]) => (asked.push(args), list) };
+  const through = { from: 'service:web', to: 'service:api', query: 'level:error' };
+  await handleMessage(base, (message) => sent.push(message), { type: 'traces', through });
+  await handleMessage(base, (message) => sent.push(message), { type: 'traces', operation: 'GET /x' });
+  assert.deepEqual(asked, [
+    [undefined, through],
+    ['GET /x', undefined],
+  ]);
+  assert.deepEqual(sent, [
+    { type: 'traces', ...list, through: { from: 'service:web', to: 'service:api' } },
+    { type: 'traces', ...list, operation: 'GET /x' },
+  ]);
+});
+
+test('trace view requests are answered with their type, the map with its request id', async () => {
+  const asked: unknown[] = [];
+  const service = {
+    ...services(),
+    traceViews: {
+      serviceMap: (scope: unknown) => (asked.push(scope), 'map'),
+      flameGraph: (traceId: string) => (asked.push(traceId), 'graph'),
+      compareTraces: (...traces: string[]) => (asked.push(traces), 'comparison'),
+      compareCandidates: (traceId: string) => (asked.push(traceId), { traceId, total: 0, candidates: [] }),
+    },
+  };
+  const sent: unknown[] = [];
+  for (const request of [
+    { type: 'serviceMap', query: 'status:500', requestId: 2 },
+    { type: 'serviceMap' },
+    { type: 'flameGraph', traceId: 'abc' },
+    { type: 'flameGraph', traceId: '../x' },
+    { type: 'compareTraces', a: 'abc', b: 'def' },
+    { type: 'compareCandidates', traceId: 'abc' },
+  ])
+    await handleMessage(service as any, (message) => sent.push(message), request);
+  assert.deepEqual(asked, [{ query: 'status:500' }, {}, 'abc', ['abc', 'def'], 'abc']);
+  assert.deepEqual(sent, [
+    { type: 'serviceMap', requestId: 2, map: 'map' },
+    { type: 'serviceMap', map: 'map' },
+    { type: 'flameGraph', graph: 'graph' },
+    { type: 'compareTraces', comparison: 'comparison' },
+    { type: 'compareCandidates', traceId: 'abc', total: 0, candidates: [] },
+  ]);
 });
 
 test('a span request reads the span, and copying one is routed and counted', async () => {

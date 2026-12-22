@@ -4,6 +4,7 @@ import { RANGE_CHOICES, type ConnectionType } from '../core/connections/connecti
 import { CONNECTION_KINDS } from '../core/connections/connection-types';
 import { parseHighlights, type HighlightRule } from './highlights';
 import { parsePins, type Pin } from './pins';
+import { TRACE_MODES, type TraceMode } from './inspection/trace';
 import { parseSeries, type SeriesSpec } from '../core/analysis-limits';
 /**
  * The first run: `open` welcomes until the first logs arrive, `toured` too after the tour was taken from the menu,
@@ -39,6 +40,10 @@ export interface PersistedState {
   view?: string;
   /** The AI tab's section chosen last. */
   aiSection?: string;
+  /** The Requests tab shows its service map rather than its list. */
+  requestsMap?: boolean;
+  /** The view an open trace was last shown in, when it is not the waterfall. */
+  traceMode?: string;
   /** The time range searched on connections. */
   range?: string;
   /** A query typed in each kind of connection's own syntax, and whether Run and Tail send it. */
@@ -107,6 +112,9 @@ export class ViewerState {
   view: string;
   /** The AI tab's section chosen last; until one is, the tab chooses by what there is. */
   aiSection?: string;
+  requestsMap: boolean;
+  /** The view an open trace shows in; none chosen is the waterfall. */
+  traceMode?: TraceMode;
   /** The time range a connection search covers, such as `1h`. */
   connectionRange: string;
   /** A query in each kind of connection's own syntax, and whether Run and Tail send it as typed. */
@@ -138,6 +146,8 @@ export class ViewerState {
     this.pinsCollapsed = saved.pinsCollapsed === true;
     this.view = typeof saved.view === 'string' ? saved.view : 'logs';
     if (typeof saved.aiSection === 'string') this.aiSection = saved.aiSection;
+    this.requestsMap = saved.requestsMap === true;
+    this.traceMode = TRACE_MODES.find((mode) => mode === saved.traceMode);
     this.connectionRange = typeof saved.range === 'string' && RANGE_CHOICES.includes(saved.range) ? saved.range : '1h';
     const native: Partial<Record<string, { query?: unknown; on?: unknown }>> = {
       datadog: { query: saved.datadogQuery, on: saved.datadogSyntax },
@@ -231,6 +241,8 @@ export class ViewerState {
       ...(this.welcomeChosen ? { welcomeChosen: true } : {}),
       ...(this.view !== 'logs' ? { view: this.view } : {}),
       ...(this.aiSection ? { aiSection: this.aiSection } : {}),
+      ...(this.requestsMap ? { requestsMap: true } : {}),
+      ...(this.traceMode && this.traceMode !== 'waterfall' ? { traceMode: this.traceMode } : {}),
       ...(this.connectionRange !== '1h' ? { range: this.connectionRange } : {}),
       ...(Object.keys(this.native).length ? { native: this.persistedNative() } : {}),
       ...(this.railCollapsed !== undefined ? { rail: this.railCollapsed ? 'collapsed' : 'open' } : {}),

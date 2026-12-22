@@ -2,6 +2,7 @@ import * as vscode from 'vscode';
 import type { Ingestion } from '../capture/ingestion';
 import type { RuntimeState } from '../capture/runtime-state';
 import type { LogStore } from '../core/log-store';
+import { flameGraph, type FlameGraph } from '../core/otel/flame-graph';
 import {
   genAiCallDetail,
   genAiMarkdown,
@@ -13,6 +14,15 @@ import {
   type GenAiSummary,
 } from '../core/otel/gen-ai';
 import type { MetricSeriesView, MetricStore } from '../core/otel/metrics';
+import { serviceMap, tracesThrough, type MapPart, type ServiceMap } from '../core/otel/service-map';
+import { sharedPrefixOf } from '../core/shared-session';
+import {
+  compareCandidates,
+  compareTraces,
+  type CompareCandidates,
+  type TraceComparison,
+} from '../core/otel/trace-compare';
+import { narrows, tracesIn, type TraceScope } from '../core/otel/trace-scope';
 import {
   buildTrace,
   spanDetail,
@@ -50,6 +60,7 @@ export class TelemetryViews {
   private readonly requests = new RequestIndex();
   private requestCache?: { basis: string; list: RequestList };
   private spanTraceCache?: { revision: number; traces: TraceSummary[] };
+  private mapCache?: { revision: number; map: ServiceMap };
   private telemetryCache?: { basis: string; findings: TelemetryFinding[]; version: number };
   private aiCallCache?: { revision: number; calls: GenAiCall[]; summary: GenAiSummary };
 
@@ -76,19 +87,59 @@ export class TelemetryViews {
   }
   /**
    * The Requests tab: operations, and the newest requests of `operation` or of all of them, from the requests the
-   * index has read and the retained traces. Asked again as logs arrive, it reads only the logs that are new.
+   * index has read and the retained traces; with `through`, only the requests behind that part of the service map. Asked again as logs arrive, it reads only the logs that are new.
    */
-  requestList(operation?: string): RequestList {
+  requestList(operation?: string, through?: MapPart & TraceScope): RequestList {
     const { spans, ingestion, state, store } = this.sources;
-    const basis = `${spans.revision}:${ingestion.sequence}:${state.generation}:${operation ?? ''}`;
+    const basis = `${spans.revision}:${ingestion.sequence}:${state.generation}:${JSON.stringify([operation, through])}`;
     if (this.requestCache?.basis !== basis) {
       this.requests.catchUp(store, state.generation);
-      if (this.spanTraceCache?.revision !== spans.revision)
-        this.spanTraceCache = { revision: spans.revision, traces: summarizeTraces(spans.entries(), [], Infinity) };
-      const list = this.requests.list({ operation, spanTraces: this.spanTraceCache.traces, limit: REQUEST_LIST_LIMIT });
+      const only = through && this.tracesBehind(through);
+      const list = this.requests.list({ operation, only, spanTraces: this.spanTraces(), limit: REQUEST_LIST_LIMIT });
       this.requestCache = { basis, list };
     }
     return this.requestCache.list;
+  }
+  /** Every retained trace with spans, summarized again only when the spans change. */
+  private spanTraces(): TraceSummary[] {
+    const { spans } = this.sources;
+    if (this.spanTraceCache?.revision !== spans.revision)
+      this.spanTraceCache = { revision: spans.revision, traces: summarizeTraces(spans.entries(), [], Infinity) };
+    return this.spanTraceCache.traces;
+  }
+  /** Which services called which, over every retained trace, or those with a log or a span that `scope` matches. */
+  serviceMap(scope: TraceScope = {}): ServiceMap {
+    const { spans } = this.sources;
+    if (narrows(scope)) return serviceMap(this.tracesFor(scope));
+    if (this.mapCache?.revision !== spans.revision)
+      this.mapCache = { revision: spans.revision, map: serviceMap(this.tracesFor(scope)) };
+    return this.mapCache.map;
+  }
+  private tracesBehind({ from, to, ...scope }: MapPart & TraceScope): Set<string> {
+    return tracesThrough(this.tracesFor(scope), { ...(from ? { from } : {}), to });
+  }
+  /** The traces to map: those received here, or the ones a scope selects. */
+  private tracesFor(scope: TraceScope) {
+    const { spans, store } = this.sources;
+    return narrows(scope) ? tracesIn(scope, store, spans) : spans.entries(false);
+  }
+  /** One trace as frames, each as wide as the time it took. */
+  flameGraph(traceId: string): FlameGraph {
+    const id = traceId.toLowerCase();
+    return flameGraph(id, this.sources.spans.trace(id));
+  }
+  /** What trace `b` did differently from trace `a`. */
+  compareTraces(a: string, b: string): TraceComparison {
+    const side = (traceId: string) => ({ traceId, spans: this.sources.spans.trace(traceId) });
+    return compareTraces(side(a.toLowerCase()), side(b.toLowerCase()));
+  }
+  /** Retained traces of the same operation to compare one with. */
+  compareCandidates(traceId: string): CompareCandidates {
+    // A shared session's traces are compared with each other, not suggested beside those of this machine.
+    const session = (id: string) => sharedPrefixOf(this.sources.spans.trace(id)[0]?.sessionId);
+    const own = session(traceId);
+    const traces = this.spanTraces().filter((trace) => session(trace.traceId) === own);
+    return compareCandidates(traceId.toLowerCase(), traces);
   }
   /** Semantic convention findings in received spans and metrics, recomputed only when either changes. */
   telemetryFindings(): { findings: TelemetryFinding[]; version: number } {

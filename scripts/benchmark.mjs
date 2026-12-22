@@ -96,6 +96,7 @@ const WEIGHTS = {
   sort: 4,
   'agent-search': 4,
   'agent-analyze': 4,
+  'service-map-search': 4,
   'datadog-logs': 3,
   'cloudwatch-logs': 3,
   'loki-logs': 3,
@@ -1040,6 +1041,76 @@ timed('traces', 'List traces from 20,000 spans and 50,000 events', async () => {
   const spans = new SpanStore();
   for (const span of readSpans(spanRequest(20000, httpAttributes))) spans.add(span);
   return () => summarizeTraces(spans.entries(), store.reversePage({ query: 'exists:traceId' }, 5000).events);
+});
+/**
+ * `count` spans in traces of `size`, each a request through three services with database queries and queued messages:
+ * eight spans that follow one another, over and over under one root.
+ */
+function requestSpans(count, size, variant = 0) {
+  const hex = (id, length) => id.toString(16).padStart(length, '0');
+  const database = { 'db.system.name': 'postgresql', 'db.namespace': 'shop', 'server.address': 'db' };
+  const queue = { 'messaging.system': 'kafka', 'messaging.destination.name': 'orders' };
+  // [service, name, kind, parent's place in the eight, from ms, to ms, attributes]
+  const steps = [
+    ['web', 'GET', 3, -1, 0, 40, { 'server.address': 'api.internal' }],
+    ['api', 'GET /orders/{id}', 2, 0, 1, 39, { 'http.route': '/orders/{id}' }],
+    ['api', 'SELECT orders', 3, 1, 2, 10, database],
+    ['api', 'SELECT items', 3, 1, 5, 22 + variant, database],
+    ['api', 'POST', 3, 1, 23, 30, { 'server.address': 'api.payments.example', 'http.request.method': 'POST' }],
+    ['api', 'send orders', 4, 1, 31, 32, queue],
+    ['mail', 'process orders', 5, 5, 50, 90, queue],
+    ['mail', 'render', 1, 6, 55, 80, {}],
+  ];
+  return Array.from({ length: count }, (_, i) => {
+    const place = i % size;
+    const first = i - place;
+    const [service, name, kind, parent, from, to, attributes] = place
+      ? steps[(place - 1) % 8]
+      : ['web', 'GET /checkout', 2, -1, 0, size * 12, {}];
+    const at = 1_700_000_000_000 + first * 5 + (place ? ((place - 1) >> 3) * 100 : 0);
+    const above = parent < 0 ? first : i - ((place - 1) % 8) + parent;
+    return {
+      traceId: hex(first / size + 1, 32),
+      spanId: hex(i + 1, 16),
+      ...(place ? { parentSpanId: hex(above + 1, 16) } : {}),
+      name,
+      kind,
+      startMs: at + from,
+      endMs: at + to,
+      service,
+      attributes,
+      events: [],
+      status: { code: i % 97 ? 0 : 2 },
+    };
+  });
+}
+// The trace views read spans as they are asked for: the map from a full span store, the others from one large trace.
+timed('service-map', 'Draw the service map of 20,000 spans', async () => {
+  const { SpanStore } = await load('core/otel/traces.js');
+  const { serviceMap } = await load('core/otel/service-map.js');
+  const spans = new SpanStore();
+  for (const span of requestSpans(20000, 25)) spans.add(span);
+  return () => assert.equal(serviceMap(spans.entries()).spans, 20000);
+});
+// A search that matches no log and no span, so that every one of both is tried.
+timed('service-map-search', 'Search 50,000 events and 20,000 spans for the service map', async () => {
+  const { store } = await retained();
+  const { SpanStore } = await load('core/otel/traces.js');
+  const { tracesIn } = await load('core/otel/trace-scope.js');
+  const spans = new SpanStore();
+  for (const span of requestSpans(20000, 25)) spans.add(span);
+  return () => assert.equal([...tracesIn({ query: 'http.route:/missing' }, store, spans)].length, 0);
+});
+timed('flame-graph', 'Draw the flame graph of a trace of 20,000 spans', async () => {
+  const { flameGraph } = await load('core/otel/flame-graph.js');
+  const spans = requestSpans(20000, 20000);
+  return () => assert.ok(flameGraph('t', spans).frames.length);
+});
+timed('trace-compare', 'Compare two traces of 10,000 spans', async () => {
+  const { compareTraces } = await load('core/otel/trace-compare.js');
+  const a = { traceId: 'a', spans: requestSpans(10000, 10000) };
+  const b = { traceId: 'b', spans: requestSpans(10000, 10000, 5) };
+  return () => assert.ok(compareTraces(a, b).rows.length);
 });
 // The Requests tab, opened on retained logs: every event is read once, and the list built from what was read.
 timed('requests-open', 'Open the Requests tab on 50,000 retained events', async () => {
