@@ -6,6 +6,8 @@ All notable changes to Logline are documented in this file.
 
 ### Changes
 
+- Your agent can count and measure logs by field, such as errors by route or p95 duration by service, without reading them one by one. `logline_analyze_logs` takes `aggregate`: `count`, or `sum`, `avg`, `min`, `max`, `p50`, `p95`, or `p99` of a numeric field, optionally `by` up to three fields, as in `p95(durationMs) by service`. The answer lists the 50 groups with the highest values, and says how many groups and logs it leaves out and how many logs lack a field. It is computed from the logs as redacted.
+- A search may end in the same summary, as in `level:error | count by route`, for an agent to answer. The Logs panel, exports, saved and watched searches, highlight rules, log breakpoints, and connection searches use the filters before the `|`. A summary that cannot be read says why. Searches for a `|` in text work as before, except where a summary follows it: put the `|` in quotes there.
 - Anonymous usage counts now say which kinds of plain-text log Logline can read: how many lines each format it knows read, how many a parsing rule read, and how many nothing read, in ranges, never which rule or what a line said. They also say that a rule was saved from **Parse lines like this…**, how many compiled files had a source map that placed a stack frame, whether OpenTelemetry data came over HTTP or gRPC, and which kinds of file an import read. [PRIVACY.md](PRIVACY.md) lists them.
 
 ## 1.29.1 — 2026-12-21

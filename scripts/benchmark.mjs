@@ -905,6 +905,12 @@ timed('analysis-series', 'Analyze 50,000 retained events with 6 series', async (
   );
   return () => store.analysis({ series });
 });
+timed('aggregate', 'Summarize 50,000 retained events: p95 by two fields, 100 groups over time', async () => {
+  const { store } = await retained();
+  const query = 'service:api | p95(durationMs) by status, traceId';
+  assert.equal(store.aggregate({ query }).totalGroups, 100, 'every trace is a group');
+  return () => store.aggregate({ query });
+});
 timed('sort', 'Sort 50,000 events by durationMs', async () => {
   const { store } = await retained();
   return () => store.all({ sort: 'durationMs' });
@@ -924,6 +930,14 @@ timed('agent-analyze', 'Agent analysis of the newest 10,000', async () => {
   const access = new AgentLogAccess(store, new SessionRegistry(), () => RETAINED);
   const { shareId } = access.shareAll();
   return () => access.analyze({ shareId });
+});
+timed('agent-aggregate', 'Agent summary of the newest 10,000', async () => {
+  const { store } = await retained();
+  const { AgentLogAccess } = await load('vscode/agent/agent-access.js');
+  const { SessionRegistry } = await load('capture/session-registry.js');
+  const access = new AgentLogAccess(store, new SessionRegistry(), () => RETAINED);
+  const { shareId } = access.shareAll();
+  return () => access.analyze({ shareId, aggregate: 'p95(durationMs) by status' });
 });
 timed('traces', 'List traces from 20,000 spans and 50,000 events', async () => {
   const { store } = await retained();

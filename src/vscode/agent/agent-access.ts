@@ -2,9 +2,11 @@ import { createHash, randomBytes } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { extractExceptions } from '../../core/errors/exceptions';
 import { formatDetails } from '../../core/format-details';
+import { agentStage, summarizeForAgent } from './agent-aggregate';
 import { boundEvent, fitInspect, INSPECT_BUDGET_BYTES } from './agent-bounds';
 import { analyzeEvents, groupErrors, patternText } from '../../core/log-analysis';
 import { withChangedScope } from '../../core/query/changed-query';
+import { stageIndex } from '../../core/query/stage';
 import { createRedactor, type RedactionOptions, type Redactor } from '../../core/redaction';
 import type { LogStore, PageOptions } from '../../core/log-store';
 import type { AgentConnection, AgentRunStatus, AgentShareStatus } from '../../core/agents/agent-types';
@@ -118,6 +120,8 @@ export interface AgentSearchInput extends PageOptions {
   cursor?: string;
   /** Only events from code changed since the last commit: adds `changed:true` to every alternative of the query. */
   changedOnly?: boolean;
+  /** For `analyze`: a summary to answer with instead of the analysis, such as `count by route`. */
+  aggregate?: string;
 }
 export interface AgentSearchResult {
   events: LogEvent[];
@@ -403,6 +407,7 @@ export class AgentLogAccess {
       );
     if (input.query !== undefined && (typeof input.query !== 'string' || input.query.length > 256))
       throw new AgentAccessError('INVALID_INPUT', 'query must be at most 256 characters.');
+    this.refuseStage(input.query);
     if (
       input.traceId !== undefined &&
       (typeof input.traceId !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(input.traceId))
@@ -869,7 +874,9 @@ export class AgentLogAccess {
     if (!input || typeof input !== 'object' || typeof input.shareId !== 'string')
       throw new AgentAccessError('INVALID_INPUT', 'An analysis input with a string shareId is required.');
     this.assertShare(input.shareId);
-    input = this.validate(input);
+    input = this.validate(input, true);
+    const { stage, error } = agentStage(input.query, input.aggregate);
+    if (error) throw new AgentAccessError('INVALID_INPUT', error);
     const sources = this.sources(input.sourceIds);
     const sessions = this.sessions(input.sessionIds);
     // Analysis historically considered the whole retained snapshot when no
@@ -878,12 +885,13 @@ export class AgentLogAccess {
     const before = Number.isFinite(input.before) ? input.before! : Infinity;
     const read = this.readMerged(input, sources, sessions, before, before, 10000);
     const chronological = read.events.slice().reverse();
-    const analysis = analyzeEvents(chronological, { from: input.from, to: input.to });
-    return this.redactor.value({
-      ...analysis,
+    const coverage = {
       coverage: { matched: read.matched, analyzed: chronological.length, limited: read.matched > chronological.length },
       ...this.changedFiles(input),
-    });
+    };
+    if (stage) return { ...summarizeForAgent(chronological, stage, this.redactor), ...coverage };
+    const analysis = analyzeEvents(chronological, { from: input.from, to: input.to });
+    return this.redactor.value({ ...analysis, ...coverage });
   }
 
   async wait(
@@ -967,12 +975,21 @@ export class AgentLogAccess {
       throw new AgentAccessError('SHARE_CHANGED', 'The Logline sharing grant has changed.');
     this.refreshAllRuns();
   }
-  /** Check a search input, and return it with `changedOnly` folded into its query. */
-  private validate(input: AgentSearchInput): AgentSearchInput {
+  /** Tools that return logs take filters only: a list of logs would pass for the summary asked for. */
+  private refuseStage(query = ''): void {
+    if (stageIndex(query) >= 0)
+      throw new AgentAccessError(
+        'INVALID_INPUT',
+        'This tool takes filters only. For a summary such as | count by route, call logline_analyze_logs with aggregate.',
+      );
+  }
+  /** Check a search input, and return it with `changedOnly` folded into its query; only `staged` ones may summarize. */
+  private validate(input: AgentSearchInput, staged = false): AgentSearchInput {
     if (!input || typeof input !== 'object')
       throw new AgentAccessError('INVALID_INPUT', 'A search input object is required.');
     if (input.query !== undefined && (typeof input.query !== 'string' || input.query.length > 256))
       throw new AgentAccessError('INVALID_INPUT', 'query must be at most 256 characters.');
+    if (!staged) this.refuseStage(input.query);
     if (input.sessionId !== undefined && typeof input.sessionId !== 'string')
       throw new AgentAccessError('INVALID_INPUT', 'sessionId must be a string.');
     if (input.from !== undefined && (!Number.isFinite(input.from) || input.from < 0))

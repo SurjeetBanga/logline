@@ -469,3 +469,98 @@ test('a removed source leaves a selected share, and sharing ends when none is le
   access.forgetSource('api');
   assert.equal(access.status().active, true, 'sharing everything follows what is retained instead');
 });
+
+test('an agent can ask for one summary instead of the analysis', () => {
+  const store = new LogStore(20_000, 100 * 1024 * 1024);
+  for (let id = 1; id <= 12_000; id++)
+    store.add({
+      id,
+      serverId: 'api',
+      sessionId: 'run',
+      level: id % 4 ? 'info' : 'error',
+      message: `request ${id}`,
+      fields: { route: `/r${id % 3}`, durationMs: id % 100 },
+    });
+  const access = new AgentLogAccess(store, new SessionRegistry(), () => 12_000);
+  const shareId = access.shareAll().shareId!;
+  const analyze = (input: object) => access.analyze({ shareId, ...input }) as any;
+  const result = analyze({ query: 'level:error', aggregate: '| count by route' });
+  assert.deepEqual(Object.keys(result), ['aggregate', 'coverage']);
+  assert.deepEqual(result.coverage, { matched: 3000, analyzed: 3000, limited: false });
+  assert.equal(result.aggregate.stage.text, 'count by route');
+  assert.equal(result.aggregate.matched, 3000);
+  assert.equal(result.aggregate.groups.length, 3);
+  assert.equal(result.aggregate.series, undefined);
+  assert.deepEqual(analyze({ query: 'level:error | count by route' }), result, 'or at the end of the query');
+  assert.deepEqual(analyze({ aggregate: 'max(durationMs)' }).coverage, {
+    matched: 12_000,
+    analyzed: 10_000,
+    limited: true,
+  });
+  assert.equal(analyze({ query: 'level:error | count', changedOnly: true }).aggregate.matched, 0);
+  assert.equal(analyze({}).aggregate, undefined);
+
+  const refused = (run: () => unknown, message: RegExp) =>
+    assert.throws(
+      run,
+      (error: unknown) =>
+        error instanceof AgentAccessError && error.code === 'INVALID_INPUT' && message.test(error.message),
+    );
+  refused(() => analyze({ aggregate: 'median(durationMs)' }), /Unknown function/);
+  refused(() => analyze({ aggregate: '' }), /such as count by route/);
+  refused(() => analyze({ aggregate: 5 }), /such as count by route/);
+  refused(() => analyze({ query: '| count', aggregate: 'count' }), /not in both/);
+  refused(() => analyze({ query: '| p95' }), /p95 needs a field/);
+  refused(
+    () => access.search({ shareId, query: 'level:error | count by route' }),
+    /filters only.*logline_analyze_logs/,
+  );
+});
+
+test('a summary is refused by the tools that return logs', async () => {
+  const { access } = fixture();
+  const shareId = access.shareAll().shareId!;
+  await assert.rejects(access.wait({ shareId, query: '| count' }, 0, 10), /filters only/);
+  await assert.rejects(access.fetchProduction({ shareId, connectionId: 'prod', query: '| count' }), /filters only/);
+});
+
+test('an agent’s summary is of the logs as redacted, and fits a tool result', () => {
+  const store = new LogStore();
+  const key = ['AKIA', 'Q'.repeat(16)].join('');
+  for (let id = 1; id <= 60; id++)
+    store.add({
+      id,
+      serverId: 'api',
+      sessionId: 'run',
+      level: 'info',
+      message: `used ${key} ${id % 2}`,
+      raw: `{"password":"hunter${id}"}`,
+      fields: {
+        password: `hunter${id}`,
+        'credentials.pin': 1000 + id,
+        pin: 1000 + id,
+        ssn: 5000 + id,
+        wide: `${id} ${'漢'.repeat(400)}`,
+        wider: `${id} ${'字'.repeat(400)}`,
+        widest: `${id} ${'語'.repeat(400)}`,
+      },
+    });
+  const access = new AgentLogAccess(store, new SessionRegistry(), () => 60, { fields: ['ssn'] });
+  const shareId = access.shareAll().shareId!;
+  const aggregate = (text: string) => (access.analyze({ shareId, aggregate: text }) as any).aggregate;
+  assert.deepEqual(aggregate('count by password').groups, [{ values: ['[REDACTED]'], value: 60, events: 60 }]);
+  assert.deepEqual(
+    aggregate('count by message').groups.map((group: any) => group.values[0]),
+    ['used [REDACTED] 0', 'used [REDACTED] 1'],
+  );
+  // A redacted number is no number, under its own name or the short one it also has.
+  for (const field of ['credentials.pin', 'pin', 'ssn']) {
+    const result = aggregate(`max(${field})`);
+    assert.deepEqual(result.groups, [{ values: [], value: null, events: 0 }], field);
+    assert.deepEqual(result.missing, [{ field, events: 60 }]);
+  }
+  const wide = access.analyze({ shareId, aggregate: 'count by wide, wider, widest' }) as any;
+  assert.ok(!('error' in JSON.parse(boundedText(wide))));
+  assert.ok(wide.aggregate.groups.length < 50 && wide.aggregate.groups.length > 5);
+  assert.equal(wide.aggregate.omitted.groups, 60 - wide.aggregate.groups.length);
+});
