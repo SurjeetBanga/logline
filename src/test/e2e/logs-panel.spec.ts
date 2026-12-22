@@ -134,6 +134,14 @@ test('a search that ends in a summary shows a table of its groups, and a group s
   await expect(logs.getByText('3 logs counted.')).toBeVisible();
   await expect(row(vscode, listening.message), 'the summary is in place of the rows').toHaveCount(0);
 
+  // The status bar counts what the search matches now, not what it matched before.
+  await search.fill('level:error');
+  await search.press('Enter');
+  await expect(table.getByRole('rowheader')).toHaveText(['error']);
+  await expect(logs.locator('#page')).toHaveText('1 match');
+  await logs.getByRole('button', { name: 'Remove filter: level:error' }).click();
+  await expect(table.getByRole('rowheader')).toHaveCount(3);
+
   await table.getByRole('button', { name: 'error' }).click();
   await expect(row(vscode, failed.message)).toBeVisible();
   await expect(row(vscode, listening.message)).toHaveCount(0);
