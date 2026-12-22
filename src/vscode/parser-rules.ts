@@ -1,10 +1,10 @@
-import * as vscode from 'vscode';
 import type { Ingestion } from '../capture/ingestion';
 import { siteQuery, type LogSiteIndex } from '../core/code/log-sites';
 import type { LogStore } from '../core/log-store';
 import { previewParser, type ParserPreview } from '../core/parser-preview';
 import type { LogEvent } from '../core/types';
 import type { ParserSetting } from '../core/text-parsers';
+import { saveRule } from './rule-settings';
 
 /** The most recent lines a preview reads. */
 const PREVIEW_LINES = 200;
@@ -32,33 +32,11 @@ export class ParserRules {
    * name. Every other entry stays as written, even one Logline cannot use yet, such as a rule still being written.
    */
   async save(rule: ParserSetting): Promise<{ ok: boolean; text: string }> {
-    const config = vscode.workspace.getConfiguration('logline');
-    const workspace = !!vscode.workspace.workspaceFolders?.length;
-    const inspected = config.inspect<unknown>('parsers');
-    const list = (value: unknown): unknown[] => (Array.isArray(value) ? value : []);
-    // A workspace's list replaces the user's, so a workspace's first rule brings the user's rules with it.
-    const brought = workspace && !Array.isArray(inspected?.workspaceValue) ? list(inspected?.globalValue) : [];
-    const current = brought.length ? brought : list(workspace ? inspected?.workspaceValue : inspected?.globalValue);
-    const at = current.findIndex(
-      (existing) =>
-        typeof existing === 'object' && existing !== null && (existing as { name?: unknown }).name === rule.name,
-    );
-    const replaced = at >= 0;
-    const next = [...current];
-    next.splice(replaced ? at : next.length, replaced ? 1 : 0, rule);
-    try {
-      await config.update(
-        'parsers',
-        next,
-        workspace ? vscode.ConfigurationTarget.Workspace : vscode.ConfigurationTarget.Global,
-      );
-    } catch (error) {
-      return { ok: false, text: `Could not save the rule: ${(error as Error).message}` };
-    }
-    const where = workspace ? 'workspace settings' : 'user settings';
+    const saved = await saveRule('parsers', rule, (name) => name === rule.name);
+    if ('error' in saved) return { ok: false, text: `Could not save the rule: ${saved.error}` };
     return {
       ok: true,
-      text: `${replaced ? 'Updated' : 'Saved'} "${rule.name}" in your ${where}${brought.length ? ', with a copy of the rules in your user settings, which it would otherwise turn off here' : ''}. It reads lines captured from now on.`,
+      text: `${saved.replaced ? 'Updated' : 'Saved'} "${rule.name}" in your ${saved.where}${saved.copied ? ', with a copy of the rules in your user settings, which it would otherwise turn off here' : ''}. It reads lines captured from now on.`,
     };
   }
 
