@@ -83,6 +83,12 @@ const ADD_LOGS = [
     description: 'Event Log, journald, or the macOS log',
     command: 'logline.followSystemLog',
   },
+  { label: 'Follow Docker Container', description: 'Pick from running containers', command: 'logline.followDocker' },
+  {
+    label: 'Follow Kubernetes Pods',
+    description: 'Pick pods, or a label they share',
+    command: 'logline.followKubernetes',
+  },
   { label: 'Open Browser with Capture', description: 'Capture a browser', command: 'logline.openBrowser' },
   {
     label: 'Enable Terminal Capture',

@@ -15,6 +15,8 @@ export interface CaptureMetadata {
   location?: LogEvent['location'];
   /** Set when the line carried a container prefix; the container becomes its own source. */
   container?: ContainerTag;
+  /** Names the container's source in place of {@link containerSource}. */
+  containerSource?: (tag: ContainerTag) => { serverId: string; server: string };
   /** Drop events this rejects, such as fetched rows that the full search does not match. */
   accept?: (event: LogEvent) => boolean;
 }
@@ -101,7 +103,7 @@ export class Ingestion {
 
   accept(raw: string, stream: string, metadata: CaptureMetadata): LogEvent | undefined {
     const tag = metadata.container;
-    const source = tag ? containerSource(metadata.serverId, tag) : metadata;
+    const source = !tag ? metadata : (metadata.containerSource?.(tag) ?? containerSource(metadata.serverId, tag));
     // A timestamp printed by Docker stands in for the arrival time; one inside the payload still wins.
     const event = this.create(
       raw,

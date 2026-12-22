@@ -75,6 +75,18 @@ On Windows, PowerShell that Logline cannot read can be opened in a form it can: 
 
 Run **Logline: Follow Log File** to tail one or more local files, like `tail -F`. Logline shows the last 64 KiB of existing content, starting at a whole line, then every line appended afterwards. Following continues when the file is truncated, rewritten, or rotated (the path names a new file), and a file that does not exist yet is picked up once it is created. Each file appears as its own source; use **Stop** on the file's run or source, or **Stop all**, to stop following. Plain-text file lines get the same leading-severity detection as terminal output. Followed files are already on disk, so they are not copied to `latest.log`.
 
+### Docker containers and Kubernetes pods
+
+To follow containers or pods without writing the command, use the Command Palette, or **Add logs** in the Sources rail. Logline starts `docker` and `kubectl` from your `PATH`, without a shell, and needs a trusted workspace.
+
+**Logline: Follow Docker Container…** (**Follow a Docker container…**) lists the running containers with their image and status. Pick one or several, up to 20 at once. Each is followed with `docker logs --follow --timestamps --tail 200`, as a run and a source of its own named after the container, with both stdout and stderr, and each line's time is the one Docker recorded unless the line carries its own. The run ends when the container stops; after a restart or a recreate, follow it again, and the new run joins the same source.
+
+**Logline: Follow Kubernetes Pods…** (**Follow Kubernetes pods…**) lists the pods of your current `kubectl` context, named with the namespace in the picker's title; the button beside the title changes namespace. Pick pods, which show their status, how many containers are ready, and restarts, or a label that several pods share, such as `app=api`, to follow all of them as one source. Each pick is a run, followed with `kubectl logs --follow --prefix --all-containers --timestamps --tail=200` and enough `--max-log-requests` for its containers, up to 100. A pod with several containers, or a label whose pods do, has a source for each container beneath it, and every line keeps its `pod` and `container` fields, so `pod:api-7d9f8-abcde` narrows a label's source to one replica.
+
+A label follows the pods it matched **when you picked it**: `kubectl logs` does not pick up pods created later, by scaling up or by a rollout, and the run ends once every pod it followed has gone. Follow the label again to get the new pods; the run joins the same source.
+
+When the list cannot be read, the message says why and what to do: `docker` or `kubectl` not installed, the Docker daemon or cluster not reachable, no permission, or an expired sign-in. Anything that goes wrong after following starts is printed in the run.
+
 ### System logs
 
 Run **Logline: Follow System Log**, or choose **Follow a system log…** in the Sources rail's **Add logs** menu, to follow this machine's own log next to your app's. Pick what to follow:
@@ -752,7 +764,7 @@ Every command is in the Command Palette under **Logline:**. Most are also a butt
 | Area | Commands |
 | --- | --- |
 | Panel and help | **Show Logs** (opens the Logs where `logline.preferredLocation` says), **Open Logs in Side Bar**, **Open Logs in Panel**, **Open Logs in New Tab**, **Open Guide**, **What’s New**, **Take the Tour**, **Show Status**, **About Logline** |
-| Capture | **Run Command**, **Open PowerShell (Logline)** (Windows), **Stop Active Command** (stops everything Logline started, like **Stop all**), **Follow Log File**, **Open Browser with Capture**, **Open in Logline**, **Follow Docker Compose Project**, **Follow System Log**, **Enable Terminal Capture**, **Disable Terminal Capture** (running commands keep running), **Manage Terminal Capture**, **Convert VS Code Task to Logline** and its alias **Capture VS Code Task in Logline**, **Start OpenTelemetry Receiver**, **Stop OpenTelemetry Receiver**, **Show Agent Sessions**, **Reload Agent Sessions** |
+| Capture | **Run Command**, **Open PowerShell (Logline)** (Windows), **Stop Active Command** (stops everything Logline started, like **Stop all**), **Follow Log File**, **Open Browser with Capture**, **Open in Logline**, **Follow Docker Compose Project**, **Follow Docker Container…**, **Follow Kubernetes Pods…**, **Follow System Log**, **Enable Terminal Capture**, **Disable Terminal Capture** (running commands keep running), **Manage Terminal Capture**, **Convert VS Code Task to Logline** and its alias **Capture VS Code Task in Logline**, **Start OpenTelemetry Receiver**, **Stop OpenTelemetry Receiver**, **Show Agent Sessions**, **Reload Agent Sessions** |
 | Alerts | **Add Alert…** |
 | Import and export | **Import Logs**, **Export Retained Logs** (every retained log, as JSON Lines, JSON, CSV, or AI context), **Export Logs for AI** (the latest 1,000 retained events as Markdown) |
 | Agents | **Share Logs with Agent**, **Choose Specific Runs to Share with Agent**, **Stop Sharing Logline Sources**, **Set Up for My Agent**, **Connect Claude Code or Codex**, **Ask Copilot to Investigate Logs**, **Fix an Error with an Agent** |

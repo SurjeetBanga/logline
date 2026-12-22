@@ -193,6 +193,8 @@ test.describe('menus', () => {
       'Manage servers…',
       'Follow a log file…',
       'Follow a system log…',
+      'Follow a Docker container…',
+      'Follow Kubernetes pods…',
       'Open a browser…',
       'Receive OpenTelemetry',
       'Import logs…',
@@ -216,7 +218,7 @@ test.describe('menus', () => {
     });
     await add.click();
     await expect(menu.getByRole('menuitem').filter({ visible: true })).toHaveText(
-      items.filter((_, index) => index !== 5),
+      items.filter((_, index) => index !== 7),
     );
   });
 

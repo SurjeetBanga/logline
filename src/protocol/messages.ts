@@ -171,6 +171,7 @@ export type ViewRequest =
   | ({ type: 'compare' } & CompareRequest)
   | { type: 'config'; setting?: string }
   | { type: 'import' | 'clear' | 'manageServers' | 'openBrowser' | 'followFile' | 'followSystemLog' }
+  | { type: 'followDocker' | 'followKubernetes' }
   /** `category` opens the form on that kind of store only. */
   | { type: 'addConnection'; category?: ConnectionCategory }
   /** Suggest a feature or vote on what's next, from the More actions menu. */
@@ -797,6 +798,8 @@ export function parseViewRequest(value: unknown): ViewRequest | undefined {
     case 'openBrowser':
     case 'followFile':
     case 'followSystemLog':
+    case 'followDocker':
+    case 'followKubernetes':
     case 'suggestFeature':
     case 'voteOnNext':
       return { type: msg.type };

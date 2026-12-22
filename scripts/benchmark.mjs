@@ -252,6 +252,29 @@ timed('frame', 'Frame 10,000 lines with stack traces and Compose prefixes', asyn
     pipeline.end();
   };
 });
+timed('frame-followed', 'Frame 5,000 docker logs and 5,000 kubectl logs lines of followed containers', async () => {
+  const { LinePipeline } = await load('capture/line-pipeline.js');
+  const { dockerFollowCommand } = await load('core/docker.js');
+  const { splitContainerPrefix } = await load('core/container-prefix.js');
+  const { split } = dockerFollowCommand({ id: 'a'.repeat(64), name: 'api', image: '', status: '' });
+  const lines = Array.from({ length: 5000 }, (_, i) =>
+    i % 10 === 9
+      ? `2026-09-14T12:00:00.123456789Z     at handler (/srv/app.js:${i}:5)`
+      : `2026-09-14T12:00:00.123456789Z {"level":"info","msg":"request ${i}"}`,
+  );
+  return () => {
+    let count = 0;
+    for (const [framing, prefix] of [
+      [split, ''],
+      [splitContainerPrefix, '[pod/api-7d9f8/api] '],
+    ]) {
+      const options = { join: true, containers: true, split: framing, limit: 65536 };
+      const pipeline = new LinePipeline(() => count++, options);
+      for (const text of lines) pipeline.write(prefix + text, false);
+      pipeline.end();
+    }
+  };
+});
 timed('otlp', 'Read an OTLP/JSON request of 2,000 log records', async () => {
   const { readLogs } = await load('core/otel/otlp.js');
   const request = {

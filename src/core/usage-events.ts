@@ -112,6 +112,8 @@ export const CAPTURE_KINDS = [
   'browser',
   'agent',
   'system',
+  'docker',
+  'kubernetes',
 ] as const;
 export const AGENT_TOOLS = [
   'logline_list_shared_sources',
