@@ -7,6 +7,7 @@
 import { snapshotPlace, snapshotSummary } from './exception-snapshot';
 import { extractExceptions, type SourceLocation } from './exceptions';
 import { irregularSpace, normalizeMessage, templateQuery } from '../log-analysis';
+import { fromSharedSession } from '../shared-session';
 import type { LogEvent } from '../types';
 
 export interface RuntimeError {
@@ -136,6 +137,8 @@ export class RuntimeErrorTracker {
     for (const event of events) {
       if (event.id <= this.watermark) continue;
       this.watermark = event.id;
+      // A teammate's error is not one this code raised here, and its command is not one to run again.
+      if (fromSharedSession(event)) continue;
       if (event.fields?.kind === 'exception-snapshot') {
         changed = this.snapshot(event) || changed;
         continue;

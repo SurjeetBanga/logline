@@ -126,7 +126,7 @@
       "kind": {
         "classification": "SystemMetaData",
         "purpose": "FeatureInsight",
-        "comment": "One of: terminal, debug, task, file, compose, command, otlp, import, connection, browser, agent, system."
+        "comment": "One of: terminal, debug, task, file, compose, command, otlp, import, connection, browser, agent, system, docker, kubernetes, pipe."
       },
       "auto": {
         "classification": "SystemMetaData",
@@ -145,7 +145,7 @@
       "action": {
         "classification": "SystemMetaData",
         "purpose": "FeatureInsight",
-        "comment": "One of: showSource, stopSource, runStatus, showSession, showError, investigateError, runRunnable, rerun, openUrl, fix, showRequest, showLogs, addConnection, shareWithAgent, stopSharing, captureTerminals, openFile, setUpAgent, showStatus, addLogs, showAgentSessions, showErrors, pickRunnable, openShare, aiUsageStatus, filterSessions."
+        "comment": "One of: showSource, stopSource, runStatus, showSession, showError, investigateError, runRunnable, rerun, openUrl, fix, showRequest, showLogs, addConnection, shareWithAgent, stopSharing, captureTerminals, openFile, setUpAgent, showStatus, addLogs, showAgentSessions, showErrors, pickRunnable, openShare, showAlert, editAlert, removeAlert, aiUsageStatus, filterSessions."
       }
     },
     "surjeetbanga.logline/run_from_overview": {
@@ -252,7 +252,7 @@
       "type": {
         "classification": "SystemMetaData",
         "purpose": "FeatureInsight",
-        "comment": "One of: sqlite, postgres, mysql, mongodb, datadog, cloudwatch, loki, github-actions, gitlab-ci, elasticsearch, gcp."
+        "comment": "One of: sqlite, postgres, mysql, mongodb, datadog, cloudwatch, loki, github-actions, gitlab-ci, elasticsearch, gcp, azure."
       },
       "auth": {
         "classification": "SystemMetaData",
@@ -266,7 +266,7 @@
       "type": {
         "classification": "SystemMetaData",
         "purpose": "FeatureInsight",
-        "comment": "One of: sqlite, postgres, mysql, mongodb, datadog, cloudwatch, loki, github-actions, gitlab-ci, elasticsearch, gcp."
+        "comment": "One of: sqlite, postgres, mysql, mongodb, datadog, cloudwatch, loki, github-actions, gitlab-ci, elasticsearch, gcp, azure."
       },
       "ok": {
         "classification": "SystemMetaData",
@@ -290,7 +290,7 @@
       "type": {
         "classification": "SystemMetaData",
         "purpose": "FeatureInsight",
-        "comment": "One of: sqlite, postgres, mysql, mongodb, datadog, cloudwatch, loki, github-actions, gitlab-ci, elasticsearch, gcp."
+        "comment": "One of: sqlite, postgres, mysql, mongodb, datadog, cloudwatch, loki, github-actions, gitlab-ci, elasticsearch, gcp, azure."
       }
     },
     "surjeetbanga.logline/connection_sql_run": {
@@ -299,7 +299,7 @@
       "type": {
         "classification": "SystemMetaData",
         "purpose": "FeatureInsight",
-        "comment": "One of: sqlite, postgres, mysql, mongodb, datadog, cloudwatch, loki, github-actions, gitlab-ci, elasticsearch, gcp."
+        "comment": "One of: sqlite, postgres, mysql, mongodb, datadog, cloudwatch, loki, github-actions, gitlab-ci, elasticsearch, gcp, azure."
       },
       "ok": {
         "classification": "SystemMetaData",
@@ -313,7 +313,7 @@
       "type": {
         "classification": "SystemMetaData",
         "purpose": "FeatureInsight",
-        "comment": "One of: sqlite, postgres, mysql, mongodb, datadog, cloudwatch, loki, github-actions, gitlab-ci, elasticsearch, gcp."
+        "comment": "One of: sqlite, postgres, mysql, mongodb, datadog, cloudwatch, loki, github-actions, gitlab-ci, elasticsearch, gcp, azure."
       },
       "ok": {
         "classification": "SystemMetaData",
@@ -327,7 +327,7 @@
       "type": {
         "classification": "SystemMetaData",
         "purpose": "FeatureInsight",
-        "comment": "One of: sqlite, postgres, mysql, mongodb, datadog, cloudwatch, loki, github-actions, gitlab-ci, elasticsearch, gcp."
+        "comment": "One of: sqlite, postgres, mysql, mongodb, datadog, cloudwatch, loki, github-actions, gitlab-ci, elasticsearch, gcp, azure."
       }
     },
     "surjeetbanga.logline/shared_with_agent": {
@@ -371,6 +371,10 @@
     "surjeetbanga.logline/exported_for_ai": {
       "owner": "SurjeetBanga",
       "comment": "Logs were exported for an AI assistant."
+    },
+    "surjeetbanga.logline/exported_session": {
+      "owner": "SurjeetBanga",
+      "comment": "Logs were saved as a session file for a teammate."
     },
     "surjeetbanga.logline/ask_copilot": {
       "owner": "SurjeetBanga",
@@ -590,7 +594,7 @@
       "formats": {
         "classification": "SystemMetaData",
         "purpose": "FeatureInsight",
-        "comment": "One of: jsonl, json, csv, har, text."
+        "comment": "One of: jsonl, json, csv, har, text, logline."
       }
     },
     "surjeetbanga.logline/doctor_finding": {
@@ -845,6 +849,11 @@
         "comment": "A count, bucketed (0, 1-9, 10-99, ...)."
       },
       "conn_gcp": {
+        "classification": "SystemMetaData",
+        "purpose": "FeatureInsight",
+        "comment": "A count, bucketed (0, 1-9, 10-99, ...)."
+      },
+      "conn_azure": {
         "classification": "SystemMetaData",
         "purpose": "FeatureInsight",
         "comment": "A count, bucketed (0, 1-9, 10-99, ...)."

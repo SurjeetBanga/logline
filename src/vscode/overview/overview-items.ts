@@ -1,4 +1,5 @@
 import type {
+  OverviewAlert,
   OverviewErrorGroup,
   OverviewFix,
   OverviewRequest,
@@ -26,6 +27,8 @@ export const ROW_ACTIONS = [
   'review',
   'sendBack',
   'dismiss',
+  'editAlert',
+  'removeAlert',
   'share',
   'stopSharing',
 ] as const;
@@ -274,9 +277,23 @@ function errorRow(group: OverviewErrorGroup): OverviewRow {
   };
 }
 
-/** Needs attention: fixes under way, the largest error groups, failing requests, and parts of Logline that are off. */
+/** An alert that fires; it leaves by itself when it recovers. */
+function alertRow({ name, text, detail }: OverviewAlert): OverviewRow {
+  return {
+    id: `alert:${name}`,
+    label: name,
+    description: text,
+    icon: { id: 'bell', color: YELLOW },
+    request: { type: 'showAlert', name },
+    actions: { editAlert: { type: 'editAlert', name }, removeAlert: { type: 'removeAlert', name } },
+    tooltip: () => [`**${md(name)}**`, md(detail), 'Choose it to show its logs.'].join('\n\n'),
+  };
+}
+
+/** Needs attention: fixes under way, alerts that fire, the largest error groups, failing requests, and parts of Logline that are off. */
 export function attentionRows(view: OverviewView): OverviewRow[] {
   const rows: OverviewRow[] = view.fixes.map(fixRow);
+  rows.push(...(view.alerts ?? []).map(alertRow));
   // An error being fixed is listed once, as its fix.
   const groups = view.errorGroups.filter((group) => !view.fixes.some((fix) => fix.message === group.message));
   rows.push(...groups.slice(0, ERROR_GROUPS_SHOWN).map(errorRow));

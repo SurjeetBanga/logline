@@ -23,6 +23,7 @@ export interface ExportRequest {
   query?: string;
   levels?: string[];
   serverId?: string;
+  sessionId?: string;
 }
 
 /** The filters an export was made with. It holds the logs themselves, so a summary the search ends in is left out. */

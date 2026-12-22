@@ -30,6 +30,7 @@ import {
   type LogTableMapping,
   type MappedField,
 } from './connections';
+import { AZURE_TABLES, azureTables, isAzureCloud, isAzureTable, isGuid, MAX_AZURE_TABLES } from './azure';
 import { CONNECTION_KINDS, keepsSecret } from './connection-types';
 import { displayText } from '../display-text';
 
@@ -71,12 +72,16 @@ export interface FormDraft {
   /** CloudWatch: the AWS region, and its log groups, one a line. */
   region: string;
   logGroups: string;
-  /** Loki: the tenant of a multi-tenant Loki, and the streams a search reads when it names no service. */
+  /** Loki: the tenant of a multi-tenant Loki, or Azure Monitor: the directory to sign in to. Loki: the streams a search reads when it names no service. */
   tenant: string;
   selector: string;
   /** Cloud Logging: the Google Cloud project, and a query every search is narrowed by. */
   project: string;
   filter: string;
+  /** Azure Monitor: the workspace id, its cloud, and the tables to search, one a line ('' for the usual ones). */
+  workspace: string;
+  cloud: string;
+  tables: string;
   /**
    * GitHub Actions: the repository as owner/name; GitLab CI: the project's path. The branch whose runs are read
    * ('' for the checked-out one).
@@ -117,6 +122,9 @@ export function emptyDraft(type: ConnectionType = 'postgres'): FormDraft {
     selector: '',
     project: '',
     filter: '',
+    workspace: '',
+    cloud: 'public',
+    tables: '',
     repository: '',
     branch: '',
     url: '',
@@ -160,6 +168,14 @@ export function draftFromConnection(connection: ConnectionConfig): FormDraft {
       return { ...draft, site: connection.site };
     case 'gcp':
       return { ...draft, project: connection.project, filter: connection.filter ?? '' };
+    case 'azure':
+      return {
+        ...draft,
+        workspace: connection.workspace,
+        cloud: connection.cloud ?? 'public',
+        tenant: connection.tenant ?? '',
+        tables: (connection.tables ?? AZURE_TABLES).join('\n'),
+      };
     case 'github-actions':
       return { ...draft, repository: connection.repository, branch: connection.branch ?? '' };
     case 'gitlab-ci':
@@ -234,7 +250,7 @@ function gitlabProject(typed: string): { project: string; origin?: string } {
 }
 
 export function suggestedLabel(draft: FormDraft): string {
-  if (draft.type === 'datadog') return 'prod';
+  if (draft.type === 'datadog' || draft.type === 'azure') return 'prod';
   if (draft.type === 'gcp') return draft.project.trim();
   if (draft.type === 'github-actions') return githubRepository(draft.repository).split('/').pop() ?? '';
   if (draft.type === 'gitlab-ci') return gitlabProject(draft.repository).project.split('/').pop() ?? '';
@@ -431,6 +447,29 @@ export function readDraft(draft: FormDraft, saved: { secret?: boolean } = {}): D
       item = { type: 'gcp', project, ...(draft.filter.trim() ? { filter: draft.filter.trim() } : {}) };
       break;
     }
+    case 'azure': {
+      const workspace = draft.workspace.trim();
+      const tenant = draft.tenant.trim();
+      const tables = azureTables(draft.tables);
+      if (!workspace) errors.workspace = 'Enter the workspace id, from the workspace’s Overview page';
+      else if (!isGuid(workspace))
+        errors.workspace = 'The Workspace ID, such as 12345678-90ab-cdef-1234-567890abcdef, not its name';
+      if (tenant && !isGuid(tenant))
+        errors.tenant = 'The directory (tenant) id, a GUID, or leave it empty for your own directory';
+      const wrong = tables.find((table) => !isAzureTable(table));
+      if (wrong) errors.tables = `${wrong} is not a table name`;
+      else if (tables.length > MAX_AZURE_TABLES) errors.tables = `At most ${MAX_AZURE_TABLES} tables`;
+      // The usual tables are not written out, so a connection keeps to them as they are.
+      const usual = tables.length === AZURE_TABLES.length && AZURE_TABLES.every((table) => tables.includes(table));
+      item = {
+        type: 'azure',
+        workspace,
+        ...(draft.cloud !== 'public' ? { cloud: draft.cloud } : {}),
+        ...(tenant ? { tenant } : {}),
+        ...(tables.length && !usual ? { tables } : {}),
+      };
+      break;
+    }
     case 'github-actions': {
       const repository = githubRepository(draft.repository);
       const branch = draft.branch.trim();
@@ -528,6 +567,7 @@ export function normalizeDraft(value: unknown): FormDraft | undefined {
     if (typeof next === 'string' && next.length > 4096) continue;
     (draft as unknown as Record<string, unknown>)[key] = next;
   }
+  if (!isAzureCloud(draft.cloud)) draft.cloud = 'public';
   if (draft.auth !== 'password' && draft.auth !== 'iam') draft.auth = 'password';
   if (draft.keyKind !== 'keys' && draft.keyKind !== 'token') draft.keyKind = 'keys';
   return draft;

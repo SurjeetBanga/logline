@@ -340,6 +340,37 @@ test('a Cloud Logging connection needs a project id, and takes another API only 
   assert.equal(normalizeConnections([{ id: 'bad', type: 'gcp', project: 'Shop Prod' }]).length, 0);
 });
 
+test('an Azure Monitor connection needs a workspace id, and never takes a host or an unknown cloud', () => {
+  const workspace = '0A1B2C3D-0000-4000-8000-00000000ABCD';
+  const [full, plain] = normalizeConnections([
+    {
+      id: 'gov',
+      type: 'azure',
+      workspace: ` ${workspace} `,
+      cloud: 'usgov',
+      tenant: workspace,
+      tables: ['AppTraces', 'AppTraces', 'Checkout_CL', 'x | take 1', 7],
+      endpoint: 'https://logs.example.com',
+    },
+    { id: 'prod', type: 'azure', workspace, cloud: 'public', tenant: 'contoso.com/../x', tables: ['a-b'] },
+    { id: 'name', type: 'azure', workspace: 'shop-logs' },
+    { id: 'cloud', type: 'azure', workspace, cloud: 'mars' },
+  ]);
+  const id = workspace.toLowerCase();
+  assert.deepEqual(full, {
+    id: 'gov',
+    label: 'gov',
+    type: 'azure',
+    workspace: id,
+    cloud: 'usgov',
+    tenant: id,
+    tables: ['AppTraces', 'Checkout_CL'],
+  });
+  assert.deepEqual(plain, { id: 'prod', label: 'prod', type: 'azure', workspace: id });
+  assert.equal(normalizeConnections([{ id: 'name', type: 'azure', workspace: 'shop-logs' }]).length, 0);
+  assert.equal(normalizeConnections([{ id: 'cloud', type: 'azure', workspace, cloud: 'constructor' }]).length, 0);
+});
+
 test('github-actions connections keep a valid repository, branch and local endpoint', () => {
   const [kept] = normalizeConnections([
     {

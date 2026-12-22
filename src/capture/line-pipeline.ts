@@ -1,4 +1,4 @@
-import { splitContainerPrefix, type ContainerTag } from '../core/container-prefix';
+import { splitContainerPrefix, type ContainerTag, type LineSplit } from '../core/container-prefix';
 import type { Settings } from '../core/settings';
 import { StackJoiner } from './stack-joiner';
 
@@ -9,6 +9,8 @@ export interface LinePipelineOptions {
   join: boolean;
   /** Split Docker Compose and Kubernetes prefixes into per-container lines. */
   containers: boolean;
+  /** How this stream's own command prints where a line came from, in place of the prefixes above. */
+  split?: LineSplit;
   limit?: number;
   /** Passed to StackJoiner; zero disables its flush timer. */
   flushMs?: number;
@@ -48,7 +50,11 @@ export class LinePipeline {
   }
 
   write(line: string, truncated: boolean): void {
-    const split = this.options.containers ? splitContainerPrefix(line) : undefined;
+    const split = this.options.split
+      ? this.options.split(line)
+      : this.options.containers
+        ? splitContainerPrefix(line)
+        : undefined;
     if (!split) {
       // A line without a prefix never continues a container's trace, and
       // releasing held lines first keeps the two kinds in arrival order.

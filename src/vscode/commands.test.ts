@@ -69,7 +69,7 @@ test('commands register the complete action surface and honor trust/focus/config
   } as any;
   const guideCalls: string[] = [];
   const registrations = registerCommands(controller, (section) => guideCalls.push(section));
-  assert.equal(handlers.size, 46);
+  assert.equal(handlers.size, 49);
   await handlers.get('logline.runCommand')!();
   for (const name of [
     'logline.stopCommand',
@@ -290,6 +290,10 @@ test('Open in Logline follows the chosen files in full, and a terminal is captur
       follow: async (file: string, options?: { tailBytes?: number }) =>
         calls.push({ name: 'follow', value: [file, options?.tailBytes] }),
     },
+    transfer: {
+      importFiles: async (uris: { fsPath: string }[]) =>
+        calls.push({ name: 'import', value: uris.map((uri) => uri.fsPath) }),
+    },
     terminalCapture: { resetTerminalIgnore: (value: unknown) => calls.push({ name: 'unignore', value }) },
     toggleTerminalCapture: async (enabled: boolean) => calls.push({ name: 'capture', value: enabled }),
     setUpForAgent: async () => calls.push({ name: 'agent' }),
@@ -330,7 +334,19 @@ test('Open in Logline follows the chosen files in full, and a terminal is captur
   await handlers.get('logline.openInLogline')!(file('/w/a.log'));
   assert.match(String(calls[0].value), /Trust this workspace/);
   assert.deepEqual(follows(), []);
+  // A shared session is imported, which needs no trust; it is never followed.
+  calls.length = 0;
+  await handlers.get('logline.openInLogline')!(file('/w/ada.LOGLINE'), [file('/w/ada.LOGLINE')]);
+  assert.deepEqual(calls, [
+    { name: 'command', value: 'logline.showLogs' },
+    { name: 'import', value: ['/w/ada.LOGLINE'] },
+  ]);
+  assert.deepEqual(recorded.at(-1), ['entry', { from: 'explorer' }]);
   fake.workspace.trusted = true;
+  calls.length = 0;
+  await handlers.get('logline.openInLogline')!(file('/w/a.log'), [file('/w/a.log'), file('/w/ada.logline')]);
+  assert.deepEqual(calls.find((call) => call.name === 'import')?.value, ['/w/ada.logline']);
+  assert.deepEqual(follows(), [['/w/a.log', 8 * 1024 * 1024]]);
 
   calls.length = 0;
   window.activeTerminal = terminal;

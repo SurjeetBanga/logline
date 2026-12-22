@@ -83,6 +83,12 @@ const ADD_LOGS = [
     description: 'Event Log, journald, or the macOS log',
     command: 'logline.followSystemLog',
   },
+  { label: 'Follow Docker Container', description: 'Pick from running containers', command: 'logline.followDocker' },
+  {
+    label: 'Follow Kubernetes Pods',
+    description: 'Pick pods, or a label they share',
+    command: 'logline.followKubernetes',
+  },
   { label: 'Open Browser with Capture', description: 'Capture a browser', command: 'logline.openBrowser' },
   {
     label: 'Enable Terminal Capture',
@@ -156,6 +162,13 @@ export function runOverviewRequest(
       if (request.trace && served.traceId) return controller.showTrace(served.traceId);
       return controller.showQuery(operationQuery(served.operation) ?? `id:${served.eventId}`);
     }
+    // Only an alert of the settings answers to its name.
+    case 'showAlert':
+      return controller.alerts?.show(request.name) ?? Promise.resolve();
+    case 'editAlert':
+      return controller.alerts?.edit(request.name) ?? Promise.resolve();
+    case 'removeAlert':
+      return controller.alerts?.remove(request.name) ?? Promise.resolve();
     case 'showSource':
       return controller.showSource(request.id);
     case 'stopSource':
@@ -348,6 +361,7 @@ export function controllerOverview(
           ...(preferred ? { preferred: preferred.id } : {}),
         },
         fixes: controller.investigator?.fixStates() ?? [],
+        alerts: controller.alerts?.views(),
         requests: overviewRequests((requests.catchUp(store), requests.list())),
         ai: {
           sessionsEnabled: controller.agentSessions.enabled,

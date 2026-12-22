@@ -21,13 +21,13 @@ export interface ServerSummary {
   canStop?: boolean;
 }
 
-/** Runs by id. A new id is a run that started, which `onStart` hears about. */
+/** Runs by id. A new id is a run that started, which `onStart` hears about, but for one of a session opened from a file. */
 export class Runs extends Map<string, SessionSummary> {
   onStart?: (record: SessionSummary) => void;
   override set(id: string, record: SessionSummary): this {
     const added = !this.has(id);
     super.set(id, record);
-    if (added) this.onStart?.(record);
+    if (added && record.sourceKind !== 'import') this.onStart?.(record);
     return this;
   }
 }
@@ -77,9 +77,11 @@ export class SessionRegistry {
 
   pruneSessionRegistry(): void {
     const completed = [...this.records.values()]
-      .filter((record) => record.status === 'exited' || record.status === 'failed')
+      // An opened session's runs end with their logs, and must not push out this window's.
+      .filter((record) => (record.status === 'exited' || record.status === 'failed') && record.sourceKind !== 'import')
       .sort((a, b) => (a.endedAt ?? a.startedAt) - (b.endedAt ?? b.startedAt));
-    while (this.records.size > 100 && completed.length) {
+    const opened = [...this.records.values()].filter((record) => record.sourceKind === 'import').length;
+    while (this.records.size - opened > 100 && completed.length) {
       this.records.delete(completed.shift()!.id);
     }
   }

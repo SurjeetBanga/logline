@@ -262,9 +262,11 @@ test('message router follows a file or a system log through its command', async 
   calls.length = 0;
   await handleMessage(services() as any, () => undefined, { type: 'followFile', path: 'ignored' });
   await handleMessage(services() as any, () => undefined, { type: 'followSystemLog' });
+  await handleMessage(services() as any, () => undefined, { type: 'followDocker' });
+  await handleMessage(services() as any, () => undefined, { type: 'followKubernetes' });
   assert.deepEqual(
     calls.filter((call) => call.name === 'command').map((call) => call.value),
-    ['logline.followFile', 'logline.followSystemLog'],
+    ['logline.followFile', 'logline.followSystemLog', 'logline.followDocker', 'logline.followKubernetes'],
   );
   assert.equal(
     calls.some((call) => call.name === 'commandArgs'),

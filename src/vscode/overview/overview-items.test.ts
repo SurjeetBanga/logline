@@ -390,3 +390,32 @@ test('attentionRows says nothing needs you only when there are logs', () => {
   assert.deepEqual(attentionRows(view()), []);
   assert.equal(attentionRows(view({ logs: 3, errorGroups: [group('a')], errorGroupCount: 1 })).length, 1);
 });
+
+test('an alert that fires is a line after the fixes, with its logs, its change, and its removal', () => {
+  const rows = attentionRows(
+    view({
+      logs: 1,
+      fixes: [fix()],
+      errorGroups: [group('a')],
+      errorGroupCount: 1,
+      alerts: [{ name: 'api *errors*', text: '12% failing', detail: '12 of 100 requests failed.' }],
+    }),
+  );
+  assert.deepEqual(
+    rows.map((row) => row.id),
+    ['fix:f1', 'alert:api *errors*', 'error:a'],
+  );
+  const { tooltip, ...row } = rows[1];
+  assert.deepEqual(row, {
+    id: 'alert:api *errors*',
+    label: 'api *errors*',
+    description: '12% failing',
+    icon: { id: 'bell', color: 'problemsWarningIcon.foreground' },
+    request: { type: 'showAlert', name: 'api *errors*' },
+    actions: {
+      editAlert: { type: 'editAlert', name: 'api *errors*' },
+      removeAlert: { type: 'removeAlert', name: 'api *errors*' },
+    },
+  });
+  assert.match(tooltip!(0), /^\*\*api \\\*errors\\\*\*\*\n\n12 of 100 requests failed\\\./);
+});

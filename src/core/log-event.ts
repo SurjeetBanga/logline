@@ -110,7 +110,10 @@ export function parseLogLine(
         normalizeLevel(
           severity as string | number | undefined,
           stream,
-          stream === 'terminal' || stream === 'file' || (stream === 'import' && value === undefined)
+          stream === 'terminal' ||
+            stream === 'pipe' ||
+            stream === 'file' ||
+            (stream === 'import' && value === undefined)
             ? plainLevel(headline, multiline ? trimmed : undefined)
             : undefined,
         ));

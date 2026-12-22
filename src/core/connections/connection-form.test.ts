@@ -515,6 +515,30 @@ test('a Cloud Logging draft needs a project id, and keeps the service field and 
   });
 });
 
+test('an Azure Monitor draft needs a workspace id, and leaves out the usual tables and cloud', () => {
+  const workspace = '0a1b2c3d-0000-4000-8000-00000000abcd';
+  const draft = { ...emptyDraft('azure'), workspace: ` ${workspace} ` };
+  const { connection } = readDraft(draft);
+  assert.deepEqual(connection, { id: 'draft', label: 'draft', type: 'azure', workspace });
+  assert.equal(suggestedLabel(draft), 'prod');
+  const shown = draftFromConnection(connection!);
+  assert.equal(shown.tables, 'AppTraces\nAppExceptions\nAppRequests\nContainerLogV2');
+  assert.deepEqual(readDraft(shown).connection, connection, 'saved unchanged, it stays the same');
+  const other = { ...draft, cloud: 'china', tenant: workspace, tables: 'Syslog, AppTraces\nSyslog' };
+  const saved = readDraft(other).connection!;
+  assert.deepEqual(saved, { ...connection, cloud: 'china', tenant: workspace, tables: ['Syslog', 'AppTraces'] });
+  assert.deepEqual(readDraft(draftFromConnection(saved)).connection, saved);
+  const wrong = readDraft({ ...draft, workspace: 'shop-logs', tenant: 'contoso', tables: 'App-Traces' });
+  assert.equal(wrong.connection, undefined);
+  assert.match(wrong.errors.workspace!, /not its name/);
+  assert.match(wrong.errors.tenant!, /a GUID/);
+  assert.equal(wrong.errors.tables, 'App-Traces is not a table name');
+  assert.match(readDraft({ ...draft, workspace: '' }).errors.workspace!, /^Enter the workspace id/);
+  const many = Array.from({ length: 21 }, (_, i) => `T${i}`).join('\n');
+  assert.equal(readDraft({ ...draft, tables: many }).errors.tables, 'At most 20 tables');
+  assert.equal(normalizeDraft({ ...draft, cloud: 'mars' })?.cloud, 'public');
+});
+
 test('a MongoDB password with URL characters is never saved in the URL', () => {
   for (const secret of ['p/ss', 'p?ss', 'p/x?y']) {
     const value = `mongodb://dev:${secret}@db.local/orders`;
