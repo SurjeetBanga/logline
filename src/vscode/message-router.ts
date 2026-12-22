@@ -30,8 +30,9 @@ import type { AgentLogAccess } from './agent/agent-access';
 import type { AgentRequest, AgentSessionsMessage, PanelInvestigateFrom } from '../protocol/agent-messages';
 import type { ConnectionManager } from './connections/connections';
 import type { EmptyAction } from '../protocol/empty-actions';
-import type { AboutInfo, CompareRequest, CompareView } from '../protocol/messages';
+import type { AboutInfo, CompareRequest, CompareView, Filter } from '../protocol/messages';
 import type { Usage } from './usage';
+import type { MapPart } from '../core/otel/service-map';
 import { answerTraceView, type TraceViews } from './trace-view-requests';
 import type { ParserRules } from './parser-rules';
 import type { PanelAction } from '../core/usage-events';
@@ -127,7 +128,7 @@ interface MessageServices {
   parserRules?: Pick<ParserRules, 'formatOf' | 'preview' | 'save' | 'forSite'>;
   openLogSite(id: number): Promise<void>;
   traceView(traceId: string, by?: 'requestId'): TraceView;
-  requestList(operation?: string): RequestList;
+  requestList(operation?: string, through?: MapPart & Filter): RequestList;
   /** The service map, flame graphs, and trace comparisons. */
   traceViews: TraceViews;
   metricList(): MetricSeriesView[];
@@ -229,7 +230,8 @@ async function route(services: MessageServices, send: (message: HostMessage) => 
     case 'traces':
       try {
         const operation = msg.operation ? { operation: msg.operation } : {};
-        send({ type: 'traces', ...services.requestList(msg.operation), ...operation });
+        const through = msg.through ? { through: { from: msg.through.from, to: msg.through.to } } : {};
+        send({ type: 'traces', ...services.requestList(msg.operation, msg.through), ...operation, ...through });
       } catch (error) {
         send({ type: 'viewError', view: 'traces', message: errorText(error) });
       }

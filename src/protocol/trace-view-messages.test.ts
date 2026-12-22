@@ -61,3 +61,24 @@ test('flame graph and comparison requests need trace ids', () => {
   });
   assert.equal(parseTraceViewRequest({ type: 'trace', traceId: 'abc' }), undefined);
 });
+
+test('a request for the requests behind a part of the map names the part, with a filter it can use', () => {
+  const through = (value: unknown) => parseViewRequest({ type: 'traces', through: value });
+  assert.deepEqual(through({ from: 'service:web', to: 'service:api', query: 'x', levels: ['error', 1], extra: 1 }), {
+    type: 'traces',
+    through: { from: 'service:web', to: 'service:api', query: 'x', levels: ['error'] },
+  });
+  assert.deepEqual(through({ to: 'service:api', from: 5, serverId: '' }), {
+    type: 'traces',
+    through: { to: 'service:api' },
+  });
+  for (const value of [
+    undefined,
+    'service:api',
+    {},
+    { from: 'a' },
+    { to: 'x'.repeat(5000) },
+    { to: 'a', query: 'x'.repeat(20000) },
+  ])
+    assert.deepEqual(through(value), { type: 'traces' }, JSON.stringify(value)?.slice(0, 40));
+});

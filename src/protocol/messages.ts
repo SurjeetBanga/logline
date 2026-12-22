@@ -20,6 +20,7 @@ import type { LogEvent } from '../core/types';
 import type { SavedSearch } from '../storage/saved-searches';
 import type { AgentShareStatus } from '../core/agents/agent-types';
 import type { MetricSeriesView } from '../core/otel/metrics';
+import type { MapPart } from '../core/otel/service-map';
 import type { SpanDetail, TraceView } from '../core/otel/traces';
 import { isRequestId, isTraceId, type RequestList } from '../core/request-list';
 import type { ReceiverStatus } from '../capture/otlp-receiver';
@@ -27,6 +28,7 @@ import type { RemoteRunInfo } from '../capture/remote-source';
 import { RANGE_CHOICES, type ConnectionType } from '../core/connections/connections';
 import type { CompareRequest, CompareView } from './compare-messages';
 import {
+  parseMapPart,
   parseTraceViewRequest,
   type TraceViewMessage,
   type TraceViewRequest,
@@ -124,7 +126,8 @@ export type ViewRequest =
   | { type: 'emptyAction'; action: EmptyAction }
   | ({ type: 'breakOnQuery' } & Filter)
   | { type: 'trace'; traceId: string; by?: 'requestId' }
-  | { type: 'traces'; operation?: string }
+  /** With `through`, only the requests behind one part of the service map, drawn with the same filter. */
+  | { type: 'traces'; operation?: string; through?: MapPart & Filter }
   | TraceViewRequest
   | { type: 'metrics' }
   | { type: 'aiCalls' }
@@ -426,7 +429,7 @@ export type HostMessage =
       message: string;
     }
   | { type: 'trace'; trace: TraceView; by?: 'requestId' }
-  | ({ type: 'traces'; operation?: string } & RequestList)
+  | ({ type: 'traces'; operation?: string; through?: MapPart } & RequestList)
   | TraceViewMessage
   | { type: 'span'; traceId: string; spanId: string; detail?: SpanDetail }
   | { type: 'aiCalls'; aiCalls: GenAiSummary }
@@ -598,7 +601,8 @@ export function parseViewRequest(value: unknown): ViewRequest | undefined {
       return { type: msg.type, query: filter.query, levels: filter.levels };
     case 'traces': {
       const operation = string('operation')?.slice(0, 512);
-      return { type: msg.type, ...(operation ? { operation } : {}) };
+      const through = parseMapPart(msg.through);
+      return { type: msg.type, ...(operation ? { operation } : {}), ...(through ? { through } : {}) };
     }
     case 'serviceMap':
     case 'flameGraph':

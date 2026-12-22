@@ -122,15 +122,25 @@ export function serviceMap(
 ): ServiceMap {
   const { read, spans, omitted } = newest(traces, options.spans ?? MAP_SPANS);
   const graph = new Graph(read);
-  for (const byId of read.values()) for (const span of byId.values()) graph.readIncoming(span, byId);
-  // Which hosts are services is known only once every trace has been read.
-  graph.joinCalls();
-  for (const byId of read.values()) for (const span of byId.values()) graph.readOutgoing(span, byId);
+  graph.read();
   return {
     ...graph.result(options.nodes ?? MAP_NODES, options.edges ?? MAP_EDGES, omitted),
     traces: read.size,
     spans,
   };
+}
+
+/** A node of the map by its id, or with `from` the calls one node makes to it. */
+export interface MapPart {
+  from?: string;
+  to: string;
+}
+
+/** The traces behind a node or an edge of the map drawn from the same traces: those its counts come from. */
+export function tracesThrough(traces: Iterable<readonly [string, readonly Span[]]>, part: MapPart): Set<string> {
+  const graph = new Graph(newest(traces, MAP_SPANS).read, part);
+  graph.read();
+  return graph.through;
 }
 
 /** The spans to read by trace and id: those of the traces that arrived last, up to a limit. */
@@ -163,8 +173,20 @@ class Graph {
   /** The spans in other services, or instances, that each span led to. */
   private readonly calls = new Map<Span, Span[]>();
   private orphans = 0;
+  /** The traces that pass through `part`. */
+  readonly through = new Set<string>();
 
-  constructor(private readonly traces: ReadonlyMap<string, SpansById>) {}
+  constructor(
+    private readonly traces: ReadonlyMap<string, SpansById>,
+    private readonly part?: MapPart,
+  ) {}
+
+  read(): void {
+    for (const byId of this.traces.values()) for (const span of byId.values()) this.readIncoming(span, byId);
+    // Which hosts are services is known only once every trace has been read.
+    this.joinCalls();
+    for (const byId of this.traces.values()) for (const span of byId.values()) this.readOutgoing(span, byId);
+  }
 
   private peerOf(span: Span): SpanPeer | undefined {
     if (!this.peers.has(span)) this.peers.set(span, spanPeer(span));
@@ -191,6 +213,7 @@ class Graph {
   }
 
   private count(from: Node, to: Node, kind: Edge['kind'], span: Span, ms: number, isFailed: boolean): void {
+    if (this.part?.to === to.id && (this.part.from ?? from.id) === from.id) this.through.add(span.traceId);
     const key = `${kind}\0${from.id}\0${to.id}`;
     let edge = this.edges.get(key);
     if (!edge) this.edges.set(key, (edge = { from, to, kind, tally: new Tally() }));
@@ -200,9 +223,10 @@ class Graph {
   }
 
   /** The service a span ran in, and the span or messages that led to it. */
-  readIncoming(span: Span, byId: SpansById): void {
+  private readIncoming(span: Span, byId: SpansById): void {
     const service = this.service(span.service);
     service.spans++;
+    if (this.part && !this.part.from && this.part.to === service.id) this.through.add(span.traceId);
     const parent = parentOf(span, byId);
     if (!span.parentSpanId) service.roots++;
     else if (!parent && span.parentSpanId !== span.spanId) this.orphans++;
@@ -269,7 +293,7 @@ class Graph {
   }
 
   /** Counts the calls between services, once every span has been read. */
-  joinCalls(): void {
+  private joinCalls(): void {
     for (const [caller, spans] of this.calls) {
       // What the caller waited is what a call took; a server's own time leaves out the way there and back. A caller
       // whose one span led to several calls says nothing about each.
@@ -301,7 +325,7 @@ class Graph {
   }
 
   /** What a client or producer span called that sent no span of its own. */
-  readOutgoing(span: Span, byId: SpansById): void {
+  private readOutgoing(span: Span, byId: SpansById): void {
     if (!isCalling(span) || this.counted.has(span)) return;
     // From the outermost client down: the outermost that names something counts, and those inside it are how.
     const chain: Span[] = [];

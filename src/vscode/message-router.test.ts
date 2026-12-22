@@ -639,6 +639,24 @@ test('a view request that fails on the host answers with a view error, and analy
   );
 });
 
+test('requests behind a part of the service map are listed with the map’s filter, and the answer names the part', async () => {
+  const asked: unknown[] = [];
+  const sent: any[] = [];
+  const list = { operations: [], operationTotal: 0, requests: [], total: 0, withSpans: 0 };
+  const base: any = { ...(services() as any), requestList: (...args: unknown[]) => (asked.push(args), list) };
+  const through = { from: 'service:web', to: 'service:api', query: 'level:error' };
+  await handleMessage(base, (message) => sent.push(message), { type: 'traces', through });
+  await handleMessage(base, (message) => sent.push(message), { type: 'traces', operation: 'GET /x' });
+  assert.deepEqual(asked, [
+    [undefined, through],
+    ['GET /x', undefined],
+  ]);
+  assert.deepEqual(sent, [
+    { type: 'traces', ...list, through: { from: 'service:web', to: 'service:api' } },
+    { type: 'traces', ...list, operation: 'GET /x' },
+  ]);
+});
+
 test('trace view requests are answered with their type, the map with its request id', async () => {
   const asked: unknown[] = [];
   const service = {

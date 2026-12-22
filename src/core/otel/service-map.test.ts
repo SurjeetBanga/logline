@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { byTrace, testSpan as span } from '../../test/spans';
 import type { Attributes, Span } from './otlp';
-import { serviceMap, type ServiceMap } from './service-map';
+import { serviceMap, tracesThrough, type ServiceMap } from './service-map';
 import { spanPeer } from './span-peers';
 
 const map = (spans: Span[], options = {}) => serviceMap(byTrace(spans), options);
@@ -325,4 +325,24 @@ test('a map past its limits keeps the newest traces, services, and busiest calls
     unnamed: 0,
     omitted: { spans: 0, nodes: 0, edges: 0 },
   });
+});
+
+test('the traces behind a node or an edge are those its count comes from', () => {
+  const spans = [
+    ...checkout('t1', 100),
+    ...checkout('t2', 50, true),
+    span('only', 'web', 'GET /health', [0, 1], { trace: 't3', kind: 'server' }),
+    span('p', 'api', 'send', [0, 1], { trace: 't4', kind: 'producer', attributes: { 'messaging.system': 'kafka' } }),
+  ];
+  const result = map(spans);
+  const through = (to: string, from?: string) =>
+    [...tracesThrough(byTrace(spans), { to, ...(from ? { from } : {}) })].sort();
+  assert.deepEqual(through('service:web'), ['t1', 't2', 't3']);
+  assert.deepEqual(through('service:api'), ['t1', 't2', 't4']);
+  assert.deepEqual(through('service:api', 'service:web'), ['t1', 't2']);
+  const database = result.nodes.find(({ kind }) => kind === 'database')!.id;
+  assert.deepEqual(through(database), ['t1', 't2']);
+  assert.deepEqual(through(database, 'service:web'), []);
+  assert.deepEqual(through(result.nodes.find(({ kind }) => kind === 'queue')!.id), ['t4']);
+  assert.deepEqual(through('service:gone'), []);
 });

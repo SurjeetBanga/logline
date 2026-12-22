@@ -14,7 +14,8 @@ import {
   type GenAiSummary,
 } from '../core/otel/gen-ai';
 import type { MetricSeriesView, MetricStore } from '../core/otel/metrics';
-import { serviceMap, type ServiceMap } from '../core/otel/service-map';
+import { serviceMap, tracesThrough, type MapPart, type ServiceMap } from '../core/otel/service-map';
+import { sharedPrefixOf } from '../core/shared-session';
 import {
   compareCandidates,
   compareTraces,
@@ -86,14 +87,15 @@ export class TelemetryViews {
   }
   /**
    * The Requests tab: operations, and the newest requests of `operation` or of all of them, from the requests the
-   * index has read and the retained traces. Asked again as logs arrive, it reads only the logs that are new.
+   * index has read and the retained traces; with `through`, only the requests behind that part of the service map. Asked again as logs arrive, it reads only the logs that are new.
    */
-  requestList(operation?: string): RequestList {
+  requestList(operation?: string, through?: MapPart & TraceScope): RequestList {
     const { spans, ingestion, state, store } = this.sources;
-    const basis = `${spans.revision}:${ingestion.sequence}:${state.generation}:${operation ?? ''}`;
+    const basis = `${spans.revision}:${ingestion.sequence}:${state.generation}:${JSON.stringify([operation, through])}`;
     if (this.requestCache?.basis !== basis) {
       this.requests.catchUp(store, state.generation);
-      const list = this.requests.list({ operation, spanTraces: this.spanTraces(), limit: REQUEST_LIST_LIMIT });
+      const only = through && this.tracesBehind(through);
+      const list = this.requests.list({ operation, only, spanTraces: this.spanTraces(), limit: REQUEST_LIST_LIMIT });
       this.requestCache = { basis, list };
     }
     return this.requestCache.list;
@@ -107,11 +109,19 @@ export class TelemetryViews {
   }
   /** Which services called which, over every retained trace, or those with a log or a span that `scope` matches. */
   serviceMap(scope: TraceScope = {}): ServiceMap {
-    const { spans, store } = this.sources;
-    if (narrows(scope)) return serviceMap(tracesIn(scope, store, spans));
+    const { spans } = this.sources;
+    if (narrows(scope)) return serviceMap(this.tracesFor(scope));
     if (this.mapCache?.revision !== spans.revision)
-      this.mapCache = { revision: spans.revision, map: serviceMap(spans.entries()) };
+      this.mapCache = { revision: spans.revision, map: serviceMap(this.tracesFor(scope)) };
     return this.mapCache.map;
+  }
+  private tracesBehind({ from, to, ...scope }: MapPart & TraceScope): Set<string> {
+    return tracesThrough(this.tracesFor(scope), { ...(from ? { from } : {}), to });
+  }
+  /** The traces to map: those received here, or the ones a scope selects. */
+  private tracesFor(scope: TraceScope) {
+    const { spans, store } = this.sources;
+    return narrows(scope) ? tracesIn(scope, store, spans) : spans.entries(false);
   }
   /** One trace as frames, each as wide as the time it took. */
   flameGraph(traceId: string): FlameGraph {
@@ -125,7 +135,11 @@ export class TelemetryViews {
   }
   /** Retained traces of the same operation to compare one with. */
   compareCandidates(traceId: string): CompareCandidates {
-    return compareCandidates(traceId.toLowerCase(), this.spanTraces());
+    // A shared session's traces are compared with each other, not suggested beside those of this machine.
+    const session = (id: string) => sharedPrefixOf(this.sources.spans.trace(id)[0]?.sessionId);
+    const own = session(traceId);
+    const traces = this.spanTraces().filter((trace) => session(trace.traceId) === own);
+    return compareCandidates(traceId.toLowerCase(), traces);
   }
   /** Semantic convention findings in received spans and metrics, recomputed only when either changes. */
   telemetryFindings(): { findings: TelemetryFinding[]; version: number } {

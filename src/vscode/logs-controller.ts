@@ -512,7 +512,7 @@ export class LogsController {
         parserRules: this.parserRules,
         openLogSite: (id) => this.openLogSite(id),
         traceView: (traceId, by) => this.traceView(traceId, by),
-        requestList: (operation) => this.telemetry.requestList(operation),
+        requestList: (operation, through) => this.telemetry.requestList(operation, through),
         traceViews: this.telemetry,
         metricList: () => this.metricList(),
         aiCallList: () => this.aiCallList(),
