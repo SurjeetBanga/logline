@@ -806,6 +806,8 @@ test('the Add logs menu offers each way to bring logs in, and hides the receiver
     ['manage', { type: 'manageServers' }],
     ['railAddFile', { type: 'followFile' }],
     ['railAddSystem', { type: 'followSystemLog' }],
+    ['railAddDocker', { type: 'followDocker' }],
+    ['railAddKubernetes', { type: 'followKubernetes' }],
     ['openBrowser', { type: 'openBrowser' }],
     ['railAddOtlp', { type: 'toggleOtlp', enabled: true }],
     ['import', { type: 'import' }],

@@ -94,6 +94,8 @@ test('Add logs offers the ways to bring logs in and runs the one chosen', async 
       'logline.runCommand',
       'logline.followFile',
       'logline.followSystemLog',
+      'logline.followDocker',
+      'logline.followKubernetes',
       'logline.openBrowser',
       'logline.enableTerminalCapture',
       'logline.showAgentSessions',
