@@ -40,6 +40,8 @@ export interface RemoteRunInfo {
   /** Whether a search or tail sent a query in the store's own syntax, rather than the filter. */
   native?: boolean;
   error?: string;
+  /** Why the store returned only a part of what matched; the rows it did return are kept. */
+  partial?: string;
   at: number;
 }
 
@@ -253,6 +255,7 @@ export class RemoteSource {
       // A search returns the newest rows first; they enter oldest first. Typed SQL keeps its own order.
       const records = options.sql === undefined ? [...result.records].reverse() : result.records;
       await this.timed(run, () => this.ingest(run, records, filter));
+      if (result.partial) run.info.partial = result.partial;
       this.finish(run, run.stopped ? 'stopped' : `${run.info.kept.toLocaleString()} rows`);
       this.state.status = `Fetched ${run.info.kept.toLocaleString()} rows from ${target.label}`;
     } catch (error) {
@@ -377,6 +380,7 @@ export class RemoteSource {
       elapsedMs: result.elapsedMs,
       local: result.local,
       statement: result.statement,
+      partial: result.partial,
       at: Date.now(),
     });
     await this.ingest(run, fresh, run.native === undefined ? rowFilter(run.query!) : undefined);

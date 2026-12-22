@@ -42,7 +42,7 @@ export const GUIDE_SECTIONS: GuideSection[] = [
     id: 'connections',
     title: 'Connections',
     summary:
-      'Search production logs in Datadog, CloudWatch, Loki, Elasticsearch, Cloud Logging, GitHub Actions, GitLab CI, Postgres, MySQL and Aurora, MongoDB, or SQLite next to your local runs. Every connection is read-only.',
+      'Search production logs in Datadog, CloudWatch, Loki, Elasticsearch, Cloud Logging, Azure Monitor, GitHub Actions, GitLab CI, Postgres, MySQL and Aurora, MongoDB, or SQLite next to your local runs. Every connection is read-only.',
   },
   { id: 'search', title: 'Search', summary: 'Turn a noisy stream into the few events you need.' },
   {
@@ -141,7 +141,7 @@ export const GUIDE_CARDS: GuideCard[] = [
     section: 'capture',
     title: 'Follow a file, Compose, or Kubernetes',
     where: ['Command Palette', 'Logline: Follow Log File'],
-    text: 'Tail a log file like tail -F, or a Docker Compose project. Compose and kubectl logs --prefix output becomes one source per service.',
+    text: 'Tail a log file like tail -F, or a Docker Compose project. Add logs also picks running Docker containers and Kubernetes pods. Compose and kubectl logs --prefix output becomes one source per service.',
     example: 'kubectl logs --prefix',
     command: 'logline.followFile',
   },
@@ -178,7 +178,7 @@ export const GUIDE_CARDS: GuideCard[] = [
     section: 'connections',
     title: 'Add a connection',
     where: ['Sources rail', 'Remote', 'Connect a log service, CI, or database'],
-    text: 'A Connection tab opens with a form: choose Datadog, CloudWatch, Loki, Elasticsearch, Cloud Logging, Postgres, MySQL, MongoDB, or SQLite, test it, and pick the log table with a preview of its rows, or none to only run queries. Passwords and keys stay in VS Code secret storage, never in settings; Aurora and RDS can sign in with AWS IAM instead.',
+    text: 'A Connection tab opens with a form: choose Datadog, CloudWatch, Loki, Elasticsearch, Cloud Logging, Azure Monitor, Postgres, MySQL, MongoDB, or SQLite, test it, and pick the log table with a preview of its rows, or none to only run queries. Passwords and keys stay in VS Code secret storage, never in settings; Aurora and RDS can sign in with AWS IAM instead.',
     target: 'railAddConnection',
     fallback: 'sourceRail',
     docs: 'connections',
@@ -268,6 +268,16 @@ export const GUIDE_CARDS: GuideCard[] = [
   },
   {
     section: 'connections',
+    title: 'Search Azure Monitor',
+    where: ['Connection controls', 'KQL'],
+    text: 'An Azure Monitor connection reads a Log Analytics workspace, with its Application Insights and container logs, with the Microsoft account VS Code is signed in to. Press KQL to type a query: one that starts with | reads the connection’s tables.',
+    example: '| where level == "error" and message contains "timeout"',
+    target: 'connectionSyntax',
+    fallback: 'sourceRail',
+    docs: 'azure-monitor',
+  },
+  {
+    section: 'connections',
     title: 'Search failed CI jobs',
     where: ['Add Connection', 'GitHub Actions or GitLab CI'],
     text: 'A GitHub Actions or GitLab CI connection reads the logs of the jobs that failed in the newest failed runs, with your VS Code GitHub sign-in or a GitLab access token. Each failed test is an event of its own, and is marked on its line in the editor.',
@@ -348,6 +358,13 @@ export const GUIDE_CARDS: GuideCard[] = [
     example: 'level:error service:checkout',
     target: 'searchTools',
     docs: 'search-and-filters',
+  },
+  {
+    section: 'search',
+    title: 'Alerts',
+    where: ['Command Palette', 'Logline: Add Alert…'],
+    text: 'Be told when too many requests fail, their p95 goes over a limit, or a running source goes quiet. An alert that fires shows on the status bar item and in Needs attention, which opens its logs, and goes away when things recover.',
+    docs: 'alerts',
   },
   {
     section: 'search',
@@ -593,8 +610,8 @@ export const GUIDE_CARDS: GuideCard[] = [
     section: 'share',
     title: 'Export or copy',
     where: ['More actions', 'Export logs…'],
-    text: 'Save JSON Lines, JSON, CSV, or AI context Markdown with the current source, run, and filters, redacted by default.',
-    example: 'AI context (Markdown)',
+    text: 'Save JSON Lines, JSON, CSV, or AI context Markdown with the current source, run, and filters, redacted by default. Session for a teammate saves one file that opens in their Logline with the same rows, runs, and traces.',
+    example: 'Session for a teammate',
     target: 'export',
   },
   {

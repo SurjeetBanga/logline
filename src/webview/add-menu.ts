@@ -7,6 +7,8 @@ const ITEMS: (readonly [string, string, string, string, string?])[] = [
   ['manage', 'servers', 'Manage servers…', 'Start, stop, and watch dev servers'],
   ['railAddFile', 'file', 'Follow a log file…', 'Tail a file as it grows'],
   ['railAddSystem', 'system', 'Follow a system log…', 'Event Log, journald, or the macOS log'],
+  ['railAddDocker', 'container', 'Follow a Docker container…', 'Pick from the containers running now'],
+  ['railAddKubernetes', 'container', 'Follow Kubernetes pods…', 'Pick pods, or a label they share'],
   ['openBrowser', 'browser', 'Open a browser…', 'Capture console and network from a page'],
   ['railAddOtlp', 'otel', 'Receive OpenTelemetry', 'Accept logs, traces, and metrics on a local port'],
   [
@@ -17,7 +19,7 @@ const ITEMS: (readonly [string, string, string, string, string?])[] = [
     'Each prompt, tool call, and reply as logs. Read on this machine only.',
   ],
   ['import', 'import', 'Import logs…', 'Open a saved log file or export'],
-  ['railAddService', 'cloud', 'Log service…', 'Datadog, CloudWatch, Loki, Cloud Logging'],
+  ['railAddService', 'cloud', 'Log service…', 'Datadog, CloudWatch, Loki, Cloud Logging, Azure'],
   ['railAddCi', 'ci', 'CI system…', 'GitHub Actions, GitLab CI'],
   ['railAddDatabase', 'database', 'Query a database…', 'Postgres, MySQL, MongoDB, SQLite, Elasticsearch'],
 ];

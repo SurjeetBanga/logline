@@ -22,6 +22,7 @@ export interface ExportRequest {
   query?: string;
   levels?: string[];
   serverId?: string;
+  sessionId?: string;
 }
 
 export function exportQuery(request: ExportRequest = {}): string {

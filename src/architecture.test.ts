@@ -13,6 +13,8 @@ const ALLOWED: Record<string, string[]> = {
   protocol: ['protocol', 'core'],
   // Bundled alone into out/mcp.js and run outside the editor.
   mcp: ['mcp', 'protocol'],
+  // Bundled alone into out/pipe.js: the `logline` command, which also runs outside the editor.
+  cli: ['cli', 'protocol'],
   // Bundled for the browser: only DOM-free core helpers cross over.
   webview: ['webview', 'core'],
   vscode: ['vscode', 'core', 'capture', 'storage', 'transfer', 'protocol'],

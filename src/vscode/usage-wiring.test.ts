@@ -34,7 +34,20 @@ test('each new run reports its kind of capture once, by kind only', (t) => {
   run('4', 'otel:api', 'otel');
   run('5', 'conn:prod', 'remote');
   run('6', 'debug:1', 'debug');
-  assert.deepEqual(kinds, ['terminal', 'compose', 'command', 'otlp', 'connection', 'debug']);
+  run('7', 'docker:api', 'process');
+  run('8', 'k8s:dev/default/pod/api-1', 'process');
+  run('9', 'pipe:my-app', 'process');
+  assert.deepEqual(kinds, [
+    'terminal',
+    'compose',
+    'command',
+    'otlp',
+    'connection',
+    'debug',
+    'docker',
+    'kubernetes',
+    'pipe',
+  ]);
 });
 
 test('the summary says what read plain-text lines, never by a rule’s own name', (t) => {
@@ -55,4 +68,14 @@ test('the summary says what read plain-text lines, never by a rule’s own name'
   assert.deepEqual(summary.lineFormats!(), { rule: 1, access: 1, logfmt: 1, none: 2 });
   assert.deepEqual(summary.otlpProtocols!(), []);
   assert.equal(typeof summary.sourceMapsUsed!(), 'number');
+});
+
+test('saving a session for a teammate is counted, and nothing about it', (t) => {
+  const controller = setup(t);
+  const recorded: unknown[][] = [];
+  controller.usage = { record: (...event: unknown[]) => recorded.push(event) } as any;
+  controller.transfer.session!.saved!();
+  assert.deepEqual(recorded, [['exported_session']]);
+  controller.usage = undefined;
+  assert.equal(controller.transfer.session!.saved, undefined);
 });

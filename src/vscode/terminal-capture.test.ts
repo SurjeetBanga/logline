@@ -443,6 +443,29 @@ test('a command that starts while capture is off is reported, so capture can be 
   h.capture.dispose();
 });
 
+test('a command whose output arrives another way is neither captured nor offered', async () => {
+  for (const enabled of [true, false]) {
+    const h = harness(enabled);
+    const offered: string[] = [];
+    h.capture.uncaptured = (commandLine) => offered.push(commandLine);
+    h.capture.elsewhere = (commandLine, cwd) => commandLine.endsWith('| logline') && cwd === '/workspace';
+    h.start({
+      terminal: { name: 'zsh' },
+      execution: {
+        commandLine: { value: 'npm start | logline' },
+        cwd: { fsPath: '/workspace' },
+        async *read() {
+          yield 'listening\n';
+        },
+      },
+    });
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(h.store.all().length, 0);
+    assert.deepEqual(offered, []);
+    h.capture.dispose();
+  }
+});
+
 test('a command whose output capture reads is reported, and one without a readable stream is not', async () => {
   const h = harness();
   const captured: string[] = [];

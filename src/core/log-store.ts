@@ -8,6 +8,7 @@ import {
   type ErrorGroup,
   type LogPattern,
 } from './log-analysis';
+import { fromSharedSession } from './shared-session';
 import type { LogEvent } from './types';
 import { completionTarget } from './query/query-completion';
 import { BUILTIN_FIELDS, chooseColumns, fieldCollator } from './store/columns';
@@ -52,6 +53,8 @@ export class LogStore {
   total!: number;
   discarded!: number;
   truncated!: number;
+  /** Events of `total` opened from a shared session rather than captured here. */
+  private opened!: number;
   /** The field shapes of retained events, and the field names they hold. */
   private fieldShapes!: FieldShapes;
   serverIndex!: Map<string, ServerIndex>;
@@ -83,6 +86,7 @@ export class LogStore {
     this.total = 0;
     this.discarded = 0;
     this.truncated = 0;
+    this.opened = 0;
     this.fieldShapes = new FieldShapes();
     this.serverIndex = new Map();
     this.pageCache = undefined;
@@ -194,6 +198,24 @@ export class LogStore {
     this.insertSlot({ event, bytes, shape: undefined });
   }
 
+  /** Add an event of a shared session, which is searched like any other but was not captured here. */
+  addShared(event: LogEvent): void {
+    this.opened++;
+    this.add(event);
+  }
+
+  /** How many events this window captured or imported, leaving out those of shared sessions. */
+  get captured(): number {
+    return this.total - this.opened;
+  }
+
+  /** How many retained events came from shared sessions. */
+  get sharedRetained(): number {
+    let count = 0;
+    for (const [serverId, index] of this.serverIndex) if (fromSharedSession({ serverId })) count += index.length;
+    return count;
+  }
+
   // Ids increase monotonically along the ring, so the newest page can be found
   // without scanning every retained event.
   find(id: number): LogEvent | undefined {
@@ -254,13 +276,14 @@ export class LogStore {
   resize(maxRows: number, maxBytes: number): void {
     const kept: Slot[] = [];
     for (let i = 0; i < this.size; i++) kept.push(this.slots[(this.head + i) % this.maxRows]!);
-    const { total, discarded, truncated } = this;
+    const { total, discarded, truncated, opened } = this;
     this.maxRows = maxRows;
     this.maxBytes = maxBytes;
     this.clear();
     this.total = total;
     this.discarded = discarded;
     this.truncated = truncated;
+    this.opened = opened;
     for (const slot of kept) {
       if (slot.bytes > this.maxBytes) {
         this.discarded++;

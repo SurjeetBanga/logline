@@ -25,6 +25,7 @@ const ICONS: Record<string, string> = {
   otel: 'M2 3.5h7M4 7.5h8M7 11.5h7',
   browser: 'M2.5 3.5h11v9h-11zM2.5 6h11M4.5 4.75h.01M6.5 4.75h.01',
   system: 'M2.5 3h11v7.5h-11zM6 13.5h4M8 10.5v3',
+  container: 'M8 2l5.5 3v6L8 14l-5.5-3V5zM2.5 5L8 8l5.5-3M8 8v6',
   agent: 'M7 2.5l1.2 3.3 3.3 1.2-3.3 1.2L7 11.5 5.8 8.2 2.5 7l3.3-1.2zM12 10.5v3M10.5 12h3',
   cloud: 'M4.5 12.5h7a2.5 2.5 0 0 0 .4-5A3.6 3.6 0 0 0 5 6.7a2.9 2.9 0 0 0-.5 5.8z',
   database:
@@ -586,7 +587,7 @@ export function createSourceRail(
       button.className = 'rail-empty-add';
       button.textContent = '+ Connect a log service, CI, or database';
       button.title =
-        'Search Datadog, CloudWatch, Loki, Elasticsearch, Cloud Logging, GitHub Actions, GitLab CI, or a database next to your local runs.';
+        'Search Datadog, CloudWatch, Loki, Elasticsearch, Cloud Logging, Azure Monitor, GitHub Actions, GitLab CI, or a database next to your local runs.';
       scope.click(button, () => post({ type: 'addConnection' }));
       empty.append(button);
       children.push(empty);

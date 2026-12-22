@@ -613,6 +613,31 @@ test('Cloud Logging takes a project and a filter, signs in with gcloud, and need
   assert.equal(form.save().disabled, false);
 });
 
+test('Azure Monitor takes a workspace id, signs in through VS Code, and says what another cloud needs', () => {
+  const workspace = '0a1b2c3d-0000-4000-8000-00000000abcd';
+  const form = setup();
+  form.init();
+  form.radio('type', 'azure').fire('change');
+  assert.equal(form.$('#field-password'), null, 'VS Code signs in to Microsoft, so nothing secret is asked for');
+  assert.match(form.$('.details').textContent, /Microsoft account VS Code is signed in to/);
+  assert.equal(form.$('#field-label').value, 'prod');
+  form.type('#field-workspace', 'shop-logs');
+  form.$('#field-workspace').fire('blur');
+  assert.match(form.$('#error-workspace').textContent, /not its name/);
+  form.type('#field-workspace', workspace);
+  assert.doesNotMatch(form.$('.details').textContent, /sovereign/);
+  form.radio('cloud', 'usgov').fire('change');
+  assert.match(form.$('.details').textContent, /Set microsoft-sovereign-cloud\.environment to USGovernment/);
+  assert.equal(form.$('#field-workspace').value, workspace, 'what was typed stays');
+  form.type('#field-tables', 'AppTraces\nCheckout_CL');
+  form.button(/Test connection/).fire('click');
+  const { draft } = form.sent.at(-1) as Extract<FormRequest, { type: 'test' }>;
+  assert.deepEqual([draft.workspace, draft.cloud, draft.tables], [workspace, 'usgov', 'AppTraces\nCheckout_CL']);
+  form.receive({ type: 'tested', ok: true, detail: 'Azure Monitor · workspace readable' });
+  assert.match(form.$('.logs').textContent, /need no table/);
+  assert.equal(form.save().disabled, false);
+});
+
 test('GitHub Actions takes a repository or its address, an optional branch, and needs no token or table', () => {
   const form = setup();
   form.init();
