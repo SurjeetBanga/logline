@@ -8,6 +8,7 @@ import { irregularSpace, isErrorEvent, normalizeMessage, templateQuery } from '.
 import type { SensitiveScanner, SourceSensitive } from '../../core/log-findings';
 import type { LogStore } from '../../core/log-store';
 import { getField } from '../../core/query/query';
+import { fromSharedSession } from '../../core/shared-session';
 import type { LogEvent } from '../../core/types';
 import type { DetailLinks, DoctorAction, RowEvent } from '../../protocol/messages';
 import type { InvestigateFrom, Investigator } from '../agent/investigate';
@@ -111,7 +112,7 @@ export class LogSiteLinks {
           yield event;
         }
       })(),
-      (event) => lens && typeof tracker.siteOf(event.id) === 'string',
+      (event) => fromSharedSession(event) || (lens && typeof tracker.siteOf(event.id) === 'string'),
     );
     scanner.evict(store.eventsAfter(0).next().value?.id ?? Infinity);
     return { findings: scanner.findings, version: scanner.version, more };
@@ -127,6 +128,8 @@ export class LogSiteLinks {
   }
   private siteIdOf(event: LogEvent): string | undefined {
     if (!this.host.lens?.enabled) return undefined;
+    // The lens does not count a shared session's events, so theirs are matched as they are shown.
+    if (fromSharedSession(event)) return this.host.logSites.match(event)?.site.id;
     const counted = this.host.siteTracker.siteOf(event.id);
     // Events newer than the last lens refresh are matched directly.
     if (counted === undefined)

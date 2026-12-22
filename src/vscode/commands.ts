@@ -6,6 +6,7 @@ import type { LogsController } from './logs-controller';
 import { convertTask } from './tasks/conversion';
 import { currentAbout } from './onboarding/about';
 import { showStatus } from './status/status';
+import { isSessionFile } from './session-share';
 import { followSystemLog } from './system-log';
 import { counted, type Usage } from './usage';
 
@@ -67,16 +68,25 @@ export function registerCommands(
       await controller.browserLauncher?.open(typeof url === 'string' ? url : undefined);
     }),
     registerCommand('logline.openInLogline', async (clicked?: unknown, selected?: unknown) => {
-      if (!vscode.workspace.isTrusted) {
-        vscode.window.showWarningMessage('Trust this workspace before opening a log file in Logline.');
-        return;
-      }
       // The Explorer passes the file clicked and every file selected; an editor title passes its own.
       const isUri = (value: unknown): value is vscode.Uri =>
         typeof (value as vscode.Uri | undefined)?.scheme === 'string' &&
         typeof (value as vscode.Uri | undefined)?.fsPath === 'string';
       const picked = Array.isArray(selected) && selected.some(isUri) ? selected.filter(isUri) : [clicked].filter(isUri);
-      const uris = picked.length ? picked : [vscode.window.activeTextEditor?.document.uri].filter(isUri);
+      let uris = picked.length ? picked : [vscode.window.activeTextEditor?.document.uri].filter(isUri);
+      // A session a teammate shared is read once into runs of its own, not followed; that needs no trust.
+      const sessions = uris.filter(isSessionFile);
+      if (sessions.length) {
+        usage?.record('entry', { from: Array.isArray(selected) ? 'explorer' : 'editor' });
+        await vscode.commands.executeCommand('logline.showLogs');
+        await controller.transfer.importFiles(sessions);
+        uris = uris.filter((uri) => !isSessionFile(uri));
+        if (!uris.length) return;
+      }
+      if (!vscode.workspace.isTrusted) {
+        vscode.window.showWarningMessage('Trust this workspace before opening a log file in Logline.');
+        return;
+      }
       if (!uris.length) {
         await vscode.commands.executeCommand('logline.followFile');
         return;
@@ -86,7 +96,7 @@ export function registerCommands(
         vscode.window.showWarningMessage('Logline can only open files on the local filesystem.');
         return;
       }
-      usage?.record('entry', { from: Array.isArray(selected) ? 'explorer' : 'editor' });
+      if (!sessions.length) usage?.record('entry', { from: Array.isArray(selected) ? 'explorer' : 'editor' });
       // The whole of an ordinary log file, and whatever is written to it afterwards.
       for (const uri of files) await controller.files.follow(uri.fsPath, { tailBytes: OPEN_FILE_BYTES });
       await vscode.commands.executeCommand('logline.showLogs');

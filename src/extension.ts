@@ -119,7 +119,7 @@ function start(context: vscode.ExtensionContext): { provider: LogsProvider } {
   const logs = controller;
   const rating = new RatingPrompt(
     context.globalState,
-    () => logs.store.total > 0,
+    () => logs.store.captured > 0,
     undefined,
     (answer) => usage?.record('prompt_answered', { prompt: 'rating', answer }),
   );
@@ -127,7 +127,7 @@ function start(context: vscode.ExtensionContext): { provider: LogsProvider } {
   const feedback = new FeedbackPrompt(
     context.globalState,
     () => logs.openFeedback('vote'),
-    () => logs.store.total > 0,
+    () => logs.store.captured > 0,
     undefined,
     (answer) => usage?.record('prompt_answered', { prompt: 'feedback', answer }),
   );

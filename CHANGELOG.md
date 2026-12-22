@@ -6,6 +6,7 @@ All notable changes to Logline are documented in this file.
 
 ### Changes
 
+- What you see in the Logs panel can now be saved as one file that a teammate opens in their own Logline. **More actions → Export logs… → Session for a teammate** saves the current source, run, search, and levels as a `.logline` file with the events, their sources and runs, and the spans of their traces. **Import logs…**, or **Open in Logline** on the file in the Explorer, opens it with the same rows, runs, times, levels, and traces, each source named `Shared · …` and kept apart from yours. A session is always redacted, even with `logline.redactExports` off, and paths lose the name of your home folder while stack frames still open in your teammate's checkout. Before anything is saved, a dialog says how many events go in, from which sources and times, and how many values were redacted. The file stays where you save it: nothing is uploaded. See [Share a session](docs/usage.md#share-a-session).
 - Anonymous usage counts now say which kinds of plain-text log Logline can read: how many lines each format it knows read, how many a parsing rule read, and how many nothing read, in ranges, never which rule or what a line said. They also say that a rule was saved from **Parse lines like this…**, how many compiled files had a source map that placed a stack frame, whether OpenTelemetry data came over HTTP or gRPC, and which kinds of file an import read. [PRIVACY.md](PRIVACY.md) lists them.
 
 ## 1.29.1 — 2026-12-21

@@ -390,7 +390,7 @@ export const LINE_FORMATS = [
   'none',
 ] as const;
 /** The kinds of file Import logs… reads. */
-export const IMPORT_FORMATS = ['jsonl', 'json', 'csv', 'har', 'text'] as const;
+export const IMPORT_FORMATS = ['jsonl', 'json', 'csv', 'har', 'text', 'logline'] as const;
 /** What a search used, counted per session; field names only when they are Logline's own. */
 export const SEARCH_OPERATORS = ['field', 'negation', 'regex', 'time', 'compare', 'glob', 'changed', 'or'] as const;
 export type SearchOperator = (typeof SEARCH_OPERATORS)[number];
@@ -449,6 +449,7 @@ export const USAGE_EVENTS: Record<string, Record<string, Rule>> = {
   },
   sharing_stopped: { duration: DURATION, by: oneOf('user', 'closed') },
   exported_for_ai: {},
+  exported_session: {},
   ask_copilot: {},
   investigate: {
     agent: oneOf('copilot', 'claude', 'codex', 'copy'),

@@ -4,6 +4,7 @@ import type { RuntimeState } from '../../capture/runtime-state';
 import type { SessionRegistry } from '../../capture/session-registry';
 import { AGENT_NAMES, agentSource, type AgentName } from '../../core/agents/agent-session';
 import type { LogStore } from '../../core/log-store';
+import { fromSharedSession } from '../../core/shared-session';
 import type { LogEvent } from '../../core/types';
 import type { AgentHintView } from '../../protocol/messages';
 
@@ -100,6 +101,11 @@ export class AgentSessionActions {
     }
     const command = typeof fields.command === 'string' ? fields.command : undefined;
     if (!command) return;
+    // A file someone sent must not bring a command to a terminal, even one that waits for Enter.
+    if (fromSharedSession(event)) {
+      void vscode.window.showWarningMessage('This command is from a shared session, so Logline does not open it here.');
+      return;
+    }
     // Cut short in the log, it is not what the agent ran, and pasted it could run something else.
     if (command.endsWith('…')) {
       void vscode.window.showWarningMessage(

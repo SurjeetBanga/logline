@@ -1,6 +1,7 @@
 import * as vscode from 'vscode';
 import { APP_ERRORS_QUERY, fromAgentSession } from '../../core/agents/agent-session';
 import type { LogStore } from '../../core/log-store';
+import { fromSharedSession } from '../../core/shared-session';
 import type { LogEvent } from '../../core/types';
 
 /** How often the counts are read: the capture path is never touched. */
@@ -11,7 +12,7 @@ const SHOW_COMMAND = 'logline.showCaptured';
 export const ERRORS_QUERY = APP_ERRORS_QUERY;
 
 export interface CaptureStatusSources {
-  store: Pick<LogStore, 'eventsAfter' | 'stats'>;
+  store: Pick<LogStore, 'eventsAfter' | 'stats' | 'sharedRetained'>;
   /** Changes when retained logs are cleared. */
   generation(): number;
   /** Whether `logline.statusBar.enabled` is on. */
@@ -91,8 +92,8 @@ export class CaptureStatus implements vscode.Disposable {
     }
     for (const event of store.eventsAfter(this.watermark)) {
       this.watermark = event.id;
-      // An agent's failed tool call is the agent's, not an error of the app's.
-      if (isError(event) && !fromAgentSession(event)) this.errorIds.push(event.id);
+      // An agent's failed tool call is the agent's, not an error of the app's, and a shared session's is a teammate's.
+      if (isError(event) && !fromAgentSession(event) && !fromSharedSession(event)) this.errorIds.push(event.id);
     }
     // A recount of an emptied store must not forget how far the ids went.
     this.watermark = Math.max(this.watermark, seen);
@@ -103,7 +104,7 @@ export class CaptureStatus implements vscode.Disposable {
       while (gone < this.errorIds.length && this.errorIds[gone] < oldest) gone++;
       this.errorIds = this.errorIds.slice(gone);
     }
-    this.render(store.stats().retained);
+    this.render(store.stats().retained - store.sharedRetained);
   }
 
   private render(retained: number): void {
