@@ -193,9 +193,10 @@ test('a machine that slept does not wake to a silence', () => {
   assert.equal(h.pass(120).length, 1, 'it goes on being measured');
 });
 
-test('imports, fetched rows, agents, and a followed file’s backlog raise nothing', () => {
+test('imports, shared sessions, fetched rows, agents, and a followed file’s backlog raise nothing', () => {
   const h = monitor(RATE, P95, { ...SILENCE, source: undefined });
   h.requests(100, 100, { stream: 'import' });
+  h.requests(100, 100, { stream: 'stdout', serverId: 'shared:0a1b2c:api' });
   h.requests(100, 100, { stream: 'remote' });
   h.requests(100, 100, { serverId: 'agent:codex' });
   h.requests(100, 100, { timestampMs: START - 86_400_000 - 1234, stream: 'file', sessionId: 'ended' });

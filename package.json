@@ -765,21 +765,21 @@
       "explorer/context": [
         {
           "command": "logline.openInLogline",
-          "when": "resourceScheme == file && resourceExtname =~ /^\\.(log|jsonl|ndjson)$/",
+          "when": "resourceScheme == file && resourceExtname =~ /^\\.(log|jsonl|ndjson|logline)$/",
           "group": "navigation@90"
         }
       ],
       "editor/title": [
         {
           "command": "logline.openInLogline",
-          "when": "resourceScheme == file && resourceExtname =~ /^\\.(log|jsonl|ndjson)$/",
+          "when": "resourceScheme == file && resourceExtname =~ /^\\.(log|jsonl|ndjson|logline)$/",
           "group": "navigation@90"
         }
       ],
       "editor/title/context": [
         {
           "command": "logline.openInLogline",
-          "when": "resourceScheme == file && resourceExtname =~ /^\\.(log|jsonl|ndjson)$/",
+          "when": "resourceScheme == file && resourceExtname =~ /^\\.(log|jsonl|ndjson|logline)$/",
           "group": "3_open@90"
         }
       ],

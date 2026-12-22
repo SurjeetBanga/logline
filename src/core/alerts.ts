@@ -16,6 +16,7 @@ import { durationOf, isErrorEvent, statusOf } from './log-analysis';
 import { matchesQuery, parseQuery } from './query/query';
 import { queryTokens } from './query/query-tokens';
 import { accessLine } from './recent-requests';
+import { fromSharedSession } from './shared-session';
 import type { ChangeScopeLike } from './store/types';
 import type { LogEvent } from './types';
 
@@ -133,7 +134,8 @@ export class AlertMonitor {
     // A line that writes UTC without saying so is read as local time, behind by this machine's offset.
     const zone = -new Date(wall).getTimezoneOffset() * 60_000;
     for (const event of arrived) {
-      if (event.stream === 'import' || event.stream === 'remote' || fromAgentSession(event)) continue;
+      if (event.stream === 'import' || event.stream === 'remote') continue;
+      if (fromAgentSession(event) || fromSharedSession(event)) continue;
       let reading: Reading | undefined;
       for (const track of this.watching(event)) {
         if (!track.matches(event)) continue;

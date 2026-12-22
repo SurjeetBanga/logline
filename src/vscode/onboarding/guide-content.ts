@@ -600,8 +600,8 @@ export const GUIDE_CARDS: GuideCard[] = [
     section: 'share',
     title: 'Export or copy',
     where: ['More actions', 'Export logs…'],
-    text: 'Save JSON Lines, JSON, CSV, or AI context Markdown with the current source, run, and filters, redacted by default.',
-    example: 'AI context (Markdown)',
+    text: 'Save JSON Lines, JSON, CSV, or AI context Markdown with the current source, run, and filters, redacted by default. Session for a teammate saves one file that opens in their Logline with the same rows, runs, and traces.',
+    example: 'Session for a teammate',
     target: 'export',
   },
   {

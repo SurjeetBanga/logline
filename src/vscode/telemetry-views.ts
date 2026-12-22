@@ -98,7 +98,7 @@ export class TelemetryViews {
       this.telemetryCache = {
         basis,
         version: (this.telemetryCache?.version ?? 0) + 1,
-        findings: telemetryFindings(spans.entries(), metrics.names()),
+        findings: telemetryFindings(spans.entries(false), metrics.names()),
       };
     }
     return this.telemetryCache;

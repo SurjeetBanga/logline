@@ -58,3 +58,13 @@ test('the summary says what read plain-text lines, never by a rule’s own name'
   assert.deepEqual(summary.otlpProtocols!(), []);
   assert.equal(typeof summary.sourceMapsUsed!(), 'number');
 });
+
+test('saving a session for a teammate is counted, and nothing about it', (t) => {
+  const controller = setup(t);
+  const recorded: unknown[][] = [];
+  controller.usage = { record: (...event: unknown[]) => recorded.push(event) } as any;
+  controller.transfer.session!.saved!();
+  assert.deepEqual(recorded, [['exported_session']]);
+  controller.usage = undefined;
+  assert.equal(controller.transfer.session!.saved, undefined);
+});

@@ -372,6 +372,10 @@
       "owner": "SurjeetBanga",
       "comment": "Logs were exported for an AI assistant."
     },
+    "surjeetbanga.logline/exported_session": {
+      "owner": "SurjeetBanga",
+      "comment": "Logs were saved as a session file for a teammate."
+    },
     "surjeetbanga.logline/ask_copilot": {
       "owner": "SurjeetBanga",
       "comment": "Ask Copilot was used."
@@ -590,7 +594,7 @@
       "formats": {
         "classification": "SystemMetaData",
         "purpose": "FeatureInsight",
-        "comment": "One of: jsonl, json, csv, har, text."
+        "comment": "One of: jsonl, json, csv, har, text, logline."
       }
     },
     "surjeetbanga.logline/doctor_finding": {

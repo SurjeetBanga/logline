@@ -23,6 +23,8 @@ export interface ExceptionBlock {
 // `path:line` (an absolute path, `file://` URL, or `node:internal/...`), the
 // source line, a caret under the throw, then the error and its `at` frames.
 export const NODE_CRASH_LOCATION = /^(?:file:\/\/)?(?:\/|[A-Za-z]:[\\/]|node:)\S*:\d+$/;
+// In a session shared by a teammate the path starts at the workspace or home folder instead.
+const SHARED_CRASH_LOCATION = /^(?:\.[\\/]|~[\\/])\S*:\d+$/;
 export const NODE_CRASH_CARET = /^\s*\^+\s*$/;
 const STACK_FRAME = /^\s+at\s+\S/m;
 // A first line naming an exception: `TypeError: x`, `java.lang.IllegalStateException: x`, `Uncaught Error: x`.
@@ -30,8 +32,9 @@ const EXCEPTION_HEADLINE = /^(?:Uncaught\s+)?[\w$.]*(?:Error|Exception)\b/;
 
 /** Splits a Node crash block into its location header and the error line that follows the caret. */
 function nodeCrash(lines: string[]): { headline?: string } | undefined {
-  if (lines.length < 3 || !NODE_CRASH_LOCATION.test(lines[0].trim()) || !NODE_CRASH_CARET.test(lines[2]))
-    return undefined;
+  if (lines.length < 3 || !NODE_CRASH_CARET.test(lines[2])) return undefined;
+  const location = lines[0].trim();
+  if (!NODE_CRASH_LOCATION.test(location) && !SHARED_CRASH_LOCATION.test(location)) return undefined;
   return {
     headline: lines
       .slice(3)
