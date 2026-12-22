@@ -1141,7 +1141,7 @@
       "action": {
         "classification": "SystemMetaData",
         "purpose": "FeatureInsight",
-        "comment": "The action, by name, such as inspect_event, export, connection_fetch, analyze_zoom, highlight_add, highlight_value, pin_event, marker_add, ai_sharing, fix_show, fix_review, fix_dismiss, or tour_side_bar."
+        "comment": "The action, by name, such as inspect_event, export, connection_fetch, analyze_zoom, highlight_add, highlight_value, pin_event, marker_add, ai_sharing, service_map, flame_graph, compare_traces, fix_show, fix_review, fix_dismiss, or tour_side_bar."
       }
     },
     "surjeetbanga.logline/welcome": {

@@ -127,3 +127,14 @@ test('highlight rules, pins, and the collapsed strip are persisted only when set
   assert.equal(saved.pinsCollapsed, true);
   assert.deepEqual(new ViewerState({ highlights: 'x' as never, pins: {} as never }).pins, []);
 });
+
+test('the Requests tab and an open trace come back in the view they were left in', () => {
+  const plain = new ViewerState();
+  assert.deepEqual([plain.requestsMap, plain.traceMode], [false, undefined]);
+  assert.ok(!('requestsMap' in plain.persist('')) && !('traceMode' in plain.persist('')));
+  const left = new ViewerState({ requestsMap: true, traceMode: 'flame' });
+  assert.deepEqual([left.persist('').requestsMap, left.persist('').traceMode], [true, 'flame']);
+  left.traceMode = 'waterfall';
+  assert.equal(left.persist('').traceMode, undefined, 'the waterfall is what a trace shows in without a choice');
+  assert.equal(new ViewerState({ traceMode: 'sunburst' }).traceMode, undefined);
+});

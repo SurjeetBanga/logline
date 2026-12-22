@@ -1,26 +1,36 @@
 import type { SpanDetail, TraceHotspot, TraceLog, TraceRow, TraceView } from '../../core/otel/traces';
 import type { Elements } from '../dom';
 import { create, cell } from '../dom';
-import { icon, renderEventFields } from './details';
+import { icon } from './details';
+import { formatDuration, spanDetails, type SpanAnswer } from './span-details';
 import type { EventScope } from '../event-scope';
 import type { WebviewApi } from '../types';
 
-export function formatDuration(ms: number): string {
-  if (ms < 1) return `${ms.toFixed(2)} ms`;
-  if (ms < 1000) return `${Math.round(ms * 10) / 10} ms`;
-  return `${(ms / 1000).toFixed(2)} s`;
-}
+export { formatDuration };
 
 const REFRESH_MS = 5000;
 
-/** How an open request shows: its spans with their logs interleaved, or its logs alone in time order. */
-export type TraceMode = 'waterfall' | 'timeline';
+/**
+ * How an open request shows: its spans with their logs interleaved, its spans as wide as the time they took, its logs
+ * alone in time order, or beside another trace.
+ */
+export type TraceMode = 'waterfall' | 'flame' | 'timeline' | 'compare';
+export const TRACE_MODES: readonly TraceMode[] = ['waterfall', 'flame', 'timeline', 'compare'];
+
+/** A view of an open trace drawn by a module of its own, which asks the host for what it shows. */
+export interface TracePane {
+  show(traceId: string): void;
+  hide(): void;
+  /** Asks again, once the trace has changed. */
+  refresh(): void;
+}
 
 const shortId = (id: string) => (id.length > 12 ? `${id.slice(0, 8)}…${id.slice(-4)}` : id);
 
 /**
  * One request in the inspector beside the Requests list: a trace's waterfall, spans across services with their
- * logs interleaved, or a log timeline, the logs of a trace or of a request id in time order with their offsets.
+ * logs interleaved, or a log timeline, the logs of a trace or of a request id in time order with their offsets. Its
+ * flame graph and its comparison with another trace are panes of their own.
  */
 export function createTraceView(
   elements: Elements,
@@ -34,12 +44,20 @@ export function createTraceView(
     inspect(title: string, key: string): void;
     /** Whether the inspector shows a trace. */
     inspecting(): boolean;
+    flame: TracePane & {
+      /** Shows a span as open, with what the host said of it, and whether the waterfall has a row for it. */
+      mark(spanId: string | undefined, detail: SpanAnswer, inWaterfall: boolean): void;
+    };
+    compare: TracePane;
+    /** The view chosen last, which the next trace opens in. */
+    remembered: { mode?: TraceMode; choose(mode: TraceMode): void };
   },
 ) {
   let current: string | undefined;
   /** What `current` is: a trace id, or a request id whose logs make a timeline. */
   let by: 'requestId' | undefined;
-  let mode: TraceMode = 'waterfall';
+  /** The view drawn by a pane now, and of which trace. */
+  let paned: string | undefined;
   /** What the retained spans and logs were when the host last described them; a change means the waterfall is behind. */
   let basis: string | undefined;
   let pending = false;
@@ -51,7 +69,9 @@ export function createTraceView(
   let trace: TraceView | undefined;
   /** The span whose details show under its row, and what the host said of it: nothing yet, the span, or that it is gone. */
   let selected: string | undefined;
-  let detail: SpanDetail | 'loading' | 'missing' | { error: string } = 'loading';
+  let detail: SpanAnswer = 'loading';
+  /** A span to bring into view once its trace arrives. */
+  let sought: string | undefined;
 
   function load() {
     if (!current) return;
@@ -69,7 +89,7 @@ export function createTraceView(
     const what = kind ? 'request' : 'trace';
     current = id;
     by = kind;
-    mode = kind ? 'timeline' : 'waterfall';
+    sought = undefined;
     shown = undefined;
     trace = undefined;
     selected = undefined;
@@ -84,29 +104,59 @@ export function createTraceView(
     load();
   }
 
-  /** The Waterfall and Log timeline switch: a request without spans has only its timeline. */
+  /** Opens a trace at one of its spans, in a view that shows it. */
+  function showSpan(traceId: string, spanId: string, name?: string) {
+    const { mode = 'waterfall' } = actions.remembered;
+    if (mode !== 'waterfall' && mode !== 'flame') actions.remembered.choose('waterfall');
+    show(traceId, name);
+    sought = spanId;
+    select(spanId);
+  }
+
+  /** The view shown: the one chosen last, and for a request without spans its timeline. */
+  const mode = (): TraceMode =>
+    by || (trace && !trace.spans.length) ? 'timeline' : (actions.remembered.mode ?? 'waterfall');
+
+  const buttons = [
+    [elements.traceWaterfall, 'waterfall'],
+    [elements.traceFlameGraph, 'flame'],
+    [elements.traceTimeline, 'timeline'],
+    [elements.traceCompareWith, 'compare'],
+  ] as const;
+
+  /** The switch between views, and the parts of the page the shown one uses. */
   function modes() {
-    const timeline = (elements.traceWaterfall.disabled = !!trace && !trace.spans.length) || mode === 'timeline';
-    elements.traceWaterfall.ariaPressed = String(!timeline);
-    elements.traceTimeline.ariaPressed = String(timeline);
+    const shownMode = mode();
+    const spanless = !!by || (!!trace && !trace.spans.length);
+    elements.traceWaterfall.disabled = !!trace && spanless;
+    // What a request known only from its logs has nothing to show in is not offered.
+    elements.traceFlameGraph.hidden = elements.traceCompareWith.hidden = spanless;
+    for (const [button, value] of buttons) button.ariaPressed = String(value === shownMode);
     // A timeline's rows are logs, and its last column how long after the request began each came.
+    const timeline = shownMode === 'timeline';
     const heads = elements.traceView.querySelectorAll('th');
     if (heads[3]) {
       heads[0].textContent = timeline ? 'Log' : 'Operation';
       heads[3].textContent = timeline ? 'After start' : 'Duration';
     }
+    elements.traceTable.hidden = shownMode === 'flame' || shownMode === 'compare';
+    elements.traceStatus.hidden = shownMode === 'compare';
+    if (elements.traceTable.hidden) elements.traceHotspots.hidden = true;
+    const next = elements.traceTable.hidden && current ? `${shownMode}:${current}` : undefined;
+    if (next === paned) return;
+    paned = next;
+    for (const name of ['flame', 'compare'] as const)
+      if (next && name === shownMode) actions[name].show(current!);
+      else actions[name].hide();
   }
 
-  for (const [button, next] of [
-    [elements.traceWaterfall, 'waterfall'],
-    [elements.traceTimeline, 'timeline'],
-  ] as const)
-    scope.click(button, () => {
-      if (mode === next || button.disabled) return;
-      mode = next;
-      modes();
-      draw();
-    });
+  function choose(next: TraceMode) {
+    if (mode() === next) return;
+    actions.remembered.choose(next);
+    modes();
+    draw();
+  }
+  for (const [button, next] of buttons) scope.click(button, () => !button.disabled && choose(next));
 
   /** Follows the retained spans and logs: an open trace loads again once they change, as its later spans arrive. */
   function update(next: string) {
@@ -127,6 +177,7 @@ export function createTraceView(
     if (!actions.inspecting() || traceId !== current) return;
     pending = false;
     shown = undefined;
+    elements.traceStatus.hidden = false;
     elements.traceStatus.textContent = `Could not load this trace: ${message}`;
   }
 
@@ -144,6 +195,9 @@ export function createTraceView(
     elements.traceRows.replaceChildren();
     elements.traceHotspotList.replaceChildren();
     elements.traceHotspots.hidden = true;
+    paned = undefined;
+    actions.flame.hide();
+    actions.compare.hide();
   }
 
   // A hotspot leads to the first span of its operation in the waterfall.
@@ -155,13 +209,17 @@ export function createTraceView(
     if (!span) return;
     // The span opens too, so what took the time can be read where the hotspot leads.
     if (selected !== span.spanId) select(span.spanId);
-    const row = spanRows().find((row) => row.dataset.spanId === span.spanId);
+    reveal(span.spanId);
+  });
+  /** Brings a span's row into view and points it out. */
+  function reveal(spanId: string) {
+    const row = spanRows().find((row) => row.dataset.spanId === spanId);
     if (!row) return;
     row.scrollIntoView({ block: 'center' });
     row.classList.remove('trace-flash');
     void row.offsetWidth; // restart the animation when the same hotspot is chosen again
     row.classList.add('trace-flash');
-  });
+  }
   scope.click(elements.traceFilter, () => {
     if (!current) return;
     actions.applyQuery(by ? `requestId:${JSON.stringify(current)}` : `traceId:${current}`);
@@ -177,17 +235,28 @@ export function createTraceView(
       actions.showContext(Number(button.dataset.id));
       return;
     }
-    const action = (event.target as HTMLElement).closest<HTMLElement>('[data-span-action]')?.dataset.spanAction;
-    if (action && current && selected) {
-      if (action === 'logs') actions.applyQuery(`traceId:${current} spanId:${selected}`);
-      else api.postMessage({ type: 'copySpan', traceId: current, spanId: selected, whole: action === 'copy' });
-      return;
-    }
+    if (spanAction(event)) return;
     // Text in a span's details can be selected and copied without closing them.
     if ((event.target as HTMLElement).closest('.trace-detail')) return;
     const row = (event.target as HTMLElement).closest<HTMLElement>('.trace-span');
     if (row?.dataset.spanId) toggle(row.dataset.spanId);
   });
+  /** Runs a button of the open span's details; whether the click was on one. */
+  function spanAction(event: Event): boolean {
+    const action = (event.target as HTMLElement).closest<HTMLElement>('[data-span-action]')?.dataset.spanAction;
+    if (!action || !current || !selected) return false;
+    if (action === 'logs') actions.applyQuery(`traceId:${current} spanId:${selected}`);
+    else if (action === 'waterfall') {
+      const spanId = selected;
+      choose('waterfall');
+      reveal(spanId);
+      spanRows()
+        .find((row) => row.dataset.spanId === spanId)
+        ?.focus({ preventScroll: true });
+    } else api.postMessage({ type: 'copySpan', traceId: current, spanId: selected, whole: action === 'copy' });
+    return true;
+  }
+  scope.click(elements.traceFlame, spanAction);
   scope.click(elements.traceCopyId, () => {
     if (current) api.postMessage({ type: 'copySpan', traceId: current });
   });
@@ -260,11 +329,17 @@ export function createTraceView(
     const signature = `${next.traceId}:${next.spans.length}:${next.omitted}:${next.errors}:${next.durationMs}:${next.logs.length}:${next.logs.at(-1)?.id ?? ''}:${next.logsLimited ?? ''}`;
     if (signature === shown) return;
     shown = signature;
+    // A pane asked for its part when it was shown; it asks again for a trace that has changed since.
+    const changed = !!trace;
     trace = next;
     // A span that has left the trace, as the oldest do when the store is full, takes its details with it.
-    if (selected && !next.spans.some((span) => span.spanId === selected)) selected = undefined;
+    if (selected && mode() !== 'flame' && !next.spans.some((span) => span.spanId === selected)) selected = undefined;
+    const before = paned;
     modes();
     draw();
+    if (changed && paned && paned === before) actions[mode() === 'flame' ? 'flame' : 'compare'].refresh();
+    if (sought && !paned) reveal(sought);
+    sought = undefined;
   }
 
   /** Draws the trace; `focus` names a span row to focus, and otherwise the row holding focus keeps it. */
@@ -272,8 +347,14 @@ export function createTraceView(
     if (!trace) return;
     const held = (document.activeElement as HTMLElement | null)?.closest?.<HTMLElement>('.trace-span');
     const focusId = focus ?? (held && elements.traceRows.contains(held) ? held.dataset.spanId : undefined);
-    elements.traceStatus.textContent = summary(trace, by);
-    if (mode === 'timeline' || !trace.spans.length) {
+    const shownMode = mode();
+    elements.traceStatus.textContent = summary(trace, by, shownMode);
+    if (shownMode === 'compare') return;
+    if (shownMode === 'flame') {
+      const inWaterfall = trace.spans.some((span) => span.spanId === selected);
+      return actions.flame.mark(selected, detail, inWaterfall);
+    }
+    if (shownMode === 'timeline') {
       elements.traceHotspots.hidden = true;
       elements.traceRows.replaceChildren(...timelineRows(trace));
       return;
@@ -296,14 +377,14 @@ export function createTraceView(
     }
     const rows: HTMLTableRowElement[] = [];
     // The open span is the tab stop, and otherwise the first.
-    const tabStop = selected ?? trace.spans[0]?.spanId;
+    const tabStop = selected && spanIds.has(selected) ? selected : trace.spans[0]?.spanId;
     for (const span of trace.spans) {
       const row = spanRow(span, total);
       row.tabIndex = span.spanId === tabStop ? 0 : -1;
       row.ariaExpanded = String(span.spanId === selected);
       if (span.spanId === selected) row.classList.add('selected');
       rows.push(row);
-      if (span.spanId === selected) rows.push(spanDetails(span, detail));
+      if (span.spanId === selected) rows.push(detailRow(span, detail));
       for (const log of logsBySpan.get(span.spanId) ?? []) rows.push(logRow(log, total, span.depth + 1));
     }
     const section = (title: string, logs: TraceLog[]) => {
@@ -325,6 +406,9 @@ export function createTraceView(
 
   return {
     show,
+    showSpan,
+    /** Opens a span's details, or with none closes them, as choosing a frame of the flame graph does. */
+    select,
     showRequest: (requestId: string, name?: string) => show(requestId, name, 'requestId'),
     hide,
     update,
@@ -346,7 +430,7 @@ function timelineRows(trace: TraceView): HTMLTableRowElement[] {
     .map((log) => logRow(log, total, 0));
 }
 
-function summary(trace: TraceView, by?: 'requestId'): string {
+function summary(trace: TraceView, by: 'requestId' | undefined, mode: TraceMode): string {
   const limited = trace.logsLimited ? ` · Newest ${trace.logs.length} logs shown` : '';
   const what = by ? 'request' : 'trace';
   if (!trace.spans.length && !trace.logs.length) {
@@ -365,7 +449,7 @@ function summary(trace: TraceView, by?: 'requestId'): string {
     trace.errors ? `${trace.errors} error${trace.errors === 1 ? '' : 's'}` : 'no errors',
     `${trace.logs.length} log${trace.logs.length === 1 ? '' : 's'}`,
   ];
-  return `${parts.join(' · ')} · Highlighted spans are the critical path${trace.omitted ? ` · First ${trace.spans.length} spans shown` : ''}${limited}`;
+  return `${parts.join(' · ')}${mode === 'waterfall' ? ' · Highlighted spans are the critical path' : ''}${trace.omitted && mode !== 'flame' ? ` · First ${trace.spans.length} spans shown` : ''}${limited}`;
 }
 
 function hotspotItem(hotspot: TraceHotspot, top: number): HTMLLIElement {
@@ -459,77 +543,11 @@ function spanRow(span: TraceRow, total: number): HTMLTableRowElement {
 }
 
 /** A span's details, in a row under its own: what the waterfall has no room for. */
-function spanDetails(
-  span: TraceRow,
-  detail: SpanDetail | 'loading' | 'missing' | { error: string },
-): HTMLTableRowElement {
+function detailRow(span: TraceRow, detail: SpanAnswer): HTMLTableRowElement {
   const row = create('tr', 'trace-detail');
   const content = cell('', 'trace-detail-cell');
   content.colSpan = 5;
-  const paragraph = (text: string, className: string) => {
-    const element = create('p', className, text);
-    return element;
-  };
-  const heading = (text: string) => {
-    const element = create('h4', '', text);
-    return element;
-  };
-  const known = typeof detail === 'object' && 'spanId' in detail ? detail : undefined;
-  content.append(
-    paragraph(
-      [
-        span.service,
-        span.kind,
-        `${formatDuration(span.durationMs)}, ${formatDuration(span.selfMs)} of it its own`,
-        `starts at +${formatDuration(span.offsetMs)}`,
-        known?.scope,
-      ]
-        .filter(Boolean)
-        .join(' · '),
-      'trace-detail-facts',
-    ),
-  );
-  if (span.statusMessage) content.append(paragraph(`Error: ${span.statusMessage}`, 'trace-detail-error'));
-  const buttons = create('div', 'trace-detail-actions');
-  for (const [action, label, title] of [
-    ['logs', 'Show this span’s logs', 'Show every retained event with this span id'],
-    ['copyId', 'Copy span ID', 'Copy this span’s id to the clipboard'],
-    ['copy', 'Copy span', 'Copy this span as JSON, redacted like exports'],
-  ] as const) {
-    const button = create('button');
-    button.dataset.spanAction = action;
-    button.textContent = label;
-    button.title = title;
-    buttons.append(button);
-  }
-  content.append(buttons);
-  if (!known) {
-    content.append(
-      paragraph(
-        detail === 'loading'
-          ? 'Loading…'
-          : detail === 'missing'
-            ? 'This span is no longer retained.'
-            : `Could not load this span: ${(detail as { error: string }).error}`,
-        'trace-detail-note',
-      ),
-    );
-  } else {
-    const attributes: [string, unknown][] = [
-      ['span id', known.spanId],
-      ...(known.parentSpanId ? ([['parent span id', known.parentSpanId]] as [string, unknown][]) : []),
-      ...Object.entries(known.attributes),
-    ];
-    content.append(heading('Attributes'), renderEventFields(attributes, { label: 'Span attributes' })!);
-    if (known.events.length) content.append(heading(`Events · ${known.events.length}`));
-    for (const event of known.events) {
-      content.append(
-        paragraph(`+${formatDuration(Math.max(0, event.offsetMs))} · ${event.name}`, 'trace-detail-event'),
-      );
-      const fields = Object.entries(event.attributes);
-      if (fields.length) content.append(renderEventFields(fields, { label: `Attributes of ${event.name}` })!);
-    }
-  }
+  content.append(...spanDetails(span, detail));
   row.append(content);
   return row;
 }

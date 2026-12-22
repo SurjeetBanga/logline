@@ -1,5 +1,7 @@
 import { plural } from '../../core/counts';
+import type { MapPart } from '../../core/otel/service-map';
 import type { RequestEntry, RequestList } from '../../core/request-list';
+import type { Filter } from '../../protocol/messages';
 import { operationCells, operationHead, sortOperations, type OperationSort } from '../analysis/operations';
 import type { Elements } from '../dom';
 import { cardButton, cell, create, infoCard, setStatus, showCard } from '../dom';
@@ -56,14 +58,17 @@ export function createTraceList(
     visible(): boolean;
     /** The rail beside the list: its services and filters. */
     rail?(title: string, items: TabRailItem[]): void;
+    /** Services left out of the list, which the service map leaves out too; new services show by default. */
+    hidden: Set<string>;
   },
 ) {
   let list: RequestList = { operations: [], operationTotal: 0, requests: [], total: 0, withSpans: 0 };
   /** The operation whose requests are listed; none lists every request. */
   let operation: string | undefined;
+  /** The part of the service map whose requests are listed, with the map's filter, and what it is called. */
+  let through: { part: MapPart & Filter; title: string } | undefined;
   let sort: OperationSort = ['share', true];
-  // Services left out of the list; new services show by default.
-  const hidden = new Set<string>();
+  const { hidden } = actions;
   let errorsOnly = false;
   let slowOnly = false;
   let opened: string | undefined;
@@ -79,7 +84,11 @@ export function createTraceList(
   function load() {
     pending = true;
     loadedAt = Date.now();
-    api.postMessage({ type: 'traces', ...(operation ? { operation } : {}) });
+    api.postMessage({
+      type: 'traces',
+      ...(operation ? { operation } : {}),
+      ...(through ? { through: through.part } : {}),
+    });
   }
 
   function show() {
@@ -91,8 +100,9 @@ export function createTraceList(
   }
 
   /** Shows an operation's requests, as Analyze's Requests button does; none shows every request. */
-  function select(next: string | undefined) {
+  function select(next: string | undefined, from?: typeof through) {
     operation = next;
+    through = from;
     if (!actions.visible()) return show();
     drawn = false;
     renderOperations();
@@ -213,9 +223,14 @@ export function createTraceList(
     if (actions.visible() && !failedLoad && drawn) render();
   }
 
-  function receive({ type: _type, operation: answered, ...next }: RequestList & { type?: string; operation?: string }) {
+  function receive({
+    type: _type,
+    operation: answered,
+    through: part,
+    ...next
+  }: RequestList & { type?: string; operation?: string; through?: MapPart }) {
     // An answer for an operation no longer chosen is followed by the one asked for since.
-    if (answered !== operation) return;
+    if (answered !== operation || part?.from !== through?.part.from || part?.to !== through?.part.to) return;
     pending = false;
     // Most refreshes find the list as it was; leaving the rows alone keeps focus and scroll steady.
     const unchanged = !failedLoad && drawn && JSON.stringify(next) === JSON.stringify(list);
@@ -224,16 +239,16 @@ export function createTraceList(
     if (actions.visible() && !unchanged) render();
   }
 
-  const title = () => `Recent ${operation ? `${operation} ` : ''}requests`;
+  const title = () =>
+    through ? `Requests through ${through.title}` : `Recent ${operation ? `${operation} ` : ''}requests`;
 
   /** What the tab says while it has no requests: what makes them appear, and the receiver while it is stopped. */
   function emptyCard(): HTMLElement {
     const { running, endpoint = 'http://127.0.0.1:4318' } = actions.receiver();
-    const start = cardButton('Receive OpenTelemetry', 'Receive spans from instrumented apps on this machine', true);
     return infoCard(
       'No requests yet',
       `Requests appear from logs that name a method and path, such as GET /orders/1, or that have method and path fields, or a traceId or requestId.${running ? ` The OpenTelemetry receiver listens on ${endpoint}: run an app with OTEL_EXPORTER_OTLP_ENDPOINT=${endpoint} to add spans.` : ''}`,
-      running ? [] : [start],
+      running ? [] : [receiverButton()],
     );
   }
 
@@ -250,7 +265,7 @@ export function createTraceList(
       `${list.requests.filter(failed).length.toLocaleString()} with errors`,
       shown < requests && `${shown.toLocaleString()} shown`,
       listening,
-      operation ? 'Choose a request to see its logs' : 'Choose an operation to see only its requests',
+      operation || through ? 'Choose a request to see its logs' : 'Choose an operation to see only its requests',
     ]
       .filter(Boolean)
       .join(' · ');
@@ -277,7 +292,8 @@ export function createTraceList(
     elements.requestOperations.hidden = elements.requestRecent.hidden = empty;
     renderOperations();
     elements.requestsTitle.textContent = title();
-    elements.requestsAll.hidden = operation === undefined;
+    elements.requestsAll.hidden = operation === undefined && !through;
+    elements.requestsAll.textContent = through ? 'All requests' : 'All operations';
     // A refresh replaces the rows, so the one holding focus is found again afterwards.
     const focusedKey = focused(elements.tracesRows, '.traces-row', 'key');
     const longest = Math.max(1, ...shown.map((request) => request.durationMs ?? 0));
@@ -345,8 +361,26 @@ export function createTraceList(
     return row;
   }
 
-  return { show, select, hide, update, fail, receive, receiverChanged, mark, closed: () => mark() };
+  return {
+    show,
+    select,
+    /** Lists the requests behind a part of the service map. */
+    showThrough: (part: MapPart & Filter, title: string) => select(undefined, { part, title }),
+    load,
+    requests: (): readonly RequestEntry[] => list.requests,
+    hide,
+    update,
+    fail,
+    receive,
+    receiverChanged,
+    mark,
+    closed: () => mark(),
+  };
 }
+
+/** The button of an empty tab's card, which starts the receiver. */
+export const receiverButton = () =>
+  cardButton('Receive OpenTelemetry', 'Receive spans from instrumented apps on this machine', true);
 
 function durationCell(ms: number | undefined, longest: number): HTMLTableCellElement {
   const duration = cell('', 'traces-duration');

@@ -36,9 +36,13 @@ export type AnalyzeAction = (typeof ANALYZE_ACTIONS)[number];
 /** The AI tab's sections, counted when chosen in its rail. */
 export const AI_SECTION_ACTIONS = ['ai_fixes', 'ai_sharing', 'ai_sessions', 'ai_calls'] as const;
 
+/** The views of received spans, counted when chosen. */
+export const TRACE_VIEW_ACTIONS = ['service_map', 'flame_graph', 'compare_traces'] as const;
+
 /**
  * Everything the panel counts on its own: Analyze's actions, adding a highlight rule for a search or coloring by a
- * cell's value, pinning a row, adding a marker or showing the logs after one, and choosing an AI tab section.
+ * cell's value, pinning a row, adding a marker or showing the logs after one, choosing an AI tab section,
+ * and choosing the service map, a trace's flame graph, or its comparison with another.
  */
 export const PANEL_ONLY_ACTIONS = [
   ...ANALYZE_ACTIONS,
@@ -48,6 +52,7 @@ export const PANEL_ONLY_ACTIONS = [
   'marker_add',
   'marker_logs_after',
   ...AI_SECTION_ACTIONS,
+  ...TRACE_VIEW_ACTIONS,
 ] as const;
 export type PanelOnlyAction = (typeof PANEL_ONLY_ACTIONS)[number];
 

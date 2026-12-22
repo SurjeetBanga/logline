@@ -157,6 +157,15 @@ export function createViewer(api: WebviewApi) {
   const requestsTab = createRequestsTab(elements, api, scope, {
     views,
     inspector,
+    state,
+    saveState,
+    filter: () => ({
+      query: search.query() || undefined,
+      serverId: state.selectedServer || undefined,
+      sessionId: state.selectedSession || undefined,
+      levels: state.currentLevels(),
+    }),
+    used: (action) => viewUsage.used(action),
     showContext: (id) => inspection.showContext(id),
     applyQuery: showQuery,
     openAiCall: (traceId, spanId) => aiTab.aiCalls.open(traceId, spanId),
@@ -361,6 +370,10 @@ export function createViewer(api: WebviewApi) {
     context: (data) => inspection.receiveContext(data),
     trace: (data) => traceView.receive(data.trace, data.by),
     traces: (data) => traceList.receive(data),
+    serviceMap: requestsTab.receive,
+    flameGraph: requestsTab.receive,
+    compareTraces: requestsTab.receive,
+    compareCandidates: requestsTab.receive,
     span: (data) => traceView.receiveSpan(data),
     metrics: (data) => metricList.receive(data.metrics),
     metricQuery: (data) => metricQuery.receive(data),
@@ -398,10 +411,7 @@ export function createViewer(api: WebviewApi) {
       return;
     }
     if (data.type === 'viewError') {
-      if (data.view === 'traces') traceList.fail(data.message);
-      else if (data.view === 'trace') traceView.fail(data.traceId, data.message);
-      else if (data.view === 'span') traceView.failSpan(data.traceId, data.spanId, data.message);
-      else analysisFailed(data);
+      if (!requestsTab.fail(data)) analysisFailed(data);
       return;
     }
     if (data.type === 'searches') {
@@ -577,6 +587,7 @@ export function createViewer(api: WebviewApi) {
     request(true);
     // Analyze always shows the current filter, source, and run.
     if (views.active() === 'analysis') requestAnalysis();
+    requestsTab.filterChanged();
   }
   function filterChanged() {
     state.filterChanged();

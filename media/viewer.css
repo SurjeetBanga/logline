@@ -4435,6 +4435,8 @@ td[data-column]:focus-visible {
   flex: 1 1 auto;
   gap: 6px;
   min-height: 0;
+  /* With no room left even for its headings, this scrolls, and the tab's header stays where it is. */
+  overflow: auto;
 }
 .requests-operations {
   flex: 0 1 auto;
@@ -4512,8 +4514,516 @@ td[data-column]:focus-visible {
 .request-status.status-warning {
   color: var(--warning-text);
 }
+/* An open trace's views, and beside them, or under them when narrow, what can be done with all of it. */
+.trace-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
+  margin: 8px 0;
+}
 .trace-modes {
-  margin: 0 0 8px;
+  flex-wrap: wrap;
+}
+.trace-head-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.trace-head-actions button {
+  padding: 2px 8px;
+  border-color: transparent;
+  background: transparent;
+  color: var(--fg);
+  font-size: 12px;
+}
+.trace-head-actions button:hover {
+  background: var(--tool-hover);
+}
+/* The service map: cards in columns from the first caller, lines between them, and the chosen one's figures beside. */
+.service-map {
+  display: flex;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+.map-main {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+}
+.map-scroll {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+}
+.map-canvas {
+  position: relative;
+  margin: 4px;
+}
+.map-lines {
+  position: absolute;
+  inset: 0;
+  overflow: visible;
+}
+.map-edge {
+  color: var(--vscode-descriptionForeground, #8a8a8a);
+  cursor: pointer;
+}
+.map-edge.failed {
+  color: var(--error-text);
+}
+.map-line,
+.map-hit {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+}
+/* Messages are handed over rather than waited on. */
+.map-edge.message .map-line {
+  stroke-dasharray: 5 4;
+}
+.map-arrow {
+  fill: currentColor;
+}
+.map-hit {
+  stroke: transparent;
+  stroke-width: 12;
+}
+.map-edge:hover .map-line,
+.map-edge.picked .map-line {
+  stroke-width: 3;
+}
+.map-edge.linked .map-line {
+  stroke-width: 2;
+}
+.map-edge.linked:not(.failed),
+.map-edge.picked:not(.failed) {
+  color: var(--focus);
+}
+.map-node {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: 172px;
+  height: 56px;
+  padding: 6px 9px;
+  border: 1px solid var(--vscode-contrastBorder, var(--vscode-input-border, var(--line)));
+  border-radius: 4px;
+  background: var(--vscode-editorWidget-background, #252526);
+  color: var(--fg);
+  text-align: left;
+  line-height: 17px;
+}
+/* What sends no spans of its own is squared off, and a queue drawn as a passage; the words above say which it is. */
+.map-database,
+.map-external {
+  border-radius: 0;
+}
+.map-queue {
+  border-left-width: 4px;
+  border-right-width: 4px;
+}
+.map-node:hover {
+  background: var(--row-hover);
+}
+.map-node.linked {
+  border-color: var(--focus);
+}
+.map-node[aria-pressed='true'] {
+  color: var(--fg);
+  outline: 2px solid var(--focus);
+  outline-offset: -1px;
+}
+.map-node:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+.map-card {
+  min-width: 0;
+}
+.map-title {
+  display: flex;
+  gap: 6px;
+}
+.map-name {
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.map-title .map-failed {
+  flex: none;
+  color: var(--error-text);
+}
+.map-stats {
+  display: block;
+  margin: 0;
+  overflow: hidden;
+  color: var(--desc);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.map-kind {
+  position: absolute;
+  max-width: 172px;
+  margin-top: -18px;
+  overflow: hidden;
+  color: var(--desc);
+  font-size: 11px;
+  line-height: 14px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* The calls as a table, for screen readers beside a map and never shown. */
+.map-text.map-text-only {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.map-details {
+  flex: 0 0 290px;
+  min-height: 0;
+  padding: 0 0 10px 14px;
+  margin-left: 8px;
+  overflow: auto;
+  border-left: 1px solid var(--line);
+}
+.map-details-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+.map-details h3 {
+  min-width: 0;
+  margin: 4px 0 2px;
+  font-size: 13px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.map-details h4 {
+  margin: 12px 0 4px;
+  color: var(--desc);
+  font-size: 12px;
+  font-weight: 600;
+}
+.map-details .map-stats {
+  white-space: normal;
+}
+.map-figures {
+  display: grid;
+  gap: 8px;
+  margin: 12px 0;
+  font-size: 12px;
+}
+.map-figures div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+.map-figures dt {
+  color: var(--desc);
+}
+.map-figures dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+.map-figures .map-failed dd {
+  color: var(--error-text);
+}
+.map-calls {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.map-calls .link-button {
+  max-width: 100%;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+/* A flame graph: rows of frames in their services' colors, each frame under its caller. */
+.flame-scroll {
+  max-height: 340px;
+  overflow: hidden auto;
+}
+.flame-axis {
+  position: relative;
+  height: 18px;
+  color: var(--desc);
+  font-size: 11px;
+}
+.flame-axis span {
+  position: absolute;
+  white-space: nowrap;
+}
+.flame-chart {
+  position: relative;
+}
+.flame-frame {
+  --service: var(--desc);
+  position: absolute;
+  box-sizing: border-box;
+  height: 24px;
+  min-width: 1px;
+  padding: 0 6px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--service) 30%, var(--vscode-editor-background, #1e1e1e));
+  box-shadow:
+    inset 0 2px 0 var(--service),
+    inset -1px 0 0 var(--vscode-editor-background, #1e1e1e);
+  color: var(--fg);
+  font-size: 12px;
+  line-height: 25px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.flame-frame.thin {
+  background: var(--service);
+  box-shadow: none;
+}
+.flame-frame:empty {
+  padding: 0;
+}
+.flame-frame:hover {
+  background: color-mix(in srgb, var(--service) 34%, var(--vscode-editor-background, #1e1e1e));
+}
+.flame-frame.failed.thin {
+  background: var(--error-text);
+}
+.flame-frame.failed {
+  box-shadow: inset 0 0 0 1px var(--error-text);
+}
+.flame-frame.merged {
+  background: repeating-linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--service) 45%, transparent) 0 3px,
+    transparent 3px 7px
+  );
+}
+.flame-frame.shifted {
+  border-left: 2px dashed var(--fg);
+}
+.flame-frame.orphan {
+  border-left: 2px dotted var(--fg);
+}
+.flame-frame[aria-selected='true'] {
+  z-index: 1;
+  outline: 2px solid var(--fg);
+  outline-offset: -2px;
+}
+.flame-frame:focus-visible {
+  z-index: 2;
+  outline: 2px solid var(--focus);
+  outline-offset: -1px;
+}
+.flame-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin: 10px 0;
+  color: var(--desc);
+  font-size: 11px;
+}
+.flame-notes {
+  margin: 6px 0;
+  color: var(--desc);
+  font-size: 12px;
+}
+.flame-details {
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+.flame-chosen {
+  margin: 0 0 6px;
+  font-family: var(--mono);
+  font-size: 12px;
+  font-weight: 400;
+  overflow-wrap: anywhere;
+}
+/* Details made for a cell of the waterfall, on the inspector's own background here. */
+.flame-details p {
+  margin: 0 0 4px;
+}
+.flame-details h4 {
+  margin: 8px 0 2px;
+  color: var(--desc);
+  font-size: 12px;
+  font-weight: 600;
+}
+.flame-details .trace-detail-event {
+  margin-top: 6px;
+}
+.flame-details .event-field-value {
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+/* Two traces compared: what to compare with, the difference, its causes, and the operations that changed. */
+.compare-with {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+}
+.compare-label,
+.compare-dim {
+  color: var(--desc);
+  font-size: 12px;
+}
+.compare-with button {
+  padding: 3px 10px;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--fg);
+  font-size: 12px;
+}
+.compare-with button:hover {
+  background: var(--tool-hover);
+}
+.compare-with button[aria-pressed='true'] {
+  border-color: var(--vscode-contrastActiveBorder, var(--line));
+  background: var(--vscode-toolbar-activeBackground, rgba(99, 102, 103, 0.31));
+}
+.compare-others {
+  display: grid;
+  gap: 4px;
+  max-height: 180px;
+  margin: 8px 0;
+  padding: 0;
+  overflow: auto;
+  list-style: none;
+  font-size: 12px;
+}
+.compare-others[hidden] {
+  display: none;
+}
+.compare-others .link-button {
+  max-width: 100%;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.compare-others [aria-current] {
+  font-weight: 600;
+}
+.compare-note {
+  margin: 12px 0 0;
+  padding: 6px 10px;
+  border-left: 3px solid var(--vscode-charts-yellow, #cca700);
+}
+.compare-total {
+  margin: 12px 0;
+}
+.compare-total strong {
+  margin-right: 6px;
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 26px;
+}
+.compare-total .compare-dim {
+  font-size: 13px;
+}
+.compare-causes {
+  display: grid;
+  gap: 9px;
+  margin: 0 0 14px;
+  padding: 0;
+  list-style: none;
+}
+.compare-causes li {
+  display: grid;
+  grid-template-columns: 72px minmax(40px, 150px) minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+}
+.compare-delta {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.compare-bar span {
+  display: block;
+  height: 6px;
+  min-width: 2px;
+  border-radius: 3px;
+  background: var(--vscode-charts-blue, #3794ff);
+}
+/* Time saved is outlined, so it is told from time added by more than its sign. */
+.compare-bar .faster {
+  box-sizing: border-box;
+  border: 1px solid var(--vscode-charts-blue, #3794ff);
+  background: transparent;
+}
+.compare-cause {
+  overflow-wrap: anywhere;
+}
+.compare-name {
+  font-family: var(--mono);
+  font-size: 12px;
+}
+.compare-scroll {
+  margin-bottom: 8px;
+  overflow-x: auto;
+}
+.span-table {
+  width: 100%;
+  min-width: 440px;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-variant-numeric: tabular-nums;
+}
+.span-table th,
+.span-table td {
+  padding: 5px 8px;
+  border-bottom: 1px solid var(--line);
+  vertical-align: middle;
+  font-weight: 400;
+  text-align: right;
+}
+.span-table td {
+  font-family: inherit;
+}
+.span-table tbody th {
+  width: 46%;
+  color: var(--fg);
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.span-table thead th {
+  width: 19%;
+  color: var(--desc);
+  font-size: 11px;
+  white-space: nowrap;
+  text-align: right;
+}
+.span-table thead th:first-child {
+  width: 46%;
+  text-align: left;
+}
+.span-table thead th:last-child {
+  width: 16%;
+}
+.compare .link-button {
+  font-size: 12px;
+}
+@container (max-width: 400px) {
+  .compare-causes li {
+    grid-template-columns: 72px minmax(0, 1fr);
+  }
+  .compare-causes .compare-bar {
+    display: none;
+  }
 }
 .traces-table th:nth-child(1) {
   width: 104px;
@@ -4626,6 +5136,17 @@ td[data-column]:focus-visible {
   container-type: inline-size;
 }
 @container (max-width: 760px) {
+  .service-map {
+    flex-direction: column;
+  }
+  .map-details {
+    flex: 0 1 auto;
+    max-height: 55%;
+    margin: 6px 0 0;
+    padding: 4px 0 0;
+    border-top: 1px solid var(--line);
+    border-left: 0;
+  }
   .view-header-actions {
     margin-left: 0;
   }

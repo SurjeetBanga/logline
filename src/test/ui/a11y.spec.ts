@@ -13,6 +13,7 @@ import {
   withContrast,
 } from './data';
 import { expect, test } from './panel';
+import { answer, checkoutList, checkoutMap, SLOW } from './trace-data';
 
 // The Logs panel's main states checked with axe, once in each of VS Code's default themes (the projects in
 // playwright.config.ts), so a colour that reads in one theme but not another shows up. Serious and critical
@@ -44,6 +45,41 @@ test('every tab', async ({ openPanel }) => {
     if (data[name]) await panel.post(data[name]);
     await audit(page, name);
   }
+});
+
+test('the service map, with a line chosen', async ({ openPanel }) => {
+  const panel = await openPanel({ saved: { view: 'traces', requestsMap: true, server: '' } });
+  const { page } = panel;
+  await expect(page.getByRole('button', { name: 'Service map' })).toHaveAttribute('aria-pressed', 'true');
+  const asked = (await panel.posted()).filter(({ type }) => type === 'serviceMap').at(-1)!;
+  await panel.post({ ...checkoutMap, requestId: asked.requestId });
+  await audit(page, 'the service map');
+  await page.getByRole('button', { name: /^api\.stripe\.com/ }).click();
+  await audit(page, 'a host chosen on the map');
+});
+
+test('a trace as a flame graph, and beside another', async ({ openPanel }) => {
+  const panel = await openPanel();
+  const { page } = panel;
+  await page.getByRole('tab', { name: 'Requests' }).click();
+  await panel.post(checkoutList);
+  for (const traceId of [SLOW, 'odd']) {
+    await page.locator(`#tracesRows [data-key="${traceId}"]`).click();
+    await panel.post(answer({ type: 'trace', traceId }));
+    await page.getByRole('button', { name: 'Flame graph' }).click();
+    await panel.post(answer({ type: 'flameGraph', traceId }));
+    await page.getByRole('treeitem').nth(2).click();
+    await audit(page, `the flame graph of ${traceId}`);
+  }
+  await page.getByRole('button', { name: 'Compare', exact: true }).click();
+  await panel.post(answer({ type: 'compareCandidates', traceId: 'odd' }));
+  // No other trace of its operation is held, so the list of the rest is open already.
+  await expect(page.getByRole('button', { name: 'Another trace…' })).toHaveAttribute('aria-expanded', 'true');
+  await audit(page, 'the traces to compare with');
+  await page.getByRole('list', { name: 'Other traces to compare with' }).getByRole('button').first().click();
+  const { a, b } = (await panel.posted()).filter(({ type }) => type === 'compareTraces').at(-1)!;
+  await panel.post(answer({ type: 'compareTraces', a, b }));
+  await audit(page, 'two traces compared');
 });
 
 test('the Agents view, with a bar for each day', async ({ openPanel }) => {
