@@ -141,7 +141,7 @@ export const GUIDE_CARDS: GuideCard[] = [
     section: 'capture',
     title: 'Follow a file, Compose, or Kubernetes',
     where: ['Command Palette', 'Logline: Follow Log File'],
-    text: 'Tail a log file like tail -F, or a Docker Compose project. Compose and kubectl logs --prefix output becomes one source per service.',
+    text: 'Tail a log file like tail -F, or a Docker Compose project. Add logs also picks running Docker containers and Kubernetes pods. Compose and kubectl logs --prefix output becomes one source per service.',
     example: 'kubectl logs --prefix',
     command: 'logline.followFile',
   },

@@ -199,6 +199,16 @@
         "category": "Logline"
       },
       {
+        "command": "logline.followDocker",
+        "title": "Follow Docker Container…",
+        "category": "Logline"
+      },
+      {
+        "command": "logline.followKubernetes",
+        "title": "Follow Kubernetes Pods…",
+        "category": "Logline"
+      },
+      {
         "command": "logline.followSystemLog",
         "title": "Follow System Log",
         "category": "Logline"

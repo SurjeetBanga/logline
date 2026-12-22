@@ -6,6 +6,7 @@ All notable changes to Logline are documented in this file.
 
 ### Changes
 
+- Running containers and pods can now be followed without writing the command. **Logline: Follow Docker Container…** lists them with image and status, and each one you pick is a source named after the container, with stdout, stderr, and Docker's own times. **Logline: Follow Kubernetes Pods…** lists the pods of your current context, with status and restarts, lets you change namespace, and offers labels that several pods share, such as `app=api`, to follow them together. A label follows the pods it matches when you pick it; follow it again after a rollout. Both are also in the Sources rail's **Add logs** menu. See [Docker containers and Kubernetes pods](docs/usage.md#docker-containers-and-kubernetes-pods).
 - Anonymous usage counts now say which kinds of plain-text log Logline can read: how many lines each format it knows read, how many a parsing rule read, and how many nothing read, in ranges, never which rule or what a line said. They also say that a rule was saved from **Parse lines like this…**, how many compiled files had a source map that placed a stack frame, whether OpenTelemetry data came over HTTP or gRPC, and which kinds of file an import read. [PRIVACY.md](PRIVACY.md) lists them.
 
 ## 1.29.1 — 2026-12-21
