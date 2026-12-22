@@ -2,6 +2,13 @@
 
 All notable changes to Logline are documented in this file.
 
+## Unreleased
+
+### Fixes
+
+- Claude Opus 5.6 and Claude Sonnet 5.6 now have a price. In 1.29.0 the status bar, the **Agents** view, and the **AI** tab showed no cost for their tokens. If you set `logline.aiUsage.prices` for them, you can remove it.
+- LLM calls your app makes to GPT-5.6 and later now price cache writes at OpenAI's rate, 1.25 times the input price. They were priced as ordinary input. The bundled prices are those of 2026-12-21.
+
 ## 1.29.0 — 2026-12-21
 
 ### Changes
