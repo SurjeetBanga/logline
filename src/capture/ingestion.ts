@@ -1,6 +1,6 @@
 import type { ContainerTag } from '../core/container-prefix';
 import { CrashLinker } from '../core/errors/crash-attach';
-import { formatLabel, parseLogLine } from '../core/log-event';
+import { formatLabel, parseLogLine, type FormatCounts } from '../core/log-event';
 import type { LogStore } from '../core/log-store';
 import type { TextParser } from '../core/text-parsers';
 import type { LogEvent } from '../core/types';
@@ -28,6 +28,8 @@ export function containerSource(serverId: string, tag: ContainerTag): { serverId
 export class Ingestion {
   sequence = 0;
   readonly crashes = new CrashLinker();
+  /** What read the plain-text lines captured so far, for usage counts. */
+  readonly lineFormats: FormatCounts = {};
   private parsers: readonly TextParser[] = [];
   // The parsers for each source, by its id and name, found once rather than for every line.
   private readonly sourceParsers = new Map<string, readonly TextParser[]>();
@@ -48,8 +50,9 @@ export class Ingestion {
     stream: string,
     receivedAt = new Date(),
     source?: { serverId: string; server: string },
+    formats?: FormatCounts,
   ): LogEvent {
-    return parseLogLine(raw, stream, ++this.sequence, receivedAt, source && this.parsersFor(source));
+    return parseLogLine(raw, stream, ++this.sequence, receivedAt, source && this.parsersFor(source), formats);
   }
 
   /**
@@ -100,7 +103,14 @@ export class Ingestion {
     const tag = metadata.container;
     const source = tag ? containerSource(metadata.serverId, tag) : metadata;
     // A timestamp printed by Docker stands in for the arrival time; one inside the payload still wins.
-    const event = this.create(raw, stream, tag?.time !== undefined ? new Date(tag.time) : undefined, source);
+    const event = this.create(
+      raw,
+      stream,
+      tag?.time !== undefined ? new Date(tag.time) : undefined,
+      source,
+      // A source that keeps only JSON drops its plain-text lines, so what would read them says nothing.
+      metadata.jsonOnly ? undefined : this.lineFormats,
+    );
     if (metadata.jsonOnly && !event.isJson) return undefined;
     if (metadata.accept && !metadata.accept(event)) return undefined;
     event.serverId = source.serverId;

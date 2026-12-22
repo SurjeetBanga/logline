@@ -53,8 +53,14 @@ export function formatLabel(raw: string, parsers?: readonly TextParser[]): strin
 }
 
 /**
+ * How many plain-text lines each format read, by the format's name: `rule` for any parsing rule, whose own name is
+ * its writer's, and `none` for a line no format read.
+ */
+export type FormatCounts = Record<string, number>;
+
+/**
  * One captured line as an event. `parsers` are the parsing rules for the line's source: the first that
- * matches a plain-text line reads it, ahead of logfmt and the formats Logline knows.
+ * matches a plain-text line reads it, ahead of logfmt and the formats Logline knows. `formats` counts what read it.
  */
 export function parseLogLine(
   line: string,
@@ -62,6 +68,7 @@ export function parseLogLine(
   id: number,
   receivedAt: Date,
   parsers?: readonly TextParser[],
+  formats?: FormatCounts,
 ): LogEvent {
   const trimmed = stripAnsi(line).trim();
   let value: unknown;
@@ -92,6 +99,10 @@ export function parseLogLine(
   const text =
     custom ??
     (object === undefined && value === undefined ? matchTextFormat(headline, receivedAt, trimmed) : undefined);
+  if (formats && value === undefined) {
+    const format = custom ? 'rule' : object ? 'logfmt' : (text?.format ?? 'none');
+    formats[format] = (formats[format] ?? 0) + 1;
+  }
   const level =
     severity === undefined && typeof severityNumber === 'number' && severityNumber >= 1 && severityNumber <= 24
       ? LEVELS[Math.floor((severityNumber - 1) / 4)]

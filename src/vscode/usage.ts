@@ -27,6 +27,7 @@ import {
 import type { TelemetryCode } from '../core/telemetry-findings';
 import type { FindingCode } from './editor/log-doctor';
 import type { AgentErrorCode } from './agent/agent-access';
+import type { UsageSummarySource } from './usage-wiring';
 import type { AGENT_ERROR_CODES } from '../core/usage-events';
 
 // Every kind of Log Doctor finding is one usage counts can name; a new kind fails to compile until it is added.
@@ -88,30 +89,6 @@ interface QueuedEvent {
 
 /** Sends one batch and says whether it was accepted; the default posts it to PostHog. */
 export type UsageTransport = (body: string) => Promise<boolean>;
-
-/** What a session summary reads from the rest of Logline when it is sent. */
-export interface UsageSummarySource {
-  eventsCaptured(): number;
-  sources(): number;
-  memoryMb(): number;
-  trimmed(): boolean;
-  connections(): Record<string, number>;
-  /** Runtime errors and test failures marked in the editor now. */
-  runtimeErrors?(): number;
-  /** Agent sessions read, and which agents they came from. */
-  agentSessions?(): { sessions: number; agents: string[] };
-  /** Terminal commands captured, run while capture was off, or with no stream to read; terminals without integration. */
-  terminal?(): { captured: number; uncaptured: number; unreadable: number; unintegrated: number; late: number };
-  /** Log statements showing their latest value at the end of their line now. */
-  inlineValues?(): number;
-  /** Whether terminal capture is on only because nobody set it. */
-  captureDefault?(): boolean;
-  /** Events dropped to stay within limits, and events cut short. */
-  discarded?(): number;
-  truncated?(): number;
-  /** How the newest retained events parsed, as percentages; nothing when there are none. */
-  quality?(): { json: number; unclassified: number; multiline: number } | undefined;
-}
 
 export interface UsageOptions {
   vocabulary: UsageVocabulary;
@@ -745,6 +722,11 @@ export class Usage implements vscode.Disposable {
       ...(quality
         ? { pct_json: quality.json, pct_unclassified: quality.unclassified, pct_multiline: quality.multiline }
         : {}),
+      ...Object.fromEntries(
+        Object.entries(source?.lineFormats?.() ?? {}).map(([format, count]) => [`format_${format}`, count]),
+      ),
+      ...(source?.sourceMapsUsed ? { source_maps_used: source.sourceMapsUsed() } : {}),
+      ...(source?.otlpProtocols ? { otlp_protocols: source.otlpProtocols() } : {}),
       sources: source?.sources() ?? 0,
       memory_mb: source?.memoryMb() ?? 0,
       trimmed: source?.trimmed() ?? false,

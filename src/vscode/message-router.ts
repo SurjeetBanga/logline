@@ -44,6 +44,7 @@ const PANEL_REQUESTS: Partial<Record<ViewRequest['type'], PanelAction>> = {
   context: 'show_context',
   openLogSite: 'open_log_site',
   recordRequestDetails: 'request_details',
+  saveParser: 'save_parser',
   openSource: 'open_source',
   export: 'export',
   copyFiltered: 'copy_filtered',

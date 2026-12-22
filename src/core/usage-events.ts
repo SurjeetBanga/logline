@@ -178,6 +178,7 @@ export const PANEL_ACTIONS = [
   'fix_dismiss',
   'tour_side_bar',
   'request_details',
+  'save_parser',
   ...PANEL_ONLY_ACTIONS,
 ] as const;
 export type PanelAction = (typeof PANEL_ACTIONS)[number];
@@ -371,6 +372,25 @@ export const DOCTOR_CODES = [
   'old-attributes',
   'unit-in-name',
 ] as const;
+/**
+ * What read a plain-text line, as `core/text-formats` names its formats: also logfmt, `rule` for any parsing rule, never
+ * by its name, and `none` for a line nothing read.
+ */
+export const LINE_FORMATS = [
+  'access',
+  'timestamped',
+  'clock',
+  'ruby',
+  'level',
+  'syslog',
+  'request',
+  'dotnet',
+  'logfmt',
+  'rule',
+  'none',
+] as const;
+/** The kinds of file Import logs… reads. */
+export const IMPORT_FORMATS = ['jsonl', 'json', 'csv', 'har', 'text'] as const;
 /** What a search used, counted per session; field names only when they are Logline's own. */
 export const SEARCH_OPERATORS = ['field', 'negation', 'regex', 'time', 'compare', 'glob', 'changed', 'or'] as const;
 export type SearchOperator = (typeof SEARCH_OPERATORS)[number];
@@ -479,7 +499,12 @@ export const USAGE_EVENTS: Record<string, Record<string, Rule>> = {
     key: { kind: 'enum', values: (vocabulary) => new Set(vocabulary.settings.keys()) },
     value: { kind: 'setting' },
   },
-  perf: { op: oneOf('first_render', 'search', 'import', ...TIMED_REQUESTS), ms: MS, events: COUNT },
+  perf: {
+    op: oneOf('first_render', 'search', 'import', ...TIMED_REQUESTS),
+    ms: MS,
+    events: COUNT,
+    formats: listOf(...IMPORT_FORMATS),
+  },
   doctor_finding: { code: oneOf(...DOCTOR_CODES) },
   doctor_action: { action: oneOf('open', 'showEvents', 'fix', 'report') },
   feedback: { surface: oneOf('doctor', 'copilot'), code: oneOf(...DOCTOR_CODES), helpful: BOOL },
@@ -516,6 +541,9 @@ export const USAGE_EVENTS: Record<string, Record<string, Rule>> = {
     pct_json: PERCENT,
     pct_unclassified: PERCENT,
     pct_multiline: PERCENT,
+    ...Object.fromEntries(LINE_FORMATS.map((format) => [`format_${format}`, COUNT])),
+    source_maps_used: COUNT,
+    otlp_protocols: listOf('http', 'grpc'),
     sources: COUNT,
     memory_mb: COUNT,
     trimmed: BOOL,

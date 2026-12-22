@@ -496,6 +496,9 @@ test('the summary reads sizes and connection counts from the rest of Logline', a
     memoryMb: () => 42,
     trimmed: () => true,
     connections: () => ({ datadog: 1, postgres: 2 }),
+    lineFormats: () => ({ access: 40, rule: 3, 'acme-billing': 5 }),
+    sourceMapsUsed: () => 2,
+    otlpProtocols: () => ['grpc', 'carrier-pigeon'],
   });
   usage.sampleRate();
   captured = 7200;
@@ -513,6 +516,11 @@ test('the summary reads sizes and connection counts from the rest of Logline', a
   assert.equal(summary.peak_events_per_sec, '100-999');
   assert.equal(summary.conn_datadog, '1-9');
   assert.equal(summary.conn_postgres, '1-9');
+  assert.equal(summary.format_access, '10-99');
+  assert.equal(summary.format_rule, '1-9');
+  assert.equal('format_acme-billing' in summary, false, 'a name the schema does not list is dropped');
+  assert.equal(summary.source_maps_used, '1-9');
+  assert.deepEqual(summary.otlp_protocols, ['grpc']);
 });
 
 test('the queue holds at most 500 events', async () => {

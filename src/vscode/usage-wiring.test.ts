@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { compileParsers } from '../core/text-parsers';
 import { fakeContext, fakeVscode } from '../test/vscode-fake';
 import { withVscode } from '../test/vscode-mock';
 
@@ -34,4 +35,24 @@ test('each new run reports its kind of capture once, by kind only', (t) => {
   run('5', 'conn:prod', 'remote');
   run('6', 'debug:1', 'debug');
   assert.deepEqual(kinds, ['terminal', 'compose', 'command', 'otlp', 'connection', 'debug']);
+});
+
+test('the summary says what read plain-text lines, never by a rule’s own name', (t) => {
+  const controller = setup(t);
+  const { parsers } = compileParsers([{ name: 'acme-billing', pattern: '^BILL (?<amount>\\d+)$' }]);
+  controller.ingestion.setParsers(parsers);
+  const capture = (line: string, extra = {}) =>
+    controller.ingestion.accept(line, 'stdout', { serverId: 'api', server: 'api', sessionId: 'run', ...extra });
+  capture('BILL 12');
+  capture('127.0.0.1 - - [10/Oct/2026:13:55:36 +0000] "GET /orders HTTP/1.1" 500 2326');
+  capture('level=info msg="cart loaded" items=2');
+  capture('just some words');
+  capture('more words');
+  capture('{"level":"info","msg":"cart loaded"}');
+  capture('dropped by a source that keeps only JSON', { jsonOnly: true });
+  controller.ingestion.commit(controller.ingestion.create('a line Logline wrote itself', 'task'));
+  const summary = controller.usageSummary();
+  assert.deepEqual(summary.lineFormats!(), { rule: 1, access: 1, logfmt: 1, none: 2 });
+  assert.deepEqual(summary.otlpProtocols!(), []);
+  assert.equal(typeof summary.sourceMapsUsed!(), 'number');
 });

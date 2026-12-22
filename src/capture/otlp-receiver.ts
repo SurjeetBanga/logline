@@ -54,7 +54,12 @@ export class OtlpReceiver {
   private starting?: Promise<ReceiverStatus>;
   private readonly decoder: OtlpDecoder;
   private grpcRetry?: ReturnType<typeof setTimeout>;
-  private readonly grpc = new OtlpGrpcServer((signal, body) => this.receive(signal, false, body));
+  private readonly grpc = new OtlpGrpcServer(async (signal, body) => {
+    await this.receive(signal, false, body);
+    this.protocols.add('grpc');
+  });
+  /** The protocols telemetry has arrived over, for usage counts. */
+  readonly protocols = new Set<'http' | 'grpc'>();
   endpoint?: string;
   error?: string;
   /** The port asked for at the last start, which can differ from the one in use after a fallback. */
@@ -315,6 +320,7 @@ export class OtlpReceiver {
       ).catch((error) => {
         throw error instanceof MalformedRequest ? new HttpError(400, error.message) : error;
       });
+      this.protocols.add('http');
       // An empty ExportServiceResponse means full success in either encoding.
       reply(200, json ? '{}' : Buffer.alloc(0), json ? 'application/json' : 'application/x-protobuf');
     } catch (error) {

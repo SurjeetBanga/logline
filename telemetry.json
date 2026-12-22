@@ -571,7 +571,7 @@
     },
     "surjeetbanga.logline/perf": {
       "owner": "SurjeetBanga",
-      "comment": "How long activation, the first logs in the panel, a search, or an import took, bucketed; for an import, its event count bucketed.",
+      "comment": "How long activation, the first logs in the panel, a search, or an import took, bucketed; for an import, its event count bucketed and the kinds of file it read.",
       "op": {
         "classification": "SystemMetaData",
         "purpose": "FeatureInsight",
@@ -586,6 +586,11 @@
         "classification": "SystemMetaData",
         "purpose": "FeatureInsight",
         "comment": "A count, bucketed (0, 1-9, 10-99, ...)."
+      },
+      "formats": {
+        "classification": "SystemMetaData",
+        "purpose": "FeatureInsight",
+        "comment": "One of: jsonl, json, csv, har, text."
       }
     },
     "surjeetbanga.logline/doctor_finding": {
@@ -903,6 +908,71 @@
         "classification": "SystemMetaData",
         "purpose": "FeatureInsight",
         "comment": "The share of recent events with several lines, in a range."
+      },
+      "format_access": {
+        "classification": "SystemMetaData",
+        "purpose": "FeatureInsight",
+        "comment": "Plain-text lines read as an access log. A count, bucketed (0, 1-9, 10-99, ...)."
+      },
+      "format_timestamped": {
+        "classification": "SystemMetaData",
+        "purpose": "FeatureInsight",
+        "comment": "Plain-text lines read as a date and time first. A count, bucketed (0, 1-9, 10-99, ...)."
+      },
+      "format_clock": {
+        "classification": "SystemMetaData",
+        "purpose": "FeatureInsight",
+        "comment": "Plain-text lines read as a time of day first. A count, bucketed (0, 1-9, 10-99, ...)."
+      },
+      "format_ruby": {
+        "classification": "SystemMetaData",
+        "purpose": "FeatureInsight",
+        "comment": "Plain-text lines read as Ruby's Logger. A count, bucketed (0, 1-9, 10-99, ...)."
+      },
+      "format_level": {
+        "classification": "SystemMetaData",
+        "purpose": "FeatureInsight",
+        "comment": "Plain-text lines read as a level first. A count, bucketed (0, 1-9, 10-99, ...)."
+      },
+      "format_syslog": {
+        "classification": "SystemMetaData",
+        "purpose": "FeatureInsight",
+        "comment": "Plain-text lines read as syslog. A count, bucketed (0, 1-9, 10-99, ...)."
+      },
+      "format_request": {
+        "classification": "SystemMetaData",
+        "purpose": "FeatureInsight",
+        "comment": "Plain-text lines read as a request line. A count, bucketed (0, 1-9, 10-99, ...)."
+      },
+      "format_dotnet": {
+        "classification": "SystemMetaData",
+        "purpose": "FeatureInsight",
+        "comment": "Plain-text lines read as ASP.NET Core's console. A count, bucketed (0, 1-9, 10-99, ...)."
+      },
+      "format_logfmt": {
+        "classification": "SystemMetaData",
+        "purpose": "FeatureInsight",
+        "comment": "Plain-text lines read as logfmt. A count, bucketed (0, 1-9, 10-99, ...)."
+      },
+      "format_rule": {
+        "classification": "SystemMetaData",
+        "purpose": "FeatureInsight",
+        "comment": "Plain-text lines read by a parsing rule, never which. A count, bucketed (0, 1-9, 10-99, ...)."
+      },
+      "format_none": {
+        "classification": "SystemMetaData",
+        "purpose": "FeatureInsight",
+        "comment": "Plain-text lines no format read. A count, bucketed (0, 1-9, 10-99, ...)."
+      },
+      "source_maps_used": {
+        "classification": "SystemMetaData",
+        "purpose": "FeatureInsight",
+        "comment": "Compiled files whose source map placed a stack frame. A count, bucketed (0, 1-9, 10-99, ...)."
+      },
+      "otlp_protocols": {
+        "classification": "SystemMetaData",
+        "purpose": "FeatureInsight",
+        "comment": "One of: http, grpc."
       },
       "capture_default": {
         "classification": "SystemMetaData",

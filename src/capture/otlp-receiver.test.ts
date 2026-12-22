@@ -121,7 +121,10 @@ test('receives OTLP/JSON logs and traces as Logline sources', async (t) => {
   t.after(() => h.receiver.stop());
   assert.equal(status.running, true);
   assert.match(status.endpoint!, /^http:\/\/127\.0\.0\.1:\d+$/);
+  await post(status.endpoint!, '/v1/logs', '{nope');
+  assert.equal(h.receiver.protocols.size, 0, 'a refused request is not telemetry received');
   const logReply = await post(status.endpoint!, '/v1/logs', JSON.stringify(logs));
+  assert.deepEqual([...h.receiver.protocols], ['http']);
   assert.deepEqual([logReply.status, logReply.body, logReply.type], [200, '{}', 'application/json']);
   const traceReply = await post(status.endpoint!, '/v1/traces', gzipSync(JSON.stringify(traces)), {
     'content-encoding': 'gzip',

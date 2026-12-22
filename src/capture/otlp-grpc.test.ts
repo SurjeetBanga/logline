@@ -123,6 +123,7 @@ test('an exported trace arrives through the receiver over gRPC', async (t) => {
   assert.equal(reply.trailers['grpc-status'], '0');
   assert.deepEqual([...reply.body], [0, 0, 0, 0, 0], 'an empty response message');
   assert.equal(spans.trace(TRACE).length, 1);
+  assert.deepEqual([...receiver.protocols], ['grpc']);
   assert.equal(store.all()[0].message, 'checkout (0.00 ms)');
 
   const compressed = await call(status.grpcEndpoint!, TRACE_METHOD, frame(gzipSync(traceRequest('checkout')), true), {
