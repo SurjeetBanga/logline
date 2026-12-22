@@ -3,6 +3,7 @@
 // to the fetched logs. A store may match more than the search, never fewer.
 import { parseToken, type Token } from './query';
 import { queryTokens } from './query-tokens';
+import { isStageToken } from './stage';
 
 /** The numbers pino and bunyan write for each level. */
 export const LEVEL_CODES: Readonly<Record<string, number>> = {
@@ -27,10 +28,14 @@ export interface TypedTerm {
   token?: Token;
 }
 
-/** The query's terms as typed, grouped like parseQuery groups them. */
+/**
+ * The query's terms as typed, grouped like parseQuery groups them. A summary stage is neither pushed nor applied:
+ * a connection fetches the logs its filters choose.
+ */
 export function termGroups(input: string): TypedTerm[][] {
   const groups: TypedTerm[][] = [[]];
   for (const text of queryTokens(input.slice(0, 1024))) {
+    if (isStageToken(text)) continue;
     if (text === 'OR' || text === 'or') groups.push([]);
     else if (REGEX_TERM.test(text)) groups.at(-1)!.push({ text });
     // The text is one token already, so it is parsed as one rather than tokenized again.

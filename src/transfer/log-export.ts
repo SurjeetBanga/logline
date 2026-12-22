@@ -1,5 +1,6 @@
 import type { LogEvent } from '../core/types';
 import { setImmediate as yieldToHost } from 'node:timers/promises';
+import { filterText } from '../core/query/stage';
 import { createRedactor, type RedactionOptions } from '../core/redaction';
 
 export const CSV_BASE_COLUMNS = [
@@ -24,9 +25,10 @@ export interface ExportRequest {
   serverId?: string;
 }
 
+/** The filters an export was made with. It holds the logs themselves, so a summary the search ends in is left out. */
 export function exportQuery(request: ExportRequest = {}): string {
   const server = request.serverId ? `serverId:${request.serverId}` : '';
-  return [server, request.query?.trim() ?? ''].filter(Boolean).join(' ');
+  return [server, filterText(request.query ?? '').trim()].filter(Boolean).join(' ');
 }
 
 export function csvCell(value: unknown): string {

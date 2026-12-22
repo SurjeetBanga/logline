@@ -129,6 +129,9 @@ test('a search counts once it stops changing, not once a keystroke, and the summ
   controller.snapshot({ type: 'snapshot', query: '', limit: 50 } as any);
   t.mock.timers.tick(1500);
   assert.equal(searches.length, 1, 'clearing the search is not one');
+  controller.snapshot({ type: 'snapshot', query: 'timeout | count by route', limit: 50 } as any);
+  t.mock.timers.tick(1500);
+  assert.deepEqual(searches[1], { operators: ['summary'], fields: [] }, 'that it summarizes, never by what');
   await controller.startTour();
   assert.deepEqual(recorded, ['tour']);
   const summary = controller.usageSummary();

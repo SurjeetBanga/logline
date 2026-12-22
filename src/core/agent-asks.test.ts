@@ -61,3 +61,9 @@ test('one picked row reads in the singular, and a long pick is cut short', () =>
   const many = Array.from({ length: 60 }, (_, index) => ({ id: index, level: 'info', message: `m${index}` }));
   assert.match(eventsPrompt(many, context), /event ids 0, 1, .*, 49 and 10 more \(`m0`, `m1`, `m2`\)\./);
 });
+
+test('a workflow starts from the filters of a search with a summary', () => {
+  const prompt = (query: string) => workflowPrompt('triage', { ...context, query });
+  assert.match(prompt('level:error | count by route'), /The panel's search is `level:error`; start/);
+  assert.doesNotMatch(prompt('| count'), /The panel's search/);
+});

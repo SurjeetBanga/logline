@@ -1,4 +1,5 @@
 import { matchesQuery, parseQuery, queryError, type ParsedQuery } from '../query/query';
+import { filterText } from '../query/stage';
 import type { LogEvent } from '../types';
 
 /** A search that pauses the debugger when a debug session logs a matching event. */
@@ -32,11 +33,12 @@ export class LogBreakpointRules {
 
   /** Add a rule, or return the existing one with the same filter. Throws with a user-facing message for invalid input. */
   add(query: string, levels: readonly string[] = []): LogBreakpointRule {
-    const text = query.trim();
+    const error = queryError(query);
+    if (error) throw new Error(error);
+    // A breakpoint waits for one log, so a summary the search ends in is left out.
+    const text = filterText(query).trim();
     const wanted = [...new Set(levels.map((level) => level.toLowerCase()))].sort();
     if (!text && !wanted.length) throw new Error('Enter a search or choose log levels to break on.');
-    const error = queryError(text);
-    if (error) throw new Error(error);
     const existing = this.rules.find((rule) => rule.query === text && rule.levels.join() === wanted.join());
     if (existing) return existing;
     if (this.rules.length >= MAX_RULES)

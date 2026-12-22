@@ -63,6 +63,7 @@ import type { AgentBridge } from './agent/agent-bridge';
 import type { AgentCheck } from './agent/agent-check';
 import type { DetectedAgent } from './agent/agent-onboarding';
 import { parseQuery } from '../core/query/query';
+import { stageIndex } from '../core/query/stage';
 import { queryFeatures } from '../core/usage-events';
 import type { Usage } from './usage';
 import type { FeedbackOpen } from '../core/feedback';
@@ -354,6 +355,7 @@ export class LogsController {
         const { matched } = snapshot;
         this.searchSettle = setTimeout(() => {
           const { operators, fields } = queryFeatures(parseQuery(query));
+          if (stageIndex(query) >= 0) operators.add('summary');
           this.usage?.search(operators, fields, ms, matched);
         }, SEARCH_SETTLE_MS);
         this.searchSettle.unref?.();

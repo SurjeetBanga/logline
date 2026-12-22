@@ -3,6 +3,7 @@
  * rows picked in the table. Like Investigate's, each is one line that names the skill or MCP prompt to follow.
  */
 import { plain, quoted, searchText, sharedRuns, type PromptContext } from './investigation';
+import { filterText } from './query/stage';
 import { ASK_WORKFLOW_NAMES } from './usage-events';
 
 /** The workflows the panel offers, by their MCP prompt names; the skills are `logline-<name>`. */
@@ -54,7 +55,8 @@ function closing(context: PromptContext): string[] {
 
 /** The prompt for a workflow, on a single line so it can be passed to a CLI as one argument. */
 export function workflowPrompt(workflow: AskWorkflow, context: AskContext): string {
-  const query = context.query?.trim();
+  // The agent reads the logs themselves, and its search takes filters only.
+  const query = filterText(context.query ?? '').trim();
   const connections = (context.connections ?? []).slice(0, 5).map((label) => quoted(plain(label, 80)));
   return [
     `With the Logline tools: ${TASKS[workflow]}`,

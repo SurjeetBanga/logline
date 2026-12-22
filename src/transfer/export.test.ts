@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { exportChunks, serializeExport, CSV_FIELD_LIMIT } from './log-export';
+import { exportChunks, exportQuery, serializeExport, CSV_FIELD_LIMIT } from './log-export';
 import { parseCsv, parseCsvRecords } from './log-import';
 import { writeExportFile, PROVIDER_EXPORT_LIMIT } from '../storage/export-file';
 import { mkdtemp, readFile, writeFile, readdir, rm } from 'node:fs/promises';
@@ -159,4 +159,10 @@ test('whole-file providers receive no partial or oversized export', async () => 
     write,
   );
   assert.equal(writes, 1);
+});
+
+test('an export is described by its filters, without a summary its search ends in', () => {
+  assert.equal(exportQuery({ serverId: 'api', query: ' level:error | count by route' }), 'serverId:api level:error');
+  assert.equal(exportQuery({ query: '| count' }), '');
+  assert.equal(exportQuery(), '');
 });

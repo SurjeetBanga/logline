@@ -1,6 +1,7 @@
 import { queryTokens } from './query-tokens';
+import { stageError } from './stage';
 
-/** Validate the user-visible parts of regex query syntax without loading the
+/** Validate the user-visible parts of regex query syntax, and the summary stage, without loading the
  * host-only RE2/WASM runtime into the browser bundle. */
 export function queryError(input = ''): string | undefined {
   for (const token of queryTokens(input)) {
@@ -22,5 +23,5 @@ export function queryError(input = ''): string | undefined {
       return 'Unsupported or invalid regular expression syntax.';
     }
   }
-  return undefined;
+  return stageError(input);
 }

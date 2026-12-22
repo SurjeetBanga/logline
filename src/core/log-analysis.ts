@@ -109,7 +109,11 @@ const TREND_BUCKETS = 10;
 // arrival among replayed logs, an epoch-zero field) would otherwise stretch
 // the time axis until every real event lands in one bar. Trim them when they
 // alone account for most of the span.
-function timeRange(events: LogEvent[], options: AnalysisOptions, times?: Float64Array): { from?: number; to?: number } {
+export function timeRange(
+  events: readonly LogEvent[],
+  options: { from?: number; to?: number },
+  times?: Float64Array,
+): { from?: number; to?: number } {
   if (options.from !== undefined && options.to !== undefined) return { from: options.from, to: options.to };
   times ??= sortedTimes(events);
   if (!times.length) return { from: options.from, to: options.to };
@@ -132,7 +136,7 @@ function timeRange(events: LogEvent[], options: AnalysisOptions, times?: Float64
 }
 
 /** The events' timestamps, in ascending order. */
-function sortedTimes(events: LogEvent[]): Float64Array {
+function sortedTimes(events: readonly LogEvent[]): Float64Array {
   const finite: number[] = [];
   for (const event of events) {
     const time = event.timestampMs;
