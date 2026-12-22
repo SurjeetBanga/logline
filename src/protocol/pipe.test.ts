@@ -3,7 +3,15 @@ import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { MAX_PIPE_FRAME_BYTES, PIPE_DATA, PIPE_DROPPED, PIPE_END, PipeFrames, pipeHeader } from './pipe';
+import {
+  MAX_PIPE_FRAME_BYTES,
+  PIPE_DATA,
+  PIPE_DROPPED,
+  PIPE_END,
+  PipeFrames,
+  pipeHeader,
+  pipesToLogline,
+} from './pipe';
 import { discoverWindows, enclosingWindow } from './windows';
 
 function reader() {
@@ -73,4 +81,25 @@ test('the closest folder wins, with Windows paths compared without case', () => 
   assert.equal(enclosingWindow([inner], '/work', 'linux'), undefined);
   const drive = { folders: ['c:\\Work'] };
   assert.equal(enclosingWindow([drive], 'C:\\work\\api', 'win32'), drive);
+});
+
+test('a command line is known to go through logline only when all of it does', () => {
+  for (const line of [
+    'npm run dev 2>&1 | logline --name api',
+    'npm run dev |& logline',
+    'cat app.log|logline | grep error',
+    'npm start | ~/.logline/bin/logline',
+    'npm start | C:\\Users\\a\\.logline\\bin\\logline.cmd --name api',
+  ])
+    assert.ok(pipesToLogline(line), line);
+  for (const line of [
+    'npm run dev',
+    'logline --help',
+    'npm run build && npm start | logline',
+    'npm run build; npm start | logline',
+    'npm start || echo failed | logline',
+    'npm start | logline-viewer',
+    'echo "logline"',
+  ])
+    assert.equal(pipesToLogline(line), false, line);
 });

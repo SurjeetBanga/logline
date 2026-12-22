@@ -100,6 +100,21 @@ test('a profile that cannot be written is said, with the line copied', async (t)
   assert.match(fake.clipboard.written[0], /\.logline\/bin/);
 });
 
+test('a terminal command is left to the pipe only when its output surely comes here', async (t) => {
+  const { pipe } = setup(t);
+  const { folders } = fake.workspace;
+  t.after(() => (fake.workspace.folders = folders));
+  fake.workspace.folders = ['/work/shop'];
+  const line = 'npm start 2>&1 | logline --name api';
+  assert.equal(pipe.takes(line, '/work/shop'), false, 'nothing listens yet');
+  await pipe.setUp();
+  assert.equal(pipe.takes(line, '/work/shop/api'), true);
+  assert.equal(pipe.takes(line, '/work/other'), false);
+  assert.equal(pipe.takes(line, undefined), false);
+  assert.equal(pipe.takes(`${line} --folder ../other`, '/work/shop'), false);
+  assert.equal(pipe.takes('npm start', '/work/shop'), false);
+});
+
 test('nothing listens until the command is installed, and removing it stops that', async (t) => {
   const { pipe, home, source, launcher, failures } = setup(t);
   await pipe.sync();

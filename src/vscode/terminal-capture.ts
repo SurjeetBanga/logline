@@ -60,6 +60,8 @@ export class TerminalCapture {
   uncaptured?: (commandLine: string) => void;
   /** Told the command line of each command whose output capture started reading. */
   captured?: (commandLine: string) => void;
+  /** Whether a command's output reaches the Logs another way, so that reading the terminal would show it twice. */
+  elsewhere?: (commandLine: string, cwd: string | undefined) => boolean;
   /** Told when a terminal's output stream failed while it was being captured. */
   streamFailed?: () => void;
   /** Told when a terminal did not bring up shell integration, so the user can learn why nothing is captured. */
@@ -332,6 +334,7 @@ export class TerminalCapture {
     const terminal = event.terminal as object;
     // A command reported through shell integration shows the terminal has it after all.
     this.integratedLate(event.terminal);
+    if (this.elsewhere?.(event.execution.commandLine?.value ?? '', event.execution.cwd?.fsPath)) return;
     if (!this.enabled) {
       // Nothing to offer for a terminal someone excluded, or one an extension writes itself, as a Logline task does.
       const known = this.terminalIds.get(terminal);

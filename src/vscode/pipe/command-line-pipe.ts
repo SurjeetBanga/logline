@@ -4,7 +4,9 @@ import { join } from 'node:path';
 import * as vscode from 'vscode';
 import type { PipeCapture } from '../../capture/pipe-capture';
 import { profileAllowed } from '../../core/integration-cause';
-import { pipeBinDirectory, pipeScriptPath, pipesDirectory } from '../../protocol/pipe';
+import { pipeBinDirectory, pipeScriptPath, pipesDirectory, pipesToLogline } from '../../protocol/pipe';
+import { enclosingWindow } from '../../protocol/windows';
+import type { TerminalCapture } from '../terminal-capture';
 import { IntegrationDiagnosis } from '../integration-diagnosis';
 import { appendText, offerTerminal, readText } from '../integration-fix';
 import { counted, type Usage } from '../usage';
@@ -53,6 +55,17 @@ export class CommandLinePipe {
       name: () => vscode.workspace.name ?? 'VS Code',
       directory: pipesDirectory(this.home),
     });
+  }
+
+  /**
+   * Whether a terminal's command sends its output here itself. Only when that is certain: read twice is better than
+   * not at all, as when the command names another window's folder or runs outside this one's.
+   */
+  takes(commandLine: string, cwd: string | undefined): boolean {
+    if (!this.listener.listening || !cwd || !pipesToLogline(commandLine) || commandLine.includes('--folder'))
+      return false;
+    const folders = (vscode.workspace.workspaceFolders ?? []).map((folder) => folder.uri.fsPath);
+    return enclosingWindow([{ folders }], cwd, this.platform) !== undefined;
   }
 
   /** Listen while the command is installed, keeping it up to date with this version and this editor. */
@@ -152,12 +165,18 @@ export class CommandLinePipe {
 }
 
 /** The pipe of this window, and the command that sets it up. */
-export function registerCommandLinePipe(capture: PipeCapture, source: string, usage?: Usage): vscode.Disposable[] {
+export function registerCommandLinePipe(
+  capture: PipeCapture,
+  source: string,
+  usage?: Usage,
+  terminals?: Pick<TerminalCapture, 'elsewhere'>,
+): vscode.Disposable[] {
   const pipe = new CommandLinePipe({
     capture,
     source,
     failed: () => usage?.record('error', { area: 'capture', code: 'start_failed' }),
   });
+  if (terminals) terminals.elsewhere = (commandLine, cwd) => pipe.takes(commandLine, cwd);
   void pipe.sync();
   return [
     { dispose: () => void pipe.listener.stop() },

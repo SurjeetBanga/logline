@@ -99,6 +99,7 @@ What to know about it:
 - **It never slows your command down.** If a window falls far behind, `logline` leaves out whole lines rather than wait, and says how many when it ends. The run says it too.
 - **The end of a run** says how the output ended, such as *output ended* or *interrupted*. A pipe does not carry the exit code of the command before it. **Stop** in the panel stops the capture, not your command.
 - **Ctrl+C** stops your command as before, and `logline` stays until its last lines are printed and sent.
+- **In a VS Code terminal** with terminal capture on, the command is captured once, as the source you name, not again as the terminal.
 - **Other windows** that were open when you set it up start taking output once you switch to them, or reload them.
 - **On a remote machine or in a container**, run the setup in the window connected to it, and use a terminal there.
 - **Windows PowerShell**, and PowerShell before 7.4, read and write text again as they pipe it, so special characters can change, with or without `logline`. Command Prompt, Git Bash, and PowerShell 7.4 or later pass output on as it is.

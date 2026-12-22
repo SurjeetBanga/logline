@@ -373,7 +373,12 @@ function start(context: vscode.ExtensionContext): { provider: LogsProvider } {
     }) ?? { dispose() {} },
   );
   context.subscriptions.push(
-    ...registerCommandLinePipe(controller.pipes, join(context.extensionUri.fsPath, 'out', 'pipe.js'), usage),
+    ...registerCommandLinePipe(
+      controller.pipes,
+      join(context.extensionUri.fsPath, 'out', 'pipe.js'),
+      usage,
+      controller.terminalCapture,
+    ),
   );
   startAutoServers(controller);
   const onboarding = new AgentOnboarding({

@@ -47,6 +47,15 @@ export function pipeBinDirectory(home = homedir()): string {
   return join(loglineHome(home), 'bin');
 }
 
+/**
+ * Whether a command line is one pipeline that goes through the `logline` command. A line of several commands is not:
+ * the others print what the pipe never sees.
+ */
+export function pipesToLogline(commandLine: string): boolean {
+  if (/;|&&|\|\||[\r\n]/.test(commandLine)) return false;
+  return /\|&?\s*(?:[^\s|]*[\\/])?logline(?:\.cmd)?(?=\s|$)/i.test(commandLine);
+}
+
 /** Frame types: output, how many lines were dropped at this point, and the end, whose number says why. */
 export const PIPE_DATA = 1;
 export const PIPE_DROPPED = 2;
