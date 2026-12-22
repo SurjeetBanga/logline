@@ -6,6 +6,8 @@ import {
   aiCallDetail,
   aiCalls,
   aiTab,
+  countSummary,
+  groupedSummary,
   snapshot,
   spanDetail,
   traceDetail,
@@ -153,6 +155,28 @@ test('the menus and the search suggestions', async ({ openPanel }) => {
   await panel.post({ type: 'autocomplete', input: 'app', serverId: asked.serverId, fields: ['appname'], values: [] });
   await expect(page.getByRole('listbox', { name: 'Filter suggestions' })).toBeVisible();
   await audit(page, 'the search suggestions');
+});
+
+test('a summary: its table, one number, and a mistake in it', async ({ openPanel }) => {
+  const panel = await openPanel({ saved: { query: '| p95(durationMs) by service, method' } });
+  const { page } = panel;
+  const answer = async (result: unknown) => {
+    const { requestId } = (await panel.posted()).filter((message) => message.type === 'aggregate').at(-1)!;
+    await panel.post({ type: 'aggregate', requestId, result });
+  };
+  await answer(groupedSummary(9, 12));
+  await expect(page.getByRole('button', { name: 'Show all' })).toBeVisible();
+  await audit(page, 'a table of groups');
+  const box = page.getByRole('combobox', { name: 'Add a filter' });
+  await box.fill('| median(x)');
+  await box.press('Enter');
+  await expect(page.getByText('Unknown function')).toBeVisible();
+  await audit(page, 'a mistake in a summary');
+  await box.fill('| count');
+  await box.press('Enter');
+  await answer(countSummary);
+  await expect(page.getByRole('img', { name: /^count over/ })).toBeVisible();
+  await audit(page, 'one number');
 });
 
 test('the Highlights panel, highlighted rows, and the pinned strip', async ({ openPanel }) => {

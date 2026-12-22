@@ -120,6 +120,27 @@ test('a search narrows the rows to the events that match', async ({ vscode }) =>
   for (const line of LINES) await expect(row(vscode, line.message)).toBeVisible();
 });
 
+test('a search that ends in a summary shows a table of its groups, and a group shows its logs', async ({ vscode }) => {
+  await showLogs(vscode);
+  const { logs } = vscode;
+  const [listening, , failed] = LINES;
+  const search = logs.getByRole('combobox', { name: 'Add a filter' });
+  await search.fill('e2e | count by level');
+  await search.press('Enter');
+
+  const table = logs.getByRole('table', { name: 'count by level' });
+  await expect(table.getByRole('rowheader')).toHaveText(['error', 'info', 'warn']);
+  await expect(table.getByRole('row').nth(1).getByRole('cell').first()).toHaveText('1');
+  await expect(logs.getByText('3 logs counted.')).toBeVisible();
+  await expect(row(vscode, listening.message), 'the summary is in place of the rows').toHaveCount(0);
+
+  await table.getByRole('button', { name: 'error' }).click();
+  await expect(row(vscode, failed.message)).toBeVisible();
+  await expect(row(vscode, listening.message)).toHaveCount(0);
+  await logs.getByRole('button', { name: 'Back to all groups' }).click();
+  await expect(table.getByRole('rowheader')).toHaveCount(3);
+});
+
 test('the Requests tab lists the requests that plain logs name, and opens one as a log timeline', async ({
   vscode,
 }) => {
