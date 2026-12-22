@@ -1022,6 +1022,34 @@ timed('watch', 'Match 10,000 new events against 3 watched searches', async () =>
   };
 });
 
+// Alerts (src/vscode/alerts.ts) reads what arrived since its last look, every two seconds. This is the most one look can
+// have to do: a full store of new events, read against the most rules, then measured.
+timed('alerts', 'Measure 20 alerts over 50,000 new events', async () => {
+  const { AlertMonitor } = await load('core/alerts.js');
+  const { MAX_ALERTS, readAlerts } = await load('core/alert-rules.js');
+  const { events } = await retained().then(({ store }) => ({ events: [...store.eventsAfter(0)] }));
+  const kinds = ['errorRate', 'p95', 'silence'];
+  const { rules, problems } = readAlerts(
+    Array.from({ length: MAX_ALERTS }, (_, i) => ({
+      name: `alert ${i}`,
+      kind: kinds[i % 3],
+      threshold: 1,
+      ...(i % 2 ? { search: i % 4 === 1 ? 'service:api' : 'request status:>=200' } : {}),
+    })),
+  );
+  assert.deepEqual(problems, []);
+  let now = receivedAt.getTime();
+  const monitor = new AlertMonitor({ now: () => now, running: () => true });
+  monitor.setRules(rules);
+  return () => {
+    now += 2000;
+    monitor.update(events);
+    // Of the kinds, the rates and the p95s fire; the silences hear every event.
+    assert.equal(monitor.firing().length, 14);
+    monitor.clear();
+  };
+});
+
 // Sizes and memory: deterministic, so any growth is real.
 sized('snapshot-full', 'Full snapshot message', 'KiB', async () => {
   const { sources, buildSnapshot } = await snapshotSources();
