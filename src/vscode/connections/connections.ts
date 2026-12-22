@@ -3,12 +3,14 @@ import * as vscode from 'vscode';
 import type { Usage } from '../usage';
 import { CloudWatchConnector } from '../../capture/connectors/cloudwatch';
 import { DatadogConnector, type DatadogKeys } from '../../capture/connectors/datadog';
+import { AzureConnector } from '../../capture/connectors/azure';
 import { iamPassword, listProfiles } from '../../capture/connectors/aws-auth';
 import { ElasticConnector } from '../../capture/connectors/elastic';
 import { GcpConnector } from '../../capture/connectors/gcp';
 import { GitHubActionsConnector } from '../../capture/connectors/github-actions';
 import { GitLabCiConnector } from '../../capture/connectors/gitlab-ci';
 import { LokiConnector } from '../../capture/connectors/loki';
+import { azureAuth } from './azure-auth';
 import { checkedOutBranch, githubAuth } from './github-auth';
 import { MongoConnector } from '../../capture/connectors/mongo';
 import { MysqlDriver } from '../../capture/connectors/mysql-driver';
@@ -19,6 +21,7 @@ import { errorText, type Connector, type RemoteRecord, type SqlDriver } from '..
 import type { RemoteMetrics } from '../../capture/remote-metrics';
 import type { RemoteSource, RemoteTarget } from '../../capture/remote-source';
 import type { MetricSeriesData } from '../../core/query/metric-query';
+import { AZURE_TABLES } from '../../core/connections/azure';
 import {
   cloudwatchEndpoint,
   connectionLabel,
@@ -130,6 +133,9 @@ export class ConnectionManager implements vscode.Disposable {
     // The project's logs, narrowed the same way; another filter is another permission.
     if (connection.type === 'gcp')
       return `gcp:${connection.endpoint ?? ''}/${connection.project}/${connection.filter ?? ''}`;
+    // Another workspace, or other tables of it, is another permission.
+    if (connection.type === 'azure')
+      return `azure:${connection.cloud ?? ''}/${connection.tenant ?? ''}/${connection.workspace}/${[...(connection.tables ?? AZURE_TABLES)].sort().join(',')}`;
     // The same groups read with the same credentials; other groups are another permission.
     if (connection.type === 'github-actions')
       return `github-actions:${connection.endpoint ?? ''}/${connection.repository}/${connection.branch ?? ''}`;
@@ -237,6 +243,7 @@ export class ConnectionManager implements vscode.Disposable {
       local: info.local,
       ...(info.statement ? { statement: info.statement } : {}),
       ...(info.error ? { error: info.error } : {}),
+      ...(info.partial ? { partial: info.partial } : {}),
     };
   }
 
@@ -333,6 +340,7 @@ export class ConnectionManager implements vscode.Disposable {
   } = {
     cloudwatch: async (connection) => new CloudWatchConnector(connection, this.timeoutMs),
     gcp: async (connection) => new GcpConnector(connection, this.timeoutMs),
+    azure: async (connection) => new AzureConnector(connection, this.timeoutMs, { auth: azureAuth }),
     'github-actions': async (connection) => new GitHubActionsConnector(connection, githubAuth, this.timeoutMs),
     'gitlab-ci': async (connection, secret) =>
       new GitLabCiConnector(
@@ -433,7 +441,9 @@ export class ConnectionManager implements vscode.Disposable {
                 ? connection.project
                 : connection.type === 'github-actions'
                   ? connection.repository
-                  : connection.logs?.table,
+                  : connection.type === 'azure'
+                    ? connection.workspace
+                    : connection.logs?.table,
         connection,
       })),
       { title },

@@ -51,6 +51,8 @@ export interface FetchResult {
   /** The statement that ran, for display. */
   statement: string;
   elapsedMs: number;
+  /** Why the store returned only a part of what matched, such as one of its nodes failing; the records are kept. */
+  partial?: string;
 }
 
 /** A store of logs outside the editor that can be searched over a time range. */

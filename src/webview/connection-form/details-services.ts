@@ -1,3 +1,4 @@
+import { AZURE_CLOUDS, AZURE_TABLES, MAX_AZURE_TABLES, type AzureCloud } from '../../core/connections/azure';
 import { suggestsIam } from '../../core/connections/connection-form';
 import { MAX_LOG_GROUPS } from '../../core/connections/connections';
 import { h, type Child } from './dom';
@@ -53,6 +54,51 @@ export function createServices(ctx: FormContext) {
         'div',
         'hint',
         'Signs in with Application Default Credentials: run gcloud auth application-default login, or set GOOGLE_APPLICATION_CREDENTIALS to a service account key. Reading logs needs the Logs Viewer role. Nothing is stored.',
+      ),
+    ];
+  }
+
+  function azureDetails(): Child[] {
+    const cloud = s.draft.cloud as AzureCloud;
+    const { environment } = AZURE_CLOUDS[cloud];
+    return [
+      choice(
+        'cloud',
+        'Cloud',
+        cloud,
+        [
+          { value: 'public', label: 'Azure' },
+          { value: 'usgov', label: 'US Government' },
+          { value: 'china', label: 'China' },
+        ],
+        (value) => {
+          s.draft.cloud = value;
+          renderDetails();
+          changed();
+        },
+      ),
+      h(
+        'div',
+        'grid',
+        field('workspace', 'Workspace ID', {
+          placeholder: '12345678-90ab-cdef-1234-567890abcdef',
+          hint: 'On the Overview page of the Log Analytics workspace. An Application Insights resource names its workspace on its own.',
+        }),
+        field('tenant', 'Directory ID', {
+          placeholder: 'Your own directory',
+          hint: 'Optional: the directory (tenant) of the workspace, when your account is a guest in it.',
+        }),
+        field('tables', 'Tables', {
+          rows: 4,
+          wide: true,
+          placeholder: AZURE_TABLES.join('\n'),
+          hint: `Table names, one a line, up to ${MAX_AZURE_TABLES}. Tables the workspace does not have are skipped.`,
+        }),
+      ),
+      h(
+        'div',
+        'hint',
+        `Signs in with the Microsoft account VS Code is signed in to; VS Code asks the first time.${environment ? ` Set microsoft-sovereign-cloud.environment to ${environment} in VS Code’s settings first.` : ''} Reading logs needs the Log Analytics Reader role. Nothing is stored.`,
       ),
     ];
   }
@@ -254,5 +300,14 @@ export function createServices(ctx: FormContext) {
     ];
   }
 
-  return { cloudwatchDetails, gcpDetails, githubDetails, gitlabDetails, elasticDetails, lokiDetails, datadogDetails };
+  return {
+    cloudwatchDetails,
+    gcpDetails,
+    azureDetails,
+    githubDetails,
+    gitlabDetails,
+    elasticDetails,
+    lokiDetails,
+    datadogDetails,
+  };
 }

@@ -11,7 +11,9 @@ import { SessionRegistry } from '../../capture/session-registry';
 import { emptyDraft, type FormDraft } from '../../core/connections/connection-form';
 import { normalizeConnections, secretKey, type PostgresConnection } from '../../core/connections/connections';
 import { LogStore } from '../../core/log-store';
+import { azureAnswer, azureRow } from '../../test/fake-azure';
 import { startFakeDatadog } from '../../test/fake-datadog';
+import { runKql } from '../../test/fake-kql';
 import { FakeMemento, FakeSecrets, fakeVscode, Uri } from '../../test/vscode-fake';
 import { withVscode } from '../../test/vscode-mock';
 
@@ -69,7 +71,15 @@ class FakePanel {
 }
 const panels: FakePanel[] = [];
 
+/** What VS Code was asked to sign in with; each answers the same Microsoft session. */
+const signIns: unknown[] = [];
 const editor = fakeVscode({
+  authentication: {
+    getSession: async (...args: unknown[]) => {
+      signIns.push(args);
+      return { accessToken: 'tok-azure' } as never;
+    },
+  },
   window: {
     showOpenDialog: async () => (ui.file ? [Uri.file(ui.file)] : undefined),
     showWarningMessage: async (message: string, ...rest: unknown[]) => {
@@ -748,6 +758,49 @@ test('agents query only connections the person allowed, and their fetches are ru
   } finally {
     await fake.close();
   }
+});
+
+test('agents query an Azure Monitor workspace once allowed, for its own tables, and learn that a result is partial', async (t) => {
+  reset();
+  const workspace = '0a1b2c3d-0000-4000-8000-00000000abcd';
+  const TimeGenerated = new Date(Date.now() - 60000).toISOString();
+  const traces = [
+    azureRow('AppTraces', { TimeGenerated, Message: 'declined', SeverityLevel: 3, OperationId: 'trace-xyz-1' }),
+    azureRow('AppTraces', { TimeGenerated, Message: 'placed', SeverityLevel: 1, OperationId: 'trace-xyz-2' }),
+  ];
+  signIns.length = 0;
+  const sent: { url: string; authorization?: string }[] = [];
+  let error: Record<string, unknown> | undefined;
+  t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
+    sent.push({ url, authorization: (init.headers as Record<string, string>).authorization });
+    const { query } = JSON.parse(init.body as string) as { query: string };
+    return new Response(JSON.stringify({ ...azureAnswer(runKql(query, { AppTraces: traces })), error }));
+  });
+  raw.workspace = [{ id: 'prod', label: 'prod', type: 'azure', workspace }];
+  const { manager, memento } = setup();
+  const fetch = (input: { query?: string; traceId?: string }) =>
+    manager.agentFetch({ connectionId: 'prod', query: '', range: '1h', limit: 10, ...input });
+  assert.equal((await fetch({})).error, 'Agents may not query this connection.');
+  assert.equal(sent.length, 0);
+  ui.modal = 'Allow';
+  await manager.allowAgents('prod');
+  assert.deepEqual(memento.get('logline.agentConnections.v1'), [
+    `azure://${workspace}/AppExceptions,AppRequests,AppTraces,ContainerLogV2`,
+  ]);
+  assert.equal((await fetch({ query: 'level:error' })).kept, 1);
+  assert.deepEqual(sent[0], {
+    url: `https://api.loganalytics.azure.com/v1/workspaces/${workspace}/query`,
+    authorization: 'Bearer tok-azure',
+  });
+  assert.equal(signIns.length, 1);
+  error = { code: 'PartialError', message: 'a shard did not answer' };
+  const trace = await fetch({ traceId: 'trace-xyz-1' });
+  assert.deepEqual([trace.fetched, trace.kept, trace.error], [1, 1, undefined]);
+  assert.match(trace.partial!, /only a part of what matched: a shard did not answer/);
+  // Other tables of the workspace are another permission.
+  raw.workspace = [{ id: 'prod', label: 'prod', type: 'azure', workspace, tables: ['SigninLogs'] }];
+  assert.equal(manager.agentConnections()[0].agents, false);
+  manager.dispose();
 });
 
 test('MySQL and MongoDB URLs are read the same way, and a MongoDB password never stays in the saved URL', () => {

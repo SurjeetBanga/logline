@@ -197,6 +197,9 @@ test('a selected connection shows its range, Run, Tail and Run SQL, with the SQL
     get('connectionResult').textContent,
     'Fetched 500 of 4,800 rows · 12 match the filter · database 38 ms · shown in 9 ms · first rows after 300 ms · read-only',
   );
+  snapshot({ connections: [{ ...connection, last: { ...last, partial: 'One node did not answer.' } }] });
+  assert.match(get('connectionResult').textContent!, /^One node did not answer\. Fetched 500 of 4,800 rows/);
+  assert.equal(get('connectionResult').classList.contains('connection-error'), false);
   snapshot({ connections: [{ ...connection, last: { ...last, error: 'no such table: app_logs' } }] });
   assert.equal(get('connectionResult').textContent, 'Failed: no such table: app_logs');
   assert.equal(get('connectionResult').classList.contains('connection-error'), true);

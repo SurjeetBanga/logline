@@ -42,7 +42,7 @@ export const GUIDE_SECTIONS: GuideSection[] = [
     id: 'connections',
     title: 'Connections',
     summary:
-      'Search production logs in Datadog, CloudWatch, Loki, Elasticsearch, Cloud Logging, GitHub Actions, GitLab CI, Postgres, MySQL and Aurora, MongoDB, or SQLite next to your local runs. Every connection is read-only.',
+      'Search production logs in Datadog, CloudWatch, Loki, Elasticsearch, Cloud Logging, Azure Monitor, GitHub Actions, GitLab CI, Postgres, MySQL and Aurora, MongoDB, or SQLite next to your local runs. Every connection is read-only.',
   },
   { id: 'search', title: 'Search', summary: 'Turn a noisy stream into the few events you need.' },
   {
@@ -178,7 +178,7 @@ export const GUIDE_CARDS: GuideCard[] = [
     section: 'connections',
     title: 'Add a connection',
     where: ['Sources rail', 'Remote', 'Connect a log service, CI, or database'],
-    text: 'A Connection tab opens with a form: choose Datadog, CloudWatch, Loki, Elasticsearch, Cloud Logging, Postgres, MySQL, MongoDB, or SQLite, test it, and pick the log table with a preview of its rows, or none to only run queries. Passwords and keys stay in VS Code secret storage, never in settings; Aurora and RDS can sign in with AWS IAM instead.',
+    text: 'A Connection tab opens with a form: choose Datadog, CloudWatch, Loki, Elasticsearch, Cloud Logging, Azure Monitor, Postgres, MySQL, MongoDB, or SQLite, test it, and pick the log table with a preview of its rows, or none to only run queries. Passwords and keys stay in VS Code secret storage, never in settings; Aurora and RDS can sign in with AWS IAM instead.',
     target: 'railAddConnection',
     fallback: 'sourceRail',
     docs: 'connections',
@@ -265,6 +265,16 @@ export const GUIDE_CARDS: GuideCard[] = [
     target: 'connectionSyntax',
     fallback: 'sourceRail',
     docs: 'google-cloud-logging',
+  },
+  {
+    section: 'connections',
+    title: 'Search Azure Monitor',
+    where: ['Connection controls', 'KQL'],
+    text: 'An Azure Monitor connection reads a Log Analytics workspace, with its Application Insights and container logs, with the Microsoft account VS Code is signed in to. Press KQL to type a query: one that starts with | reads the connection’s tables.',
+    example: '| where level == "error" and message contains "timeout"',
+    target: 'connectionSyntax',
+    fallback: 'sourceRail',
+    docs: 'azure-monitor',
   },
   {
     section: 'connections',
