@@ -351,6 +351,13 @@ export const GUIDE_CARDS: GuideCard[] = [
   },
   {
     section: 'search',
+    title: 'Alerts',
+    where: ['Command Palette', 'Logline: Add Alert…'],
+    text: 'Be told when too many requests fail, their p95 goes over a limit, or a running source goes quiet. An alert that fires shows on the status bar item and in Needs attention, which opens its logs, and goes away when things recover.',
+    docs: 'alerts',
+  },
+  {
+    section: 'search',
     title: 'Highlight rows',
     where: ['Top row', 'View', 'Highlights'],
     text: 'Color the rows that match a search, with a bar at their left edge, without hiding any. Add the applied search, type one, or right-click a cell and choose Highlight value; a row takes the color of the first rule it matches. Color by this value follows one value, such as a requestId, through the logs, and Add marker draws a divider at the current time.',

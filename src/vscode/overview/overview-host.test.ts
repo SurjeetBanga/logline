@@ -496,3 +496,13 @@ test('agentUsage carries only the agents whose usage is read, once they used som
   assert.deepEqual(agentUsage(back({ tokens: 5 })), { calendar, claude: { tokens: 5, cachedShare: 0 } });
   assert.equal(agentUsage(back({})), undefined);
 });
+
+test('an alert is shown, changed, and removed by its name', async () => {
+  const { object, calls } = controller();
+  await runOverviewRequest(object, { type: 'showAlert', name: 'a' });
+  const record = (name: string) => async (alert: string) => void calls.push(`${name}:${alert}`);
+  object.alerts = { show: record('show'), edit: record('edit'), remove: record('remove') };
+  for (const type of ['showAlert', 'editAlert', 'removeAlert'] as const)
+    await runOverviewRequest(object, { type, name: 'a' });
+  assert.deepEqual(calls, ['show:a', 'edit:a', 'remove:a']);
+});

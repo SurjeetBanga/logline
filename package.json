@@ -204,6 +204,11 @@
         "category": "Logline"
       },
       {
+        "command": "logline.addAlert",
+        "title": "Add Alert…",
+        "category": "Logline"
+      },
+      {
         "command": "logline.addConnection",
         "title": "Add Connection…",
         "category": "Logline"
@@ -549,6 +554,18 @@
         "icon": "$(close)"
       },
       {
+        "command": "logline.overview.editAlert",
+        "title": "Edit Alert…",
+        "category": "Logline",
+        "icon": "$(edit)"
+      },
+      {
+        "command": "logline.overview.removeAlert",
+        "title": "Remove Alert…",
+        "category": "Logline",
+        "icon": "$(trash)"
+      },
+      {
         "command": "logline.overview.share",
         "title": "Share with Agent",
         "category": "Logline",
@@ -611,6 +628,11 @@
           "command": "logline.showStatus",
           "when": "view == logline.attention",
           "group": "more@1"
+        },
+        {
+          "command": "logline.addAlert",
+          "when": "view == logline.attention",
+          "group": "more@2"
         }
       ],
       "scm/title": [
@@ -703,6 +725,14 @@
         },
         {
           "command": "logline.overview.dismiss",
+          "when": "false"
+        },
+        {
+          "command": "logline.overview.editAlert",
+          "when": "false"
+        },
+        {
+          "command": "logline.overview.removeAlert",
           "when": "false"
         },
         {
@@ -810,6 +840,16 @@
           "command": "logline.overview.dismiss",
           "when": "view =~ /^logline\\.(run|attention|agents)$/ && viewItem =~ /\\ba:dismiss\\b/",
           "group": "inline@11"
+        },
+        {
+          "command": "logline.overview.editAlert",
+          "when": "view =~ /^logline\\.(run|attention|agents)$/ && viewItem =~ /\\ba:editAlert\\b/",
+          "group": "inline@12"
+        },
+        {
+          "command": "logline.overview.removeAlert",
+          "when": "view =~ /^logline\\.(run|attention|agents)$/ && viewItem =~ /\\ba:removeAlert\\b/",
+          "group": "inline@13"
         }
       ]
     },
@@ -1593,6 +1633,118 @@
             "default": true,
             "order": 8,
             "markdownDescription": "Add a marker to the Logs panel when you save a file in the workspace while Logline is capturing, such as **Saved checkout.ts**, so what came after a change is easy to find. Files in `node_modules` and in folders that start with a dot are left out, and saves less than two seconds apart make one marker."
+          },
+          "logline.alerts": {
+            "type": "array",
+            "default": [],
+            "maxItems": 20,
+            "order": 9,
+            "markdownDescription": "Alerts on thresholds. Each has a `name` and a `kind`: `errorRate` (more than `threshold` percent of requests fail), `p95` (the p95 duration is over `threshold` milliseconds), or `silence` (a running source logs nothing for `windowSeconds`). An alert that fires shows in the status bar item and in **Needs attention** until it recovers, never in a notification. **Logline: Add Alert…** writes one for you. See [Alerts](https://github.com/SurjeetBanga/logline/blob/main/docs/usage.md#alerts).",
+            "items": {
+              "type": "object",
+              "required": [
+                "name",
+                "kind"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 80,
+                  "description": "What the alert is called where it shows. Each alert needs a name of its own."
+                },
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "errorRate",
+                    "p95",
+                    "silence"
+                  ],
+                  "enumDescriptions": [
+                    "Fires when more than `threshold` percent of requests fail: a status of 500 or more, or logged as an error. Without any request, the share of all logs that are errors.",
+                    "Fires when the p95 of `durationMs` or `duration` is over `threshold` milliseconds.",
+                    "Fires when a running source that has logged something logs nothing for `windowSeconds`."
+                  ],
+                  "description": "What the alert measures."
+                },
+                "threshold": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 3600000,
+                  "description": "The percentage of requests for errorRate (0 to 99, 5 when left out), or milliseconds for p95 (1 to 3,600,000, 1,000 when left out). A silence has none."
+                },
+                "windowSeconds": {
+                  "type": "integer",
+                  "default": 120,
+                  "minimum": 10,
+                  "maximum": 3600,
+                  "description": "How many seconds back a rate or a p95 is measured, or how long a silence lasts before it fires."
+                },
+                "source": {
+                  "type": "string",
+                  "maxLength": 200,
+                  "description": "The source to watch, by name as the Sources rail shows it or by id, with * for any text. Every source, measured together, when left out."
+                },
+                "search": {
+                  "type": "string",
+                  "maxLength": 180,
+                  "description": "Only count logs this search finds, written as in the Logs panel's search box, such as path:/orders. Without a time range: the window sets it."
+                }
+              },
+              "allOf": [
+                {
+                  "if": {
+                    "properties": {
+                      "kind": {
+                        "const": "errorRate"
+                      }
+                    },
+                    "required": [
+                      "kind"
+                    ]
+                  },
+                  "then": {
+                    "properties": {
+                      "threshold": {
+                        "maximum": 99
+                      }
+                    }
+                  }
+                },
+                {
+                  "if": {
+                    "properties": {
+                      "kind": {
+                        "const": "p95"
+                      }
+                    },
+                    "required": [
+                      "kind"
+                    ]
+                  },
+                  "then": {
+                    "properties": {
+                      "threshold": {
+                        "minimum": 1
+                      }
+                    }
+                  }
+                }
+              ],
+              "defaultSnippets": [
+                {
+                  "label": "Alert",
+                  "body": {
+                    "name": "${1:api errors}",
+                    "kind": "${2|errorRate,p95,silence|}",
+                    "threshold": "^${3:5}",
+                    "windowSeconds": "^${4:120}",
+                    "source": "${5:api}"
+                  }
+                }
+              ]
+            }
           }
         }
       },

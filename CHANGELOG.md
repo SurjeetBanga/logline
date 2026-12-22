@@ -6,6 +6,7 @@ All notable changes to Logline are documented in this file.
 
 ### Changes
 
+- Logline can now tell you when your app crosses a line you set: more than 5% of `api`'s requests fail, its p95 goes over 800 ms, or the worker logs nothing for two minutes. **Logline: Add Alert…**, also in the **⋯** menu of **Needs attention**, asks what to watch, offers the running sources, and saves the alert to your workspace settings; the new `logline.alerts` setting lists them. An alert that fires shows as ` · 🔔 1` on the status bar item, named in its hover, and as a line in **Needs attention**, which opens the logs it measured. It goes away by itself when things recover, and there is no notification and no sound. A run that ends or that you stop is not silent, and imported or fetched logs raise nothing. See [Alerts](docs/usage.md#alerts).
 - Anonymous usage counts now say which kinds of plain-text log Logline can read: how many lines each format it knows read, how many a parsing rule read, and how many nothing read, in ranges, never which rule or what a line said. They also say that a rule was saved from **Parse lines like this…**, how many compiled files had a source map that placed a stack frame, whether OpenTelemetry data came over HTTP or gRPC, and which kinds of file an import read. [PRIVACY.md](PRIVACY.md) lists them.
 
 ## 1.29.1 — 2026-12-21
