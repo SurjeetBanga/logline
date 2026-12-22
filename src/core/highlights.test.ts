@@ -54,3 +54,10 @@ test('a value rule matches rows whose field equals the value exactly, beside sea
   assert.equal(of(withFields({})), undefined);
   assert.equal(highlightsUseChanges([{ field: 'a', value: 'b' }]), false);
 });
+
+test('a rule from a search with a summary colors what its filters match, and a summary alone nothing', () => {
+  const of = highlighter(['| count', 'level:error | count by route', '| median(x)'])!;
+  assert.equal(of(event('fine')), undefined);
+  assert.equal(of(event('failed', 'error')), 1);
+  assert.equal(highlightsUseChanges(['changed:true | count']), true);
+});

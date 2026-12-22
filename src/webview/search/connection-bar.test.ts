@@ -20,6 +20,10 @@ test('withService replaces every service term, a group included, or removes them
   );
   assert.equal(withService('service:(a OR (b OR c)) x', ''), 'x');
   assert.equal(withService('level:error service:checkout', ''), 'level:error');
+  // Before the summary the search ends in, whose parentheses are not a group.
+  assert.equal(withService('service:a | p95(ms)', 'b'), 'service:b | p95(ms)');
+  assert.equal(withService('service:a | count', ''), '| count');
+  assert.equal(soleService('service:a | p95(ms)'), 'a');
 });
 
 test('withService keeps the terms after a group that is never closed, and ignores parentheses in quotes', () => {

@@ -306,6 +306,13 @@ async function route(services: MessageServices, send: (message: HostMessage) => 
         send({ type: 'viewError', view: 'analysis', requestId: msg.requestId, message: errorText(error) });
       }
       return;
+    case 'aggregate':
+      try {
+        send({ type: 'aggregate', requestId: msg.requestId, result: store.aggregate(msg) });
+      } catch (error) {
+        send({ type: 'aggregate', requestId: msg.requestId, error: errorText(error) });
+      }
+      return;
     case 'export':
       await transfer.exportLogs(msg);
       return;

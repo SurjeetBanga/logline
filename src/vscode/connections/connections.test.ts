@@ -590,6 +590,9 @@ test('a Datadog connection is added with its keys, searched, and opened from a l
     await manager.tail('prod', '  ');
     assert.equal(ui.messages.at(-1), 'warning: Tail every log in Datadog · prod?');
     assert.equal(remote.tailing('prod'), false, 'declined');
+    await manager.tail('prod', '| count by service', true);
+    assert.equal(ui.messages.length, 3, 'asked again: a summary narrows nothing');
+    assert.equal(remote.tailing('prod'), false);
     ui.modal = 'Tail Every Log';
     await manager.tail('prod', '', true, '*');
     assert.equal(remote.tailing('prod'), true);

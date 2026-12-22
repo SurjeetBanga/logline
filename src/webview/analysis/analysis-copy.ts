@@ -18,10 +18,24 @@ export function toMarkdown({ head, rows }: Table): string {
   return [line(head), line(head.map(() => '---')), ...rows.map(line)].join('\n');
 }
 
-/** CSV with every cell that needs it quoted. Text that a spreadsheet would run as a formula gets a leading quote mark. */
+/** A cell as text a spreadsheet keeps as it is: text it would run as a formula gets a leading quote mark. */
+const inert = (value: string | number) =>
+  typeof value === 'string' && /^[=+\-@\t\r]/.test(value) ? `'${value}` : String(value);
+
+/** Tab-separated text, which a spreadsheet pastes into its cells. A tab or line break in a cell would start another. */
+export function toTsv({ head, rows }: Table): string {
+  const cell = (value: string | number) => {
+    const text = inert(typeof value === 'string' ? value.replace(/\s*[\t\r\n]+\s*/g, ' ').trim() : value);
+    // A quote mark that opens a cell would join it to the ones after it.
+    return text.startsWith('"') ? `"${text.replace(/"/g, '""')}"` : text;
+  };
+  return [head, ...rows].map((cells) => cells.map(cell).join('\t')).join('\n');
+}
+
+/** CSV with every cell that needs it quoted. */
 export function toCsv({ head, rows }: Table): string {
   const cell = (value: string | number) => {
-    const text = typeof value === 'string' && /^[=+\-@\t\r]/.test(value) ? `'${value}` : String(value);
+    const text = inert(value);
     return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
   };
   return [head, ...rows].map((cells) => cells.map(cell).join(',')).join('\n');

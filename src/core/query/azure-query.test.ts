@@ -46,6 +46,13 @@ test('words, levels, services, and fields become conditions on Logline’s own c
   for (const [input, filter] of cases) assert.equal(azureQuery(input, TRACES).filter, filter, input);
 });
 
+test('a summary the search ends in stays in Logline, and any other | is searched for as text', () => {
+  for (const stage of ['| count by route', '| p95(durationMs) by service', '| median(x)'])
+    assert.deepEqual(azureQuery(`level:error ${stage}`, TRACES), azureQuery('level:error', TRACES), stage);
+  assert.deepEqual(azureQuery('| count', TRACES), azureQuery('', TRACES));
+  assert.match(azureQuery('id | name', TRACES).filter, /contains "\|"/);
+});
+
 test('what KQL would read differently is left for Logline, and said so', () => {
   const left = azureQuery('level:error /time.?out/ changed:true last:15m stream:remote -message:a*b "a\\":1"');
   assert.equal(left.filter, '| where level in ("error")');

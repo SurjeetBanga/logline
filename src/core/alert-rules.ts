@@ -1,6 +1,7 @@
 // The alerts of the `logline.alerts` setting: what each measures, checked before it is used, since workspace settings
 // are not Logline's own. alerts.ts measures them.
 import { parseQuery, queryError } from './query/query';
+import { stageIndex } from './query/stage';
 import { sourceMatcher, type ParserProblem } from './text-parsers';
 
 /** What an alert measures: the share of requests that fail, their p95 duration, or how long nothing was logged. */
@@ -71,6 +72,9 @@ export function searchProblem(value: unknown): string | undefined {
   if (value.length > MAX_ALERT_SEARCH) return `The search must be at most ${MAX_ALERT_SEARCH} characters.`;
   const error = queryError(value);
   if (error) return `The search cannot be used: ${error}`;
+  // An alert measures the logs a search finds, so a summary would be a number it does not use.
+  if (stageIndex(value) >= 0)
+    return 'The search ends in a summary. Leave out the | and what follows it; the kind says what is measured.';
   const timed = parseQuery(value).some((group) =>
     group.some(({ canonical }) => canonical === 'last' || canonical === 'timestamp' || canonical === 'time'),
   );

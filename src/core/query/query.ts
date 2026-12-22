@@ -2,6 +2,7 @@ import type { LogEvent } from '../types';
 import { queryTokens } from './query-tokens';
 import { RE2 } from 're2-wasm';
 import { planRegex, type RegexPlan } from './regex-plan';
+import { isStageToken, stageError } from './stage';
 
 // Names that mean the same thing across logging libraries. A field filter tries
 // the name exactly as typed first and only then the rest of its group, so
@@ -107,12 +108,13 @@ export function fieldNames(field: string): string[] {
   return [...new Set([field, ...(groupFor(field) ?? [])])];
 }
 
+/** The filters of a search. The summary stage it may end in chooses no logs, so it is left out: see stage.ts. */
 export function parseQuery(input = ''): ParsedQuery {
   const tokens = queryTokens(input);
   const groups: TokenGroup[] = [[]];
   for (const token of tokens) {
     if (token === 'OR' || token === 'or') groups.push([]);
-    else groups.at(-1)!.push(parseToken(token));
+    else if (!isStageToken(token)) groups.at(-1)!.push(parseToken(token));
   }
   return groups.filter((group) => group.length);
 }
@@ -338,7 +340,7 @@ function timeBound(text: string, open: number): number {
 /** Return a user-facing parse error for a query before it reaches the store. */
 export function queryError(input = ''): string | undefined {
   for (const group of parseQuery(input)) for (const token of group) if (token.regexError) return token.regexError;
-  return undefined;
+  return stageError(input);
 }
 
 /** Whether a query has a `changed:` term, whose answer depends on the working tree rather than the event alone. */

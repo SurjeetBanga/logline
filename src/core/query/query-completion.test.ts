@@ -27,3 +27,33 @@ test('value suggestions read only the selected server index and handle an incomp
     { value: 'API west', count: 1 },
   ]);
 });
+
+test('a summary is completed after its |: functions, then its field, by, and the fields to group by', () => {
+  const fields = ['durationMs', 'service', 'a b'];
+  const complete = (input: string, names = fields) => completeQuery(input, names, []);
+  // What follows the | can still be a word or a field to search for.
+  assert.deepEqual(complete('level:error | p', ['path']), [
+    'level:error | p50(',
+    'level:error | p95(',
+    'level:error | p99(',
+    'level:error | path:',
+  ]);
+  assert.deepEqual(complete('| ', []).slice(0, 2), ['| count', '| sum(']);
+  assert.deepEqual(complete('| count', []), [], 'nothing left to complete');
+  assert.deepEqual(complete('a | p95(du', ['durationMs']), ['a | p95(durationMs)']);
+  assert.deepEqual(complete('a | p95(durationMs) '), ['a | p95(durationMs) by ']);
+  assert.deepEqual(complete('| count b'), ['| count by ']);
+  assert.deepEqual(complete('| count by '), ['| count by durationMs', '| count by service']);
+  assert.deepEqual(complete('| count by service, d', ['durationMs']), ['| count by service, durationMs']);
+  // Not summaries.
+  assert.deepEqual(complete('a | b p', ['path']), ['a | b path:']);
+  assert.deepEqual(complete('"| count by" s', ['service']), ['"| count by" service:']);
+  assert.deepEqual(complete('a | count by a, b, c, s', ['service']), ['a | count by a, b, c, service:']);
+});
+
+test('the store suggests field names for a summary by what is typed of them', () => {
+  const store = new LogStore();
+  store.add({ id: 1, level: 'info', fields: { route: '/a', region: 'eu' } });
+  assert.deepEqual(store.fieldSuggestions('level:info | count by ro'), { fields: ['route'], values: [] });
+  assert.deepEqual(store.fieldSuggestions('| max(reg').fields, ['region']);
+});

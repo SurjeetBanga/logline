@@ -555,3 +555,44 @@ export function agentsMessage(period = 'month', history: 'today' | 'month' | '30
 }
 /** The day of the month at an index of the 30 days from Nov 21 to Dec 20. */
 const two = (index: number) => String(index < 10 ? index + 21 : index - 9).padStart(2, '0');
+
+const SUMMARY_FROM = Date.UTC(2026, 11, 22, 12);
+const summarySeries = { from: SUMMARY_FROM, to: SUMMARY_FROM + 1_800_000, bucketMs: 60_000, buckets: 30, outside: 0 };
+
+/** The answer to `level:info | p95(durationMs) by service, method` with `listed` of `total` groups. */
+export const groupedSummary = (listed: number, total = listed) => ({
+  stage: { fn: 'p95', field: 'durationMs', by: ['service', 'method'], text: 'p95(durationMs) by service, method' },
+  matched: total * 10 + 290,
+  counted: total * 10,
+  lacking: 290,
+  missing: [{ field: 'durationMs', events: 290 }],
+  groups: Array.from({ length: listed }, (_, index) => ({
+    values: [index === 1 ? `a-service-with-a-very-long-name-${'x'.repeat(150)}` : `service-${index}`, 'GET'],
+    value: 2706 / (index + 1),
+    events: 10,
+    // A lone point between gaps, a spike, and a flat line.
+    buckets: Array.from({ length: 30 }, (_, at) => (index === 0 && at < 9 && at !== 4 ? null : at === 22 ? 3057 : 600)),
+  })),
+  totalGroups: total,
+  ...(total > listed ? { omitted: { groups: total - listed, events: (total - listed) * 10 } } : {}),
+  series: summarySeries,
+});
+
+/** The answer to `level:error | count`. */
+export const countSummary = {
+  stage: { fn: 'count', by: [], text: 'count' },
+  matched: 42,
+  counted: 42,
+  lacking: 0,
+  missing: [],
+  groups: [
+    {
+      values: [],
+      value: 42,
+      events: 42,
+      buckets: [1, 2, 1, 0, 2, 1, 1, 3, 0, 1, 1, 2, 0, 1, 1, 1, 2, 0, 1, 1, 1, 5, 6, 3, 2, 1, 0, 1, 1, 0],
+    },
+  ],
+  totalGroups: 1,
+  series: summarySeries,
+};

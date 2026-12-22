@@ -1,23 +1,30 @@
 import { matchesQuery, parseQuery, usesChangedScope, type ParsedQuery, type Token } from '../query/query';
+import { filterText, parseStage, stageIndex, type Stage } from '../query/stage';
 import type { LogEvent } from '../types';
 import type { ChangeScopeLike, PageOptions } from './types';
 
 /** The longest search the store reads; the rest is ignored. */
-const MAX_QUERY = 256;
+export const MAX_QUERY = 256;
 
-/** A search as the store reads it: its text, cut to `MAX_QUERY`, and the parsed query. */
+/** A search as the store reads it: the text of its filters, cut to `MAX_QUERY`, and the parsed query. */
 export interface Search {
   text: string;
   parsed: ParsedQuery;
+  /** The summary it ends in, which chooses no logs. */
+  stage?: Stage;
 }
 
-/** Parse a search, throwing the error of an invalid regular expression. */
+/** Parse a search, throwing the error of an invalid regular expression or summary stage. */
 export function parseSearch(query: string): Search {
   const text = query.slice(0, MAX_QUERY);
   const parsed: ParsedQuery = parseQuery(text);
   const invalidQuery = parsed.flat().find((token) => token.regexError)?.regexError;
   if (invalidQuery) throw new Error(invalidQuery);
-  return { text, parsed };
+  const start = stageIndex(text);
+  if (start < 0) return { text, parsed };
+  const { stage, error } = parseStage(text.slice(start));
+  if (error !== undefined) throw new Error(error);
+  return { text: filterText(text), parsed, stage };
 }
 
 /** Whether a search has a `last:` window, which slides with the wall clock. */

@@ -793,6 +793,11 @@
         "purpose": "FeatureInsight",
         "comment": "A count, bucketed (0, 1-9, 10-99, ...)."
       },
+      "op_summary": {
+        "classification": "SystemMetaData",
+        "purpose": "FeatureInsight",
+        "comment": "A count, bucketed (0, 1-9, 10-99, ...)."
+      },
       "conn_sqlite": {
         "classification": "SystemMetaData",
         "purpose": "FeatureInsight",
@@ -1141,7 +1146,7 @@
       "action": {
         "classification": "SystemMetaData",
         "purpose": "FeatureInsight",
-        "comment": "The action, by name, such as inspect_event, export, connection_fetch, analyze_zoom, highlight_add, highlight_value, pin_event, marker_add, ai_sharing, fix_show, fix_review, fix_dismiss, or tour_side_bar."
+        "comment": "The action, by name, such as inspect_event, export, connection_fetch, analyze_zoom, highlight_add, highlight_value, pin_event, marker_add, summary_show, summary_copy, ai_sharing, fix_show, fix_review, fix_dismiss, or tour_side_bar."
       }
     },
     "surjeetbanga.logline/welcome": {

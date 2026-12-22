@@ -10,6 +10,7 @@ import {
 } from './log-analysis';
 import { fromSharedSession } from './shared-session';
 import type { LogEvent } from './types';
+import { aggregateEvents, type AggregateResult } from './query/aggregate';
 import { completionTarget } from './query/query-completion';
 import { BUILTIN_FIELDS, chooseColumns, fieldCollator } from './store/columns';
 import { FieldShapes } from './store/field-shapes';
@@ -24,7 +25,7 @@ import {
   type PageCache,
   type SortedCache,
 } from './store/paging';
-import { isRelative, matchKey, parseSearch, rowFilter, soleServerTerm } from './store/search-plan';
+import { isRelative, matchKey, MAX_QUERY, parseSearch, rowFilter, soleServerTerm } from './store/search-plan';
 import {
   findServerKey,
   indexedEvents,
@@ -592,7 +593,7 @@ export class LogStore {
     const fields = new Set(BUILTIN_FIELDS);
     let top: TalliedValue[] = [];
     const target = completionTarget(input);
-    const fieldPrefix = (target.field ?? target.value).toLowerCase();
+    const fieldPrefix = (target.partial ?? target.field ?? target.value).toLowerCase();
     const valuePrefix = target.field ? target.value.toLowerCase() : '';
     // Field names are already maintained on ingest, so the common case — typing a
     // bare word — answers without touching the ring at all.
@@ -646,6 +647,17 @@ export class LogStore {
       // Each series matches as the Logs search does, `changed:` included.
       ...(series ? { series, changed: scope && ((event: LogEvent) => scope.matches(event)) } : {}),
     });
+  }
+
+  /** The summary a search ends in, such as `| count by route`, over the retained events its filters match. */
+  aggregate(options: PageOptions & { limit?: number } = {}): AggregateResult {
+    const query = options.query ?? '';
+    // Cut like other searches, the summary itself could change.
+    if (query.length > MAX_QUERY) throw new Error(`A search with a summary can be at most ${MAX_QUERY} characters.`);
+    const { stage } = parseSearch(query);
+    if (!stage) throw new Error('End the search with a summary, such as | count by service.');
+    const { from, to, limit } = options;
+    return aggregateEvents(this.scan(options), stage, { from, to, limit, series: true });
   }
 
   serverIds(): string[] {

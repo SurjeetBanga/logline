@@ -15,8 +15,8 @@ export interface ValueHighlight {
 export type HighlightSpec = string | ValueHighlight;
 
 /**
- * Which highlight rule a row takes: the first whose query matches it, as the search box would. A query that does not
- * parse matches nothing. Undefined when there are no rules.
+ * Which highlight rule a row takes: the first whose query matches it, as the search box would, a summary stage aside.
+ * A query that does not parse matches nothing. Undefined when there are no rules.
  */
 export function highlighter(
   queries: readonly HighlightSpec[] | undefined,
@@ -32,7 +32,9 @@ export function highlighter(
       };
     }
     try {
-      return rowFilter({}, Infinity, parseSearch(query).parsed, scope);
+      const { parsed } = parseSearch(query);
+      // A summary such as `| count` on its own chooses no rows, rather than all of them.
+      return parsed.length ? rowFilter({}, Infinity, parsed, scope) : () => false;
     } catch {
       return () => false;
     }

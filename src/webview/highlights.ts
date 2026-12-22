@@ -1,6 +1,7 @@
 import { HIGHLIGHT_QUERY_MAX, HIGHLIGHTS_MAX } from '../core/highlight-limits';
 import type { HighlightSpec } from '../core/highlights';
 import { queryError } from '../core/query/query-validation';
+import { filterText } from '../core/query/stage';
 import type { Elements } from './dom';
 import { create } from './dom';
 import type { EventScope } from './event-scope';
@@ -140,7 +141,7 @@ export function createHighlights(
       }),
     );
     const full = highlights.length >= HIGHLIGHTS_MAX;
-    elements.highlightAddSearch.disabled = Boolean(problem(search.query()));
+    elements.highlightAddSearch.disabled = Boolean(problem(filterText(search.query())));
     elements.highlightAdd.disabled = full;
     elements.highlightInput.disabled = full;
     elements.highlightMessage.textContent = full ? problem('x')! : '';
@@ -160,12 +161,13 @@ export function createHighlights(
     else elements.highlightInput.value = '';
   }
   scope.click(elements.viewButton, render);
-  scope.click(elements.highlightAddSearch, () => add(search.query()));
+  scope.click(elements.highlightAddSearch, () => add(filterText(search.query())));
   scope.click(elements.highlightAdd, addTyped);
   // The search box's marker: the applied search becomes a rule, unless it is one already, and the filter goes, so its
   // rows are colored among all the others.
   scope.click(elements.searchHighlight, () => {
-    const query = search.query().trim();
+    // Rows are what a rule colors, so the summary the search ends in is left out of it.
+    const query = filterText(search.query()).trim();
     const error = state.highlights.some((rule) => 'query' in rule && rule.query === query) ? undefined : add(query);
     if (error) search.showError(error);
     else search.clear();

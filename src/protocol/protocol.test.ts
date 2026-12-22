@@ -537,3 +537,33 @@ test('a snapshot request carries at most eight highlight queries of at most 256 
     undefined,
   );
 });
+
+test('a summary request keeps its filters, and bounds the groups it asks for', () => {
+  assert.deepEqual(
+    parseViewRequest({
+      type: 'aggregate',
+      query: 'level:error | count by route',
+      serverId: 'api',
+      sessionId: 'run',
+      levels: ['error', 5],
+      from: 1,
+      to: Infinity,
+      requestId: 3,
+      limit: 10_000,
+      extra: true,
+    }),
+    {
+      type: 'aggregate',
+      query: 'level:error | count by route',
+      serverId: 'api',
+      sessionId: 'run',
+      levels: ['error'],
+      from: 1,
+      to: undefined,
+      requestId: 3,
+      limit: 200,
+    },
+  );
+  for (const limit of [0, -1, 1.5, '20', null])
+    assert.ok(!('limit' in parseViewRequest({ type: 'aggregate', query: 5, limit })!), String(limit));
+});
