@@ -275,3 +275,16 @@ test('with eight highlights the marker says why and keeps the filter', () => {
   assert.match(get('searchError').textContent, /At most 8 highlights/);
   assert.equal(get('searchHighlight').hidden, false, 'the search stays applied');
 });
+
+test('a rule made from a search leaves out the summary it ends in', () => {
+  const { get, app } = viewer({ query: 'timeout | count by service' });
+  click(get('viewButton'));
+  click(get('highlightAddSearch'));
+  assert.deepEqual(
+    app.state.highlights.map((rule) => ruleLabel(rule)),
+    ['timeout'],
+  );
+  click(get('searchHighlight'));
+  assert.equal(app.state.highlights.length, 1, 'one that is a rule already is not added again');
+  assert.equal(app.search.query(), '');
+});

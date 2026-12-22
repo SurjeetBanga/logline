@@ -27,6 +27,7 @@ import { createScopeSelection } from './search/scope-selection';
 import { createSourceRail } from './search/source-rail';
 import { createSharePanel } from './share-panel';
 import { createStatusBar } from './status-bar';
+import { createSummary } from './summary/controller';
 import { createConnectionTab } from './connection-tab';
 import { createInspectorResize, createRailResize } from './rail-resize';
 import { createTabRail } from './tab-rail';
@@ -264,13 +265,28 @@ export function createViewer(api: WebviewApi) {
     );
   const [requestAnalysis, receiveAnalysis, analysisFailed, retainedChanged, sourcesChanged, chartOverTime] =
     createAnalysisView(elements, state, api, scope, {
-      views,
+      // What Analyze shows the logs of are rows, even where the search ends in a summary.
+      views: {
+        active: () => views.active(),
+        show: (view) => {
+          if (view === 'logs') summary.showRows();
+          views.show(view);
+        },
+      },
       search,
       selectSource,
       sourceLabel,
       save: saveState,
       openRequests: (operation, traceId) => requestsTab.openOperation(operation, traceId),
     });
+  const summary = createSummary(elements, state, api, scope, {
+    search,
+    onLogsTab: () => views.active() === 'logs',
+    // An open event belongs to the rows.
+    shown: () => inspector.close('event'),
+    emptyText: () => connectionBar.emptyText(),
+    used: (action) => viewUsage.used(action),
+  });
   const highlights = createHighlights(
     elements,
     state,
@@ -368,6 +384,7 @@ export function createViewer(api: WebviewApi) {
     compare: (data) => compareView.receive(data),
     connectionPreview: (data) => connectionBar.receivePreview(data),
     connectionServices: (data) => connectionBar.receiveServices(data),
+    aggregate: (data) => summary.receive(data),
   };
 
   function receive(data: HostMessage) {
@@ -466,6 +483,7 @@ export function createViewer(api: WebviewApi) {
     traceList.update(tracesBasis);
     traceView.update(tracesBasis);
     retainedChanged(logsBasis);
+    summary.snapshot(logsBasis);
     views.ensureVisible();
     elements.traces.title = data.traceCount
       ? `Requests your app served, by operation, with ${numberFormat.format(data.traceCount)} traces received from OpenTelemetry`
@@ -577,6 +595,7 @@ export function createViewer(api: WebviewApi) {
     request(true);
     // Analyze always shows the current filter, source, and run.
     if (views.active() === 'analysis') requestAnalysis();
+    summary.follow();
   }
   function filterChanged() {
     state.filterChanged();
@@ -710,6 +729,7 @@ export function createViewer(api: WebviewApi) {
     if (view !== 'logs') inspector.close('event');
     if (view !== 'traces') inspector.close('trace');
     if (view !== 'aiCalls') inspector.close('aiCall');
+    if (view === 'logs') summary.follow();
     state.view = tabOf(view);
     tabRail.show(tabOf(view));
     saveState();
@@ -749,6 +769,8 @@ export function createViewer(api: WebviewApi) {
   }
 
   request();
+  // The search the panel was left with may end in a summary.
+  summary.follow();
   connectionTab.resume();
   return {
     state,

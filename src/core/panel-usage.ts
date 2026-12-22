@@ -38,7 +38,8 @@ export const AI_SECTION_ACTIONS = ['ai_fixes', 'ai_sharing', 'ai_sessions', 'ai_
 
 /**
  * Everything the panel counts on its own: Analyze's actions, adding a highlight rule for a search or coloring by a
- * cell's value, pinning a row, adding a marker or showing the logs after one, and choosing an AI tab section.
+ * cell's value, pinning a row, adding a marker or showing the logs after one, showing or copying the summary a
+ * search ends in, and choosing an AI tab section.
  */
 export const PANEL_ONLY_ACTIONS = [
   ...ANALYZE_ACTIONS,
@@ -47,6 +48,8 @@ export const PANEL_ONLY_ACTIONS = [
   'pin_event',
   'marker_add',
   'marker_logs_after',
+  'summary_show',
+  'summary_copy',
   ...AI_SECTION_ACTIONS,
 ] as const;
 export type PanelOnlyAction = (typeof PANEL_ONLY_ACTIONS)[number];

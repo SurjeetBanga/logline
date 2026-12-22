@@ -2,6 +2,7 @@ import type { HostMessage } from '../../protocol/messages';
 import { completeQuery, completionTarget } from '../../core/query/query-completion';
 import { queryError } from '../../core/query/query-validation';
 import { queryTokens } from '../../core/query/query-tokens';
+import { changeFilters, filterText, isStageToken } from '../../core/query/stage';
 import type { SavedSearch } from '../../storage/saved-searches';
 import type { Elements } from '../dom';
 import { create, emptyMessage, setLabel } from '../dom';
@@ -10,6 +11,7 @@ import { EventScope } from '../event-scope';
 import type { Popover } from '../popovers';
 import type { ViewerState } from '../state';
 import { LEVELS } from '../state';
+import { stageSuggestions } from '../summary/suggestions';
 import { createSuggestionList, type Suggestion } from '../suggestion-list';
 import type { ViewerActions, WebviewApi } from '../types';
 
@@ -34,13 +36,13 @@ export function createSearch(
     changesAvailable = () => false,
   } = actions;
   // Picking a value, such as `appname:"prod"`, applies it as Enter would; a field name such as `appname:` stays to
-  // be finished, with suggestions for its values.
+  // be finished, with suggestions for its values, as does a summary such as `| sum(`.
   const suggestions = createSuggestionList(elements.search, elements.fieldSuggestions, scope, {
     anchor: elements.searchEditor,
     pick: (item) => {
       elements.search.value = item.value;
       setError();
-      if (item.value.trimEnd().endsWith(':')) suggest();
+      if (item.unfinished || item.value.trimEnd().endsWith(':')) suggest();
       else applyDraft();
     },
   });
@@ -69,6 +71,11 @@ export function createSearch(
     return queryTokens(query.trim()).map((value) => (value.toLowerCase() === 'or' ? 'OR' : value));
   }
 
+  /** Tokens as the filters of a search, and the summary it ends in, if any. */
+  function parts(values: string[]): { filters: string[]; stage: string[] } {
+    return { filters: values.filter((value) => !isStageToken(value)), stage: values.filter(isStageToken) };
+  }
+
   function validDraft(input: string, canStartWithOr = Boolean(appliedQuery)): { values: string[]; error?: string } {
     const value = input.trim();
     if (!value) return { values: [] };
@@ -93,18 +100,24 @@ export function createSearch(
     if (brackets !== 0) return { values: [], error: 'Close the filter range before applying it.' };
     const values = tokens(value);
     if (!values.length) return { values: [], error: 'Enter a filter term.' };
+    const { filters } = parts(values);
     if (
-      (values[0] === 'OR' && !canStartWithOr) ||
-      values.at(-1) === 'OR' ||
-      values.some((item, index) => item === 'OR' && values[index - 1] === 'OR')
+      (filters[0] === 'OR' && !canStartWithOr) ||
+      filters.at(-1) === 'OR' ||
+      filters.some((item, index) => item === 'OR' && filters[index - 1] === 'OR')
     )
       return { values: [], error: 'OR must have a filter on both sides.' };
     return { values };
   }
 
-  function setError(error?: string) {
+  function setError(error?: string, unapplied = true) {
     elements.searchError.textContent = error ?? '';
     elements.searchError.hidden = !error;
+    // The summary shown is of the search applied last, not of what is typed.
+    if (error && unapplied && filterText(appliedQuery) !== appliedQuery)
+      elements.searchError.append(
+        create('span', 'search-error-note', 'The last result stays below until the search is fixed.'),
+      );
   }
 
   function cleanQuery(values: string[]) {
@@ -177,7 +190,7 @@ export function createSearch(
         }
         const chip = create(
           'span',
-          `filter-chip${value.startsWith('-') ? ' exclude' : ''}${editingIndex === index ? ' editing' : ''}`,
+          `filter-chip${value.startsWith('-') ? ' exclude' : isStageToken(value) ? ' summary' : ''}${editingIndex === index ? ' editing' : ''}`,
         );
         chip.title = value;
         if (editingIndex === index) {
@@ -221,8 +234,10 @@ export function createSearch(
     if (values.some((value) => value !== 'OR')) editorClasses.push('has-chips');
     elements.searchEditor.className = editorClasses.join(' ');
     elements.searchClear.hidden = values.every((value) => value === 'OR');
-    elements.searchChart.hidden = elements.searchClear.hidden;
-    elements.searchHighlight.hidden = elements.searchClear.hidden;
+    // A summary on its own chooses no logs to chart or highlight.
+    elements.searchChart.hidden = elements.searchHighlight.hidden = parts(values).filters.every(
+      (value) => value === 'OR',
+    );
     if (editingInput) {
       editingInput.focus();
       editingInput.select?.();
@@ -274,24 +289,28 @@ export function createSearch(
   }
 
   function removeAt(index: number) {
-    const values = cleanQuery(tokens(appliedQuery).filter((_, itemIndex) => itemIndex !== index));
-    setQuery(values.join(' '), true);
+    const { filters, stage } = parts(tokens(appliedQuery).filter((_, itemIndex) => itemIndex !== index));
+    setQuery([...cleanQuery(filters), ...stage].join(' '), true);
     elements.search.focus();
   }
 
   function applyValue(value: string, replacingIndex?: number) {
-    const result = validDraft(value, replacingIndex === undefined && Boolean(appliedQuery));
+    const current = parts(tokens(appliedQuery));
+    const result = validDraft(value, replacingIndex === undefined && current.filters.length > 0);
     if (result.error) {
       setError(result.error);
       return false;
     }
     if (!result.values.length) return false;
-    const current = tokens(appliedQuery);
-    const next =
-      replacingIndex === undefined
-        ? [...current, ...result.values]
-        : [...current.slice(0, replacingIndex), ...result.values, ...current.slice(replacingIndex + 1)];
-    const normalized = cleanQuery(next).join(' ');
+    // New filters go before the summary the search ends in, and a new summary replaces it.
+    const added = parts(result.values);
+    const editsStage = replacingIndex === current.filters.length;
+    const filters =
+      replacingIndex === undefined || editsStage
+        ? [...current.filters, ...added.filters]
+        : [...current.filters.slice(0, replacingIndex), ...added.filters, ...current.filters.slice(replacingIndex + 1)];
+    const stage = added.stage.length || editsStage ? added.stage : current.stage;
+    const normalized = [...cleanQuery(filters), ...stage].join(' ');
     if (normalized.length > MAX_QUERY_LENGTH) {
       setError(`Filters cannot exceed ${MAX_QUERY_LENGTH} characters.`);
       return false;
@@ -425,13 +444,14 @@ export function createSearch(
   function renderAutocomplete(data: Extract<HostMessage, { type: 'autocomplete' }>) {
     // A reply that lands after the box was left would open a list nothing closes until the box is left again.
     if (document.activeElement !== elements.search) return suggestions.hide();
-    const items: Suggestion[] = completeQuery(data.input, data.fields, data.values).map((value) => ({ value }));
-    // Offered while its start is typed, in a git repository only.
     const target = completionTarget(data.input);
+    const items: Suggestion[] = stageSuggestions(target, completeQuery(data.input, data.fields, data.values));
+    // Offered while its start is typed, in a git repository only.
     const typed = target.value.toLowerCase();
     const changed = target.prefix + 'changed:true';
     if (
       changesAvailable() &&
+      !target.stage &&
       !target.negate &&
       (target.field === 'changed' ? 'true'.startsWith(typed) : typed.length > 0 && 'changed:true'.startsWith(typed)) &&
       data.input !== changed &&
@@ -494,9 +514,14 @@ export function createSearch(
       return applyDraft();
     },
     setQuery,
-    appendQuery: (value: string) => setQuery(`${appliedQuery} ${value}`, true),
+    /** Add filters to the search, before the summary it ends in. */
+    appendQuery: (value: string) =>
+      setQuery(
+        changeFilters(appliedQuery, (filters) => `${filters} ${value}`),
+        true,
+      ),
     clear,
     /** Says under the search box why something done with the search could not be. */
-    showError: (message: string) => setError(message),
+    showError: (message: string) => setError(message, false),
   };
 }
