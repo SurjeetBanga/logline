@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import fc from 'fast-check';
 import test from 'node:test';
-import { resolve } from 'node:path';
+import { posix } from 'node:path';
 import { parseSourceLocation } from '../core/errors/exceptions';
 import { fuzz } from '../test/fuzz';
 import { pathShortener } from './share-paths';
@@ -14,7 +14,7 @@ test('a path in the workspace is written from its folder, so a stack frame opens
   assert.equal(frame, '    at charge (./src/cart.ts:12:5)');
   const source = parseSourceLocation(frame);
   assert.deepEqual(source, { file: './src/cart.ts', line: 12, column: 5 });
-  assert.equal(resolve('/home/bob/shop', source!.file), '/home/bob/shop/src/cart.ts');
+  assert.equal(posix.resolve('/home/bob/shop', source!.file), '/home/bob/shop/src/cart.ts');
   for (const [text, short] of [
     ['    at file:///Users/alice/code/shop/src/cart.js:3:1', '    at ./src/cart.js:3:1'],
     ['  File "/Users/alice/code/shop/app.py", line 3', '  File "./app.py", line 3'],
