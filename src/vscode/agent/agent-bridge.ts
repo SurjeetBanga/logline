@@ -1,19 +1,16 @@
-import { randomBytes, timingSafeEqual } from 'node:crypto';
-import { chmodSync, mkdirSync, readdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { createServer, type Server, type Socket } from 'node:net';
-import { dirname, join } from 'node:path';
 import {
   agentLabel,
   agentsDirectory,
   BRIDGE_VERSION,
-  isAlive,
   MAX_BRIDGE_REQUEST_BYTES,
   mcpScriptPath,
   type BridgeHello,
   type BridgeToolsListed,
   type BridgeRequest,
-  type BridgeWindow,
 } from '../../protocol/agent-bridge';
+import { installFile, WindowDiscovery } from '../window-discovery';
 
 export interface AgentBridgeOptions {
   /** Run a Logline tool and return its bounded JSON text; `client` is the name the MCP client gave. */
@@ -60,17 +57,14 @@ export class BridgeCancellation {
 export class AgentBridge {
   private server?: Server;
   private starting?: Promise<void>;
-  private file?: string;
-  private port = 0;
-  private readonly token = randomBytes(32).toString('hex');
   private readonly clients = new Map<string, { seen: number; grant?: string }>();
   private share?: { grant: string; since: number };
   private readonly directory: string;
-  private readonly pid: number;
+  private readonly discovery: WindowDiscovery;
 
   constructor(private readonly options: AgentBridgeOptions) {
     this.directory = options.directory ?? agentsDirectory();
-    this.pid = options.pid ?? process.pid;
+    this.discovery = new WindowDiscovery(this.directory, BRIDGE_VERSION, options, options.pid);
   }
 
   get running(): boolean {
@@ -97,41 +91,19 @@ export class AgentBridge {
     server.unref?.();
     this.server = server;
     const address = server.address();
-    this.port = typeof address === 'object' && address ? address.port : 0;
-    this.removeStale();
-    this.publish();
+    this.discovery.open(typeof address === 'object' && address ? address.port : 0);
   }
 
   /** Rewrite the discovery file, for example after workspace folders change. */
   publish(): void {
-    if (!this.server) return;
-    mkdirSync(this.directory, { recursive: true, mode: 0o700 });
-    chmodSync(this.directory, 0o700);
-    const window: BridgeWindow = {
-      version: BRIDGE_VERSION,
-      pid: this.pid,
-      port: this.port,
-      token: this.token,
-      folders: this.options.folders(),
-      name: this.options.name(),
-    };
-    this.file = join(this.directory, `${this.pid}.json`);
-    writeFileSync(this.file, JSON.stringify(window), { mode: 0o600 });
-    chmodSync(this.file, 0o600);
+    if (this.server) this.discovery.publish();
   }
 
   async stop(): Promise<void> {
     await this.starting?.catch(() => undefined);
     const server = this.server;
     this.server = undefined;
-    if (this.file) {
-      try {
-        unlinkSync(this.file);
-      } catch {
-        /* already gone */
-      }
-      this.file = undefined;
-    }
+    this.discovery.close();
     if (server) await new Promise<void>((resolve) => server.close(() => resolve()));
   }
 
@@ -204,7 +176,7 @@ export class AgentBridge {
       reply({ error: 'The request was not valid JSON.' });
       return;
     }
-    if (!this.authorized(request.token)) {
+    if (!this.discovery.accepts(request.token)) {
       reply({
         error: 'This Logline window did not accept the token. Restart the agent so it reads the current window.',
       });
@@ -245,38 +217,6 @@ export class AgentBridge {
     }
     reply({ text });
   }
-
-  private authorized(token: unknown): boolean {
-    if (typeof token !== 'string') return false;
-    const given = Buffer.from(token),
-      expected = Buffer.from(this.token);
-    return given.length === expected.length && timingSafeEqual(given, expected);
-  }
-
-  /** Discovery files of windows that closed without cleaning up. */
-  private removeStale(): void {
-    let names: string[];
-    try {
-      names = readdirSync(this.directory);
-    } catch {
-      return;
-    }
-    for (const name of names) {
-      if (!name.endsWith('.json') || name === `${this.pid}.json`) continue;
-      const file = join(this.directory, name);
-      try {
-        const { pid } = JSON.parse(readFileSync(file, 'utf8')) as { pid?: unknown };
-        if (typeof pid === 'number' && isAlive(pid)) continue;
-      } catch {
-        /* unreadable files are stale too */
-      }
-      try {
-        unlinkSync(file);
-      } catch {
-        /* another window removed it */
-      }
-    }
-  }
 }
 
 /**
@@ -284,14 +224,7 @@ export class AgentBridge {
  * agent configurations do not point into a versioned extension folder.
  */
 export function installMcpScript(source: string, target = mcpScriptPath()): void {
-  const script = readFileSync(source, 'utf8');
-  try {
-    if (readFileSync(target, 'utf8') === script) return;
-  } catch {
-    /* not installed yet */
-  }
-  mkdirSync(dirname(target), { recursive: true, mode: 0o700 });
-  writeFileSync(target, script, { mode: 0o644 });
+  installFile(target, readFileSync(source, 'utf8'));
 }
 
 /** Whether a tool's answer refused the call, such as with nothing shared. */

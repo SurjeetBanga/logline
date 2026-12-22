@@ -252,6 +252,39 @@ timed('frame', 'Frame 10,000 lines with stack traces and Compose prefixes', asyn
     pipeline.end();
   };
 });
+timed('pipe', 'Take 10,000 lines piped into the logline command', async () => {
+  const { PipeCapture } = await load('capture/pipe-capture.js');
+  const { Ingestion } = await load('capture/ingestion.js');
+  const { RuntimeState } = await load('capture/runtime-state.js');
+  const { SessionRegistry } = await load('capture/session-registry.js');
+  const { LogStore } = await load('core/log-store.js');
+  const { PIPE_DATA, PipeFrames, pipeHeader } = await load('protocol/pipe.js');
+  const text = Buffer.from(
+    Array.from({ length: 10000 }, (_, i) =>
+      i % 10 ? `{"level":"info","msg":"request ${i}"}\n` : `Compiled module ${i} in ${i % 90} ms\n`,
+    ).join(''),
+  );
+  // Output arrives in frames of about 4 KiB, each cut in two by the socket.
+  const chunks = [];
+  for (let at = 0; at < text.length; at += 4096) {
+    const output = text.subarray(at, at + 4096);
+    const frame = Buffer.concat([pipeHeader(PIPE_DATA, output.length), output]);
+    chunks.push(frame.subarray(0, 1000), frame.subarray(1000));
+  }
+  return () => {
+    const store = new LogStore(50000, 100 * 1024 * 1024);
+    const capture = new PipeCapture(
+      { get: (_key, fallback) => fallback },
+      new SessionRegistry(),
+      new Ingestion(store, () => {}),
+      new RuntimeState(() => {}),
+    );
+    const run = capture.open({ name: 'api' }, () => {});
+    const frames = new PipeFrames({ data: (chunk) => run.write(chunk), dropped() {}, end() {} });
+    for (const chunk of chunks) frames.write(chunk);
+    run.end('ended');
+  };
+});
 timed('frame-followed', 'Frame 5,000 docker logs and 5,000 kubectl logs lines of followed containers', async () => {
   const { LinePipeline } = await load('capture/line-pipeline.js');
   const { dockerFollowCommand } = await load('core/docker.js');

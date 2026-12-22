@@ -214,6 +214,11 @@
         "category": "Logline"
       },
       {
+        "command": "logline.setUpPipe",
+        "title": "Set Up the Command-Line Pipe",
+        "category": "Logline"
+      },
+      {
         "command": "logline.addAlert",
         "title": "Add Alert…",
         "category": "Logline"

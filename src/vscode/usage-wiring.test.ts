@@ -36,7 +36,18 @@ test('each new run reports its kind of capture once, by kind only', (t) => {
   run('6', 'debug:1', 'debug');
   run('7', 'docker:api', 'process');
   run('8', 'k8s:dev/default/pod/api-1', 'process');
-  assert.deepEqual(kinds, ['terminal', 'compose', 'command', 'otlp', 'connection', 'debug', 'docker', 'kubernetes']);
+  run('9', 'pipe:my-app', 'process');
+  assert.deepEqual(kinds, [
+    'terminal',
+    'compose',
+    'command',
+    'otlp',
+    'connection',
+    'debug',
+    'docker',
+    'kubernetes',
+    'pipe',
+  ]);
 });
 
 test('the summary says what read plain-text lines, never by a rule’s own name', (t) => {

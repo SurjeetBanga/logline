@@ -75,6 +75,39 @@ On Windows, PowerShell that Logline cannot read can be opened in a form it can: 
 
 Run **Logline: Follow Log File** to tail one or more local files, like `tail -F`. Logline shows the last 64 KiB of existing content, starting at a whole line, then every line appended afterwards. Following continues when the file is truncated, rewritten, or rotated (the path names a new file), and a file that does not exist yet is picked up once it is created. Each file appears as its own source; use **Stop** on the file's run or source, or **Stop all**, to stop following. Plain-text file lines get the same leading-severity detection as terminal output. Followed files are already on disk, so they are not copied to `latest.log`.
 
+### Command-line pipe
+
+Pipe a command into `logline` to see its output in the Logs panel, from any terminal on this machine, one outside the editor included:
+
+```sh
+npm run dev 2>&1 | logline --name api
+```
+
+The output is still printed, byte for byte, and goes to the window that has the current folder open, or a folder that contains it. `2>&1` sends errors along with the rest. Each use is a run of the source you name, or of the folder's name without `--name`, and is read like any other capture: colors, JSON, stack traces, and Docker Compose prefixes.
+
+Run **Logline: Set Up the Command-Line Pipe** once to install the command in `~/.logline`. It then shows the line that puts `logline` on your PATH and the profile it belongs in, such as `~/.zshrc`. **Add to Profile** adds that line to the end of the file, **Copy Line** copies it, and closing the question changes nothing. Where Logline does not know the profile, as in Command Prompt, or PowerShell when its execution policy blocks profiles, it only offers to copy the line. The command runs with the editor's own runtime, so Node.js does not need to be installed, and Logline keeps it up to date.
+
+| Option | |
+| --- | --- |
+| `--name <name>` | What to call the source |
+| `--folder <path>` | Use the window that has this folder open, when you are in another folder |
+| `--help`, `--version` | Show the options, or the version |
+
+What to know about it:
+
+- **When it cannot send**, because no window has the folder open, the window closes, or you stop the run in the panel, it says so once on standard error and keeps printing. It does not connect again: start the command again once the window is open.
+- **It never slows your command down.** If a window falls far behind, `logline` leaves out whole lines rather than wait, and says how many when it ends. The run says it too.
+- **The end of a run** says how the output ended, such as *output ended* or *interrupted*. A pipe does not carry the exit code of the command before it. **Stop** in the panel stops the capture, not your command.
+- **Ctrl+C** stops your command as before, and `logline` stays until its last lines are printed and sent.
+- **In a VS Code terminal** with terminal capture on, the command is captured once, as the source you name, not again as the terminal.
+- **Other windows** that were open when you set it up start taking output once you switch to them, or reload them.
+- **On a remote machine or in a container**, run the setup in the window connected to it, and use a terminal there.
+- **Windows PowerShell**, and PowerShell before 7.4, read and write text again as they pipe it, so special characters can change, with or without `logline`. Command Prompt, Git Bash, and PowerShell 7.4 or later pass output on as it is.
+
+To remove it, delete `~/.logline/bin` and the line in your profile. Windows stop listening once you switch to them.
+
+What is piped can only add logs: the command has a connection and a token of its own, separate from the ones [agents](#claude-code-codex-and-other-mcp-clients) use, and cannot read logs or run anything.
+
 ### Docker containers and Kubernetes pods
 
 To follow containers or pods without writing the command, use the Command Palette, or **Add logs** in the Sources rail. Logline starts `docker` and `kubectl` from your `PATH`, without a shell, and needs a trusted workspace.
@@ -776,7 +809,7 @@ Every command is in the Command Palette under **Logline:**. Most are also a butt
 | Area | Commands |
 | --- | --- |
 | Panel and help | **Show Logs** (opens the Logs where `logline.preferredLocation` says), **Open Logs in Side Bar**, **Open Logs in Panel**, **Open Logs in New Tab**, **Open Guide**, **What’s New**, **Take the Tour**, **Show Status**, **About Logline** |
-| Capture | **Run Command**, **Open PowerShell (Logline)** (Windows), **Stop Active Command** (stops everything Logline started, like **Stop all**), **Follow Log File**, **Open Browser with Capture**, **Open in Logline**, **Follow Docker Compose Project**, **Follow Docker Container…**, **Follow Kubernetes Pods…**, **Follow System Log**, **Enable Terminal Capture**, **Disable Terminal Capture** (running commands keep running), **Manage Terminal Capture**, **Convert VS Code Task to Logline** and its alias **Capture VS Code Task in Logline**, **Start OpenTelemetry Receiver**, **Stop OpenTelemetry Receiver**, **Show Agent Sessions**, **Reload Agent Sessions** |
+| Capture | **Run Command**, **Open PowerShell (Logline)** (Windows), **Stop Active Command** (stops everything Logline started, like **Stop all**), **Follow Log File**, **Open Browser with Capture**, **Open in Logline**, **Follow Docker Compose Project**, **Follow Docker Container…**, **Follow Kubernetes Pods…**, **Follow System Log**, **Set Up the Command-Line Pipe**, **Enable Terminal Capture**, **Disable Terminal Capture** (running commands keep running), **Manage Terminal Capture**, **Convert VS Code Task to Logline** and its alias **Capture VS Code Task in Logline**, **Start OpenTelemetry Receiver**, **Stop OpenTelemetry Receiver**, **Show Agent Sessions**, **Reload Agent Sessions** |
 | Alerts | **Add Alert…** |
 | Import and export | **Import Logs**, **Export Retained Logs** (every retained log, as JSON Lines, JSON, CSV, or AI context), **Export Logs for AI** (the latest 1,000 retained events as Markdown) |
 | Agents | **Share Logs with Agent**, **Choose Specific Runs to Share with Agent**, **Stop Sharing Logline Sources**, **Set Up for My Agent**, **Connect Claude Code or Codex**, **Ask Copilot to Investigate Logs**, **Fix an Error with an Agent** |

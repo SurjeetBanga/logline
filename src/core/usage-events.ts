@@ -114,6 +114,7 @@ export const CAPTURE_KINDS = [
   'system',
   'docker',
   'kubernetes',
+  'pipe',
 ] as const;
 export const AGENT_TOOLS = [
   'logline_list_shared_sources',

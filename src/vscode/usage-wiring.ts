@@ -144,6 +144,7 @@ export function captureKind(record: SessionSummary): string {
       if (record.serverId.startsWith('system:')) return 'system';
       if (record.serverId.startsWith('docker:')) return 'docker';
       if (record.serverId.startsWith('k8s:')) return 'kubernetes';
+      if (record.serverId.startsWith('pipe:')) return 'pipe';
       return record.serverId.startsWith('compose:') ? 'compose' : 'command';
     case 'otel':
       return 'otlp';
