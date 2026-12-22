@@ -6,6 +6,7 @@ All notable changes to Logline are documented in this file.
 
 ### Changes
 
+- Logline can now search Azure Monitor. An **Azure Monitor** connection searches, tails, and compares the logs of a Log Analytics workspace: Application Insights traces, exceptions, and requests, Kubernetes container logs, and any other table you name. It signs in with the Microsoft account VS Code is signed in to, so there is no key to enter, and works with Azure, Azure US Government, and Azure China. The search box's filters become KQL, and **KQL** lets you type a query yourself. Agents may query it only once you allow them. See [Azure Monitor](docs/usage.md#azure-monitor).
 - Anonymous usage counts now say which kinds of plain-text log Logline can read: how many lines each format it knows read, how many a parsing rule read, and how many nothing read, in ranges, never which rule or what a line said. They also say that a rule was saved from **Parse lines like this…**, how many compiled files had a source map that placed a stack frame, whether OpenTelemetry data came over HTTP or gRPC, and which kinds of file an import read. [PRIVACY.md](PRIVACY.md) lists them.
 
 ## 1.29.1 — 2026-12-21

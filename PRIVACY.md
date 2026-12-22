@@ -46,6 +46,10 @@ While `logline.exceptionSnapshots` is on (the default), when a debug session sto
 
 A GitHub Actions connection signs in with the GitHub account VS Code is signed in to. Logline asks VS Code for the token when a search runs, sends it only to GitHub's API, and never stores it. The repository and branch you enter are saved in the workspace settings, and are not added to usage data.
 
+## Azure Monitor connections
+
+An Azure Monitor connection signs in with the Microsoft account VS Code is signed in to. Logline asks VS Code for the token when a search runs, sends it only to the Log Analytics API of the Azure cloud you chose, and never stores it. The workspace ID, directory ID, cloud, and tables you enter are saved in the workspace settings, and are not added to usage data.
+
 ## GitLab CI connections
 
 A GitLab CI connection reads a public project without signing in, or uses the access token you enter. The token is kept in VS Code secret storage, never in settings, and sent only to the GitLab you named. The project, branch, and GitLab URL are saved in the workspace settings, and are not added to usage data.
