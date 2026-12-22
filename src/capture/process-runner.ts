@@ -143,13 +143,14 @@ export class ProcessRunner {
             jsonOnly: server.jsonOnly,
             persist: true,
             container,
+            containerSource: server.containerSource,
           });
           if (!event) return;
           record.events++;
           this.state.notify();
         };
         // Each stream is joined separately: a trace never interleaves stdout and stderr.
-        const joiner = new LinePipeline(ingest, linePipelineOptions(this.config, limit));
+        const joiner = new LinePipeline(ingest, { ...linePipelineOptions(this.config, limit), split: server.split });
         joiners.push(joiner);
         const reader = new LineReader((line, truncated) => {
           if (!this.sessions.has(session)) return;

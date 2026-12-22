@@ -109,6 +109,15 @@ export interface OverviewFix {
   settledAt?: number;
 }
 
+/** An alert of `logline.alerts` that fires. */
+export interface OverviewAlert {
+  name: string;
+  /** What it measured, such as `12% failing`. */
+  text: string;
+  /** The same in a sentence, with what it was worked out from. */
+  detail: string;
+}
+
 export const FIX_ACTIONS = ['again', 'show', 'changes', 'dismiss'] as const;
 export type FixAction = (typeof FIX_ACTIONS)[number];
 
@@ -157,6 +166,8 @@ export interface OverviewView {
   run: OverviewRunSection;
   /** The errors handed to an agent with Fix, newest first. */
   fixes: OverviewFix[];
+  /** The alerts that fire, in the order of the setting. */
+  alerts?: OverviewAlert[];
   requests: OverviewRequests;
   ai: OverviewAi;
 }
@@ -202,5 +213,7 @@ export type OverviewRequest =
   | { type: 'openUrl'; id: string }
   /** Act on a fix: hand it back to the agent, show its error, show the changes, or dismiss it. */
   | { type: 'fix'; id: string; action: FixAction }
+  /** Show the logs behind an alert that fires, change it, or remove it, by its name. */
+  | { type: 'showAlert' | 'editAlert' | 'removeAlert'; name: string }
   /** Show an operation's logs, or its newest trace, in the Logs panel. */
   | { type: 'showRequest'; operation: string; trace?: boolean };

@@ -7,6 +7,7 @@ import { convertTask } from './tasks/conversion';
 import { currentAbout } from './onboarding/about';
 import { showStatus } from './status/status';
 import { isSessionFile } from './session-share';
+import { followDockerContainers, followKubernetesPods } from './containers';
 import { followSystemLog } from './system-log';
 import { counted, type Usage } from './usage';
 
@@ -152,6 +153,8 @@ export function registerCommands(
       await vscode.commands.executeCommand('logline.showLogs');
     }),
     registerCommand('logline.followSystemLog', () => followSystemLog(controller)),
+    registerCommand('logline.followDocker', () => followDockerContainers(controller)),
+    registerCommand('logline.followKubernetes', () => followKubernetesPods(controller)),
     registerCommand('logline.addConnection', () => controller.connections.add()),
     registerCommand('logline.searchConnection', (id?: unknown) =>
       controller.connections.query(typeof id === 'string' ? id : undefined),
@@ -180,6 +183,7 @@ export function registerCommands(
     registerCommand('logline.removeConnection', (id?: unknown) =>
       controller.connections.remove(typeof id === 'string' ? id : undefined),
     ),
+    registerCommand('logline.addAlert', () => controller.alerts?.add()),
     registerCommand('logline.stopCommand', () => controller.stop()),
     // While agent sessions are off there is nothing to read again: offer to turn them on instead.
     registerCommand('logline.reloadAgentSessions', async () => {

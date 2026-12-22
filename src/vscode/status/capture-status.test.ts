@@ -155,3 +155,32 @@ test('new matches of watched searches are counted after the logs, and in the too
   assert.equal(item.text, '$(logline-mark) 2 logs · 1 error');
   h.status.dispose();
 });
+
+test('alerts that fire are counted on the item and named in its hover', () => {
+  fake.commands.clear();
+  const store = new LogStore();
+  let alerts: { name: string; text: string }[] = [];
+  const status = new CaptureStatus({
+    store,
+    generation: () => 0,
+    enabled: () => true,
+    showQuery: async () => {},
+    watched: () => 2,
+    alerts: () => alerts,
+  });
+  item = fake.statusBar.items.at(-1)!;
+  store.add({ id: 1, level: 'info', message: 'x' });
+  status.refresh();
+  assert.equal(item.text, '$(logline-mark) 1 log · $(eye) 2');
+  alerts = [{ name: 'api errors', text: '12% failing' }];
+  status.refresh();
+  assert.equal(item.text, '$(logline-mark) 1 log · $(bell) 1 · $(eye) 2');
+  assert.match(item.tooltip as string, /Needs attention in the Logline side bar:\napi errors: 12% failing\n2 new logs/);
+  alerts = Array.from({ length: 7 }, (_, index) => ({ name: `a${index}`, text: 'silent for 2m' }));
+  status.refresh();
+  assert.match(item.tooltip as string, /a4: silent for 2m\nand 2 more\n/);
+  alerts = [];
+  status.refresh();
+  assert.doesNotMatch(item.tooltip as string, /Alerts/);
+  status.dispose();
+});

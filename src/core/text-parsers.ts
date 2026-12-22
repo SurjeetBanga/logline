@@ -217,7 +217,9 @@ function addField(fields: TextFields, name: string, value: string): void {
 }
 
 /** Whether a source's name or id is one of these, ignoring case, with `*` for any text. */
-function sourceMatcher(source: string | string[] | undefined): ((name: string | undefined) => boolean) | undefined {
+export function sourceMatcher(
+  source: string | string[] | undefined,
+): ((name: string | undefined) => boolean) | undefined {
   const names = (Array.isArray(source) ? source : source === undefined ? [] : [source]).filter((name) => name.trim());
   if (!names.length) return undefined;
   const patterns = names.map(

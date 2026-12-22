@@ -126,7 +126,7 @@
       "kind": {
         "classification": "SystemMetaData",
         "purpose": "FeatureInsight",
-        "comment": "One of: terminal, debug, task, file, compose, command, otlp, import, connection, browser, agent, system."
+        "comment": "One of: terminal, debug, task, file, compose, command, otlp, import, connection, browser, agent, system, docker, kubernetes."
       },
       "auto": {
         "classification": "SystemMetaData",
@@ -145,7 +145,7 @@
       "action": {
         "classification": "SystemMetaData",
         "purpose": "FeatureInsight",
-        "comment": "One of: showSource, stopSource, runStatus, showSession, showError, investigateError, runRunnable, rerun, openUrl, fix, showRequest, showLogs, addConnection, shareWithAgent, stopSharing, captureTerminals, openFile, setUpAgent, showStatus, addLogs, showAgentSessions, showErrors, pickRunnable, openShare, aiUsageStatus, filterSessions."
+        "comment": "One of: showSource, stopSource, runStatus, showSession, showError, investigateError, runRunnable, rerun, openUrl, fix, showRequest, showLogs, addConnection, shareWithAgent, stopSharing, captureTerminals, openFile, setUpAgent, showStatus, addLogs, showAgentSessions, showErrors, pickRunnable, openShare, showAlert, editAlert, removeAlert, aiUsageStatus, filterSessions."
       }
     },
     "surjeetbanga.logline/run_from_overview": {

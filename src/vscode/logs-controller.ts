@@ -69,6 +69,7 @@ import type { FeedbackOpen } from '../core/feedback';
 import type { UpdateCheck } from './onboarding/update-check';
 import type { PanelMarkers } from './markers';
 import { sendFeedback } from './onboarding/feedback';
+import type { Alerts } from './alerts';
 import { applyParsers } from './text-parsers';
 import { ParserRules } from './parser-rules';
 import { SessionShare } from './session-share';
@@ -157,6 +158,8 @@ export class LogsController {
   /** Keeps `changedLines` up to date from git, and the dividers between rows; attached at activation. */
   gitChanges?: GitChanges;
   markers?: PanelMarkers;
+  /** The alerts of `logline.alerts`; attached at activation. */
+  alerts?: Alerts;
   /** Sensitive values in output that no indexed statement accounts for. */
   readonly sensitiveScanner = new SensitiveScanner();
   /** From captured events to the log statements that wrote them. */
@@ -323,6 +326,7 @@ export class LogsController {
         this.notifications.send({ type: 'update' });
       }
       if (event.affectsConfiguration('logline.parsers')) applyParsers(this.config, this.ingestion);
+      if (event.affectsConfiguration('logline.alerts')) this.alerts?.apply();
       if (event.affectsConfiguration('logline.otlp.enabled')) this.otel.settingChanged();
       if (event.affectsConfiguration('logline.otlp')) void this.otel.sync();
     });

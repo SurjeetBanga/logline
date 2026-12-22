@@ -7,6 +7,9 @@ import type { LogEvent } from '../../core/types';
 /** How often the counts are read: the capture path is never touched. */
 export const STATUS_POLL_MS = 2000;
 
+/** The most alerts the hover names. */
+const ALERTS_NAMED = 5;
+
 const SHOW_COMMAND = 'logline.showCaptured';
 /** The query that shows what the count counts: errors, not those of agent sessions, which the count leaves out too. */
 export const ERRORS_QUERY = APP_ERRORS_QUERY;
@@ -21,6 +24,8 @@ export interface CaptureStatusSources {
   showQuery(query: string): Promise<void>;
   /** New logs that match watched saved searches. */
   watched?(): number;
+  /** The alerts that fire. */
+  alerts?(): readonly { name: string; text: string }[];
   entered?: () => void;
 }
 
@@ -34,6 +39,18 @@ export function statusText(logs: number, errors: number): string {
   const short = (n: number) =>
     n < 1000 ? String(n) : n < 1_000_000 ? `${(n / 1000).toFixed(n < 10_000 ? 1 : 0)}k` : `${(n / 1e6).toFixed(1)}M`;
   return `$(logline-mark) ${short(logs)} log${logs === 1 ? '' : 's'}${errors ? ` · ${short(errors)} error${errors === 1 ? '' : 's'}` : ''}`;
+}
+
+/** The alerts that fire, a line each, and where to open them. */
+function alertsHover(alerts: readonly { name: string; text: string }[]): string {
+  if (!alerts.length) return '';
+  const more = alerts.length - ALERTS_NAMED;
+  return [
+    '',
+    'Alerts, listed in Needs attention in the Logline side bar:',
+    ...alerts.slice(0, ALERTS_NAMED).map(({ name, text }) => `${name}: ${text}`),
+    ...(more > 0 ? [`and ${more} more`] : []),
+  ].join('\n');
 }
 
 /**
@@ -115,11 +132,16 @@ export class CaptureStatus implements vscode.Disposable {
     }
     const errors = this.errorIds.length;
     const watched = this.sources.watched?.() ?? 0;
-    this.item.text = statusText(retained, errors) + (watched ? ` · $(eye) ${watched}` : '');
+    const alerts = this.sources.alerts?.() ?? [];
+    this.item.text =
+      statusText(retained, errors) +
+      (alerts.length ? ` · $(bell) ${alerts.length}` : '') +
+      (watched ? ` · $(eye) ${watched}` : '');
     this.item.tooltip =
       (errors
         ? 'Logline captured errors. Click to see them in the Logs panel.'
         : 'Logline is capturing logs. Click to search them in the Logs panel.') +
+      alertsHover(alerts) +
       (watched ? `\n${watched} new log${watched === 1 ? '' : 's'} match your watched searches.` : '');
     this.item.show();
   }

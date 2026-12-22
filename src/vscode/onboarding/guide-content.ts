@@ -141,7 +141,7 @@ export const GUIDE_CARDS: GuideCard[] = [
     section: 'capture',
     title: 'Follow a file, Compose, or Kubernetes',
     where: ['Command Palette', 'Logline: Follow Log File'],
-    text: 'Tail a log file like tail -F, or a Docker Compose project. Compose and kubectl logs --prefix output becomes one source per service.',
+    text: 'Tail a log file like tail -F, or a Docker Compose project. Add logs also picks running Docker containers and Kubernetes pods. Compose and kubectl logs --prefix output becomes one source per service.',
     example: 'kubectl logs --prefix',
     command: 'logline.followFile',
   },
@@ -348,6 +348,13 @@ export const GUIDE_CARDS: GuideCard[] = [
     example: 'level:error service:checkout',
     target: 'searchTools',
     docs: 'search-and-filters',
+  },
+  {
+    section: 'search',
+    title: 'Alerts',
+    where: ['Command Palette', 'Logline: Add Alert…'],
+    text: 'Be told when too many requests fail, their p95 goes over a limit, or a running source goes quiet. An alert that fires shows on the status bar item and in Needs attention, which opens its logs, and goes away when things recover.',
+    docs: 'alerts',
   },
   {
     section: 'search',
