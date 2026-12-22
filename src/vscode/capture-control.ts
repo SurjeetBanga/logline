@@ -4,6 +4,7 @@ import type { BrowserCapture } from '../capture/browser-capture';
 import type { DebugCapture } from '../capture/debug-capture';
 import type { FileFollower } from '../capture/file-follower';
 import type { Ingestion } from '../capture/ingestion';
+import type { PipeCapture } from '../capture/pipe-capture';
 import type { ProcessRunner } from '../capture/process-runner';
 import type { RemoteSource } from '../capture/remote-source';
 import type { RuntimeState } from '../capture/runtime-state';
@@ -30,6 +31,7 @@ export interface CaptureHost {
   readonly runner: ProcessRunner;
   readonly tasks: TaskLifecycle;
   readonly files: FileFollower;
+  readonly pipes: PipeCapture;
   readonly browser: BrowserCapture;
   readonly agentSessions: AgentSessionCapture;
   readonly debug: DebugCapture;
@@ -80,7 +82,9 @@ export class CaptureControl {
         `Stop ${label} and remove its logs?`,
         {
           modal: true,
-          detail: 'Its process is stopped, and its logs and runs leave the panel. This cannot be undone.',
+          detail: `${
+            serverId.startsWith('pipe:') ? 'Its command goes on without Logline' : 'Its process is stopped'
+          }, and its logs and runs leave the panel. This cannot be undone.`,
         },
         'Stop and Remove',
       );
@@ -138,12 +142,13 @@ export class CaptureControl {
     this.host.state.invalidate();
     return removed;
   }
-  /** Whether anything is capturing: a process, a task, a followed file, a connection, or the browser. */
+  /** Whether anything is capturing: a process, a task, a followed file, a pipe, a connection, or the browser. */
   isRunning(): boolean {
     return (
       this.host.runner.sessions.size > 0 ||
       this.host.tasks.executions.size > 0 ||
       this.host.files.active > 0 ||
+      this.host.pipes.active > 0 ||
       this.host.remote.active > 0 ||
       !!this.host.browser.active
     );
@@ -161,6 +166,7 @@ export class CaptureControl {
       this.host.runner.stopSessionById(sessionId);
       this.host.tasks.stopSessionById(sessionId);
       this.host.files.stopSessionById(sessionId);
+      this.host.pipes.stopSessionById(sessionId);
       this.host.browser.stopSessionById(sessionId);
       this.host.agentSessions.stopSessionById(sessionId);
       this.host.debug.stopSessionById(sessionId);
@@ -172,6 +178,7 @@ export class CaptureControl {
     if (serverId) {
       this.host.runner.stopServer(serverId);
       this.host.files.stopServer(serverId);
+      this.host.pipes.stopServer(serverId);
       this.host.browser.stopServer(serverId);
       this.host.agentSessions.stopServer(serverId);
       this.sourceStopped(serverId);
@@ -180,6 +187,7 @@ export class CaptureControl {
     } else {
       this.host.runner.stop();
       this.host.files.stop();
+      this.host.pipes.stop();
       this.host.browser.stop();
       this.host.remote.stop();
     }

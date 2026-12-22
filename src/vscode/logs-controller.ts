@@ -16,6 +16,7 @@ import { AgentSessionCapture } from '../capture/agent-sessions';
 import type { AgentName } from '../core/agents/agent-session';
 import { recordRequestDetails, type BrowserLauncher } from './browser';
 import { FileFollower } from '../capture/file-follower';
+import { PipeCapture } from '../capture/pipe-capture';
 import { TestRuns } from '../capture/test-runs';
 import { RemoteSource } from '../capture/remote-source';
 import { RemoteMetrics } from '../capture/remote-metrics';
@@ -105,6 +106,8 @@ export class LogsController {
   private testRunTimer?: ReturnType<typeof setTimeout>;
   private testRunGeneration = 0;
   readonly files = new FileFollower(this.config, this.registry, this.ingestion, this.state);
+  /** What the `logline` command sends from any terminal. */
+  readonly pipes = new PipeCapture(this.config, this.registry, this.ingestion, this.state);
   /** The browser Logline opened, whose console and requests are captured. */
   readonly browser = new BrowserCapture(this.config, this.registry, this.ingestion, this.state);
   readonly agentSessions = new AgentSessionCapture(this.config, this.registry, this.ingestion, this.state);
@@ -782,6 +785,7 @@ export class LogsController {
     this.debug.dispose();
     await this.otel.dispose();
     await this.files.dispose();
+    this.pipes.dispose();
     await this.browser.dispose();
     this.agentSessions.dispose();
     await this.remote.dispose();

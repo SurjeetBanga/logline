@@ -39,6 +39,7 @@ import { WorkspaceRunnables } from './vscode/overview/runnables';
 import { endedAndRerunnable, rerun } from './vscode/overview/run-actions';
 import { OverviewTrees } from './vscode/overview/overview-trees';
 import { registerDebugCapture } from './vscode/debug-capture';
+import { registerCommandLinePipe } from './vscode/pipe/command-line-pipe';
 import { LogBreakpoints } from './vscode/editor/log-breakpoints';
 import { LogDoctor } from './vscode/editor/log-doctor';
 import { LogLens } from './vscode/editor/log-lens';
@@ -369,6 +370,9 @@ function start(context: vscode.ExtensionContext): { provider: LogsProvider } {
     vscode.workspace.onDidChangeConfiguration?.((event) => {
       if (event.affectsConfiguration('logline.externalAgents')) void syncBridge();
     }) ?? { dispose() {} },
+  );
+  context.subscriptions.push(
+    ...registerCommandLinePipe(controller.pipes, join(context.extensionUri.fsPath, 'out', 'pipe.js'), usage),
   );
   startAutoServers(controller);
   const onboarding = new AgentOnboarding({

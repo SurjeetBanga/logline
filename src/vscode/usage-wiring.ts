@@ -136,6 +136,7 @@ export function captureKind(record: SessionSummary): string {
     case 'process':
     case undefined:
       if (record.serverId.startsWith('system:')) return 'system';
+      if (record.serverId.startsWith('pipe:')) return 'pipe';
       return record.serverId.startsWith('compose:') ? 'compose' : 'command';
     case 'otel':
       return 'otlp';

@@ -83,7 +83,7 @@ export function appendText(path: string, text: string): void {
 }
 
 /** Offer a new terminal, which is the one that picks up the fix. */
-async function offerTerminal(message: string): Promise<void> {
+export async function offerTerminal(message: string): Promise<void> {
   if ((await vscode.window.showInformationMessage(message, NEW_TERMINAL)) === NEW_TERMINAL)
     await vscode.commands.executeCommand('workbench.action.terminal.new');
 }

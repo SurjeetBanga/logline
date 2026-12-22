@@ -204,6 +204,11 @@
         "category": "Logline"
       },
       {
+        "command": "logline.setUpPipe",
+        "title": "Set Up the Command-Line Pipe",
+        "category": "Logline"
+      },
+      {
         "command": "logline.addConnection",
         "title": "Add Connection…",
         "category": "Logline"
