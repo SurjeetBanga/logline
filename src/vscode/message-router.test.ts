@@ -694,3 +694,23 @@ test('Add logs › Show agent sessions reaches the window and is counted as a wa
   assert.equal(shown, 1);
   assert.deepEqual(entries, [['entry', { from: 'add_menu' }]]);
 });
+
+test('a summary request answers with its groups, or with why the search has none', async () => {
+  const base: any = services();
+  const sent: any[] = [];
+  const ask = (request: object) =>
+    handleMessage(base, (message) => sent.push(message), { type: 'aggregate', ...request });
+  await ask({ requestId: 1, query: 'failed | count by server, level' });
+  await ask({ requestId: 2, query: '| median(durationMs)' });
+  await ask({ requestId: 3, query: 'failed' });
+  assert.deepEqual(
+    sent.map(({ type, requestId, error }) => [type, requestId, error]),
+    [
+      ['aggregate', 1, undefined],
+      ['aggregate', 2, 'Unknown function "median". Use count, sum, avg, min, max, p50, p95, or p99.'],
+      ['aggregate', 3, 'End the search with a summary, such as | count by service.'],
+    ],
+  );
+  assert.equal(sent[0].result.stage.text, 'count by server, level');
+  assert.ok(sent[0].result.matched > 0);
+});

@@ -4,6 +4,7 @@ import type { IntegrationCause } from '../core/integration-cause';
 import type { ShellFamily } from '../core/shell-integration';
 import { parseUsageRequest, type UsageRequest } from './usage-messages';
 import { parseAgentRequest, type AgentAskView, type AgentRequest, type AgentSessionsMessage } from './agent-messages';
+import { parseAggregateRequest, type AggregateMessage, type AggregateRequest } from './aggregate-messages';
 import { parseParserRequest, type ParserMessage, type ParserRequest } from './parser-messages';
 import type { ServerSummary, SessionRegistry } from '../capture/session-registry';
 import type { ConnectionCategory, FormUpdate } from '../core/connections/connection-form';
@@ -84,6 +85,7 @@ export type ViewRequest =
       /** Searches and numeric fields to chart over time beside volume. */
       series?: SeriesSpec[];
     } & Filter)
+  | AggregateRequest
   | ({ type: 'export' | 'exportForAI' } & Filter)
   | ({ type: 'copyFiltered' } & Filter)
   | ({ type: 'saveSearch'; name?: string } & Filter)
@@ -408,6 +410,7 @@ export type HostMessage =
   | { type: 'searches'; searches: { saved: SavedSearch[] }; saved?: SavedSearch }
   | { type: 'autocomplete'; input: string; serverId?: string; fields: string[]; values: SuggestedValue[] }
   | { type: 'analysis'; analysis: AnalysisResult; requestId?: number }
+  | AggregateMessage
   /** A view's request failed on the host; `traceId` names the trace a waterfall asked for. */
   | {
       type: 'viewError';
@@ -529,6 +532,8 @@ export function parseViewRequest(value: unknown): ViewRequest | undefined {
         focus: analysisFocus(msg.focus),
         series: parseSeries(msg.series),
       };
+    case 'aggregate':
+      return parseAggregateRequest(msg, filter);
     case 'export':
     case 'exportForAI':
     case 'copyFiltered':
