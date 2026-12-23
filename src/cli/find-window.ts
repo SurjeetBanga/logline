@@ -1,17 +1,7 @@
-import { realpathSync } from 'node:fs';
 import { resolve } from 'node:path';
 import type { BridgeWindow } from '../protocol/agent-bridge';
 import { PIPE_VERSION, PIPE_VERSION_MISMATCH } from '../protocol/pipe';
-import { discoverWindows, enclosingWindow } from '../protocol/windows';
-
-/** A path as the file system has it, so a link, or macOS and Windows ignoring case, does not hide a match. */
-function canonical(path: string): string {
-  try {
-    return realpathSync.native(path);
-  } catch {
-    return resolve(path);
-  }
-}
+import { canonical, discoverWindows, enclosingWindow } from '../protocol/windows';
 
 /** Text from outside this program, fit to print in a terminal: one line, and nothing the terminal would act on. */
 export function plain(text: string, max = 300): string {
@@ -38,7 +28,7 @@ export function findWindow(
       error:
         'No editor window is taking piped logs. Open the project in an editor with Logline, or reload its window if it is open.',
     };
-  const target = canonical(folder ?? cwd);
+  const target = canonical(resolve(folder ?? cwd));
   const window =
     enclosingWindow(windows, target) ??
     (windows.length === 1 && !windows[0].folders.length && !folder ? windows[0] : undefined);

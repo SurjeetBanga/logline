@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { createConnection, createServer, type AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -204,6 +204,24 @@ test('an agent reaches the window whose workspace contains its working directory
   assert.equal(pickWindow([empty], '/elsewhere').window, empty, 'a single window without folders is the one');
   assert.equal(pickWindow([api, web], '/elsewhere', '/work/web').window, web, 'LOGLINE_WORKSPACE chooses explicitly');
   assert.match(pickWindow([], '/work/api').error!, /No VS Code window with Logline is running/);
+});
+
+test('a project opened through a link is found by an agent in its real folder, and the other way round', () => {
+  const directory = temp();
+  const [real, link, other] = ['real', 'link', 'other'].map((name) => join(directory, name));
+  mkdirSync(join(real, 'src'), { recursive: true });
+  mkdirSync(other);
+  symlinkSync(real, link, 'junction');
+  for (const [folder, cwd] of [
+    [link, join(real, 'src')],
+    [real, join(link, 'src')],
+  ]) {
+    writeFileSync(join(directory, 'window.json'), JSON.stringify(window(process.pid, [folder])));
+    const windows = readWindows(directory);
+    assert.equal(pickWindow(windows, cwd).window, windows[0], `${folder} from ${cwd}`);
+    assert.equal(pickWindow(windows, other, cwd).window, windows[0], 'named by LOGLINE_WORKSPACE');
+    assert.equal(pickWindow(windows, other).window, undefined, 'another project still cannot read it');
+  }
 });
 
 test('on Windows, a window is found whatever the case of its drive letter and folders', () => {

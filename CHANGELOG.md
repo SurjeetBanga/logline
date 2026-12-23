@@ -28,6 +28,9 @@ All notable changes to Logline are documented in this file.
 - A search that cannot be applied, such as one with a regular expression that does not compile, says why under the search box again. The message was cut off by the toolbar, so nothing showed.
 - In a panel under 420 pixels tall, a search with many filters scrolls in its box instead of pushing the logs out of view, and filters in the search box have enough contrast in VS Code's default dark theme.
 - In a connection's form, a button clicked straight from a field now works the first time. The field's error used to appear mid-click and move the button away. A field you only passed through no longer shows an error before you press **Connect**.
+- The offer of the tour that comes with your first logs shows on the **Logs** tab only. In a short panel it covered what other tabs are for, such as a request's row or a connection form's **Connect** button.
+- An agent now finds the window of a project opened through a symbolic link. It was told that no window contained its folder.
+- A regular expression in the search box with a bracket left open, such as `message:/[/`, is now reported as an invalid regular expression rather than an unclosed range, and one with a bracket inside brackets, such as `/[[]/`, can be searched for.
 - A connection that cannot be reached now says why, such as a refused connection or a certificate that is not trusted, instead of only "fetch failed".
 
 ## 1.29.1 — 2026-12-21

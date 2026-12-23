@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync } from 'node:fs';
+import { readdirSync, readFileSync, realpathSync } from 'node:fs';
 import { join, posix, win32 } from 'node:path';
 import { isAlive, type BridgeWindow } from './agent-bridge';
 
@@ -31,6 +31,15 @@ export function discoverWindows(directory: string, alive: (pid: number) => boole
     }
   }
   return windows;
+}
+
+/** An absolute path as the file system has it, so a link, or macOS and Windows ignoring case, does not hide a match. */
+export function canonical(path: string): string {
+  try {
+    return realpathSync.native(path);
+  } catch {
+    return path;
+  }
 }
 
 /** The window with the closest folder that is, or contains, an absolute path. */
