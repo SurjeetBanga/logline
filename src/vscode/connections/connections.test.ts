@@ -115,10 +115,18 @@ const raw = {
 /** Each change saved to the settings, with the ConfigurationTarget it went to. */
 const updates = () =>
   editor.settings.updates.map(({ value, scope }) => ({ value, target: scope === 'workspace' ? 2 : 1 }));
-const { ConnectionManager, parseMongoUrl, parsePostgresUrl, parseServerUrl } = withVscode(
-  editor.vscode,
-  () => require('./connections') as typeof import('./connections'),
-);
+/** The command lines run to sign in; each ends as the person left it. */
+const commands: string[][] = [];
+let commandOk = true;
+/** The stores the open project uses. */
+const found: { type: string; file: string; draft: FormDraft }[] = [];
+const { ConnectionManager, parseMongoUrl, parsePostgresUrl, parseServerUrl } = withVscode(editor.vscode, () => {
+  const signIn = require('./sign-in-task') as { runSignIn: (command: string, args: string[]) => Promise<boolean> };
+  signIn.runSignIn = async (command, args) => (commands.push([command, ...args]), commandOk);
+  const project = require('./project-stores') as { projectStores: () => Promise<unknown[]> };
+  project.projectStores = async () => found;
+  return require('./connections') as typeof import('./connections');
+});
 
 const pick = (label: string | RegExp) => (items: Item[]) =>
   items.find((item) => (typeof label === 'string' ? item.label === label : label.test(item.label)));
@@ -285,14 +293,13 @@ test(
         target: 2,
       },
     ]);
-    assert.deepEqual(shown, ['conn:app-db']);
-    assert.match(ui.messages.at(-1)!, /Added SQLite · App DB\. Pick a time range and press Run/);
+    assert.deepEqual([shown, ui.messages], [[], []], 'the Connections tab shows it, so nothing else needs to');
+    assert.equal(panel.posted.at(-1)?.saved, 'app-db', 'the tab opens the one just added');
     // A second connection with the same name gets its own id, and without a table it only runs SQL.
     const second = (await openForm(manager)).panel;
     await second.send({ type: 'test', draft: form }, 'tested');
     await second.send({ type: 'save', draft: form, mapping: null }, 'saved');
     assert.deepEqual(raw.workspace?.[1], { id: 'app-db-2', label: 'App DB', type: 'sqlite', path: 'app.db' });
-    assert.match(ui.messages.at(-1)!, /Use Run SQL in the Logs panel/);
     manager.dispose();
   },
 );
@@ -561,7 +568,7 @@ test('a Datadog connection is added with its keys, searched, and opened from a l
     await panel.send({ type: 'save', draft: form, mapping: null }, 'saved');
     assert.deepEqual(raw.workspace, [{ id: 'prod', label: 'prod', type: 'datadog', site: fake.url }]);
     assert.deepEqual(JSON.parse(secrets.get(`logline.connection.datadog:${fake.url}`)!), { apiKey, appKey });
-    assert.deepEqual(shown, ['conn:prod']);
+    assert.deepEqual(shown, []);
     assert.deepEqual(manager.views()[0], {
       id: 'prod',
       sourceId: 'conn:prod',
@@ -584,14 +591,14 @@ test('a Datadog connection is added with its keys, searched, and opened from a l
     );
     // Run SQL is for databases only.
     await manager.runSql('prod');
-    assert.equal(ui.messages.length, 1, 'no SQL prompt for Datadog');
+    assert.equal(ui.messages.length, 0, 'no SQL prompt for Datadog');
     // A tail of every log is asked about first.
     ui.modal = undefined;
     await manager.tail('prod', '  ');
     assert.equal(ui.messages.at(-1), 'warning: Tail every log in Datadog · prod?');
     assert.equal(remote.tailing('prod'), false, 'declined');
     await manager.tail('prod', '| count by service', true);
-    assert.equal(ui.messages.length, 3, 'asked again: a summary narrows nothing');
+    assert.equal(ui.messages.length, 2, 'asked again: a summary narrows nothing');
     assert.equal(remote.tailing('prod'), false);
     ui.modal = 'Tail Every Log';
     await manager.tail('prod', '', true, '*');
@@ -899,7 +906,6 @@ test('adding Aurora MySQL with an IAM token stores no password, and searches run
   ]);
   assert.equal(secrets.size, 0, 'an IAM connection keeps no secret');
   assert.deepEqual(passwords, [undefined], 'the IAM connection was opened once, by the test');
-  assert.match(ui.messages.at(-1)!, /Added MySQL · Billing/);
 
   await manager.fetch('billing', 'level:error', '1h');
   const search = queries.find((sql) => sql.startsWith('SELECT * FROM `app_logs` WHERE'))!;
@@ -925,7 +931,6 @@ test('adding Aurora MySQL with an IAM token stores no password, and searches run
   await local.send({ type: 'test', draft: localForm }, 'tested');
   await local.send({ type: 'save', draft: localForm, mapping: null }, 'saved');
   assert.equal(secrets.get('logline.connection.mysql://reader@db.local:3306/billing'), 'pw');
-  assert.match(ui.messages.at(-1)!, /Use Run SQL in the Logs panel/);
   manager.dispose();
 });
 
@@ -1062,7 +1067,6 @@ test('editing a connection replaces it where it is kept, and keeps its id and sa
     },
   ]);
   assert.equal(secrets.get('logline.connection.postgres://dev@db.local:5432/orders'), password);
-  assert.match(ui.messages.at(-1)!, /^info: Saved Postgres · Orders \(prod\)\.$/);
   manager.dispose();
 });
 
@@ -1199,7 +1203,7 @@ test('an edit that points a connection at another database says agents must be a
   const draft = { ...(await again.send({ type: 'ready' }, 'init')).draft, label: 'renamed' };
   await again.send({ type: 'test', draft }, 'tested');
   await again.send({ type: 'save', draft, mapping: null }, 'saved');
-  assert.match(ui.messages.at(-1)!, /^info: Saved Postgres · renamed\.$/);
+  assert.deepEqual(ui.messages, []);
   assert.equal(manager.views()[0].agents, true);
   manager.dispose();
 });
@@ -1264,5 +1268,85 @@ test('a form left open comes back in a new Logs view without its secrets, and an
   assert.equal(second.disposed, true);
   await manager.formRequest(0, { type: 'resume' }, () => undefined);
   assert.equal(panels.length, shown + 2);
+  manager.dispose();
+});
+
+test('the Connections tab reads the last hour without leaving it, and says why a read failed', async () => {
+  reset();
+  raw.workspace = [
+    { id: 'aws', label: 'aws', type: 'cloudwatch', region: 'eu-west-1', logGroups: ['/api'], profile: 'work' },
+    { id: 'shop', label: 'shop', type: 'github-actions', repository: 'octo-org/shop' },
+  ];
+  const { manager, remote, shown } = setup();
+  const ranges: number[] = [];
+  let error: Error | undefined = new Error('The session expired. Run "aws sso login --profile work".');
+  let opens = true;
+  (manager as unknown as { connector: () => Promise<unknown> }).connector = async () => {
+    if (!opens) throw new Error('The connector could not be opened');
+    return {
+      fetchLogs: async ({ fromMs, toMs }: { fromMs: number; toMs: number }) => {
+        ranges.push(Math.round((toMs - fromMs) / 3600000));
+        if (error) throw error;
+        return { records: [], pushed: [], local: [], statement: '', elapsedMs: 1 };
+      },
+    };
+  };
+  const aws = manager.find('aws')!;
+  await manager.read('aws');
+  assert.deepEqual([shown, ui.messages], [[], []], 'the tab stays, and says what went wrong itself');
+  assert.deepEqual(manager.problem(aws)?.signIn, {
+    kind: 'command',
+    command: 'aws',
+    args: ['sso', 'login', '--profile', 'work'],
+  });
+  // Signing in runs the command, then reads again; a sign-in given up reads nothing.
+  commandOk = false;
+  await manager.signIn('aws');
+  assert.deepEqual(commands, [['aws', 'sso', 'login', '--profile', 'work']]);
+  assert.equal(ranges.length, 1);
+  commandOk = true;
+  error = undefined;
+  await manager.signIn('aws');
+  assert.equal(ranges.length, 2);
+  assert.equal(manager.problem(aws), undefined);
+  assert.equal(remote.readSpans('aws').length, 1);
+  await manager.signIn('aws');
+  assert.equal(commands.length, 2, 'nothing to sign in to');
+  // A CI system runs little in an hour, so its last day is read.
+  await manager.read('shop');
+  assert.deepEqual(ranges, [1, 1, 24]);
+  // A store that cannot even be opened says so too.
+  opens = false;
+  await manager.read('aws');
+  assert.match(manager.problem(aws)!.error, /could not be opened/);
+  editor.workspace.trusted = false;
+  await manager.signIn('aws');
+  assert.equal(commands.length, 2);
+  manager.dispose();
+});
+
+test('a store found in the project opens the form filled in, and starts it over when one is open', async () => {
+  reset();
+  const { manager } = setup();
+  await openForm(manager);
+  found.push({
+    type: 'github-actions',
+    file: '.github/workflows',
+    draft: draft({ type: 'github-actions', repository: 'octo-org/shop' }),
+  });
+  await manager.add(undefined, 'github-actions');
+  const panel = panels.at(-1)!;
+  assert.equal(panel.open.session, 2);
+  const init = await panel.send({ type: 'ready' }, 'init');
+  assert.deepEqual([init.found, init.resumed, init.draft.repository], [true, undefined, 'octo-org/shop']);
+  // A form that comes back in a new view shows its store, without connecting by itself.
+  stubProbe(manager);
+  await panel.send({ type: 'test', draft: init.draft }, 'tested');
+  const again = await panel.send({ type: 'ready' }, 'init');
+  assert.deepEqual([again.found, again.resumed], [undefined, true]);
+  // One the project no longer uses is chosen by hand.
+  found.length = 0;
+  await manager.add(undefined, 'github-actions');
+  assert.equal(panels.at(-1)!.open.session, 2, 'the form already adding a connection is shown again');
   manager.dispose();
 });

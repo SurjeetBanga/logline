@@ -85,6 +85,8 @@ export class ConnectionSession {
   private reply?: FormReply;
   private editing?: ConnectionConfig;
   private category?: ConnectionCategory;
+  /** A store found in the project, filled in and connected without asking for more. */
+  private found?: FormDraft;
   private savedSecret?: FormSecret;
   /** The last draft tested, secrets left out, to fill the form again when the Logs view is made anew. */
   private lastDraft?: FormDraft;
@@ -104,15 +106,16 @@ export class ConnectionSession {
     private readonly show: (open: FormOpen, focus: boolean) => Promise<void>,
   ) {}
 
-  /** Open the form to add a connection, or to edit `editing`. */
-  async open(editing?: ConnectionConfig, category?: ConnectionCategory): Promise<void> {
+  /** Open the form to add a connection, one `found` in the project if given, or to edit `editing`. */
+  async open(editing?: ConnectionConfig, category?: ConnectionCategory, found?: FormDraft): Promise<void> {
     // The form already open on this connection, or adding one, is shown again rather than started over.
-    if (this.session && this.editing?.id === editing?.id && this.category === category)
+    if (this.session && !found && this.editing?.id === editing?.id && this.category === category)
       return this.show(this.opening(), true);
     this.close();
     const session = (this.session = ++this.sessions);
     this.editing = editing;
     this.category = editing ? undefined : category;
+    this.found = found;
     const saved = editing ? await this.host.savedSecret(editing) : undefined;
     // A form opened meanwhile owns the session now: this secret is not for it.
     if (this.session !== session) return;
@@ -149,8 +152,9 @@ export class ConnectionSession {
         this.post(session, {
           type: 'init',
           mode: this.editing ? 'edit' : 'add',
+          ...(this.lastDraft ? { resumed: true } : this.found ? { found: true } : {}),
           ...(this.category ? { category: this.category } : {}),
-          draft: this.lastDraft ?? (this.editing ? draftFromConnection(this.editing) : emptyDraft()),
+          draft: this.lastDraft ?? this.found ?? (this.editing ? draftFromConnection(this.editing) : emptyDraft()),
           ...(this.editing && !connectionKind(this.editing.type).service && this.editing.logs
             ? { mapping: this.editing.logs }
             : {}),
@@ -315,7 +319,7 @@ export class ConnectionSession {
     } catch (error) {
       return fail(message(error));
     }
-    this.post(session, { type: 'close' });
+    this.post(session, { type: 'close', saved: saved.id });
     if (session === this.session) this.close();
   }
 
@@ -335,6 +339,7 @@ export class ConnectionSession {
     this.editing = undefined;
     this.savedSecret = undefined;
     this.lastDraft = undefined;
+    this.found = undefined;
   }
 
   /** A connection was removed: a form editing it closes, since there is nothing left to save it over. */

@@ -383,6 +383,13 @@ export function createSearch(
   // store skip building a filter set at all; an empty array is a distinct,
   // deliberate "nothing checked", which is a real choice, not "no filter".
 
+  /** Check these levels; the caller asks for the rows. */
+  function setLevels(levels: readonly string[] = LEVELS) {
+    state.checkedLevels = new Set(levels);
+    buildLevelMenu();
+    updateLevelButtonLabel();
+  }
+
   /** Restore a saved search: its query, source, and levels. */
   function applySaved(item: SavedSearch) {
     // A saved query that no longer validates is reported by setQuery.
@@ -392,10 +399,8 @@ export function createSearch(
     // Saved searches do not encode a run scope. Do not silently retain a
     // previously selected run while restoring one.
     state.selectedSession = '';
-    state.checkedLevels = new Set(Array.isArray(item.levels) ? item.levels : LEVELS);
     updateScopeSelection();
-    buildLevelMenu();
-    updateLevelButtonLabel();
+    setLevels(Array.isArray(item.levels) ? item.levels : LEVELS);
     for (const popover of popovers) popover.close();
     elements.search.focus();
     state.before = undefined;
@@ -514,6 +519,7 @@ export function createSearch(
       return applyDraft();
     },
     setQuery,
+    setLevels,
     /** Add filters to the search, before the summary it ends in. */
     appendQuery: (value: string) =>
       setQuery(

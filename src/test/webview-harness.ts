@@ -27,7 +27,6 @@ export class Element {
   };
   attributes: Record<string, string> = {};
   className = '';
-  textContent = '';
   title = '';
   value = '';
   open = false;
@@ -47,6 +46,15 @@ export class Element {
   placeholder = '';
   scrollIntoViewCalls: unknown[] = [];
   onFocus?: (options?: { preventScroll?: boolean }) => void;
+  /** Its own text, without its children's; setting it takes the children away, as in a page. */
+  private ownText = '';
+  get textContent(): string {
+    return this.ownText;
+  }
+  set textContent(text: string) {
+    this.ownText = text;
+    if (this.children.length) this.children = [];
+  }
   get firstChild() {
     return this.children[0];
   }
@@ -68,7 +76,10 @@ export class Element {
       },
     };
   }
-  append(...children: Element[]) {
+  append(...nodes: (Element | string)[]) {
+    const children = nodes.map((node) =>
+      typeof node === 'string' ? Object.assign(new Element(), { textContent: node }) : node,
+    );
     for (const child of children) child.parent = this;
     this.children.push(...children);
   }
@@ -76,7 +87,7 @@ export class Element {
     for (const child of children) child.parent = this;
     this.children.unshift(...children);
   }
-  replaceChildren(...children: Element[]) {
+  replaceChildren(...children: (Element | string)[]) {
     this.children = [];
     this.append(...children);
   }
@@ -174,7 +185,9 @@ export class Element {
   getBoundingClientRect() {
     return { height: this.height, width: this.width, top: 0, left: 0, bottom: this.height, right: this.width };
   }
-  remove() {}
+  remove() {
+    this.parent?.removeChild(this);
+  }
   cloneNode(): Element {
     const copy = new Element();
     Object.assign(copy, {
@@ -339,7 +352,7 @@ export function viewer(
     querySelector: () => get('viewport'),
     createElement: makeElement,
     createElementNS: makeElement,
-    createTextNode: makeElement,
+    createTextNode: (text: string) => Object.assign(makeElement(), { textContent: text }),
     createDocumentFragment: makeElement,
   });
   get('cellFilterMenu').append(

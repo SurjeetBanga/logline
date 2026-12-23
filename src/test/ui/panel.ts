@@ -108,7 +108,7 @@ export const test = base.extend<{ theme: ThemeName; openPanel: (options?: OpenOp
       fits: (step) => assertPageFits(page, step),
       openForm: async (session, mode) => {
         const connectionId = mode === 'edit' ? 'app' : undefined;
-        await panel.post({ ...snapshot, openConnectionForm: { session, title: 'Add connection', connectionId } });
+        await panel.post({ ...snapshot, openConnectionForm: { session, title: 'New connection', connectionId } });
         const draft = { ...emptyDraft(), label: mode === 'edit' ? 'App DB' : '' };
         await panel.post({
           type: 'connectionForm',

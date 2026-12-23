@@ -39,12 +39,14 @@ test('views are tabs: one shows at a time, arrow keys move between visible tabs,
   key('aiCalls', 'ArrowRight');
   assert.equal(app.views.active(), 'doctor', 'Metrics is skipped');
   key('doctor', 'ArrowRight');
+  assert.equal(app.views.active(), 'connection');
+  key('connectionTab', 'ArrowRight');
   assert.equal(app.views.active(), 'logs', 'the last tab wraps to the first');
   assert.equal(get('doctor').hidden, true, 'the Issues tab hides again once its view is left');
   get('doctor').hidden = false;
   key('logsTab', 'End');
-  assert.equal(app.views.active(), 'doctor');
-  key('doctor', 'Home');
+  assert.equal(app.views.active(), 'connection');
+  key('connectionTab', 'Home');
   assert.equal(app.views.active(), 'logs');
   assert.equal(savedStates.at(-1)?.view, undefined, 'the default tab is not stored');
 

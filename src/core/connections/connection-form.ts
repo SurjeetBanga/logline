@@ -634,6 +634,10 @@ export type FormUpdate =
   | {
       type: 'init';
       mode: 'add' | 'edit';
+      /** The draft was filled in from the project: connect with it straight away. */
+      found?: boolean;
+      /** The form comes back in a new panel, as it was when it last connected. */
+      resumed?: boolean;
       /** When adding from one group of the Add logs menu, the only kind of store offered at first. */
       category?: ConnectionCategory;
       draft: FormDraft;
@@ -661,4 +665,5 @@ export type FormUpdate =
   | { type: 'file'; path: string; outside: boolean }
   | { type: 'saveFailed'; error: string }
   /** The form is done, saved or cancelled, or was replaced by another: its tab closes. */
-  | { type: 'close' };
+  /** The form is done; `saved` is the connection it added or changed, none when cancelled. */
+  | { type: 'close'; saved?: string };

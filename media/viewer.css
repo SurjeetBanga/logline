@@ -532,17 +532,6 @@ body > header {
   white-space: nowrap;
 }
 /* The x inside the tab closes it by pointer; the keyboard has Delete on the tab and the form's Cancel. */
-.view-tab-close {
-  margin-left: 6px;
-  padding: 0 4px;
-  border-radius: 3px;
-}
-.view-tab-close[hidden] {
-  display: none;
-}
-.view-tab-close:hover {
-  background: var(--tool-hover);
-}
 .view-tab .tb-icon {
   flex: none;
 }
@@ -6376,11 +6365,9 @@ body:not([data-view='logs']) .match-count {
   box-shadow: 0 6px 24px var(--vscode-widget-shadow, rgba(0, 0, 0, 0.5));
 }
 
-/* The Connection form: a tab of its own while a connection is added or edited. One step shows at a time,
-   between the list of steps and what the test found. In a narrow panel the three stack and scroll together
-   under the pinned footer; in a wide one they sit side by side and each scrolls by itself. */
+/* Connections: each one is a line of its last hour on a shared clock, and opening one lets its line grow to fill
+   the page. Rows keep their place in the markup while they grow, so the page seems to zoom in rather than change. */
 .view-panel.connection-view {
-  /* Positioned, so a hidden radio placed absolutely scrolls with the form rather than the page. */
   position: relative;
   display: block;
   padding: 0;
@@ -6388,16 +6375,18 @@ body:not([data-view='logs']) .match-count {
   color: var(--text);
 }
 .connection-view {
-  --surface: var(--vscode-editor-background, #1e1e1e);
   --raised: var(--vscode-editorWidget-background, #252526);
   --text: var(--vscode-foreground, #cccccc);
+  --strong: var(--vscode-editor-foreground, var(--text));
   --muted: var(--vscode-descriptionForeground, #9d9d9d);
   --border: var(--vscode-panel-border, #3c3c3c);
   --accent: var(--focus);
+  --series: var(--vscode-charts-blue, #3794ff);
+  --bad: var(--vscode-charts-red, #f14c4c);
   --error: var(--error-text);
-  --ok: var(--ok-text);
   --input: var(--vscode-input-background, #313131);
   --input-border: var(--vscode-input-border, var(--vscode-dropdown-border, #3c3c3c));
+  --grow: 0.45s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 .connection-view button,
 .connection-view input,
@@ -6405,299 +6394,557 @@ body:not([data-view='logs']) .match-count {
   font: inherit;
   color: inherit;
 }
+.connection-view button {
+  padding: 0;
+  border: 0;
+  background: none;
+  text-align: left;
+  cursor: pointer;
+}
+.connection-view button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
 .connection-view :focus-visible {
   outline: 1px solid var(--accent);
   outline-offset: 1px;
 }
-
-.connection-view .form {
-  display: flex;
-  flex-direction: column;
-  min-height: 100%;
-}
-/* The step and the footer are laid out as the form's own children, so the test's result can sit between them. */
-.connection-view .wizard-main {
-  display: contents;
-}
-.connection-view .wizard-nav {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px 12px;
-  padding: 8px 12px;
-  border-bottom: 1px solid var(--border);
-}
-.connection-view .form-title {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-}
-/* Below the title, since nothing sits above it. */
-.connection-view .form-title .type-description {
-  top: calc(100% + 4px);
-  bottom: auto;
-  right: auto;
-  width: max-content;
-  max-width: min(320px, calc(100vw - 32px));
-  font-weight: normal;
-}
-.connection-view .wizard-nav h1 {
-  min-width: 0;
+.connection-view h1,
+.connection-view h2,
+.connection-view p,
+.connection-view dl,
+.connection-view dd {
   margin: 0;
-  overflow: hidden;
+}
+.connection-view h2 {
+  color: var(--strong);
   font-size: 13px;
   font-weight: 600;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
-.connection-view .wizard-steps {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 2px;
-  min-width: 0;
+.conn {
+  max-width: 1400px;
+  margin: 0 auto;
+  padding: 0 24px 24px;
+  font-variant-numeric: tabular-nums;
 }
-.connection-view button.wizard-step {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-  min-height: 0;
-  padding: 3px 8px;
-  border: 0;
-  background: transparent;
-  color: var(--text);
-  text-align: left;
-}
-.connection-view button.wizard-step:hover:not(:disabled) {
-  background: var(--vscode-list-hoverBackground, rgba(255, 255, 255, 0.04));
-}
-.connection-view button.wizard-step.current,
-.connection-view button.wizard-step.current:hover {
-  background: var(--vscode-list-activeSelectionBackground, #04395e);
-  color: var(--vscode-list-activeSelectionForeground, var(--vscode-foreground, #fff));
-}
-.connection-view button.wizard-step:disabled {
-  opacity: 1;
+.conn-dim {
   color: var(--muted);
 }
-.connection-view .wizard-marker {
-  display: inline-grid;
-  flex: none;
-  place-items: center;
-  width: 16px;
-  height: 16px;
-  border: 1px solid currentColor;
-  border-radius: 50%;
-  font-size: 10px;
-  line-height: 1;
+.connection-view .push {
+  margin-left: auto;
 }
-.connection-view .wizard-step.done .wizard-marker {
+.connection-view .conn-button {
+  padding: 4px 12px;
+  border: 1px solid var(--vscode-button-border, var(--input-border));
+  border-radius: 4px;
+  color: var(--strong);
+  text-align: center;
+  white-space: nowrap;
+}
+.connection-view .conn-button:hover:not(:disabled) {
+  background: var(--tool-hover);
+}
+.connection-view .conn-button.primary {
   border-color: transparent;
-  color: var(--ok);
-  font-size: 13px;
+  background: var(--vscode-button-background, #0078d4);
+  color: var(--vscode-button-foreground, #fff);
 }
-.connection-view .wizard-text {
+.connection-view .conn-button.primary:hover:not(:disabled) {
+  background: var(--vscode-button-hoverBackground, #026ec1);
+}
+.conn-bar {
   display: flex;
-  flex-direction: column;
-  min-width: 0;
-  line-height: 1.3;
-}
-/* Where each step stands shows in the side list of a wide panel; a narrow one has room for the names only. */
-.connection-view .wizard-summary {
-  display: none;
-  overflow: hidden;
-  font-size: 11px;
-  opacity: 0.8;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.connection-view .wizard-body {
-  flex: 1 0 auto;
-  min-width: 0;
-  padding: 12px 16px 16px;
-}
-.connection-view .step {
-  max-width: 680px;
-}
-.connection-view .step h2 {
-  margin: 0 0 12px;
-  font-size: 14px;
-  font-weight: 600;
-}
-.connection-view .step h2:focus {
-  outline: none;
-}
-.connection-view .lead {
-  margin: -6px 0 14px;
-  color: var(--muted);
-}
-
-/* What the test found. */
-.connection-view .wizard-result {
-  display: flex;
-  flex-direction: column;
+  flex-wrap: wrap;
+  align-items: center;
   gap: 8px;
-  min-width: 0;
-  padding: 10px 16px 12px;
-  border-top: 1px solid var(--border);
 }
-.connection-view .result-header {
+.conn-top {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 16px;
+  min-height: 52px;
 }
-.connection-view .result-header strong {
-  flex: 1;
-  font-weight: 600;
+.conn-top:empty {
+  min-height: 20px;
 }
-.connection-view .result-header button {
-  min-height: 24px;
-  padding: 1px 10px;
+.conn-names {
+  display: flex;
+  gap: 18px;
+  min-width: 0;
+  padding: 2px;
+  overflow-x: auto;
 }
-.connection-view .found:empty,
-.connection-view .test-status:empty {
-  display: none;
-}
-.connection-view .found-caption {
-  margin-bottom: 4px;
+.connection-view .conn-names button {
   color: var(--muted);
-  font-size: 11px;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-}
-.connection-view .found-list {
-  margin: 0;
-  padding: 0;
-  border: 1px solid var(--border);
-  border-radius: 4px;
-  background: var(--surface);
-  font-family: var(--mono);
-  font-size: 12px;
-  list-style: none;
-}
-.connection-view .found-list li {
-  padding: 3px 8px;
-  overflow: hidden;
-  border-bottom: 1px solid var(--border);
-  text-overflow: ellipsis;
+  line-height: 24px;
   white-space: nowrap;
 }
-.connection-view .found-list li:last-child {
-  border-bottom: 0;
+.connection-view .conn-names button:hover,
+.connection-view .conn-names [aria-current] {
+  color: var(--strong);
 }
-.connection-view .found-list .more {
+.conn-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 20px;
+  padding: 0 0 8px;
+}
+.conn-head h1 {
+  color: var(--strong);
+  font-size: 26px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  line-height: 34px;
+}
+.conn-head p {
   color: var(--muted);
-  font-family: var(--vscode-font-family, sans-serif);
 }
 
-/* Step 1: a card for each kind of store, log services apart from databases. */
-.connection-view .type-groups {
-  display: grid;
-  gap: 12px;
-}
-.connection-view .show-all-types {
-  justify-self: start;
-  font-size: 12px;
-}
-.connection-view .type-caption {
-  margin-bottom: 6px;
-  color: var(--muted);
-  font-size: 11px;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-}
-.connection-view .type-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
-  gap: 6px;
-}
-.connection-view .type-card {
+/* A row: its name, its line, and one state or one button. */
+.conn-row {
   position: relative;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 5px 6px 5px 10px;
-  border: 1px solid var(--border);
-  border-radius: 4px;
-  cursor: pointer;
+  display: grid;
+  grid-template-columns: 180px minmax(0, 1fr) 150px;
+  height: 76px;
+  border-bottom: 1px solid var(--border);
+  transition:
+    height var(--grow),
+    grid-template-columns var(--grow),
+    opacity 0.25s;
 }
-.connection-view .type-card input {
+.conn-row:hover:not(.zoomed) {
+  background: var(--row-hover);
+}
+.conn-name,
+.conn-end {
+  align-self: center;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.conn-name {
+  padding-left: 2px;
+}
+.conn-name b,
+.conn-name i {
+  display: block;
+  overflow: hidden;
+  font-style: normal;
+  text-overflow: ellipsis;
+}
+.conn-name b {
+  color: var(--strong);
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 21px;
+}
+.conn-name i {
+  color: var(--muted);
+}
+.connection-view .conn-hit {
+  display: block;
+  width: 100%;
+}
+/* All of the row opens it. */
+.conn-hit::after {
   position: absolute;
-  opacity: 0;
+  z-index: 1;
+  inset: 0;
+  content: '';
+}
+.connection-view .conn-hit:focus-visible {
+  outline: 0;
+}
+.conn-hit:focus-visible::after {
+  outline: 1px solid var(--accent);
+  outline-offset: -1px;
+}
+.conn-end {
+  position: relative;
+  z-index: 2;
+  padding: 3px 22px 3px 16px;
+  text-align: right;
   pointer-events: none;
 }
-.connection-view .type-card:hover:not(.disabled) {
-  background: var(--vscode-list-hoverBackground, rgba(255, 255, 255, 0.04));
+.conn-end button {
+  pointer-events: auto;
 }
-.connection-view .type-card.selected {
-  border-color: var(--accent);
-  background: var(--vscode-list-inactiveSelectionBackground, rgba(0, 127, 212, 0.12));
+.conn-row:not(.offer, .zoomed)::after {
+  position: absolute;
+  top: 50%;
+  right: 4px;
+  margin-top: -13px;
+  color: var(--muted);
+  font-size: 18px;
+  line-height: 24px;
+  content: '›';
+  pointer-events: none;
 }
-.connection-view .type-card:has(input:focus-visible) {
-  outline: 1px solid var(--accent);
-  outline-offset: 2px;
+.conn-state {
+  color: var(--muted);
 }
-.connection-view .type-card.disabled {
-  opacity: 0.45;
-  cursor: default;
+.conn-state.ok {
+  color: var(--ok-text);
 }
-.connection-view .type-name {
-  flex: 1;
+.conn-state.error {
+  color: var(--error);
+}
+.conn-chart {
+  position: relative;
   min-width: 0;
+}
+.conn-chart svg {
+  position: absolute;
+  top: 22%;
+  left: 0;
+  width: 100%;
+  height: 78%;
+  overflow: visible;
+}
+.conn-line,
+.conn-errors {
+  fill: none;
+  stroke: var(--series);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 2;
+}
+.conn-errors {
+  stroke: var(--bad);
+  stroke-width: 2.5;
+}
+.conn-area {
+  fill: var(--series);
+  opacity: 0.09;
+}
+.conn-error-area {
+  fill: var(--bad);
+  opacity: 0.16;
+}
+.conn-dot {
+  position: absolute;
+  width: 8px;
+  height: 8px;
+  margin: -4px;
+  border-radius: 50%;
+  background: var(--series);
+}
+.conn-dot.error {
+  background: var(--bad);
+}
+.conn-dot.small {
+  width: 5px;
+  height: 5px;
+  margin: -2.5px;
+}
+.conn-dot.live::after {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: inherit;
+  content: '';
+  animation: conn-pulse 2s ease-out infinite;
+}
+@keyframes conn-pulse {
+  to {
+    opacity: 0;
+    transform: scale(3.2);
+  }
+}
+.conn-gap {
+  position: absolute;
+  height: 0;
+  border-top: 2px dotted var(--muted);
+  opacity: 0.6;
+}
+.conn-marker {
+  position: absolute;
+  top: 0;
+  bottom: -1px;
+  width: 1px;
+  background: var(--strong);
+  opacity: 0.5;
+  pointer-events: none;
+}
+.connection-view .conn-slider {
+  position: absolute;
+  z-index: 2;
+  /* The thumb's middle, not its edge, is at each end of the line. */
+  inset: 0 -1px;
+  width: calc(100% + 2px);
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  appearance: none;
+  background: none;
+  cursor: ew-resize;
+}
+.conn-slider::-webkit-slider-runnable-track {
+  height: 100%;
+}
+.conn-slider::-webkit-slider-thumb {
+  width: 2px;
+  height: 100%;
+  appearance: none;
+  background: var(--strong);
+}
+.connection-view input.conn-slider:focus {
+  outline: 0;
+  box-shadow: none;
+}
+.conn-slider:focus-visible::-webkit-slider-thumb {
+  background: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+
+/* Opened: the line fills the page, and the other rows fold away. */
+.conn-row.zoomed {
+  grid-template-columns: 0 minmax(0, 1fr) 0;
+  height: clamp(130px, 36vh, 300px);
+}
+.conn-row.zoomed.low {
+  height: 76px;
+}
+.conn-row.zoomed > :not(.conn-chart) {
+  visibility: hidden;
+}
+.conn-row.zoomed > .conn-end {
+  padding: 0;
+}
+.conn-row.away {
+  height: 0;
+  border-width: 0;
+  opacity: 0;
   overflow: hidden;
+  visibility: hidden;
+  /* Hidden once folded; shown again at once, so focus can go back to it. */
+  transition:
+    height var(--grow),
+    opacity 0.25s,
+    visibility 0s 0.25s;
+}
+.conn-row.drawn .conn-chart {
+  animation: conn-draw 1s ease-out;
+}
+@keyframes conn-draw {
+  from {
+    clip-path: inset(-20% 100% -20% 0);
+  }
+  to {
+    clip-path: inset(-20% 0 -20% 0);
+  }
+}
+.conn-axis {
+  padding: 0 150px 0 180px;
+  color: var(--muted);
+  font-size: 11px;
+}
+.conn-axis.zoomed {
+  padding: 0;
+}
+.conn-axis > div {
+  position: relative;
+  display: flex;
+  justify-content: space-between;
+  padding-top: 6px;
+  line-height: 20px;
+}
+.conn-chip {
+  position: absolute;
+  top: 4px;
+  padding: 1px 7px;
+  border-radius: 3px;
+  background: var(--strong);
+  color: var(--vscode-editor-background, #1e1e1e);
   font-weight: 600;
+  transform: translateX(-50%);
+}
+.conn-row.offer {
+  height: 56px;
+}
+.offer > .conn-dim {
+  align-self: center;
+}
+
+/* Under an opened line: its logs and its settings. */
+.conn-detail:not(:empty) {
+  padding-top: 18px;
+}
+.conn-two {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(240px, 320px);
+  gap: 24px 48px;
+}
+.conn-two.alone {
+  grid-template-columns: minmax(0, 440px);
+  justify-content: center;
+}
+.conn-logs,
+.conn-facts {
+  padding: 8px 0 0;
+  list-style: none;
+}
+.connection-view .conn-logs {
+  margin: 0;
+}
+.conn-logs li {
+  display: grid;
+  grid-template-columns: 60px 44px minmax(0, 1fr);
+  gap: 12px;
+  padding: 5px 0;
+  border-bottom: 1px solid var(--border);
+  font-family: var(--mono);
+  font-size: 12px;
+}
+.conn-logs.jobs li {
+  grid-template-columns: 40px minmax(0, 180px) minmax(0, 1fr);
+}
+.conn-level.error {
+  color: var(--error);
+}
+.conn-level,
+.conn-message {
+  overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-/* The i on a card: what the store is shows over the card while the i is pointed at or focused. Over it, since
-   under the last row it would run past the step in a short panel. */
-.connection-view button.type-info {
-  display: inline-grid;
+.conn-logs + .conn-dim {
+  padding-top: 8px;
+}
+.conn-facts > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--border);
+}
+.conn-facts dt {
   flex: none;
-  place-items: center;
-  width: 18px;
-  height: 18px;
-  min-height: 0;
-  padding: 0;
-  border: 1px solid currentColor;
-  border-radius: 50%;
-  background: transparent;
   color: var(--muted);
-  font-family: Georgia, 'Times New Roman', serif;
-  font-size: 11px;
-  font-style: italic;
-  line-height: 1;
-  cursor: help;
 }
-.connection-view button.type-info:hover:not(:disabled),
-.connection-view button.type-info:focus {
-  background: transparent;
-  color: var(--text);
+.conn-facts dd {
+  color: var(--strong);
+  overflow-wrap: anywhere;
+  text-align: right;
+  white-space: pre-line;
 }
-.connection-view .type-description {
-  position: absolute;
-  bottom: calc(100% + 4px);
-  left: 0;
-  right: 0;
-  z-index: 5;
-  display: none;
-  padding: 5px 8px;
-  border: 1px solid var(--vscode-editorHoverWidget-border, #454545);
-  border-radius: 4px;
-  background: var(--vscode-editorHoverWidget-background, #252526);
-  box-shadow: 0 2px 8px var(--vscode-widget-shadow, rgba(0, 0, 0, 0.36));
-  color: var(--vscode-editorHoverWidget-foreground, var(--text));
-  font-size: 12px;
-  line-height: 1.35;
-  cursor: default;
-}
-.connection-view .type-info:hover + .type-description,
-.connection-view .type-info:focus + .type-description {
+.connection-view .conn-switch {
+  position: relative;
   display: block;
+  width: 30px;
+  height: 18px;
+  border: 1px solid var(--muted);
+  border-radius: 9px;
+}
+.conn-switch::after {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--muted);
+  content: '';
+  transition: transform 0.2s;
+}
+.connection-view .conn-switch[aria-checked='true'] {
+  border-color: transparent;
+  background: var(--vscode-button-background, #0078d4);
+}
+.conn-switch[aria-checked='true']::after {
+  background: var(--vscode-button-foreground, #fff);
+  transform: translateX(12px);
+}
+.conn-say {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  max-width: 520px;
+  margin: 0 auto;
+  padding: 12px 0 28px;
+  text-align: center;
+}
+.conn-say h2 {
+  font-size: 18px;
+  font-weight: 500;
+}
+.conn-say p {
+  padding-bottom: 8px;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
 }
 
+/* Adding one, or changing it. */
+.conn-pick {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  max-width: 760px;
+  margin: 0 auto;
+}
+.connection-view .conn-find {
+  height: 42px;
+  padding: 0 14px;
+  border-radius: 6px;
+  font-size: 15px;
+}
+.conn-stores {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  align-items: start;
+  gap: 18px 32px;
+}
+.connection-view .conn-stores h2 {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: normal;
+}
+.connection-view .conn-stores button {
+  display: block;
+  width: 100%;
+  border-bottom: 1px solid var(--border);
+  color: var(--strong);
+  font-size: 15px;
+  line-height: 34px;
+}
+.connection-view .conn-stores button:hover {
+  color: var(--link);
+}
+.connection-view .conn-stores .conn-all {
+  align-self: end;
+  color: var(--link);
+  font-size: 13px;
+}
+.conn-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  max-width: 520px;
+  margin: 0 auto;
+  padding-top: 12px;
+}
+.conn-status:empty {
+  display: none;
+}
+.conn-status {
+  color: var(--muted);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.connection-view .conn-remove {
+  margin-left: auto;
+  color: var(--error);
+}
+.conn-more summary {
+  width: fit-content;
+  color: var(--link);
+  cursor: pointer;
+}
+.conn-more > :not(summary) {
+  margin-top: 12px;
+}
 /* Fields. */
 .connection-view .details,
 .connection-view .logs {
@@ -6707,8 +6954,7 @@ body:not([data-view='logs']) .match-count {
 }
 .connection-view .grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-  gap: 12px 14px;
+  gap: 14px;
 }
 /* Host and port share a row, three to one; database and user split the next evenly. */
 .connection-view .grid.server {
@@ -6733,16 +6979,17 @@ body:not([data-view='logs']) .match-count {
 }
 .connection-view .field > label,
 .connection-view legend {
-  font-weight: 600;
-  font-size: 12px;
+  padding: 0;
+  color: var(--strong);
 }
 .connection-view input[type='text'],
 .connection-view input[type='password'],
 .connection-view textarea,
 .connection-view select {
+  box-sizing: border-box;
   width: 100%;
-  min-height: 28px;
-  padding: 4px 8px;
+  min-height: 32px;
+  padding: 5px 10px;
   border: 1px solid var(--input-border);
   border-radius: 4px;
   background: var(--input);
@@ -6851,51 +7098,7 @@ body:not([data-view='logs']) .match-count {
   outline-offset: -1px;
 }
 
-/* Buttons. */
-.connection-view button {
-  min-height: 28px;
-  padding: 4px 14px;
-  border: 1px solid transparent;
-  border-radius: 4px;
-  background: var(--vscode-button-background, #0e639c);
-  color: var(--vscode-button-foreground, #fff);
-  cursor: pointer;
-}
-.connection-view button:hover:not(:disabled) {
-  background: var(--vscode-button-hoverBackground, #1177bb);
-}
-/* Some themes give secondary buttons the page's own background, so they keep a border to read as buttons. */
-.connection-view button.secondary {
-  border-color: var(--vscode-button-border, var(--input-border));
-  background: var(--vscode-button-secondaryBackground, #3a3d41);
-  color: var(--vscode-button-secondaryForeground, inherit);
-}
-.connection-view button.secondary:hover:not(:disabled) {
-  background: var(--vscode-button-secondaryHoverBackground, #45494e);
-}
-.connection-view button:disabled {
-  opacity: 0.5;
-  cursor: default;
-}
-
-/* The test's answer. */
-.connection-view .test-status {
-  overflow-wrap: anywhere;
-}
-.connection-view .test-status.running,
-.connection-view .test-status.stale {
-  color: var(--muted);
-}
-.connection-view .test-status.ok {
-  color: var(--ok);
-}
-.connection-view .test-status.failed {
-  color: var(--error);
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-
-/* Step 3: which column holds what, with a value from the table beside it. */
+/* Which column holds what, with a value from the table beside it. */
 .connection-view .mapping {
   display: flex;
   flex-direction: column;
@@ -6983,124 +7186,57 @@ body:not([data-view='logs']) .match-count {
   font-weight: normal;
 }
 
-/* The footer stays in view, with what is left to do before Save. */
-.connection-view footer {
-  position: sticky;
-  bottom: 0;
-  /* After the test's result, which follows it in the markup. */
-  order: 1;
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px 12px;
-  padding: 10px 16px;
-  border-top: 1px solid var(--border);
-  background: var(--surface);
-}
-.connection-view .footer-note {
-  flex: 1;
-  min-width: 140px;
-  color: var(--muted);
-}
-.connection-view .footer-note.error {
-  color: var(--error);
-}
-.connection-view .buttons {
-  display: flex;
-  gap: 8px;
-}
-
-/* A wide panel: the steps down the left, the step shown, and the test's result on the right. */
-@media (min-width: 860px) {
-  .view-panel.connection-view {
-    display: flex;
-    flex-direction: column;
-    overflow: hidden;
+@media (max-width: 760px) {
+  .conn {
+    padding: 0 14px 18px;
   }
-  .connection-view > div {
-    display: flex;
-    flex: 1 1 auto;
-    min-height: 0;
+  .conn-row {
+    grid-template-rows: 46px 1fr;
+    grid-template-columns: minmax(0, 1fr) auto;
+    height: 104px;
   }
-  .connection-view .form {
-    display: grid;
-    flex: 1 1 auto;
-    grid-template-columns: 200px minmax(0, 1fr) minmax(260px, 30%);
-    grid-template-rows: minmax(0, 1fr) auto;
-    min-height: 0;
-  }
-  .connection-view .wizard-nav {
-    grid-column: 1;
-    grid-row: 1 / -1;
-    flex-direction: column;
-    flex-wrap: nowrap;
-    align-items: stretch;
-    gap: 8px;
-    padding: 10px 0;
-    overflow-y: auto;
-    border-right: 1px solid var(--border);
-    border-bottom: 0;
-  }
-  .connection-view .wizard-nav .form-title {
-    flex: none;
-    padding: 0 14px;
-  }
-  .connection-view .form-title .type-description {
-    left: 14px;
-  }
-  .connection-view .wizard-steps {
-    flex-direction: column;
-    flex-wrap: nowrap;
-    gap: 0;
-  }
-  .connection-view button.wizard-step {
-    gap: 10px;
-    padding: 5px 14px;
-    border-radius: 0;
-  }
-  .connection-view .wizard-summary {
-    display: block;
-  }
-  .connection-view .wizard-body {
-    /* Positioned for the same reason as the view: a hidden radio scrolls with the step. */
-    position: relative;
-    grid-column: 2;
-    grid-row: 1;
-    padding: 14px 20px 20px;
-    overflow-y: auto;
-  }
-  .connection-view footer {
-    position: static;
-    grid-column: 2;
+  .conn-chart,
+  .offer > .conn-dim {
     grid-row: 2;
-    padding: 10px 20px;
+    grid-column: 1 / -1;
   }
-  .connection-view .wizard-result {
-    grid-column: 3;
-    grid-row: 1 / -1;
-    padding: 10px 14px 12px;
-    overflow-y: auto;
-    border-top: 0;
-    border-left: 1px solid var(--border);
-    background: var(--raised);
+  .conn-row:not(.offer, .zoomed)::after {
+    top: 24px;
   }
-}
-
-@media (max-width: 520px) {
-  .connection-view .wizard-nav,
-  .connection-view .wizard-body,
-  .connection-view .wizard-result,
-  .connection-view footer {
-    padding-left: 10px;
-    padding-right: 10px;
+  .conn-row.offer {
+    height: 72px;
+  }
+  .offer > .conn-dim {
+    align-self: start;
+  }
+  .conn-row.zoomed {
+    grid-template-rows: 0 1fr;
+    grid-template-columns: minmax(0, 1fr) 0;
+  }
+  .conn-axis {
+    padding: 0;
+  }
+  .conn-two {
+    grid-template-columns: minmax(0, 1fr);
   }
   .connection-view .mapping-row,
   .connection-view .grid.server {
     grid-template-columns: 1fr;
-    gap: 2px;
+    gap: 6px;
   }
   .connection-view .grid.server > :nth-child(n) {
     grid-column: 1 / -1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .conn-row,
+  .conn-row.away,
+  .conn-switch::after {
+    transition: none;
+  }
+  .conn-row.drawn .conn-chart,
+  .conn-dot.live::after {
+    animation: none;
   }
 }
 /* About Logline: the name and version, the details for a bug report, the links, and who made it.

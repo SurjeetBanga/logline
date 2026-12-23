@@ -303,8 +303,6 @@ const PLAIN = [
   'feedbackStatus',
   'doctorCount',
   'doctorView',
-  'connectionTabLabel',
-  'connectionTabClose',
   'connectionView',
   'doctorList',
   'rowHint',

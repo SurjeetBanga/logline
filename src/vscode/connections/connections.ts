@@ -12,6 +12,8 @@ import { GitLabCiConnector } from '../../capture/connectors/gitlab-ci';
 import { LokiConnector } from '../../capture/connectors/loki';
 import { azureAuth } from './azure-auth';
 import { checkedOutBranch, githubAuth } from './github-auth';
+import { projectStores } from './project-stores';
+import { runSignIn } from './sign-in-task';
 import { MongoConnector } from '../../capture/connectors/mongo';
 import { MysqlDriver } from '../../capture/connectors/mysql-driver';
 import { PostgresDriver } from '../../capture/connectors/postgres-driver';
@@ -31,6 +33,7 @@ import {
   RANGE_CHOICES,
   secretKey,
   type ConnectionConfig,
+  type ConnectionType,
   type DatadogConnection,
   type MongoConnection,
   type ElasticConnection,
@@ -43,6 +46,7 @@ import {
 import { connectionKind, keepsSecret } from '../../core/connections/connection-types';
 import { parseDatadogLink } from '../../core/query/datadog-query';
 import { filterText } from '../../core/query/stage';
+import { signInFor, type SignIn } from '../../core/connections/sign-in';
 import { slugify } from '../../core/server-config';
 import type { Settings } from '../../core/settings';
 import type { ConnectionView } from '../../protocol/messages';
@@ -82,19 +86,6 @@ const keepsPassword = (connection: ConnectionConfig): connection is PasswordConn
   connectionKind(connection.type).secret === 'password';
 type Opened = Connector & FormProbe;
 
-/** The server refused the user name or password: Postgres, MySQL, or MongoDB. */
-const authFailed = (error: unknown) => {
-  if (!error || typeof error !== 'object') return false;
-  const failure = error as { code?: unknown; errno?: unknown; codeName?: unknown };
-  return (
-    failure.code === '28P01' ||
-    failure.code === '28000' ||
-    failure.code === 'ER_ACCESS_DENIED_ERROR' ||
-    failure.errno === 1045 ||
-    failure.codeName === 'AuthenticationFailed'
-  );
-};
-
 /**
  * Saved connections (`logline.connections`): opens their databases on first
  * use, keeps passwords in secret storage, and runs the commands that add,
@@ -115,7 +106,7 @@ export class ConnectionManager implements vscode.Disposable {
     private readonly watched?: RemoteMetrics,
     /** Remembers which connections agents may query; outside settings, so a workspace cannot grant it. */
     private readonly consent?: Pick<vscode.Memento, 'get' | 'update'>,
-    /** Shows the Connection form as a tab of the Logs panel; without it, Add and Edit do nothing. */
+    /** Shows the Connection form in the Logs panel's Connections tab; without it, Add and Edit do nothing. */
     showForm?: (open: FormOpen, focus: boolean) => Promise<void>,
   ) {
     this.form = showForm ? new ConnectionSession(this.formHost(), showForm) : undefined;
@@ -452,46 +443,52 @@ export class ConnectionManager implements vscode.Disposable {
     return choice?.connection;
   }
 
-  /** Report a failed fetch, offering to save a password when Postgres refused the login. */
+  /** Report a failed fetch, offering to sign in again when that would help. */
   private async failed(connection: ConnectionConfig, error: string | undefined, cause?: unknown): Promise<void> {
     if (!error) return;
-    const signsInWithPassword =
-      connection.type === 'postgres' || connection.type === 'mysql' || connection.type === 'elasticsearch'
-        ? !signsInWithIam(connection)
-        : connection.type === 'loki' ||
-          connection.type === 'gitlab-ci' ||
-          (connection.type === 'mongodb' && mongoUrl(connection.url)?.user !== undefined);
-    if (
-      signsInWithPassword &&
-      (authFailed(cause) ||
-        /password|authentication failed|refused the credentials|refused the request \(401|add an access token/i.test(
-          error,
-        ))
-    ) {
-      const target = connection as PasswordConnection;
+    const label = connectionLabel(connection);
+    const how = signInFor(connection, error, cause);
+    if (!how?.ask) return void vscode.window.showErrorMessage(`${label}: ${error}`);
+    let message = `${label}: ${error}`;
+    if ('host' in connection || connection.type === 'mongodb') {
+      const target = connection as ServerConnection | MongoConnection;
       const saved = (await this.secrets?.get(secretKey(target))) !== undefined;
-      const user = target.type === 'mongodb' ? mongoUrl(target.url)?.user : 'user' in target ? target.user : undefined;
-      const choice = await vscode.window.showErrorMessage(
-        target.type === 'loki' || target.type === 'elasticsearch' || target.type === 'gitlab-ci'
-          ? `${connectionLabel(connection)}: ${error}`
-          : `${connectionLabel(connection)}: the server ${saved ? 'refused the saved password' : 'needs a password'} for ${user} (${error}).`,
-        target.type === 'gitlab-ci' ? 'Enter Token…' : 'Enter Password…',
-      );
-      if (choice) await this.askPassword(target);
-      return;
+      const user = target.type === 'mongodb' ? mongoUrl(target.url)?.user : target.user;
+      message = `${label}: the server ${saved ? 'refused the saved password' : 'needs a password'} for ${user} (${error}).`;
     }
-    if (connection.type === 'datadog' && /refused the|no API key|keys? (?:are|is) missing/i.test(error)) {
-      const choice = await vscode.window.showErrorMessage(`${connectionLabel(connection)}: ${error}`, 'Enter Keys…');
-      if (choice) {
-        const keys = await this.askKeys(connection.site);
-        if (keys) {
-          await this.secrets?.store(secretKey(connection), JSON.stringify(keys));
-          this.reopen(connection);
-        }
-      }
-      return;
+    if (await vscode.window.showErrorMessage(message, `Enter ${how.ask}…`)) await this.askSecret(connection);
+  }
+
+  /** Ask for a connection's password, token, or keys; whether one was given and saved. */
+  private async askSecret(connection: ConnectionConfig): Promise<boolean> {
+    if (connection.type !== 'datadog') return this.askPassword(connection as PasswordConnection);
+    const keys = await this.askKeys(connection.site);
+    if (!keys) return false;
+    await this.secrets?.store(secretKey(connection), JSON.stringify(keys));
+    this.reopen(connection);
+    return true;
+  }
+
+  /** Why a connection could not be read last, and how signing in again would help, if it would. */
+  problem(connection: ConnectionConfig): { error: string; signIn?: SignIn } | undefined {
+    const last = this.remote.last(connection.id);
+    // A query typed as SQL can fail on its own terms; the connection still reads.
+    if (!last?.error || last.kind === 'sql') return undefined;
+    const { error } = last;
+    const signIn = signInFor(connection, error);
+    return { error, ...(signIn ? { signIn } : {}) };
+  }
+
+  /** Sign in again the way the last failure asks for, then read the connection's last hour. */
+  async signIn(id: string): Promise<void> {
+    if (!this.trusted('signing in to a connection')) return;
+    const connection = this.find(id);
+    const how = connection && this.problem(connection)?.signIn;
+    if (!how) return;
+    if (how.kind === 'command' ? await runSignIn(how.command, how.args) : await this.askSecret(connection)) {
+      this.reopen(connection);
+      await this.read(id);
     }
-    void vscode.window.showErrorMessage(`${connectionLabel(connection)}: ${error}`);
   }
 
   /** Ask for Datadog API and application keys, or an access token, for a site. */
@@ -526,7 +523,7 @@ export class ConnectionManager implements vscode.Disposable {
     return apiKey && appKey ? { apiKey: apiKey.trim(), appKey: appKey.trim() } : undefined;
   }
 
-  private async askPassword(connection: PasswordConnection): Promise<void> {
+  private async askPassword(connection: PasswordConnection): Promise<boolean> {
     if (connection.type === 'gitlab-ci') {
       const token = await vscode.window.showInputBox({
         title: `GitLab access token for ${new URL(connection.url).host}`,
@@ -535,10 +532,10 @@ export class ConnectionManager implements vscode.Disposable {
         prompt:
           'A personal, group, or project access token with the read_api scope. Kept in VS Code secret storage, never in settings.',
       });
-      if (!token?.trim()) return;
+      if (!token?.trim()) return false;
       await this.secrets?.store(secretKey(connection), token.trim());
       this.reopen(connection);
-      return;
+      return true;
     }
     const where =
       connection.type === 'loki' || connection.type === 'elasticsearch'
@@ -552,10 +549,11 @@ export class ConnectionManager implements vscode.Disposable {
       ignoreFocusOut: true,
       prompt: 'Kept in VS Code secret storage, never in settings.',
     });
-    if (password === undefined) return;
+    if (password === undefined) return false;
     await this.secrets?.store(secretKey(connection), password);
     // The next query reconnects with the new password.
     this.reopen(connection);
+    return true;
   }
 
   /** Fetch the newest rows that match a search over a range, or an exact window, into a new run. */
@@ -566,6 +564,8 @@ export class ConnectionManager implements vscode.Disposable {
     window?: { fromMs: number; toMs: number },
     /** A query in the store's own syntax, sent as typed instead of `query`. */
     native?: string,
+    /** Asked for by the Connections tab, which stays and shows a failure itself. */
+    stay = false,
   ): Promise<void> {
     if (!this.trusted('searching a connection')) return;
     const connection = await this.pick(id, 'Search connection', searchable, 'No connection has logs to search.');
@@ -586,16 +586,23 @@ export class ConnectionManager implements vscode.Disposable {
         toMs: window?.toMs ?? now,
         title: `${(native ?? filterText(query)).trim() || 'All rows'} · ${window ? `${time(window.fromMs)}–${time(window.toMs)}${zoneSuffix(window.toMs, zone)}` : `last ${range}`}`,
         // The panel shows the new run, not every earlier one of the same search, with that search.
-        started: (runId) => void this.showSource(connectionSourceId(connection.id), runId, query),
+        started: stay ? undefined : (runId) => void this.showSource(connectionSourceId(connection.id), runId, query),
         // A search still running is replaced by this one, rather than waited for.
         replace: true,
       });
       count(!info.error, info.kept);
-      await this.failed(connection, info.error);
+      if (!stay) await this.failed(connection, info.error);
     } catch (error) {
       count(false);
-      await this.failed(connection, errorText(error), error);
+      if (stay) this.remote.openFailed(connection.id, errorText(error));
+      else await this.failed(connection, errorText(error), error);
     }
+  }
+
+  /** Read every log of the last hour for the Connections tab, which stays open; of a CI system, whose runs are few, the last day. */
+  read(id: string): Promise<void> {
+    const type = this.find(id)?.type;
+    return this.fetch(id, '', type && connectionKind(type).ci ? '24h' : '1h', undefined, undefined, true);
   }
 
   /** Run SQL typed by the person into a new run. */
@@ -842,9 +849,10 @@ export class ConnectionManager implements vscode.Disposable {
   }
 
   /** Open the Connection form to add one: its database, a test, and which table and columns hold logs. */
-  async add(category?: ConnectionCategory): Promise<void> {
+  async add(category?: ConnectionCategory, found?: ConnectionType): Promise<void> {
     if (!this.trusted('adding a connection')) return;
-    await this.form?.open(undefined, category);
+    const store = found && (await projectStores(this.list())).find(({ type }) => type === found);
+    await this.form?.open(undefined, category, store?.draft);
   }
 
   /** Open the Connection form on a saved connection, to rename it, sign in again, or map its table anew. */
@@ -895,7 +903,6 @@ export class ConnectionManager implements vscode.Disposable {
           !!editing && this.agentsAllowed(editing) && this.identity(editing) !== this.identity(connection);
         await this.save(connection, editing?.id);
         if (editing) this.reopen(editing);
-        await this.showSource(connectionSourceId(connection.id));
         // The form closes once this returns, so the question is not waited for.
         if (lostAgents) {
           const allow = 'Allow Agents…';
@@ -905,14 +912,7 @@ export class ConnectionManager implements vscode.Disposable {
               allow,
             )
             .then((answer) => (answer === allow ? this.allowAgents(connection.id) : undefined));
-          return;
         }
-        const next = searchable(connection)
-          ? 'Pick a time range and press Run in the Logs panel.'
-          : `Use ${connectionKind(connection.type).language === 'mongo' ? 'Run query' : 'Run SQL'} in the Logs panel to query it.`;
-        void vscode.window.showInformationMessage(
-          `${editing ? 'Saved' : 'Added'} ${connectionLabel(connection)}. ${editing ? '' : next}`.trim(),
-        );
       },
     };
   }

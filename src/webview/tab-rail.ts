@@ -4,16 +4,9 @@ import { icon, NARROW_PANEL } from './search/source-rail';
 import type { ViewerState } from './state';
 import { create } from './dom';
 
-/** A button on a rail row or heading, such as Edit or Remove, shown with an icon from the Sources rail. */
-export interface TabRailAction {
-  icon: 'add' | 'edit' | 'remove';
-  label: string;
-  onSelect(): void;
-}
-
 /** A row in a tab's rail: a heading, or a filter that is chosen, or turned on and off. */
 export type TabRailItem =
-  | { kind: 'group'; label: string; action?: TabRailAction }
+  | { kind: 'group'; label: string }
   | {
       kind: 'item';
       key: string;
@@ -29,16 +22,14 @@ export type TabRailItem =
       checked?: boolean;
       selected?: boolean;
       title?: string;
-      actions?: TabRailAction[];
       onSelect(): void;
     };
 
 type RailElements = Pick<Elements, 'tabRail' | 'tabRailTitle' | 'tabRailList' | 'tabRailToggle'>;
 
 /**
- * The rail beside Compare, Traces, Metrics, and the Connection tab: what that
- * tab shows, such as error statuses, services, or the saved connections, the
- * way the Sources rail scopes Logs. It shares
+ * The rail beside Compare, Traces, and Metrics: what that tab shows, such as
+ * error statuses or services, the way the Sources rail scopes Logs. It shares
  * the Sources rail's collapsed state, so collapsing either collapses both.
  */
 export function createTabRail(
@@ -51,32 +42,6 @@ export function createTabRail(
   let active = '';
   let signature = '';
   const handlers = new Map<string, () => void>();
-
-  /** A row's or heading's button, which finds its handler by key so a render with new handlers keeps it. */
-  function actionButton(key: string, action: TabRailAction): HTMLButtonElement {
-    const button = create('button', `rail-action rail-${action.icon}`);
-    button.ariaLabel = action.label;
-    button.title = action.label;
-    button.append(icon(action.icon, 13));
-    handlers.set(key, action.onSelect);
-    scope.click(button, (event) => {
-      event.stopPropagation();
-      handlers.get(key)?.();
-    });
-    return button;
-  }
-
-  /** Every handler of the rail's rows, headings, and their buttons, by key. */
-  function setHandlers(items: TabRailItem[]): void {
-    for (const item of items) {
-      if (item.kind === 'group') {
-        if (item.action) handlers.set(`group:${item.label}`, item.action.onSelect);
-        continue;
-      }
-      handlers.set(item.key, item.onSelect);
-      for (const action of item.actions ?? []) handlers.set(`${item.key}:${action.icon}`, action.onSelect);
-    }
-  }
 
   function collapsed(): boolean {
     return state.railCollapsed ?? window.innerWidth < NARROW_PANEL;
@@ -138,12 +103,6 @@ export function createTabRail(
     handlers.set(item.key, item.onSelect);
     scope.click(button, () => handlers.get(item.key)?.());
     wrapper.append(button);
-    if (item.actions?.length) {
-      wrapper.classList.add('has-actions');
-      const group = create('span', 'rail-actions');
-      group.append(...item.actions.map((action) => actionButton(`${item.key}:${action.icon}`, action)));
-      wrapper.append(group);
-    }
     return wrapper;
   }
 
@@ -152,7 +111,7 @@ export function createTabRail(
     elements.tabRail.hidden = !content;
     if (!content) return;
     // Handlers change with each render; only the rows wait for something new to show.
-    setHandlers(content.items);
+    for (const item of content.items) if (item.kind === 'item') handlers.set(item.key, item.onSelect);
     const next = JSON.stringify([active, content.title, content.items]);
     if (next === signature) return;
     signature = next;
@@ -164,7 +123,6 @@ export function createTabRail(
         const heading = create('div', 'rail-group');
         const label = create('span', 'rail-group-label', item.label);
         heading.append(label);
-        if (item.action) heading.append(actionButton(`group:${item.label}`, item.action));
         return heading;
       }),
     );

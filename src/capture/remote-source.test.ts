@@ -680,3 +680,52 @@ test('a search that fails after showing its first page keeps none of it', async 
   assert.equal(info.kept, 0);
   assert.deepEqual(messages(), []);
 });
+
+test('what was read of a connection is remembered, as far back as it was really read', async () => {
+  const { remote, target, registry } = setup({ connectionMaxRows: 2 });
+  let answer: () => FetchResult = () => result([row(3, 'info', 'c'), row(2, 'info', 'b')], { total: 9 });
+  const connector: RemoteConnector = {
+    fetchLogs: async () => answer(),
+    runSql: async () => result([row(1, 'info', 'x')]),
+  };
+  const hour = { fromMs: BASE, toMs: BASE + 3600000, title: 't' };
+  assert.deepEqual(remote.readSpans('app'), []);
+  // The limit cut it short, so nothing before its oldest row was read.
+  const cut = await remote.fetch(target(connector), { query: '', ...hour });
+  const minute = (count: number) => BASE + count * 60000;
+  assert.deepEqual(remote.readSpans('app'), [
+    { sessionId: cut.sessionId, fromMs: minute(2), toMs: minute(60), kept: 2 },
+  ]);
+  // A search that found little read all of its range, and only what it searched for.
+  answer = () => result([row(5, 'error', 'e')]);
+  const search = await remote.fetch(target(connector), { query: 'level:error', ...hour });
+  assert.deepEqual(remote.readSpans('app')[1], {
+    sessionId: search.sessionId,
+    fromMs: BASE,
+    toMs: minute(60),
+    filter: 'level:error',
+    kept: 1,
+  });
+  // SQL reads no range of time, and a failed read nothing at all.
+  await remote.fetch(target(connector), { query: '', sql: 'SELECT 1', title: 'sql' });
+  answer = () => {
+    throw new Error('down');
+  };
+  await remote.fetch(target(connector), { query: '', ...hour });
+  assert.equal(remote.readSpans('app').length, 2);
+  // A removed run takes its time with it, and Clear logs all of them.
+  remote.forgetRun(cut.sessionId);
+  assert.deepEqual(
+    remote.readSpans('app').map((span) => span.sessionId),
+    [search.sessionId],
+  );
+  remote.clearResults();
+  assert.deepEqual(remote.readSpans('app'), []);
+  assert.ok(registry.records.size > 0);
+});
+
+test('a connection that could not be opened says why, without a run', () => {
+  const { remote } = setup();
+  remote.openFailed('app', 'no driver');
+  assert.deepEqual([remote.last('app')?.error, remote.last('app')?.running], ['no driver', false]);
+});

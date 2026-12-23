@@ -1,3 +1,4 @@
+import { connectionActivity, withConnections } from './connections';
 import { analysis, snapshot, spanDetail, traceDetail, traces } from './data';
 import { expect, test, type Panel } from './panel';
 
@@ -152,34 +153,56 @@ test.describe('columns in a narrowing panel', () => {
   });
 });
 
-test.describe('the Connection form', () => {
-  test('opens one step at a time, and a step opens only once the ones before it are done', async ({ openPanel }) => {
+test.describe('the Connections tab', () => {
+  test('a connection opens with the keyboard, its marker moves with the arrows, and Escape goes back', async ({
+    openPanel,
+  }) => {
+    const panel = await openPanel();
+    const { page } = panel;
+    await panel.post(withConnections);
+    await page.getByRole('tab', { name: 'Connections' }).click();
+    await panel.post(connectionActivity);
+    const view = page.getByRole('tabpanel', { name: 'Connections' });
+    const prod = view.getByRole('button', { name: /^prod Datadog/ });
+    await prod.focus();
+    await page.keyboard.press('Enter');
+    const marker = view.getByRole('slider', { name: 'Minute to look at' });
+    await expect(marker, 'it starts at the worst minute').toHaveValue('35');
+    await expect(marker).toBeFocused();
+    await page.keyboard.press('ArrowRight');
+    await expect(view.getByRole('heading', { name: 'Logs at 13:42' })).toBeVisible();
+    await expect(view.getByRole('button', { name: /^staging Loki/ }), 'the others are folded away').toBeHidden();
+    await page.keyboard.press('Escape');
+    await expect(prod).toBeFocused();
+    // Pointing at a line reads every line at that minute.
+    const box = (await view.locator('.conn-chart').nth(1).boundingBox())!;
+    await page.mouse.move(box.x + (box.width * 35) / 59, box.y + box.height / 2);
+    await expect(view.locator('.conn-row').nth(1)).toContainText('90 errors');
+    await expect(view.locator('.conn-row').nth(0)).toContainText('30 errors');
+  });
+
+  test('a store is found by typing, and what was typed in its form is not lost to Escape', async ({ openPanel }) => {
     const panel = await openPanel();
     const { page } = panel;
     await panel.openForm(1, 'add');
-    const form = page.getByRole('tabpanel', { name: 'Add connection' });
-    // Type, Connect, Logs (Log table for a database), and Name.
-    const steps = form
-      .getByRole('navigation', { name: 'Steps' })
-      .getByRole('button', { name: /^(Type|Connect|Log|Name)\b/ });
-    const [type, connect, logs, name] = [0, 1, 2, 3].map((index) => steps.nth(index));
-    const footer = form.locator('footer');
-
-    await expect(footer.getByRole('button', { name: 'Back' })).toBeHidden();
-    await expect(steps).toHaveCount(4);
-    await expect(type).toHaveClass(/\bcurrent\b/);
-    await expect(connect).toBeEnabled();
-    await expect(logs, 'Logs waits for a tested connection').toBeDisabled();
-    await expect(name, 'Name waits for a tested connection').toBeDisabled();
-
-    await footer.getByRole('button', { name: 'Next' }).click();
-    await expect(connect).toHaveClass(/\bcurrent\b/);
-    await expect(footer.getByRole('button', { name: 'Test connection' }), 'on Connect, Next is the test').toBeVisible();
-    await expect(footer.locator('.footer-note')).toHaveText('Test the connection to continue.');
-
-    await footer.getByRole('button', { name: 'Back' }).click();
-    await expect(type).toHaveClass(/\bcurrent\b/);
-    await expect(logs).toBeDisabled();
+    const view = page.getByRole('tabpanel', { name: 'Connections' });
+    const find = view.getByRole('textbox', { name: 'Find a store, or paste its address' });
+    await expect(find).toBeFocused();
+    await find.fill('postgres://dev@db.local/orders');
+    await page.keyboard.press('Enter');
+    await expect(view.getByRole('textbox', { name: 'Password' }), 'the one field left to fill in').toBeFocused();
+    await page.keyboard.type('pw');
+    await page.keyboard.press('Escape');
+    await expect(view.locator('#field-url-entry')).toHaveValue('postgres://dev@db.local/orders');
+    await page.keyboard.press('Enter');
+    await expect(view.getByRole('button', { name: 'Connecting…' })).toBeDisabled();
+    await panel.post({
+      type: 'connectionForm',
+      session: 1,
+      update: { type: 'tested', ok: false, error: 'The server refused the password' },
+    });
+    await expect(view.getByRole('status')).toHaveText('The server refused the password');
+    await expect(view.getByRole('button', { name: 'Try again' })).toBeVisible();
   });
 });
 

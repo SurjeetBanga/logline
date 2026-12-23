@@ -7,7 +7,7 @@ import { type Element, sent, viewer } from '../../test/webview-harness';
 import { changedRows, describeCause } from './trace-compare';
 
 const texts = (element: Element): string =>
-  [element.textContent, ...element.children.map(texts)].filter(Boolean).join(' ');
+  [element.textContent, ...element.children.map(texts)].filter((text) => text.trim()).join(' ');
 
 /** The panel with a trace open beside another; `answer` replies to what it has asked since. */
 function openCompare(traceId = SLOW) {

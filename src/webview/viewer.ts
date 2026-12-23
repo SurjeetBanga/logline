@@ -28,7 +28,7 @@ import { createSourceRail } from './search/source-rail';
 import { createSharePanel } from './share-panel';
 import { createStatusBar } from './status-bar';
 import { createSummary } from './summary/controller';
-import { createConnectionTab } from './connection-tab';
+import { createConnectionsPage } from './connections/page';
 import { createInspectorResize, createRailResize } from './rail-resize';
 import { createTabRail } from './tab-rail';
 import { createCompare } from './inspection/compare';
@@ -105,16 +105,21 @@ export function createViewer(api: WebviewApi) {
     (tab) => viewUsage.via('tab', () => openView(tab)),
     viewChanged,
   );
-  const connectionTab = createConnectionTab(
-    elements,
-    api,
-    {
-      show: (view) => views.show(view),
-      active: () => views.active(),
-      back: (tab) => openView(canOpen(tab) ? tab : 'logs'),
+  const connectionsPage = createConnectionsPage(elements, api, scope, {
+    show: (view) => views.show(view),
+    active: () => views.active(),
+    timezone: () => state.displayTimezone,
+    openLogs: (sourceId, runId, window) => {
+      views.show('logs');
+      selectSource(sourceId, runId);
+      // The rows are the ones the tab listed, whatever levels were shown before.
+      search.setLevels();
+      search.setQuery(
+        window ? `timestamp:[${new Date(window.from).toISOString()} to ${new Date(window.to).toISOString()}]` : '',
+        true,
+      );
     },
-    (title, items) => tabRail.set('connection', title, items),
-  );
+  });
   const formatTimestamp = createTimestampFormatter(state);
   const formatTime = (ms: number) => formatTimestamp({ id: 0, level: '', timestampMs: ms }) ?? '';
   /** The Logs tab, filtered by `query`. */
@@ -374,7 +379,9 @@ export function createViewer(api: WebviewApi) {
   // Messages for one part of the panel go straight to it. Update is pushed by the extension whenever retained data or
   // status actually changes, coalesced on its side, so an idle server costs nothing here.
   const routes: { [K in HostMessage['type']]?: Route<K> } = {
-    connectionForm: (data) => connectionTab.receive(data),
+    connectionForm: (data) => connectionsPage.receiveForm(data),
+    connectionActivity: (data) => connectionsPage.receive(data),
+    connectionLogs: (data) => connectionsPage.receive(data),
     feedbackResult: (data) => feedback.receive(data),
     parserForm: (data) => parserForm.open(data),
     parserPreview: (data) => parserForm.receivePreview(data),
@@ -469,12 +476,12 @@ export function createViewer(api: WebviewApi) {
     ) {
       views.show('logs');
       selectSource(data.applySource, data.applyRun);
-      if (data.openConnectionForm) connectionTab.open(data.openConnectionForm);
+      if (data.openConnectionForm) connectionsPage.openForm(data.openConnectionForm);
       bridge.flush();
       return;
     }
     // Opened here rather than with the rest of the snapshot, which a stale generation skips below.
-    if (data.openConnectionForm) connectionTab.open(data.openConnectionForm);
+    if (data.openConnectionForm) connectionsPage.openForm(data.openConnectionForm);
     if (receiveOtlp(data)) {
       traceList.receiverChanged();
       aiTab.aiCalls.receiverChanged();
@@ -550,7 +557,7 @@ export function createViewer(api: WebviewApi) {
       connections: data.connections ?? [],
       hints: data.agentHints ?? [],
     });
-    connectionTab.setConnections(data.connections ?? []);
+    connectionsPage.setConnections(data.connections ?? []);
     if (selectionChanged) {
       state.filterChanged();
       saveState();
@@ -700,6 +707,7 @@ export function createViewer(api: WebviewApi) {
     else if (tab === 'compare') compareView.show();
     else if (tab === 'aiCalls') aiTab.show();
     else if (tab === 'doctor') openIssues();
+    else if (tab === 'connection') connectionsPage.show();
     else views.show(tab);
   }
 
@@ -782,7 +790,7 @@ export function createViewer(api: WebviewApi) {
   request();
   // The search the panel was left with may end in a summary.
   summary.follow();
-  connectionTab.resume();
+  connectionsPage.resume();
   return {
     state,
     views,
