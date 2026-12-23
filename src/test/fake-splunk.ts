@@ -87,7 +87,7 @@ export function parseSpl(search: string): Filter {
       at++;
       return (fields) => values.some((value) => fields[list[1]] !== undefined && value.test(fields[list[1]]));
     }
-    const comparison = /^([^=<>!]+)(>=|<=|!=|=|<|>)(.*)$/.exec(token);
+    const comparison = /^([\w@][^=<>!]*)(>=|<=|!=|=|<|>)(.*)$/.exec(token);
     if (comparison && !token.startsWith('"')) {
       const [, name, operator] = comparison;
       const value = comparison[3] || unquote(tokens[at++]);
