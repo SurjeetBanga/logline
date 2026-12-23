@@ -103,6 +103,7 @@ reflectAria(Node);
 const root = new Node('div');
 Object.assign(globalThis, {
   document: {
+    addEventListener() {},
     createElement: (tag: string) => new Node(tag),
     createTextNode: (text: string) => Object.assign(new Node(), { textContent: text }),
     getElementById: (id: string) => root.querySelector(`#${id}`),
