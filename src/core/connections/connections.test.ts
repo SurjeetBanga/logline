@@ -246,6 +246,24 @@ test('a Loki connection needs an https URL, or http on this machine, and keeps a
   );
 });
 
+test('a Splunk connection needs its API’s URL, and keeps only names of indexes', () => {
+  const [cloud, local] = normalizeConnections([
+    { id: 'cloud', type: 'splunk', url: 'https://acme.splunkcloud.com:8089/', indexes: ['web', ' web ', 'a b', 7] },
+    { id: 'local', type: 'splunk', url: 'http://localhost:8089', user: 'admin', indexes: 'web' },
+    { id: 'plain', type: 'splunk', url: 'http://splunk.acme.dev:8089' },
+  ]);
+  assert.deepEqual(cloud, {
+    id: 'cloud',
+    label: 'cloud',
+    type: 'splunk',
+    url: 'https://acme.splunkcloud.com:8089',
+    indexes: ['web'],
+  });
+  assert.deepEqual(local, { id: 'local', label: 'local', type: 'splunk', url: 'http://localhost:8089', user: 'admin' });
+  // A user's password is not the token of a connection without one.
+  assert.equal(local.type === 'splunk' && secretKey(local), 'logline.connection.splunk:http://localhost:8089/admin');
+});
+
 test('an Elasticsearch connection needs a URL, signs in with AWS only over https, and knows Amazon OpenSearch endpoints', () => {
   const [local, aws] = normalizeConnections([
     {

@@ -129,6 +129,23 @@ export const CONNECTION_KINDS: Record<ConnectionType, ConnectionKind> = {
     maxRowsSetting: 'logServiceMaxRows',
     secret: 'password',
   },
+  splunk: {
+    label: 'Splunk',
+    description: 'Search the indexes of Splunk Enterprise or Splunk Cloud',
+    service: true,
+    icon: 'cloud',
+    noun: 'log',
+    native: {
+      label: 'SPL',
+      title: "Type a search in SPL, sent as you type it; one that names no index reads the connection's",
+    },
+    traceQuery: (traceId) => JSON.stringify(traceId),
+    fields:
+      'Searches become SPL: words match any part of a log without case, and fields such as status:5xx match the ones Splunk extracts.',
+    services: true,
+    maxRowsSetting: 'logServiceMaxRows',
+    secret: 'password',
+  },
   'github-actions': {
     label: 'GitHub Actions',
     description: 'The logs of the CI jobs that failed in a GitHub repository',

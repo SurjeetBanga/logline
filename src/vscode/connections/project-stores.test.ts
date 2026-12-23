@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
-import { stat } from 'node:fs/promises';
+import { readFile, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -13,7 +13,9 @@ let git: { isActive: boolean; activate?: () => Promise<unknown>; exports?: unkno
 const fake = fakeVscode({
   extensions: { getExtension: (id: string) => (id === 'vscode.git' ? git : undefined) as never },
 });
-Object.assign(fake.vscode.workspace, { fs: { stat: (uri: vscode.Uri) => stat(uri.fsPath) } });
+Object.assign(fake.vscode.workspace, {
+  fs: { stat: (uri: vscode.Uri) => stat(uri.fsPath), readFile: (uri: vscode.Uri) => readFile(uri.fsPath) },
+});
 const { projectStores, remoteParts } = withVscode(
   fake.vscode,
   () => require('./project-stores') as typeof import('./project-stores'),
@@ -88,4 +90,31 @@ test('a git extension that is not running is started, and one that fails finds n
     },
   };
   assert.deepEqual(await projectStores([]), []);
+});
+
+test('Splunk is found in the Compose file of a project whose containers log to it, and not once it is connected', async () => {
+  git = undefined;
+  const root = mkdtempSync(join(tmpdir(), 'logline-compose-'));
+  const before = fake.workspace.folders;
+  fake.workspace.folders = [root];
+  try {
+    assert.deepEqual(await projectStores([]), [], 'without a Compose file');
+    const compose = join(root, 'docker-compose.yml');
+    writeFileSync(compose, 'services:\n  web:\n    image: shop\n');
+    assert.deepEqual(await projectStores([]), []);
+    writeFileSync(
+      compose,
+      'logging:\n  driver: splunk\n  options:\n    splunk-url: https://splunk.acme.dev:8088\n    splunk-index: web\n',
+    );
+    const [store] = await projectStores([]);
+    assert.deepEqual([store.type, store.file], ['splunk', 'docker-compose.yml']);
+    assert.deepEqual([store.draft.url, store.draft.indexes], ['https://splunk.acme.dev:8089', 'web']);
+    const connected = (url: string) => normalizeConnections([{ id: 'a', label: 'a', type: 'splunk', url }]);
+    assert.equal((await projectStores(connected('https://splunk.acme.dev:8089'))).length, 0);
+    assert.equal((await projectStores(connected('https://other.acme.dev:8089'))).length, 1);
+    writeFileSync(compose, `logging:\n  driver: splunk\n${'#'.repeat(300 * 1024)}`);
+    assert.deepEqual(await projectStores([]), [], 'a file too long to be one is not read');
+  } finally {
+    fake.workspace.folders = before;
+  }
 });

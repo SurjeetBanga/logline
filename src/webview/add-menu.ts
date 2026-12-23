@@ -19,7 +19,7 @@ const ITEMS: (readonly [string, string, string, string, string?])[] = [
     'Each prompt, tool call, and reply as logs. Read on this machine only.',
   ],
   ['import', 'import', 'Import logs…', 'Open a saved log file or export'],
-  ['railAddService', 'cloud', 'Log service…', 'Datadog, CloudWatch, Loki, Cloud Logging, Azure'],
+  ['railAddService', 'cloud', 'Log service…', 'Datadog, Splunk, CloudWatch, Loki, Azure'],
   ['railAddCi', 'ci', 'CI system…', 'GitHub Actions, GitLab CI'],
   ['railAddDatabase', 'database', 'Query a database…', 'Postgres, MySQL, MongoDB, SQLite, Elasticsearch'],
 ];

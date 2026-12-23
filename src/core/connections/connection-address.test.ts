@@ -33,6 +33,8 @@ test('a pasted address names its store and fills in the form', () => {
     ['https://console.aws.amazon.com/cloudwatch/home?region=us-east-2', ['cloudwatch', { region: 'us-east-2' }]],
     ['https://console.cloud.google.com/logs/query?project=shop-prod', ['gcp', { project: 'shop-prod' }]],
     ['http://localhost:3100', ['loki', { url: 'http://localhost:3100' }]],
+    ['https://acme.splunkcloud.com/en-US/app/search', ['splunk', { url: 'https://acme.splunkcloud.com:8089' }]],
+    ['splunk.acme.dev:8089', ['splunk', { url: 'https://splunk.acme.dev:8089' }]],
     ['https://logs-prod-012.grafana.net/loki/api/v1/push', ['loki', { url: 'https://logs-prod-012.grafana.net' }]],
     [
       'https://search-a.eu-west-1.es.amazonaws.com/_search',

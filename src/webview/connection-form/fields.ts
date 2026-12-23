@@ -59,7 +59,18 @@ export function createFields(ctx: FormContext) {
 
   // ---- Inputs.
 
+  let pressed = false;
+  document.addEventListener('pointerdown', () => (pressed = true), true);
+  for (const end of ['pointerup', 'pointercancel']) document.addEventListener(end, () => (pressed = false), true);
+
+  /** An error moves what is below it, so one shown as a press leaves the field waits until its click has landed. */
+  function showErrorsAfterPress(): void {
+    if (!pressed) return updateErrors();
+    document.addEventListener('pointerup', () => setTimeout(updateErrors), { once: true });
+  }
+
   function field(name: DraftField, label: string, options: FieldOptions = {}): HTMLElement {
+    let typed = false;
     const input = h(options.rows ? 'textarea' : 'input', {
       id: `field-${name}`,
       ...(options.rows ? { rows: options.rows } : { type: options.type ?? 'text' }),
@@ -70,13 +81,16 @@ export function createFields(ctx: FormContext) {
       inputmode: options.inputMode,
       'aria-describedby': `error-${name}`,
       oninput: () => {
+        typed = true;
         if (options.onInput) options.onInput(input.value);
         else (s.draft as unknown as Record<string, unknown>)[name] = input.value;
         changed();
       },
       onblur: () => {
+        // Passing through a field is no mistake yet; Connect checks them all.
+        if (!typed) return;
         s.touched.add(name);
-        updateErrors();
+        showErrorsAfterPress();
       },
       onkeydown: (event: KeyboardEvent) => {
         // In a box of lines, Enter starts another.

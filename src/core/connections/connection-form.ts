@@ -32,6 +32,7 @@ import {
 } from './connections';
 import { AZURE_TABLES, azureTables, isAzureCloud, isAzureTable, isGuid, MAX_AZURE_TABLES } from './azure';
 import { CONNECTION_KINDS, keepsSecret } from './connection-types';
+import { isSplunkIndex, MAX_SPLUNK_INDEXES, shownSplunkAddress, splunkAddress, splunkIndexes } from './splunk';
 import { displayText } from '../display-text';
 
 /** Which kind of store the form offers at first: log services, CI systems, or databases to query. */
@@ -75,6 +76,8 @@ export interface FormDraft {
   /** Loki: the tenant of a multi-tenant Loki, or Azure Monitor: the directory to sign in to. Loki: the streams a search reads when it names no service. */
   tenant: string;
   selector: string;
+  /** Splunk: the indexes to search, one a line ('' for all the user may search). */
+  indexes: string;
   /** Cloud Logging: the Google Cloud project, and a query every search is narrowed by. */
   project: string;
   filter: string;
@@ -125,6 +128,7 @@ export function emptyDraft(type: ConnectionType = 'postgres'): FormDraft {
     workspace: '',
     cloud: 'public',
     tables: '',
+    indexes: '',
     repository: '',
     branch: '',
     url: '',
@@ -193,6 +197,13 @@ export function draftFromConnection(connection: ConnectionConfig): FormDraft {
         auth: connection.auth ? 'iam' : 'password',
         profile: connection.auth?.profile ?? '',
       };
+    case 'splunk':
+      return {
+        ...draft,
+        url: shownSplunkAddress(connection.url),
+        user: connection.user ?? '',
+        indexes: connection.indexes?.join('\n') ?? '',
+      };
     case 'loki':
       return {
         ...draft,
@@ -254,7 +265,7 @@ export function suggestedLabel(draft: FormDraft): string {
   if (draft.type === 'gcp') return draft.project.trim();
   if (draft.type === 'github-actions') return githubRepository(draft.repository).split('/').pop() ?? '';
   if (draft.type === 'gitlab-ci') return gitlabProject(draft.repository).project.split('/').pop() ?? '';
-  if (draft.type === 'loki' || draft.type === 'elasticsearch')
+  if (draft.type === 'loki' || draft.type === 'splunk' || draft.type === 'elasticsearch')
     return /\/\/(?:localhost|127\.0\.0\.1|\[::1\])[:/]?/.test(draft.url) ? 'local' : 'prod';
   if (draft.type === 'cloudwatch') {
     // The service of the first group: `/aws/lambda/checkout` is `checkout`.
@@ -511,6 +522,24 @@ export function readDraft(draft: FormDraft, saved: { secret?: boolean } = {}): D
         url,
         ...(draft.user.trim() && !iam ? { user: draft.user.trim() } : {}),
         ...(iam ? { auth: { kind: 'iam', ...(draft.profile ? { profile: draft.profile } : {}) } } : {}),
+      };
+      break;
+    }
+    case 'splunk': {
+      const url = splunkAddress(draft.url);
+      const indexes = splunkIndexes(draft.indexes);
+      const wrong = indexes.find((index) => !isSplunkIndex(index));
+      if (!url) errors.url = 'Enter the address of Splunk, such as acme.splunkcloud.com';
+      else if (!apiUrl(url)) errors.url = 'An https address, or http on this machine, without a password or query';
+      if (!password && !saved.secret)
+        errors.password = draft.user.trim() ? 'Enter the password' : 'Enter a token, or a user and password';
+      if (wrong) errors.indexes = `${wrong} is not an index name`;
+      else if (indexes.length > MAX_SPLUNK_INDEXES) errors.indexes = `At most ${MAX_SPLUNK_INDEXES} indexes`;
+      item = {
+        type: 'splunk',
+        url,
+        ...(draft.user.trim() ? { user: draft.user.trim() } : {}),
+        ...(indexes.length ? { indexes } : {}),
       };
       break;
     }

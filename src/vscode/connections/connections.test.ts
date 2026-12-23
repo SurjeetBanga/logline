@@ -9,11 +9,17 @@ import { RemoteSource } from '../../capture/remote-source';
 import { RuntimeState } from '../../capture/runtime-state';
 import { SessionRegistry } from '../../capture/session-registry';
 import { emptyDraft, type FormDraft } from '../../core/connections/connection-form';
-import { normalizeConnections, secretKey, type PostgresConnection } from '../../core/connections/connections';
+import {
+  normalizeConnections,
+  secretKey,
+  type PostgresConnection,
+  type SplunkConnection,
+} from '../../core/connections/connections';
 import { LogStore } from '../../core/log-store';
 import { azureAnswer, azureRow } from '../../test/fake-azure';
 import { startFakeDatadog } from '../../test/fake-datadog';
 import { runKql } from '../../test/fake-kql';
+import { startFakeSplunk } from '../../test/fake-splunk';
 import { FakeMemento, FakeSecrets, fakeVscode, Uri } from '../../test/vscode-fake';
 import { withVscode } from '../../test/vscode-mock';
 
@@ -811,6 +817,40 @@ test('agents query an Azure Monitor workspace once allowed, for its own tables, 
   raw.workspace = [{ id: 'prod', label: 'prod', type: 'azure', workspace, tables: ['SigninLogs'] }];
   assert.equal(manager.agentConnections()[0].agents, false);
   manager.dispose();
+});
+
+test('agents query Splunk once allowed, for its own indexes, and a refused token is asked for again', async () => {
+  reset();
+  const token = ['a', 'token'].join('-');
+  const fake = await startFakeSplunk({
+    events: [{ timeMs: Date.now() - 60000, raw: 'level=error msg=declined trace_id=trace-xyz-1', index: 'web' }],
+    password: token,
+  });
+  const splunk = { id: 'prod', label: 'prod', type: 'splunk', url: fake.url, indexes: ['web'] };
+  raw.workspace = [splunk];
+  const { manager, secrets, memento } = setup();
+  const key = secretKey(normalizeConnections([splunk])[0] as SplunkConnection);
+  try {
+    ui.modal = 'Allow';
+    await manager.allowAgents('prod');
+    assert.deepEqual(memento.get('logline.agentConnections.v1'), [`${key}/web`]);
+    secrets.set(key, 'expired');
+    const fetch = (input: { query?: string; traceId?: string }) =>
+      manager.agentFetch({ connectionId: 'prod', query: '', range: '1h', limit: 10, ...input });
+    assert.match((await fetch({})).error!, /refused the credentials/);
+    await manager.read('prod');
+    ui.inputs.push(token);
+    await manager.signIn('prod');
+    assert.equal(secrets.get(key), token);
+    assert.equal((await fetch({ query: 'level:error' })).kept, 1);
+    assert.equal((await fetch({ traceId: 'trace-xyz-1' })).kept, 1);
+    // Other indexes are another permission.
+    raw.workspace = [{ ...splunk, indexes: ['payments'] }];
+    assert.equal(manager.agentConnections()[0].agents, false);
+  } finally {
+    manager.dispose();
+    await fake.close();
+  }
 });
 
 test('MySQL and MongoDB URLs are read the same way, and a MongoDB password never stays in the saved URL', () => {

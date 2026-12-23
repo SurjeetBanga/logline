@@ -1,6 +1,7 @@
 import * as vscode from 'vscode';
 import { emptyDraft, type FormDraft } from '../../core/connections/connection-form';
 import { GITLAB_URL, type ConnectionConfig, type ConnectionType } from '../../core/connections/connections';
+import { splunkInCompose } from '../../core/connections/splunk';
 import type { FoundStore } from '../../protocol/connection-messages';
 
 interface GitApi {
@@ -22,6 +23,25 @@ export function remoteParts(url: string): { host: string; path: string } | undef
     /^(?:[^@/]+@)?([^/:]+):(?!\/)(.+)$/.exec(url);
   const path = match?.[2].replace(/\/+$/, '').replace(/\.git$/, '');
   return match && path ? { host: match[1].toLowerCase(), path } : undefined;
+}
+
+/** Where Compose looks for a project's containers, in its order. */
+const COMPOSE = ['compose.yaml', 'compose.yml', 'docker-compose.yml', 'docker-compose.yaml'];
+/** A Compose file is short; anything longer is not read. */
+const MAX_COMPOSE = 256 * 1024;
+
+/** The text of a folder's Compose file, with its name. */
+async function composeFile(folder: vscode.Uri): Promise<{ name: string; text: string } | undefined> {
+  for (const name of COMPOSE) {
+    const uri = vscode.Uri.joinPath(folder, name);
+    try {
+      if ((await vscode.workspace.fs.stat(uri)).size > MAX_COMPOSE) return undefined;
+      return { name, text: new TextDecoder().decode(await vscode.workspace.fs.readFile(uri)) };
+    } catch {
+      // Not there: the next name is tried.
+    }
+  }
+  return undefined;
 }
 
 async function exists(uri: vscode.Uri): Promise<boolean> {
@@ -61,14 +81,17 @@ const known = (store: ProjectStore, connections: readonly ConnectionConfig[]) =>
   connections.some(
     (connection) =>
       connection.type === store.type &&
-      (connection.type === 'github-actions'
-        ? connection.repository.toLowerCase() === store.draft.repository.toLowerCase()
-        : connection.type === 'gitlab-ci' && connection.project.toLowerCase() === store.draft.repository.toLowerCase()),
+      (connection.type === 'splunk'
+        ? !store.draft.url || new URL(connection.url).hostname === new URL(store.draft.url).hostname
+        : connection.type === 'github-actions'
+          ? connection.repository.toLowerCase() === store.draft.repository.toLowerCase()
+          : connection.type === 'gitlab-ci' &&
+            connection.project.toLowerCase() === store.draft.repository.toLowerCase()),
   );
 
 /**
  * The stores the open project uses that have no connection yet, from which files it has and where its
- * repository is. Only whether a file exists is looked at, on this machine; none is read.
+ * repository is, on this machine. Only a Compose file is read, for the Splunk its containers log to.
  */
 export async function projectStores(connections: readonly ConnectionConfig[]): Promise<ProjectStore[]> {
   const stores: ProjectStore[] = [];
@@ -82,6 +105,11 @@ export async function projectStores(connections: readonly ConnectionConfig[]): P
           url: `https://${host}` === GITLAB_URL ? '' : `https://${host}`,
         }),
       );
+  }
+  for (const { uri } of vscode.workspace.workspaceFolders ?? []) {
+    const compose = await composeFile(uri);
+    const splunk = compose && splunkInCompose(compose.text);
+    if (splunk) stores.push(found('splunk', compose.name, splunk));
   }
   return stores.filter((store) => !known(store, connections));
 }

@@ -50,6 +50,12 @@ export function connectionFacts(connection: ConnectionConfig): [label: string, v
       return facts(['Project', connection.project], ['Only', connection.filter]);
     case 'azure':
       return facts(['Workspace', connection.workspace], ['Tables', connection.tables?.join(', ')]);
+    case 'splunk':
+      return facts(
+        ['Address', connection.url],
+        ['Sign-in', connection.user ?? 'A token'],
+        ['Indexes', connection.indexes?.join(', ') ?? 'All'],
+      );
     case 'loki':
       return facts(['Address', connection.url], ['User', connection.user], ['Streams', connection.selector]);
     case 'github-actions':

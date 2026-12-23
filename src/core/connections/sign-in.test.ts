@@ -24,6 +24,10 @@ test('a server that refused the password is signed in to with another', () => {
     signInFor(of({ type: 'loki', url: 'http://localhost:3100' }), 'Loki refused the request (401)'),
     password,
   );
+  const splunk = { type: 'splunk', url: 'https://localhost:8089' };
+  const refused = 'Splunk refused the credentials (401).';
+  assert.deepEqual(signInFor(of({ ...splunk, user: 'reader' }), refused), password);
+  assert.deepEqual(signInFor(of(splunk), refused), { kind: 'password', ask: 'Token' }, 'without a user');
   assert.deepEqual(
     signInFor(
       of({ type: 'gitlab-ci', url: 'https://gitlab.com', project: 'a/b' }),

@@ -1,6 +1,7 @@
 import { AZURE_CLOUDS, AZURE_TABLES, MAX_AZURE_TABLES, type AzureCloud } from '../../core/connections/azure';
 import { suggestsIam } from '../../core/connections/connection-form';
 import { MAX_LOG_GROUPS } from '../../core/connections/connections';
+import { MAX_SPLUNK_INDEXES } from '../../core/connections/splunk';
 import { h, type Child } from './dom';
 import type { FormContext } from './context';
 /** How to sign in to a log service or CI system: each one's fields. */
@@ -213,6 +214,31 @@ export function createServices(ctx: FormContext) {
     ];
   }
 
+  function splunkDetails(): Child[] {
+    return [
+      h(
+        'div',
+        'grid',
+        field('url', 'Address', {
+          wide: true,
+          placeholder: 'acme.splunkcloud.com',
+          hint: 'The API’s port, 8089, is added unless you type another.',
+        }),
+        field('user', 'User', { hint: 'Leave empty to sign in with a token.' }),
+        secretField('password', 'Password or token', 'Tokens are made in Settings › Tokens.'),
+      ),
+      more(
+        ['indexes'],
+        field('indexes', 'Indexes', {
+          rows: 3,
+          wide: true,
+          placeholder: 'web\npayments',
+          hint: `Names, one a line, up to ${MAX_SPLUNK_INDEXES}. Left empty, every index your user may search.`,
+        }),
+      ),
+    ];
+  }
+
   function lokiDetails(): Child[] {
     return [
       h(
@@ -307,6 +333,7 @@ export function createServices(ctx: FormContext) {
     gitlabDetails,
     elasticDetails,
     lokiDetails,
+    splunkDetails,
     datadogDetails,
   };
 }

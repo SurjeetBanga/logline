@@ -10,6 +10,7 @@ import { GcpConnector } from '../../capture/connectors/gcp';
 import { GitHubActionsConnector } from '../../capture/connectors/github-actions';
 import { GitLabCiConnector } from '../../capture/connectors/gitlab-ci';
 import { LokiConnector } from '../../capture/connectors/loki';
+import { SplunkConnector } from '../../capture/connectors/splunk';
 import { azureAuth } from './azure-auth';
 import { checkedOutBranch, githubAuth } from './github-auth';
 import { projectStores } from './project-stores';
@@ -39,6 +40,7 @@ import {
   type ElasticConnection,
   type GitLabCiConnection,
   type LokiConnection,
+  type SplunkConnection,
   type MysqlConnection,
   type PostgresConnection,
   type SqliteConnection,
@@ -46,7 +48,7 @@ import {
 import { connectionKind, keepsSecret } from '../../core/connections/connection-types';
 import { parseDatadogLink } from '../../core/query/datadog-query';
 import { filterText } from '../../core/query/stage';
-import { signInFor, type SignIn } from '../../core/connections/sign-in';
+import { signInFor, signsInWithToken, type SignIn } from '../../core/connections/sign-in';
 import { slugify } from '../../core/server-config';
 import type { Settings } from '../../core/settings';
 import type { ConnectionView } from '../../protocol/messages';
@@ -77,7 +79,8 @@ type SqlConnection = PostgresConnection | MysqlConnection | SqliteConnection;
 /** A database that signs in with a user and a password, or an IAM token. */
 type ServerConnection = PostgresConnection | MysqlConnection;
 /** A connection that signs in with a password kept in secret storage, or a Loki or GitLab token. */
-type PasswordConnection = ServerConnection | MongoConnection | LokiConnection | ElasticConnection | GitLabCiConnection;
+type PasswordConnection =
+  ServerConnection | MongoConnection | LokiConnection | SplunkConnection | ElasticConnection | GitLabCiConnection;
 /** A connection that signs in with AWS IAM instead of a password. */
 const signsInWithIam = (connection: ConnectionConfig) =>
   (connection.type === 'postgres' || connection.type === 'mysql' || connection.type === 'elasticsearch') &&
@@ -134,6 +137,8 @@ export class ConnectionManager implements vscode.Disposable {
     // A token reads every project on its GitLab; another project is another permission.
     if (connection.type === 'gitlab-ci')
       return `gitlab-ci:${connection.url}/${connection.project}/${connection.branch ?? ''}`;
+    if (connection.type === 'splunk')
+      return `${secretKey(connection)}/${[...(connection.indexes ?? [])].sort().join(',')}`;
     if (connection.type === 'cloudwatch')
       return `cloudwatch:${cloudwatchEndpoint(connection)}/${connection.profile ?? ''}/${[...connection.logGroups].sort().join(',')}`;
     return secretKey(connection);
@@ -353,6 +358,12 @@ export class ConnectionManager implements vscode.Disposable {
         secret ? secret.password : await this.secrets?.get(secretKey(connection)),
         this.timeoutMs,
       ),
+    splunk: async (connection, secret) =>
+      new SplunkConnector(
+        connection,
+        secret ? secret.password : await this.secrets?.get(secretKey(connection)),
+        this.timeoutMs,
+      ),
     datadog: async (connection, secret) =>
       new DatadogConnector(connection, secret ? (secret.keys ?? {}) : await this.keys(connection), this.timeoutMs),
     mongodb: async (connection, secret) =>
@@ -435,7 +446,9 @@ export class ConnectionManager implements vscode.Disposable {
                   ? connection.repository
                   : connection.type === 'azure'
                     ? connection.workspace
-                    : connection.logs?.table,
+                    : connection.type === 'splunk'
+                      ? new URL(connection.url).host
+                      : connection.logs?.table,
         connection,
       })),
       { title },
@@ -538,19 +551,20 @@ export class ConnectionManager implements vscode.Disposable {
       return true;
     }
     const where =
-      connection.type === 'loki' || connection.type === 'elasticsearch'
+      connection.type === 'loki' || connection.type === 'splunk' || connection.type === 'elasticsearch'
         ? `${connection.user ? `${connection.user}@` : ''}${new URL(connection.url).host}`
         : connection.type === 'mongodb'
           ? `${mongoUrl(connection.url)?.user}@${mongoUrl(connection.url)?.hosts}/${connection.database}`
           : `${connection.user}@${connection.host}/${connection.database}`;
+    const token = signsInWithToken(connection);
     const password = await vscode.window.showInputBox({
-      title: `Password for ${where}`,
+      title: `${token ? 'Token' : 'Password'} for ${where}`,
       password: true,
       ignoreFocusOut: true,
       prompt: 'Kept in VS Code secret storage, never in settings.',
     });
     if (password === undefined) return false;
-    await this.secrets?.store(secretKey(connection), password);
+    await this.secrets?.store(secretKey(connection), token ? password.trim() : password);
     // The next query reconnects with the new password.
     this.reopen(connection);
     return true;
