@@ -1,6 +1,8 @@
 import * as vscode from 'vscode';
 import type { AzureAuth } from '../../capture/connectors/azure';
+import type { AzureDevOpsAuth } from '../../capture/connectors/azure-pipelines';
 import { AZURE_CLOUDS } from '../../core/connections/azure';
+import { checkedOutBranch } from './github-auth';
 
 /**
  * Azure Monitor connections sign in with the Microsoft account VS Code knows, through VS Code's own client, so
@@ -39,4 +41,21 @@ export const azureAuth: AzureAuth = {
       throw new Error('VS Code is not signed in to Microsoft. Run a search on this connection to sign in again.');
     return session.accessToken;
   },
+};
+
+/** Azure DevOps, by the id Microsoft gives every one of its services. */
+const AZURE_DEVOPS_SCOPE = '499b84ac-1321-427f-aa17-267ca6975798/.default';
+
+/** Azure Pipelines connections sign in the same way, with a token for Azure DevOps. */
+export const azureDevOpsAuth: AzureDevOpsAuth = {
+  async token(tenant) {
+    try {
+      const scopes = [AZURE_DEVOPS_SCOPE, ...(tenant ? [`VSCODE_TENANT:${tenant}`] : [])];
+      // Asks to sign in only when VS Code has no Microsoft session with this scope yet.
+      return (await vscode.authentication.getSession('microsoft', scopes, { createIfNone: true }))?.accessToken;
+    } catch {
+      return undefined;
+    }
+  },
+  branch: checkedOutBranch,
 };

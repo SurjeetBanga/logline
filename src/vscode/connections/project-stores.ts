@@ -1,6 +1,7 @@
 import * as vscode from 'vscode';
 import { emptyDraft, type FormDraft } from '../../core/connections/connection-form';
 import { GITLAB_URL, type ConnectionConfig, type ConnectionType } from '../../core/connections/connections';
+import { azureProject } from '../../core/connections/azure-devops';
 import { splunkInCompose } from '../../core/connections/splunk';
 import type { FoundStore } from '../../protocol/connection-messages';
 
@@ -54,7 +55,7 @@ async function exists(uri: vscode.Uri): Promise<boolean> {
 }
 
 /** The `origin` remote of each repository in the workspace, else its first, from the built-in git extension. */
-async function repositories(): Promise<{ root: vscode.Uri; host: string; path: string }[]> {
+async function repositories(): Promise<{ root: vscode.Uri; url: string; host: string; path: string }[]> {
   const extension = vscode.extensions?.getExtension<{ getAPI(version: 1): GitApi }>('vscode.git');
   if (!extension) return [];
   try {
@@ -63,7 +64,7 @@ async function repositories(): Promise<{ root: vscode.Uri; host: string; path: s
       const remotes = state.remotes ?? [];
       const url = (remotes.find((remote) => remote.name === 'origin') ?? remotes[0])?.fetchUrl;
       const parts = url ? remoteParts(url) : undefined;
-      return parts ? [{ root: rootUri, ...parts }] : [];
+      return url && parts ? [{ root: rootUri, url, ...parts }] : [];
     });
   } catch {
     return [];
@@ -76,18 +77,23 @@ const found = (type: ConnectionType, file: string, fields: Partial<FormDraft>): 
   draft: { ...emptyDraft(type), ...fields },
 });
 
-/** Whether a saved connection already reads what was found. */
-const known = (store: ProjectStore, connections: readonly ConnectionConfig[]) =>
-  connections.some(
-    (connection) =>
-      connection.type === store.type &&
-      (connection.type === 'splunk'
-        ? !store.draft.url || new URL(connection.url).hostname === new URL(store.draft.url).hostname
-        : connection.type === 'github-actions'
-          ? connection.repository.toLowerCase() === store.draft.repository.toLowerCase()
-          : connection.type === 'gitlab-ci' &&
-            connection.project.toLowerCase() === store.draft.repository.toLowerCase()),
-  );
+/** Whether a connection reads what was found; one found without saying where is taken for any of its type. */
+function reads(connection: ConnectionConfig, { type, draft }: ProjectStore): boolean {
+  if (connection.type !== type) return false;
+  const same = (value: string) => value.toLowerCase() === draft.repository.toLowerCase();
+  switch (connection.type) {
+    case 'splunk':
+      return !draft.url || new URL(connection.url).hostname === new URL(draft.url).hostname;
+    case 'github-actions':
+      return same(connection.repository);
+    case 'gitlab-ci':
+      return same(connection.project);
+    case 'azure-pipelines':
+      return !draft.repository || same(`${connection.organization}/${connection.project}`);
+    default:
+      return false;
+  }
+}
 
 /**
  * The stores the open project uses that have no connection yet, from which files it has and where its
@@ -95,10 +101,19 @@ const known = (store: ProjectStore, connections: readonly ConnectionConfig[]) =>
  */
 export async function projectStores(connections: readonly ConnectionConfig[]): Promise<ProjectStore[]> {
   const stores: ProjectStore[] = [];
-  for (const { root, host, path } of await repositories()) {
+  for (const { root, url, host, path } of await repositories()) {
+    const azure = azureProject(url);
+    for (const file of ['azure-pipelines.yml', 'azure-pipelines.yaml'])
+      if (await exists(vscode.Uri.joinPath(root, file))) {
+        // Azure Pipelines can build a repository kept elsewhere, whose remote does not say in which project.
+        stores.push(
+          found('azure-pipelines', file, { repository: azure ? `${azure.organization}/${azure.project}` : '' }),
+        );
+        break;
+      }
     if (host === 'github.com' && (await exists(vscode.Uri.joinPath(root, '.github', 'workflows'))))
       stores.push(found('github-actions', '.github/workflows', { repository: path }));
-    else if (host !== 'github.com' && (await exists(vscode.Uri.joinPath(root, '.gitlab-ci.yml'))))
+    else if (host !== 'github.com' && !azure && (await exists(vscode.Uri.joinPath(root, '.gitlab-ci.yml'))))
       stores.push(
         found('gitlab-ci', '.gitlab-ci.yml', {
           repository: path,
@@ -111,5 +126,5 @@ export async function projectStores(connections: readonly ConnectionConfig[]): P
     const splunk = compose && splunkInCompose(compose.text);
     if (splunk) stores.push(found('splunk', compose.name, splunk));
   }
-  return stores.filter((store) => !known(store, connections));
+  return stores.filter((store) => !connections.some((connection) => reads(connection, store)));
 }

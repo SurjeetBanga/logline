@@ -1,7 +1,7 @@
 // A CI job's log as log events: GitHub Actions writes each line with a time,
 // marks steps with ##[group], and errors with ##[error]; GitLab CI marks steps
 // with section_start and section_end, and may write each line with a time and
-// its stream. Test failures in the output of common test runners become events
+// its stream; Azure Pipelines writes GitHub's marks, and ##[section] around steps. Test failures in the output of common test runners become events
 // of their own, with the test's name and, when the output gives it, the file
 // and line.
 
@@ -21,7 +21,9 @@ export interface CiJob {
   conclusion?: string;
   url?: string;
   /** How the log is written: GitHub Actions' when left out. */
-  format?: 'github' | 'gitlab';
+  format?: 'github' | 'gitlab' | 'azure';
+  /** The log itself, for a job whose runner wrote none. */
+  log?: string;
   /** The project's path at the end of the runner's checkout, such as `group/shop`: files under it are the repository's. */
   checkout?: string;
 }
@@ -87,7 +89,7 @@ function location(text: string, checkout?: RegExp): { file: string; line: number
   let file = match[1]
     .replace(/\\+/g, '/')
     .replace(
-      /^(?:\.\/|\/home\/runner\/work\/[^/]+\/[^/]+\/|\/Users\/runner\/work\/[^/]+\/[^/]+\/|[A-Za-z]:\/a\/[^/]+\/[^/]+\/)/,
+      /^(?:\.\/|\/home\/(?:runner|vsts)\/work\/[^/]+\/[^/]+\/|\/__w\/[^/]+\/[^/]+\/|\/Users\/runner\/work\/[^/]+\/[^/]+\/|[A-Za-z]:\/a\/[^/]+\/[^/]+\/)/,
       '',
     );
   if (checkout) file = file.replace(checkout, '');
@@ -172,6 +174,7 @@ export function parseJobLog(log: string, job: CiJob): CiRecord[] {
     ...(job.url ? { url: job.url } : {}),
   };
   const gitlab = job.format === 'gitlab';
+  const azure = job.format === 'azure';
   const lines = log.split('\n');
   const texts: string[] = [];
   const times: (string | undefined)[] = [];
@@ -204,12 +207,20 @@ export function parseJobLog(log: string, job: CiJob): CiRecord[] {
     texts.push(text);
     times.push(lastTime);
     const group = gitlab ? undefined : /^##\[group\](.*)$/.exec(text);
-    if (group) step = clip(group[1].trim(), 200);
+    // A step's groups are parts of it.
+    if (group && !azure) step = clip(group[1].trim(), 200);
+    const section = azure ? /^##\[section\](Starting|Finishing): (.*)$/.exec(text) : undefined;
+    if (section?.[1] === 'Starting') step = clip(section[2].trim(), 200);
     steps.push(step);
     if (!gitlab && text.startsWith('##[endgroup]')) continue;
+    if (section?.[1] === 'Finishing') {
+      step = undefined;
+      continue;
+    }
     let message = text;
     let level: CiRecord['level'] = 'info';
-    if (group) message = step ?? '';
+    if (group) message = group[1].trim();
+    else if (section) message = section[2];
     // A section's header, such as `Executing "step_script" stage of the job script`, or its name.
     else if (opened) message = text.trim() ? text : opened;
     else if (!gitlab && text.startsWith('##[error]')) {
@@ -218,7 +229,8 @@ export function parseJobLog(log: string, job: CiJob): CiRecord[] {
     } else if (!gitlab && text.startsWith('##[warning]')) {
       level = 'warn';
       message = text.slice(11);
-    } else if (text.startsWith('[warn]') || (gitlab && text.startsWith('WARNING:'))) level = 'warn';
+    } else if (azure && /^##\[(?:command|debug|section)\]/.test(text)) message = text.slice(text.indexOf(']') + 1);
+    else if (text.startsWith('[warn]') || (gitlab && text.startsWith('WARNING:'))) level = 'warn';
     else if (/^\s*(?:npm ERR!|error(?:\[\w+\])?:|ERROR:|FATAL:)/.test(text)) level = 'error';
     if (!message.trim()) continue;
     records.push({

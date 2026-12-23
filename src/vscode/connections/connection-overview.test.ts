@@ -68,6 +68,10 @@ const each: [object, Record<string, string>][] = [
     { type: 'splunk', url, indexes: ['web', 'pay*'] },
     { Address: url, 'Sign-in': 'A token', Indexes: 'web, pay*' },
   ],
+  [
+    { type: 'azure-pipelines', organization: 'acme', project: 'Shop', branch: 'main' },
+    { Organization: 'acme', Project: 'Shop', Branch: 'main' },
+  ],
 ];
 const make = (fields: object, id = 'x'): ConnectionConfig => normalizeConnections([{ id, label: id, ...fields }])[0];
 

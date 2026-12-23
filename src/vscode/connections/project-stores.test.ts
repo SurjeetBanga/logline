@@ -118,3 +118,23 @@ test('Splunk is found in the Compose file of a project whose containers log to i
     fake.workspace.folders = before;
   }
 });
+
+test('Azure Pipelines is found by its file, with the project when the repository is kept there', async () => {
+  open(
+    repository(['azure-pipelines.yml'], { origin: 'git@ssh.dev.azure.com:v3/acme/Shop/web' }),
+    repository(['azure-pipelines.yaml', '.github/workflows/ci.yml'], { origin: 'git@github.com:octo-org/api.git' }),
+  );
+  const found = async (...connections: object[]) =>
+    (await projectStores(normalizeConnections(connections))).map(({ type, file, draft }) => [
+      type,
+      file,
+      draft.repository,
+    ]);
+  assert.deepEqual(await found(), [
+    ['azure-pipelines', 'azure-pipelines.yml', 'acme/Shop'],
+    ['azure-pipelines', 'azure-pipelines.yaml', ''],
+    ['github-actions', '.github/workflows', 'octo-org/api'],
+  ]);
+  const saved = { id: 'a', label: 'a', type: 'azure-pipelines', organization: 'Acme', project: 'shop' };
+  assert.deepEqual(await found(saved), [['github-actions', '.github/workflows', 'octo-org/api']]);
+});

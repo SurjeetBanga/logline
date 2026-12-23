@@ -30,6 +30,7 @@ import {
   type LogTableMapping,
   type MappedField,
 } from './connections';
+import { azureProject } from './azure-devops';
 import { AZURE_TABLES, azureTables, isAzureCloud, isAzureTable, isGuid, MAX_AZURE_TABLES } from './azure';
 import { CONNECTION_KINDS, keepsSecret } from './connection-types';
 import { isSplunkIndex, MAX_SPLUNK_INDEXES, shownSplunkAddress, splunkAddress, splunkIndexes } from './splunk';
@@ -73,7 +74,7 @@ export interface FormDraft {
   /** CloudWatch: the AWS region, and its log groups, one a line. */
   region: string;
   logGroups: string;
-  /** Loki: the tenant of a multi-tenant Loki, or Azure Monitor: the directory to sign in to. Loki: the streams a search reads when it names no service. */
+  /** Loki: the tenant of a multi-tenant Loki, or Azure Monitor and Azure Pipelines: the directory to sign in to. Loki: the streams a search reads when it names no service. */
   tenant: string;
   selector: string;
   /** Splunk: the indexes to search, one a line ('' for all the user may search). */
@@ -86,7 +87,8 @@ export interface FormDraft {
   cloud: string;
   tables: string;
   /**
-   * GitHub Actions: the repository as owner/name; GitLab CI: the project's path. The branch whose runs are read
+   * GitHub Actions: the repository as owner/name; GitLab CI: the project's path; Azure Pipelines: the project as
+   * organization/project. The branch whose runs are read
    * ('' for the checked-out one).
    */
   repository: string;
@@ -189,6 +191,13 @@ export function draftFromConnection(connection: ConnectionConfig): FormDraft {
         repository: connection.project,
         branch: connection.branch ?? '',
       };
+    case 'azure-pipelines':
+      return {
+        ...draft,
+        repository: `${connection.organization}/${connection.project}`,
+        branch: connection.branch ?? '',
+        tenant: connection.tenant ?? '',
+      };
     case 'elasticsearch':
       return {
         ...draft,
@@ -264,6 +273,7 @@ export function suggestedLabel(draft: FormDraft): string {
   if (draft.type === 'datadog' || draft.type === 'azure') return 'prod';
   if (draft.type === 'gcp') return draft.project.trim();
   if (draft.type === 'github-actions') return githubRepository(draft.repository).split('/').pop() ?? '';
+  if (draft.type === 'azure-pipelines') return azureProject(draft.repository)?.project ?? '';
   if (draft.type === 'gitlab-ci') return gitlabProject(draft.repository).project.split('/').pop() ?? '';
   if (draft.type === 'loki' || draft.type === 'splunk' || draft.type === 'elasticsearch')
     return /\/\/(?:localhost|127\.0\.0\.1|\[::1\])[:/]?/.test(draft.url) ? 'local' : 'prod';
@@ -507,6 +517,18 @@ export function readDraft(draft: FormDraft, saved: { secret?: boolean } = {}): D
       if (branch && !isGitBranch(branch))
         errors.branch = 'A branch name such as main, or leave it empty for the checked-out branch';
       item = { type: 'gitlab-ci', url, project, ...(branch ? { branch } : {}) };
+      break;
+    }
+    case 'azure-pipelines': {
+      const named = azureProject(draft.repository);
+      const branch = draft.branch.trim();
+      const tenant = draft.tenant.trim();
+      if (!draft.repository.trim()) errors.repository = 'Enter the project, such as acme/Shop';
+      else if (!named) errors.repository = 'The project as organization/project, such as acme/Shop, or its address';
+      if (branch && !isGitBranch(branch))
+        errors.branch = 'A branch name such as main, or leave it empty for the checked-out branch';
+      if (tenant && !isGuid(tenant)) errors.tenant = 'The directory’s id, a GUID';
+      item = { type: 'azure-pipelines', ...named, ...(branch ? { branch } : {}), ...(tenant ? { tenant } : {}) };
       break;
     }
     case 'elasticsearch': {

@@ -8,10 +8,11 @@ import { iamPassword, listProfiles } from '../../capture/connectors/aws-auth';
 import { ElasticConnector } from '../../capture/connectors/elastic';
 import { GcpConnector } from '../../capture/connectors/gcp';
 import { GitHubActionsConnector } from '../../capture/connectors/github-actions';
+import { AzurePipelinesConnector } from '../../capture/connectors/azure-pipelines';
 import { GitLabCiConnector } from '../../capture/connectors/gitlab-ci';
 import { LokiConnector } from '../../capture/connectors/loki';
 import { SplunkConnector } from '../../capture/connectors/splunk';
-import { azureAuth } from './azure-auth';
+import { azureAuth, azureDevOpsAuth } from './azure-auth';
 import { checkedOutBranch, githubAuth } from './github-auth';
 import { projectStores } from './project-stores';
 import { runSignIn } from './sign-in-task';
@@ -134,6 +135,8 @@ export class ConnectionManager implements vscode.Disposable {
     // The same groups read with the same credentials; other groups are another permission.
     if (connection.type === 'github-actions')
       return `github-actions:${connection.endpoint ?? ''}/${connection.repository}/${connection.branch ?? ''}`;
+    if (connection.type === 'azure-pipelines')
+      return `azure-pipelines:${connection.organization}/${connection.project}/${connection.branch ?? ''}`;
     // A token reads every project on its GitLab; another project is another permission.
     if (connection.type === 'gitlab-ci')
       return `gitlab-ci:${connection.url}/${connection.project}/${connection.branch ?? ''}`;
@@ -339,6 +342,7 @@ export class ConnectionManager implements vscode.Disposable {
     gcp: async (connection) => new GcpConnector(connection, this.timeoutMs),
     azure: async (connection) => new AzureConnector(connection, this.timeoutMs, { auth: azureAuth }),
     'github-actions': async (connection) => new GitHubActionsConnector(connection, githubAuth, this.timeoutMs),
+    'azure-pipelines': async (connection) => new AzurePipelinesConnector(connection, azureDevOpsAuth, this.timeoutMs),
     'gitlab-ci': async (connection, secret) =>
       new GitLabCiConnector(
         connection,
@@ -440,7 +444,7 @@ export class ConnectionManager implements vscode.Disposable {
             ? connection.site
             : connection.type === 'cloudwatch'
               ? `${connection.region} · ${connection.logGroups.join(', ')}`
-              : connection.type === 'gcp' || connection.type === 'gitlab-ci'
+              : connection.type === 'gcp' || connection.type === 'gitlab-ci' || connection.type === 'azure-pipelines'
                 ? connection.project
                 : connection.type === 'github-actions'
                   ? connection.repository
@@ -969,8 +973,7 @@ export class ConnectionManager implements vscode.Disposable {
       auth: signsInWithIam(connection) ? 'iam' : keepsPassword(connection) ? 'password' : 'other',
     });
     this.usage?.milestone('first_connection');
-    if (connection.type === 'github-actions' || connection.type === 'gitlab-ci')
-      this.usage?.milestone('first_ci_connection');
+    if (connectionKind(connection.type).ci) this.usage?.milestone('first_ci_connection');
   }
 
   private uniqueId(label: string): string {

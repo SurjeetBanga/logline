@@ -52,6 +52,6 @@ test('a kind says how its connections are searched, named, and kept', () => {
   assert.equal(keepsSecret(sqlite), false);
   assert.deepEqual(
     CONNECTION_TYPES.filter((entry) => entry.kind === 'ci').map((entry) => entry.type),
-    ['github-actions', 'gitlab-ci'],
+    ['github-actions', 'gitlab-ci', 'azure-pipelines'],
   );
 });

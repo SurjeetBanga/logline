@@ -161,6 +161,35 @@ export function createServices(ctx: FormContext) {
     ];
   }
 
+  function azurePipelinesDetails(): Child[] {
+    return [
+      h(
+        'div',
+        'grid',
+        field('repository', 'Project', {
+          placeholder: 'acme/Shop',
+          hint: 'As organization/project, or the address of any page of it.',
+        }),
+      ),
+      more(
+        ['branch', 'tenant'],
+        field('branch', 'Branch', {
+          placeholder: 'The checked-out branch',
+          hint: 'The branch whose runs are read. Left empty, it follows the branch checked out in this workspace.',
+        }),
+        field('tenant', 'Directory ID', {
+          placeholder: 'Your own directory',
+          hint: 'The directory (tenant) of the organization, when your account is a guest in it.',
+        }),
+      ),
+      h(
+        'div',
+        'hint',
+        'Uses the Microsoft account VS Code is signed in to; VS Code asks the first time. Reads the jobs that failed in the newest failed runs of the branch.',
+      ),
+    ];
+  }
+
   function elasticDetails(): Child[] {
     const iamHint = h(
       'div',
@@ -331,6 +360,7 @@ export function createServices(ctx: FormContext) {
     azureDetails,
     githubDetails,
     gitlabDetails,
+    azurePipelinesDetails,
     elasticDetails,
     lokiDetails,
     splunkDetails,
