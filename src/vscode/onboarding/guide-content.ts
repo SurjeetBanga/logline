@@ -42,7 +42,7 @@ export const GUIDE_SECTIONS: GuideSection[] = [
     id: 'connections',
     title: 'Connections',
     summary:
-      'Search production logs in Datadog, CloudWatch, Loki, Elasticsearch, Cloud Logging, Azure Monitor, GitHub Actions, GitLab CI, Postgres, MySQL and Aurora, MongoDB, or SQLite next to your local runs. Every connection is read-only.',
+      'Search production logs in Datadog, CloudWatch, Loki, Splunk, Elasticsearch, Cloud Logging, Azure Monitor, GitHub Actions, GitLab CI, Postgres, MySQL and Aurora, MongoDB, or SQLite next to your local runs. Every connection is read-only.',
   },
   { id: 'search', title: 'Search', summary: 'Turn a noisy stream into the few events you need.' },
   {
@@ -245,6 +245,16 @@ export const GUIDE_CARDS: GuideCard[] = [
     target: 'connectionSyntax',
     fallback: 'sourceRail',
     docs: 'grafana-loki',
+  },
+  {
+    section: 'connections',
+    title: 'Search Splunk',
+    where: ['Connection controls', 'SPL'],
+    text: 'A Splunk connection reads Splunk Enterprise or Splunk Cloud with a token or a user and password. Words match any part of a log, and fields are the ones Splunk extracts; press SPL to type a search yourself.',
+    example: 'index=web status>=500 NOT healthcheck',
+    target: 'connectionSyntax',
+    fallback: 'sourceRail',
+    docs: 'splunk',
   },
   {
     section: 'connections',

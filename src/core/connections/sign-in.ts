@@ -33,6 +33,7 @@ function takesPassword(connection: ConnectionConfig): boolean {
     case 'elasticsearch':
       return connection.auth === undefined;
     case 'loki':
+    case 'splunk':
     case 'gitlab-ci':
       return true;
     case 'mongodb':
@@ -40,6 +41,11 @@ function takesPassword(connection: ConnectionConfig): boolean {
     default:
       return false;
   }
+}
+
+/** Whether a connection's secret is an access token, rather than the password of its user. */
+export function signsInWithToken(connection: ConnectionConfig): boolean {
+  return connection.type === 'gitlab-ci' || (connection.type === 'splunk' && !connection.user);
 }
 
 /** How to sign in again after a read failed with `error`, or undefined when that would not help. */
@@ -51,7 +57,7 @@ export function signInFor(connection: ConnectionConfig, error: string, cause?: u
         error,
       ))
   )
-    return { kind: 'password', ask: connection.type === 'gitlab-ci' ? 'Token' : 'Password' };
+    return { kind: 'password', ask: signsInWithToken(connection) ? 'Token' : 'Password' };
   if (connection.type === 'datadog' && /refused the|no API key|keys? (?:are|is) missing/i.test(error))
     return { kind: 'keys', ask: 'Keys' };
   const profile = 'profile' in connection ? connection.profile : 'auth' in connection ? connection.auth?.profile : '';

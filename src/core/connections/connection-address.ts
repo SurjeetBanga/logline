@@ -3,6 +3,7 @@
 
 import { applyUrl, emptyDraft, type FormDraft } from './connection-form';
 import { DATADOG_SITES, GITLAB_URL, type ConnectionType } from './connections';
+import { splunkAddress } from './splunk';
 
 const SCHEMES: [RegExp, ConnectionType][] = [
   [/^postgres(?:ql)?:\/\//i, 'postgres'],
@@ -44,6 +45,8 @@ export function draftFromAddress(value: string): FormDraft | undefined {
   }
   if (host === 'console.cloud.google.com')
     return { ...emptyDraft('gcp'), project: url.searchParams.get('project') ?? '' };
+  if (url.port === '8089' || host.endsWith('.splunkcloud.com'))
+    return { ...emptyDraft('splunk'), url: splunkAddress(`${origin}${url.pathname}`) };
   if (url.port === '3100' || /^logs-prod-.*\.grafana\.net$/.test(host)) return { ...emptyDraft('loki'), url: origin };
   if (url.port === '9200' || /\.es\.(?:amazonaws|io)|\.elastic-cloud\.com$|\.es\.amazonaws\.com$/.test(host))
     return { ...emptyDraft('elasticsearch'), url: origin };

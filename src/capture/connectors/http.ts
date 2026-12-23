@@ -15,6 +15,14 @@ export interface JsonAnswer {
 export const object = (value: unknown): Json =>
   value && typeof value === 'object' && !Array.isArray(value) ? (value as Json) : {};
 
+/** Why a request got no answer: fetch says only that it failed, and keeps the reason as the error's cause. */
+function reason(error: unknown): string {
+  const cause = error instanceof Error ? error.cause : undefined;
+  if (!(cause instanceof Error)) return errorText(error);
+  // A host with several addresses fails with one error for each, and no message of its own.
+  return cause.message || (cause instanceof AggregateError ? errorText(cause.errors[0]) : errorText(error));
+}
+
 /**
  * Send one request to a log service and read its answer, stopped after
  * `timeoutMs` or when `signal` is aborted. A request that never got an answer
@@ -48,7 +56,7 @@ export async function requestJson(request: {
   } catch (error) {
     if (request.signal?.aborted) throw new Error('The query was cancelled.');
     if (timeout.aborted) throw timedOut(request.timeoutMs);
-    throw new Error(`Could not reach ${request.service}: ${errorText(error)}`);
+    throw new Error(`Could not reach ${request.service}: ${reason(error)}`, { cause: error });
   }
   const text = await response.text();
   let json: Json | undefined;

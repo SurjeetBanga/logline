@@ -35,6 +35,17 @@ test('a request that gets no answer says why', async () => {
   await assert.rejects(requestJson({ ...base, url: 'x', headers: {}, fetcher: unreachable }), {
     message: 'Could not reach Example at https://logs.example.com: ECONNREFUSED',
   });
+  // fetch says only that it failed, and keeps why beside it.
+  const failed = (cause: Error): Fetch => {
+    return async () => {
+      throw new TypeError('fetch failed', { cause });
+    };
+  };
+  const refused = new Error('connect ECONNREFUSED ::1:8089');
+  for (const cause of [refused, new AggregateError([refused, new Error('other')])])
+    await assert.rejects(requestJson({ ...base, url: 'x', headers: {}, fetcher: failed(cause) }), {
+      message: 'Could not reach Example at https://logs.example.com: connect ECONNREFUSED ::1:8089',
+    });
   const hang: Fetch = (_url, init) =>
     new Promise((_resolve, reject) => init.signal?.addEventListener('abort', () => reject(new Error('aborted'))));
   // AbortSignal.timeout does not keep the process alive, as the editor does; this timer does, while it waits.

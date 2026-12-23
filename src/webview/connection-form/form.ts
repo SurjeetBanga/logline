@@ -71,6 +71,9 @@ export function createConnectionForm(api: FormApi, root: HTMLElement, page: Form
       case 'loki':
         children.push(...services.lokiDetails());
         break;
+      case 'splunk':
+        children.push(...services.splunkDetails());
+        break;
       case 'elasticsearch':
         children.push(...services.elasticDetails());
         break;
@@ -126,7 +129,8 @@ export function createConnectionForm(api: FormApi, root: HTMLElement, page: Form
         act.renderLogs();
         act.update();
         act.focus();
-        if (update.found) act.submit();
+        // One that still needs something, such as a token, is left to fill in.
+        if (update.found && !Object.keys(act.result().errors).length) act.submit();
         // A saved connection is opened straight away, so its tables are there to change.
         else if (s.mode === 'edit' && act.result().connection) act.connect();
         return;

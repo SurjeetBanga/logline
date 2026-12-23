@@ -587,7 +587,7 @@ export function createSourceRail(
       button.className = 'rail-empty-add';
       button.textContent = '+ Connect a log service, CI, or database';
       button.title =
-        'Search Datadog, CloudWatch, Loki, Elasticsearch, Cloud Logging, Azure Monitor, GitHub Actions, GitLab CI, or a database next to your local runs.';
+        'Search Datadog, CloudWatch, Loki, Splunk, Elasticsearch, Cloud Logging, Azure Monitor, GitHub Actions, GitLab CI, or a database next to your local runs.';
       scope.click(button, () => post({ type: 'addConnection' }));
       empty.append(button);
       children.push(empty);

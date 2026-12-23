@@ -628,6 +628,30 @@ test('Loki takes a URL, a user and token, a tenant, and a stream selector', () =
   assert.equal(form.sent.at(-1)?.type, 'save', 'a log service needs no table');
 });
 
+test('Splunk takes an address, a token or a user and password, and its indexes', () => {
+  const form = setup();
+  form.pick('Splunk');
+  form.type('#field-url', 'acme.splunkcloud.com');
+  form.submit().fire('click');
+  assert.equal(form.tests(), 0, 'it needs a token');
+  assert.equal(form.$('#error-password').textContent, 'Enter a token, or a user and password');
+  form.type('#field-password', ['a', 'token'].join('-'));
+  form.type('#field-indexes', 'web');
+  form.submit().fire('click');
+  const sent = form.sent.at(-1) as Extract<FormRequest, { type: 'test' }>;
+  assert.deepEqual([sent.draft.url, sent.draft.indexes], ['acme.splunkcloud.com', 'web']);
+  form.receive({ type: 'tested', ok: true, detail: 'Splunk 9.4.1' });
+  assert.equal(form.sent.at(-1)?.type, 'save', 'a log service needs no table');
+});
+
+test('a store found in the project that needs a token is filled in and left there', () => {
+  const form = setup();
+  form.init({ found: true, draft: { ...emptyDraft('splunk'), url: 'https://splunk.acme.dev:8089' } });
+  assert.equal(form.tests(), 0);
+  assert.equal(form.$('#field-url').value, 'https://splunk.acme.dev:8089');
+  assert.equal(form.$('#error-password').hidden, true, 'nothing is wrong yet');
+});
+
 test('Datadog can use another API URL and sign in with an access token', () => {
   const form = setup();
   form.pick('Datadog', { sites: ['datadoghq.com', 'datadoghq.eu'] });

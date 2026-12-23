@@ -64,6 +64,10 @@ const each: [object, Record<string, string>][] = [
     { type: 'gitlab-ci', url: 'https://gitlab.com', project: 'a/b', branch: 'main' },
     { Address: 'https://gitlab.com', Project: 'a/b', Branch: 'main' },
   ],
+  [
+    { type: 'splunk', url, indexes: ['web', 'pay*'] },
+    { Address: url, 'Sign-in': 'A token', Indexes: 'web, pay*' },
+  ],
 ];
 const make = (fields: object, id = 'x'): ConnectionConfig => normalizeConnections([{ id, label: id, ...fields }])[0];
 

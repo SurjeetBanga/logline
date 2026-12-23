@@ -55,6 +55,7 @@ export const CONNECTION_TYPES: readonly ConnectionType[] = [
   'datadog',
   'cloudwatch',
   'loki',
+  'splunk',
   'github-actions',
   'gitlab-ci',
   'elasticsearch',

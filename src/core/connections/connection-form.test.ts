@@ -430,6 +430,37 @@ test('a CloudWatch draft needs a region and log groups, and keeps an endpoint se
   assert.equal((keepUnmodeled(connection!, saved) as typeof saved).endpoint, 'http://localhost:4566');
 });
 
+test('a Splunk draft takes a host alone, and needs a token or a user’s password', () => {
+  const draft = { ...emptyDraft('splunk'), url: 'acme.splunkcloud.com', password: ['a', 'token'].join('-') };
+  const { connection, errors } = readDraft({ ...draft, indexes: 'web\npayments, web' });
+  assert.deepEqual(errors, {});
+  assert.deepEqual(connection, {
+    id: 'draft',
+    label: 'draft',
+    type: 'splunk',
+    url: 'https://acme.splunkcloud.com:8089',
+    indexes: ['web', 'payments'],
+  });
+  assert.equal(suggestedLabel(draft), 'prod');
+  assert.deepEqual(draftFromConnection(connection!), {
+    ...emptyDraft('splunk'),
+    label: 'draft',
+    url: 'https://acme.splunkcloud.com:8089',
+    indexes: 'web\npayments',
+  });
+  const empty = { ...draft, url: '', password: '' };
+  assert.deepEqual(readDraft(empty).errors, {
+    url: 'Enter the address of Splunk, such as acme.splunkcloud.com',
+    password: 'Enter a token, or a user and password',
+  });
+  assert.deepEqual(readDraft({ ...empty, url: 'x.dev', user: 'me' }).errors, { password: 'Enter the password' });
+  assert.deepEqual(readDraft({ ...empty, url: 'x.dev' }, { secret: true }).errors, {}, 'a saved one is kept');
+  assert.match(readDraft({ ...draft, url: 'http://splunk.acme.dev' }).errors.url!, /https/);
+  assert.equal(readDraft({ ...draft, indexes: 'web -x' }).errors.indexes, '-x is not an index name');
+  const many = Array.from({ length: 21 }, (_, i) => `i${i}`).join(' ');
+  assert.equal(readDraft({ ...draft, indexes: many }).errors.indexes, 'At most 20 indexes');
+});
+
 test('a Loki draft needs a URL, keeps its token as the password, and checks its selector', () => {
   const draft = { ...emptyDraft('loki'), url: 'http://localhost:3100', password: ['glc', 'x'].join('_') };
   const result = readDraft(draft);

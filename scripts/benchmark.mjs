@@ -100,6 +100,7 @@ const WEIGHTS = {
   'datadog-logs': 3,
   'cloudwatch-logs': 3,
   'loki-logs': 3,
+  'splunk-logs': 3,
   'ci-logs': 3,
   'sites-shared': 3,
   copy: 3,
@@ -481,6 +482,37 @@ timed('loki-logs', 'Turn 5,000 Loki lines, JSON and plain text, into events', as
       ingestion.accept(lokiLine(labels, ns, line).line, 'remote', {
         serverId: 'conn:prod',
         server: 'Loki · prod',
+        sessionId: 'run',
+      });
+  };
+});
+timed('splunk-logs', 'Turn 5,000 Splunk events, JSON, key=value, and plain text, into events', async () => {
+  const { LogStore } = await load('core/log-store.js');
+  const { Ingestion } = await load('capture/ingestion.js');
+  const { splunkLine } = await load('capture/connectors/splunk.js');
+  const rows = Array.from({ length: 5000 }, (_, i) => ({
+    _raw: [
+      JSON.stringify({
+        level: i % 10 ? 'info' : 'error',
+        msg: `request ${i} took ${i % 900} ms`,
+        traceId: `${i % 100}`,
+      }),
+      `level=info route=/orders/${i} status=200 duration_ms=${i % 900}`,
+      `2026-10-30 12:00:00,123 ERROR [main] shop.Orders - order ${i} failed`,
+    ][i % 3],
+    logline_time: ((receivedAt.getTime() + i * 10) / 1000).toFixed(6),
+    host: `web-${i % 4}`,
+    source: '/var/log/shop.log',
+    sourcetype: 'shop',
+    index: 'web',
+    _cd: `7:${i * 64}`,
+  }));
+  return () => {
+    const ingestion = new Ingestion(new LogStore(10000, 100 * 1024 * 1024), () => {});
+    for (const row of rows)
+      ingestion.accept(splunkLine(row).line, 'remote', {
+        serverId: 'conn:prod',
+        server: 'Splunk · prod',
         sessionId: 'run',
       });
   };

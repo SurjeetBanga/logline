@@ -3,6 +3,7 @@
 // them in secret storage under `secretKey`.
 import { isAzureCloud, isAzureTable, isGuid, MAX_AZURE_TABLES, type AzureCloud } from './azure';
 import { CONNECTION_KINDS } from './connection-types';
+import { isSplunkIndex, MAX_SPLUNK_INDEXES } from './splunk';
 
 export type ConnectionType =
   | 'sqlite'
@@ -12,6 +13,7 @@ export type ConnectionType =
   | 'datadog'
   | 'cloudwatch'
   | 'loki'
+  | 'splunk'
   | 'elasticsearch'
   | 'gcp'
   | 'azure'
@@ -105,6 +107,16 @@ export interface LokiConnection extends BaseConnection {
   /** The streams a search reads when it names no service. */
   selector?: string;
 }
+/** The REST API of a Splunk Enterprise search head or a Splunk Cloud deployment. */
+export interface SplunkConnection extends BaseConnection {
+  type: 'splunk';
+  /** The API's URL, with its own port, such as `https://acme.splunkcloud.com:8089`. */
+  url: string;
+  /** With a password, signs in as this user; without, the secret is an authentication token. */
+  user?: string;
+  /** The indexes every search reads; all the user may search when left out. */
+  indexes?: string[];
+}
 /**
  * An Elasticsearch or OpenSearch cluster. Its log index pattern is the mapping's `table`, and its fields the
  * mapping's columns.
@@ -197,7 +209,8 @@ export type ConnectionConfig =
   | MongoConnection
   | DatadogConnection
   | CloudWatchConnection
-  | LokiConnection;
+  | LokiConnection
+  | SplunkConnection;
 
 /** The most log groups one connection searches. */
 export const MAX_LOG_GROUPS = 10;
@@ -325,6 +338,8 @@ export function secretKey(
 ): string {
   if (connection.type === 'elasticsearch')
     return `logline.connection.elasticsearch:${apiUrl(connection.url) ?? connection.url}/${encodeURIComponent(connection.user ?? '')}`;
+  if (connection.type === 'splunk')
+    return `logline.connection.splunk:${apiUrl(connection.url) ?? connection.url}/${encodeURIComponent(connection.user ?? '')}`;
   if (connection.type === 'loki')
     return `logline.connection.loki:${apiUrl(connection.url) ?? connection.url}/${encodeURIComponent(connection.tenant ?? '')}/${encodeURIComponent(connection.user ?? '')}`;
   // One token reads every project it can on its GitLab.
@@ -514,6 +529,24 @@ export function normalizeConnections(value: unknown): ConnectionConfig[] {
           url,
           ...(user && !auth ? { user } : {}),
           ...(auth ? { auth } : {}),
+        };
+    } else if (item.type === 'splunk') {
+      const url = typeof item.url === 'string' ? apiUrl(item.url.trim()) : undefined;
+      const user = text(item.user, 256);
+      const listed: unknown[] = Array.isArray(item.indexes) ? item.indexes : [];
+      const indexes = [
+        ...new Set(listed.filter((index): index is string => typeof index === 'string').map((index) => index.trim())),
+      ]
+        .filter(isSplunkIndex)
+        .slice(0, MAX_SPLUNK_INDEXES);
+      if (url)
+        connection = {
+          id,
+          label,
+          type: 'splunk',
+          url,
+          ...(user ? { user } : {}),
+          ...(indexes.length ? { indexes } : {}),
         };
     } else if (item.type === 'loki') {
       const url = typeof item.url === 'string' ? apiUrl(item.url.trim()) : undefined;

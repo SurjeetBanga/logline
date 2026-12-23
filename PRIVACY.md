@@ -50,6 +50,10 @@ A GitHub Actions connection signs in with the GitHub account VS Code is signed i
 
 An Azure Monitor connection signs in with the Microsoft account VS Code is signed in to. Logline asks VS Code for the token when a search runs, sends it only to the Log Analytics API of the Azure cloud you chose, and never stores it. The workspace ID, directory ID, cloud, and tables you enter are saved in the workspace settings, and are not added to usage data.
 
+## Splunk connections
+
+A Splunk connection signs in with the token, or the user and password, you enter. Either is kept in VS Code secret storage, never in settings, and sent only to the Splunk you named. To offer the connection, Logline looks for a Splunk address in your project's Compose file, on your machine. The address and index names are saved in the workspace settings, and are not added to usage data.
+
 ## GitLab CI connections
 
 A GitLab CI connection reads a public project without signing in, or uses the access token you enter. The token is kept in VS Code secret storage, never in settings, and sent only to the GitLab you named. The project, branch, and GitLab URL are saved in the workspace settings, and are not added to usage data.
