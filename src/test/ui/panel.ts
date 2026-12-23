@@ -113,7 +113,7 @@ export const test = base.extend<{ theme: ThemeName; openPanel: (options?: OpenOp
         await panel.post({
           type: 'connectionForm',
           session,
-          update: { type: 'init', mode, draft, secret: false, profiles: [], sites: [] },
+          update: { type: 'init', mode, draft, secret: false, profiles: [], sites: ['datadoghq.com'] },
         });
       },
     };

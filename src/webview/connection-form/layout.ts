@@ -46,9 +46,9 @@ export function buildLayout(
       submitButton,
       backButton,
       button('Cancel', 'conn-button', () => api.postMessage({ type: 'cancel' })),
+      h('p', 'conn-dim', 'Logline only reads. Passwords and keys stay in VS Code secret storage.'),
       removeButton,
     ),
-    h('p', 'conn-dim', 'Logline only reads. Passwords and keys stay in VS Code secret storage.'),
   );
   root.replaceChildren(picker, form);
   return { picker, form, nameField, details, logs, labelInput, submitButton, backButton, removeButton, status };

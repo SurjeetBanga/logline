@@ -1,4 +1,4 @@
-import { connectionActivity, withConnections } from './connections';
+import { connectionActivity, connectionLogs, withConnections } from './connections';
 import { analysis, snapshot, spanDetail, traceDetail, traces } from './data';
 import { expect, test, type Panel } from './panel';
 
@@ -154,6 +154,36 @@ test.describe('columns in a narrowing panel', () => {
 });
 
 test.describe('the Connections tab', () => {
+  test.describe('in the short, wide panel at the bottom of the window', () => {
+    test.use({ viewport: { width: 1220, height: 370 } });
+
+    test('every store is in view, and so is all of its form', async ({ page, openPanel }) => {
+      const panel = await openPanel({ first: withConnections });
+      await panel.openForm(1, 'add');
+      const stores = page.locator('.conn-stores button');
+      const names = await stores.allTextContents();
+      expect(names.length).toBeGreaterThan(10);
+      for (const [index, name] of names.entries()) {
+        if (index) await panel.openForm(index + 1, 'add');
+        const store = page.getByRole('button', { name, exact: true });
+        await expect(store).toBeInViewport({ ratio: 1 });
+        await store.click();
+        await expect(page.getByRole('heading', { name, exact: true })).toBeInViewport({ ratio: 1 });
+        await expect(page.getByRole('button', { name: 'Connect', exact: true }), name).toBeInViewport({ ratio: 1 });
+      }
+    });
+
+    test('an opened connection shows logs under its line', async ({ page, openPanel }) => {
+      const panel = await openPanel({ first: withConnections });
+      await page.getByRole('tab', { name: 'Connections' }).click();
+      await panel.post(connectionActivity);
+      await page.locator('.conn-hit').nth(1).click();
+      await panel.post(connectionLogs);
+      await expect(page.locator('.conn-logs li').nth(2)).toBeInViewport({ ratio: 1 });
+      await expect(page.getByRole('switch')).toBeInViewport({ ratio: 1 });
+    });
+  });
+
   test('a click that leaves a field lands, though the field shows its error', async ({ page, openPanel }) => {
     const panel = await openPanel({ first: withConnections });
     await page.getByRole('tab', { name: 'Connections' }).click();

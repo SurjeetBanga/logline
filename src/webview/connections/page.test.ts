@@ -275,7 +275,7 @@ test('the form opens on the page, connects, and leaves the new connection open w
   assert.equal(page.parts('conn-row').length, 0, 'the lines wait while a store is picked');
   page.press('Loki');
   assert.match(page.said(), /^‹ All \| Loki/);
-  assert.equal(page.parts('conn-row').length, 1, 'the new line is dotted until it has answered');
+  assert.equal(page.parts('conn-row').length, 0, 'a form has no line, only its fields');
   // An answer meant for an earlier form is dropped.
   tell({ type: 'close' }, 2);
   assert.ok(page.button('Connect'));
@@ -290,7 +290,7 @@ test('the form opens on the page, connects, and leaves the new connection open w
   assert.ok(page.part('conn-row')!.classList.contains('drawn'), 'its line draws itself in');
 });
 
-test('editing keeps the connection in view, and going back leaves the form', () => {
+test('editing names the connection, and going back leaves the form', () => {
   const page = connectionsPage(saved('dd', 'prod', 'datadog'), saved('loki', 'local', 'loki'));
   page.hear([activity('dd', hour({ 5: [1, 0] })), activity('loki', hour())]);
   const connections = [saved('dd', 'prod', 'datadog'), saved('loki', 'local', 'loki')];
@@ -306,7 +306,7 @@ test('editing keeps the connection in view, and going back leaves the form', () 
     });
   };
   openForm(4, 'loki');
-  assert.equal(page.parts('conn-row').length, 1);
+  assert.match(page.said(), /^‹ All \| local \| Loki/);
   page.press('Remove connection');
   assert.deepEqual(page.last(), { type: 'removeConnection', connectionId: 'loki' });
   page.press('‹ All');

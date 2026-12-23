@@ -214,7 +214,7 @@ test('every store is offered by name, a category first, and typing or pasting an
 test('a log service connects and saves with one button, named for what it reads', () => {
   const form = setup();
   form.pick('Datadog');
-  assert.deepEqual(form.state(), { picking: false, type: 'datadog', label: 'prod', failed: false });
+  assert.deepEqual(form.state(), { picking: false, type: 'datadog', label: 'prod' });
   assert.equal(form.submit().textContent, 'Connect');
   form.submit().fire('click');
   assert.equal(form.tests(), 0, 'nothing is asked before the keys are typed');
@@ -231,7 +231,6 @@ test('a log service connects and saves with one button, named for what it reads'
 
   form.receive({ type: 'tested', ok: false, error: 'Datadog refused the keys' });
   assert.equal(form.status(), 'Datadog refused the keys');
-  assert.equal(form.state().failed, true);
   assert.equal(form.$('#field-apiKey').value, ['dd', 'api'].join('-'), 'nothing typed is lost');
   form.submit().fire('click');
   form.receive({ type: 'tested', ok: true, detail: 'Datadog · datadoghq.com' });

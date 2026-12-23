@@ -210,12 +210,11 @@ export function createConnectionForm(api: FormApi, root: HTMLElement, page: Form
 
   return {
     receive,
-    /** The store being connected, once chosen, and whether it is being opened or could not be. */
+    /** The store being connected, once chosen. */
     state: () => ({
       picking: s.phase !== 'connect',
       type: s.draft.type,
       label: s.draft.label.trim(),
-      failed: s.test.state === 'failed',
     }),
     /** Whether anything was typed that leaving the form would lose. */
     dirty: () => s.touched.size > 0 || s.typed,
