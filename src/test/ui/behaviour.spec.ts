@@ -1,5 +1,5 @@
 import { connectionActivity, connectionLogs, withConnections } from './connections';
-import { analysis, snapshot, spanDetail, traceDetail, traces } from './data';
+import { analysis, emptySnapshot, snapshot, spanDetail, traceDetail, traces } from './data';
 import { expect, test, type Panel } from './panel';
 
 // What the Logs panel does with real pointer, keyboard, and focus, which the unit tests' fake DOM only
@@ -182,6 +182,22 @@ test.describe('the Connections tab', () => {
       await expect(page.locator('.conn-logs li').nth(2)).toBeInViewport({ ratio: 1 });
       await expect(page.getByRole('switch')).toBeInViewport({ ratio: 1 });
     });
+  });
+
+  test('the offer of the tour waits on the Logs tab, and leaves Connect in reach', async ({ page, openPanel }) => {
+    await page.setViewportSize({ width: 1080, height: 260 });
+    const panel = await openPanel({ first: emptySnapshot, firstRun: true });
+    await panel.post(withConnections);
+    const offer = page.getByText('Your first logs are here.');
+    await expect(offer).toBeVisible();
+    await page.getByRole('tab', { name: 'Connections' }).click();
+    await expect(offer).toBeHidden();
+    await panel.openForm(1, 'add');
+    await page.getByRole('button', { name: 'Azure Monitor', exact: true }).click();
+    // A trial click fails when something else would take it.
+    await page.getByRole('button', { name: 'Connect', exact: true }).click({ trial: true, timeout: 5_000 });
+    await page.getByRole('tab', { name: 'Logs', exact: true }).click();
+    await expect(offer).toBeVisible();
   });
 
   test('a click that leaves a field lands, though the field shows its error', async ({ page, openPanel }) => {

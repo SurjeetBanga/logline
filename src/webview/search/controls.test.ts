@@ -339,6 +339,20 @@ test('a saved search can be watched or unwatched from its row', () => {
   );
 });
 
+test('a bracket left open in a regular expression is its own mistake, not a range left open', () => {
+  const { get, app } = viewer();
+  const type = (value: string) => {
+    get('search').value = value;
+    get('search').listeners.get('keydown')!({ key: 'Enter', preventDefault() {} });
+    return get('searchError').textContent;
+  };
+  for (const query of ['message:/[/', '-message:/[a/i', '/(/']) assert.match(type(query), /invalid regular expression/);
+  for (const query of ['durationMs:[1 to', 'durationMs:1 to 5]', 'message:/[/ durationMs:[1'])
+    assert.match(type(query), /Close the filter range/, query);
+  assert.equal(type('message:/[[]/'), '');
+  assert.match(app.search.query(), /message:\/\[\[\]\/$/, 'a bracket inside brackets is text');
+});
+
 test('filters are added before the summary a search ends in, and a new summary replaces it', () => {
   const { get, app } = viewer({ query: '| count' });
   const type = (value: string) => {

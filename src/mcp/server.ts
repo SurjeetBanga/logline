@@ -9,7 +9,7 @@ import {
   type BridgeWindow,
 } from '../protocol/agent-bridge';
 import type { AgentWorkflow } from '../protocol/agent-workflows';
-import { discoverWindows, enclosingWindow } from '../protocol/windows';
+import { canonical, discoverWindows, enclosingWindow } from '../protocol/windows';
 
 /**
  * The `logline` MCP server that Claude Code, Codex, and other MCP clients
@@ -59,9 +59,14 @@ export function mcpTools(tools: ManifestTool[]): McpTool[] {
   }));
 }
 
-/** Windows that are running Logline, from their discovery files. */
+/** Windows that are running Logline, from their discovery files, with their folders as the file system has them. */
 export function readWindows(directory: string, alive?: (pid: number) => boolean): BridgeWindow[] {
-  return discoverWindows(directory, alive).filter((window) => window.version === BRIDGE_VERSION);
+  return discoverWindows(directory, alive)
+    .filter((window) => window.version === BRIDGE_VERSION)
+    .map((window) => ({
+      ...window,
+      folders: window.folders.filter((path) => typeof path === 'string').map(canonical),
+    }));
 }
 
 /**
@@ -90,7 +95,7 @@ export function pickWindow(
 ): { window?: BridgeWindow; error?: string } {
   if (!windows.length) return { error: NOT_RUNNING };
   const target = (platform === 'win32' ? win32 : posix).resolve(workspace || cwd);
-  const enclosing = enclosingWindow(windows, target, platform);
+  const enclosing = enclosingWindow(windows, canonical(target), platform);
   if (enclosing) return { window: enclosing };
   // A window's logs belong to its project; an agent started in another
   // project must not read them. A window without folders has no project.

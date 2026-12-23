@@ -1,6 +1,6 @@
 import type { HostMessage } from '../../protocol/messages';
 import { completeQuery, completionTarget } from '../../core/query/query-completion';
-import { queryError } from '../../core/query/query-validation';
+import { queryError, regexTerm } from '../../core/query/query-validation';
 import { queryTokens } from '../../core/query/query-tokens';
 import { changeFilters, filterText, isStageToken } from '../../core/query/stage';
 import type { SavedSearch } from '../../storage/saved-searches';
@@ -82,19 +82,23 @@ export function createSearch(
     let escaped = false;
     let quoted = false;
     let brackets = 0;
-    for (const character of value) {
-      if (escaped) {
-        escaped = false;
-        continue;
+    for (const token of queryTokens(value)) {
+      // The brackets of a regular expression are no range; whether it is valid is checked once it is applied.
+      const ranges = !regexTerm(token);
+      for (const character of token) {
+        if (escaped) {
+          escaped = false;
+          continue;
+        }
+        if (character === '\\') {
+          escaped = true;
+          continue;
+        }
+        if (character === '"') quoted = !quoted;
+        else if (!quoted && ranges && character === '[') brackets++;
+        else if (!quoted && ranges && character === ']') brackets--;
+        if (brackets < 0) return { values: [], error: 'Close the filter range before applying it.' };
       }
-      if (character === '\\') {
-        escaped = true;
-        continue;
-      }
-      if (character === '"') quoted = !quoted;
-      else if (!quoted && character === '[') brackets++;
-      else if (!quoted && character === ']') brackets--;
-      if (brackets < 0) return { values: [], error: 'Close the filter range before applying it.' };
     }
     if (quoted) return { values: [], error: 'Close the quoted filter before applying it.' };
     if (brackets !== 0) return { values: [], error: 'Close the filter range before applying it.' };

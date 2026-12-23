@@ -6364,6 +6364,10 @@ body:not([data-view='logs']) .match-count {
   background: var(--vscode-editorWidget-background, #252526);
   box-shadow: 0 6px 24px var(--vscode-widget-shadow, rgba(0, 0, 0, 0.5));
 }
+/* The tour starts at the table; over another tab the offer would cover what that is for, such as a form's Connect. */
+body[data-view]:not([data-view='logs']) .tour-hint {
+  display: none;
+}
 
 /* Connections: each one is a line of its last hour on a shared clock, and opening one lets its line grow to fill
    the page. Rows keep their place in the markup while they grow, so the page seems to zoom in rather than change. */
