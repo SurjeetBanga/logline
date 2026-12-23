@@ -1,6 +1,6 @@
 import { pipeline, Readable } from 'node:stream';
 import { constants, createGunzip } from 'node:zlib';
-import type { Attributes, AttrValue, Span } from '../core/otel/otlp';
+import { MAX_LINKS, type Attributes, type AttrValue, type Span } from '../core/otel/otlp';
 import { getField } from '../core/query/query';
 import { isTraceId } from '../core/request-list';
 import type { LogEvent, SessionStatus, SourceKind } from '../core/types';
@@ -222,6 +222,13 @@ export function readSpan(value: unknown): Span | undefined {
   if (!span || !id || typeof span.traceId !== 'string' || !isTraceId(span.traceId)) return undefined;
   if (startMs === undefined || endMs === undefined) return undefined;
   const status = object(span.status);
+  const links = list(span.links, MAX_LINKS).flatMap((item) => {
+    const link = object(item);
+    const linked = spanId(link?.spanId);
+    return linked && typeof link!.traceId === 'string' && isTraceId(link!.traceId)
+      ? [{ traceId: link!.traceId.toLowerCase(), spanId: linked }]
+      : [];
+  });
   return defined({
     traceId: span.traceId.toLowerCase(),
     spanId: id,
@@ -239,6 +246,7 @@ export function readSpan(value: unknown): Span | undefined {
         ? []
         : [{ timeMs, name: label(event!.name) ?? '', attributes: readAttributes(event!.attributes) }];
     }),
+    links: links.length ? links : undefined,
     status: defined({ code: whole(status?.code) ?? 0, message: text(status?.message, 4096) }),
     scope: label(span.scope),
     sessionId: label(span.sessionId),
@@ -347,6 +355,10 @@ export class SessionReader {
           return;
         }
         spans++;
+        // Nor may a link lead to one.
+        const links = span.links?.filter((link) => traces.has(link.traceId));
+        if (links?.length) span.links = links;
+        else delete span.links;
         yield { kind: 'span', span };
         continue;
       }

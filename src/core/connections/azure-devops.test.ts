@@ -15,6 +15,9 @@ test('a project is read from its name, a page of it, or a git remote', () => {
     'https://acme.visualstudio.com/Shop%20Web/_git/web',
     'https://acme.visualstudio.com/DefaultCollection/Shop%20Web/_git/web',
     'acme@vs-ssh.visualstudio.com:v3/acme/Shop%20Web/web',
+    'https://acme@dev.azure.com/acme/_git/Shop%20Web',
+    'https://acme.visualstudio.com/_git/Shop%20Web',
+    'https://acme.visualstudio.com/DefaultCollection/_git/Shop%20Web?path=/README.md',
   ])
     assert.deepEqual(azureProject(typed), shop, typed);
   for (const typed of [
@@ -23,6 +26,8 @@ test('a project is read from its name, a page of it, or a git remote', () => {
     'a/b/c',
     'https://dev.azure.com/acme',
     'https://dev.azure.com',
+    'https://dev.azure.com/acme/_git',
+    'acme/_git',
     'https://github.com/acme/shop',
     'https://dev.azure.com.evil.dev/acme/shop',
     'acme/a:b',

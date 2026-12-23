@@ -71,9 +71,17 @@ async function repositories(): Promise<{ root: vscode.Uri; url: string; host: st
   }
 }
 
-const found = (type: ConnectionType, file: string, fields: Partial<FormDraft>): ProjectStore => ({
+const found = (
+  type: ConnectionType,
+  root: vscode.Uri,
+  file: string,
+  where: string,
+  fields: Partial<FormDraft>,
+): ProjectStore => ({
+  id: vscode.Uri.joinPath(root, file).toString(),
   type,
   file,
+  where,
   draft: { ...emptyDraft(type), ...fields },
 });
 
@@ -106,25 +114,24 @@ export async function projectStores(connections: readonly ConnectionConfig[]): P
     for (const file of ['azure-pipelines.yml', 'azure-pipelines.yaml'])
       if (await exists(vscode.Uri.joinPath(root, file))) {
         // Azure Pipelines can build a repository kept elsewhere, whose remote does not say in which project.
-        stores.push(
-          found('azure-pipelines', file, { repository: azure ? `${azure.organization}/${azure.project}` : '' }),
-        );
+        const repository = azure ? `${azure.organization}/${azure.project}` : '';
+        stores.push(found('azure-pipelines', root, file, repository || path, { repository }));
         break;
       }
     if (host === 'github.com' && (await exists(vscode.Uri.joinPath(root, '.github', 'workflows'))))
-      stores.push(found('github-actions', '.github/workflows', { repository: path }));
+      stores.push(found('github-actions', root, '.github/workflows', path, { repository: path }));
     else if (host !== 'github.com' && !azure && (await exists(vscode.Uri.joinPath(root, '.gitlab-ci.yml'))))
       stores.push(
-        found('gitlab-ci', '.gitlab-ci.yml', {
+        found('gitlab-ci', root, '.gitlab-ci.yml', path, {
           repository: path,
           url: `https://${host}` === GITLAB_URL ? '' : `https://${host}`,
         }),
       );
   }
-  for (const { uri } of vscode.workspace.workspaceFolders ?? []) {
+  for (const { uri, name } of vscode.workspace.workspaceFolders ?? []) {
     const compose = await composeFile(uri);
     const splunk = compose && splunkInCompose(compose.text);
-    if (splunk) stores.push(found('splunk', compose.name, splunk));
+    if (splunk) stores.push(found('splunk', uri, compose.name, name, splunk));
   }
   return stores.filter((store) => !connections.some((connection) => reads(connection, store)));
 }

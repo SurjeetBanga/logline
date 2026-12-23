@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { readFile, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { test } from 'node:test';
 import type * as vscode from 'vscode';
 import { normalizeConnections } from '../../core/connections/connections';
@@ -67,6 +67,11 @@ test('CI the project uses is found by its files and its repository, and not once
       ['gitlab-ci', '.gitlab-ci.yml', 'ops/web', 'https://git.acme.dev'],
     ],
   );
+  assert.deepEqual(
+    stores.map(({ where }) => where),
+    ['octo-org/shop', 'group/api', 'ops/web'],
+  );
+  assert.equal(new Set(stores.map(({ id }) => id)).size, 3, 'two of one type are told apart');
   const connected = normalizeConnections([
     { id: 'a', label: 'a', type: 'github-actions', repository: 'Octo-Org/shop' },
     { id: 'b', label: 'b', type: 'gitlab-ci', url: 'https://gitlab.com', project: 'group/api' },
@@ -107,7 +112,7 @@ test('Splunk is found in the Compose file of a project whose containers log to i
       'logging:\n  driver: splunk\n  options:\n    splunk-url: https://splunk.acme.dev:8088\n    splunk-index: web\n',
     );
     const [store] = await projectStores([]);
-    assert.deepEqual([store.type, store.file], ['splunk', 'docker-compose.yml']);
+    assert.deepEqual([store.type, store.file, store.where], ['splunk', 'docker-compose.yml', basename(root)]);
     assert.deepEqual([store.draft.url, store.draft.indexes], ['https://splunk.acme.dev:8089', 'web']);
     const connected = (url: string) => normalizeConnections([{ id: 'a', label: 'a', type: 'splunk', url }]);
     assert.equal((await projectStores(connected('https://splunk.acme.dev:8089'))).length, 0);

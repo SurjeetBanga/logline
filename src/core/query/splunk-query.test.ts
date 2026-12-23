@@ -60,6 +60,18 @@ test('a search typed in SPL is sent as typed, over the connection’s indexes un
   assert.equal(native('error OR fatal'), 'search index=web error OR fatal');
   assert.equal(native('search index=main error'), 'search index=main error');
   assert.equal(native('index IN (a, b) x'), 'search index IN (a, b) x');
+  assert.equal(native('index="main" error | head 5'), 'search index="main" error | head 5');
+  assert.equal(native('[search user=a] index=main'), 'search [search user=a] index=main');
+  // Only the search before the first pipe chooses what is read.
+  for (const typed of [
+    '| search index=main status>=500',
+    'error | eval index="x"',
+    'error | search index IN (a, b)',
+    '"an index=main in text"',
+    '"a \\" index=main"',
+    'error [search index=main [search index=b] | fields id] slow',
+  ])
+    assert.equal(native(typed), `search index=web ${typed}`);
   assert.equal(native('| where status > 500'), 'search index=web | where status > 500');
   assert.equal(native('| regex _raw="(a|b)\\"|c"'), 'search index=web | regex _raw="(a|b)\\"|c"');
 });

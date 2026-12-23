@@ -45,7 +45,7 @@ const MAX_STRING = 4096;
 const MAX_ARRAY = 64;
 const MAX_DEPTH = 6;
 const MAX_EVENTS = 128;
-const MAX_LINKS = 64;
+export const MAX_LINKS = 64;
 
 /** How much of one attribute value is kept: string length, array items, and nesting depth. */
 interface ValueLimits {

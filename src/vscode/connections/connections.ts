@@ -35,7 +35,6 @@ import {
   RANGE_CHOICES,
   secretKey,
   type ConnectionConfig,
-  type ConnectionType,
   type DatadogConnection,
   type MongoConnection,
   type ElasticConnection,
@@ -867,9 +866,9 @@ export class ConnectionManager implements vscode.Disposable {
   }
 
   /** Open the Connection form to add one: its database, a test, and which table and columns hold logs. */
-  async add(category?: ConnectionCategory, found?: ConnectionType): Promise<void> {
+  async add(category?: ConnectionCategory, found?: string): Promise<void> {
     if (!this.trusted('adding a connection')) return;
-    const store = found && (await projectStores(this.list())).find(({ type }) => type === found);
+    const store = found ? (await projectStores(this.list())).find(({ id }) => id === found) : undefined;
     await this.form?.open(undefined, category, store?.draft);
   }
 

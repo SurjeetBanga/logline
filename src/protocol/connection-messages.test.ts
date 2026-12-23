@@ -12,8 +12,7 @@ test('requests of the Connections tab are checked before they are acted on', () 
   const logs = { type: 'connectionLogs', connectionId: 'db', atMs: 60000 };
   assert.deepEqual(parseViewRequest(logs), logs);
   for (const atMs of [undefined, '1', Infinity]) assert.equal(parseViewRequest({ ...logs, atMs }), undefined);
-  const found = { type: 'addFoundConnection', store: 'github-actions' };
+  const found = { type: 'addFoundConnection', id: 'file:///work/shop/.github/workflows' };
   assert.deepEqual(parseViewRequest(found), found);
-  for (const store of [undefined, 'toString', 'fax'])
-    assert.equal(parseViewRequest({ type: 'addFoundConnection', store }), undefined);
+  for (const id of [undefined, '', 1]) assert.equal(parseViewRequest({ type: 'addFoundConnection', id }), undefined);
 });

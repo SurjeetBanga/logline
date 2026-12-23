@@ -379,16 +379,16 @@ export function createConnectionsPage(
   function renderOffers(home: boolean): void {
     offers.hidden = !home || !found.length;
     fill(offers, found, () =>
-      found.map(({ type, file }) =>
+      found.map(({ id, type, file, where }) =>
         h(
           'div',
           'conn-row offer',
           h('div', 'conn-name', h('b', {}, connectionKind(type).label)),
-          h('span', 'conn-dim', `Found in ${file}`),
+          h('span', 'conn-dim', `${where} · found in ${file}`),
           h(
             'div',
             'conn-end',
-            button('Connect', () => post({ type: 'addFoundConnection', store: type })),
+            button('Connect', () => post({ type: 'addFoundConnection', id })),
           ),
         ),
       ),

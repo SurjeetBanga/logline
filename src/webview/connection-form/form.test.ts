@@ -211,6 +211,14 @@ test('every store is offered by name, a category first, and typing or pasting an
   assert.equal(ci.stores().length, CONNECTION_TYPES.length);
 });
 
+test('a changed name alone is something leaving the form would lose', () => {
+  const form = setup();
+  form.pick('Datadog');
+  assert.equal(form.dirty(), false);
+  form.type('#field-label', 'production');
+  assert.equal(form.dirty(), true);
+});
+
 test('a log service connects and saves with one button, named for what it reads', () => {
   const form = setup();
   form.pick('Datadog');

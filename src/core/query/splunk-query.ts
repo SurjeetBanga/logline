@@ -164,6 +164,19 @@ function refused(query: string): string | undefined {
   return undefined;
 }
 
+/** What a typed search says before its first pipe, without quoted text and subsearches: where it names its indexes. */
+function baseSearch(query: string): string {
+  let text = '';
+  let depth = 0;
+  for (const [token] of query.matchAll(/\\.|"(?:\\.|[^"\\])*"?|[^"\\]/gs)) {
+    if (token === '|' && !depth) break;
+    if (token === '[') depth++;
+    text += depth || token.length > 1 ? ' ' : token;
+    if (token === ']') depth = Math.max(0, depth - 1);
+  }
+  return text;
+}
+
 /**
  * A search typed in SPL. One that starts with `|` goes on from the connection's indexes, and one that names no
  * index reads them. Only commands that read logs are sent.
@@ -176,7 +189,7 @@ export function nativeSplunkQuery(input: string, indexes?: readonly string[]): s
   const query =
     !text || text === '*'
       ? `search ${scope}`
-      : /(?:^|[\s(])index\s*(?:!?=|IN\b)/i.test(typed)
+      : /(?:^|[\s(])index\s*(?:!?=|IN\b)/i.test(baseSearch(typed))
         ? `search ${typed}`
         : `search ${scope} ${typed}`;
   const command = refused(query);

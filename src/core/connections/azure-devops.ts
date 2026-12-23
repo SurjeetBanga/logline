@@ -41,6 +41,8 @@ export function azureProject(typed: string): AzureProject | undefined {
     parts = path.split('/').filter(Boolean);
     // An address from before dev.azure.com names the organization in its host, and may name its collection.
     if (old) parts = [old[1], ...(/^DefaultCollection$/i.test(parts[0] ?? '') ? parts.slice(1) : parts)];
+    // The repository that has its project's name is written without the project.
+    if (parts[1] === '_git') parts.splice(1, 1);
   } else {
     parts = text.split('/');
     if (parts.length !== 2) return undefined;

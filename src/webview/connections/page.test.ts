@@ -87,11 +87,21 @@ test('with nothing connected, the tab says what it is for and offers what the pr
   assert.equal(page.get('connectionView').hidden, false);
   assert.ok(page.messages.some((message) => message.type === 'connectionActivity'));
   assert.equal(page.said(), '', 'nothing is claimed before the extension answers');
-  page.hear([], [{ type: 'github-actions', file: '.github/workflows' }]);
+  const offer = (where: string) => ({
+    id: `file:///${where}`,
+    type: 'github-actions',
+    file: '.github/workflows',
+    where,
+  });
+  page.hear([], [offer('acme/web'), offer('acme/api')]);
   assert.match(page.said(), /See your other logs here/);
-  assert.match(page.said(), /GitHub Actions \| Found in \.github\/workflows/);
+  for (const where of ['acme/web', 'acme/api'])
+    assert.ok(page.said().includes(`GitHub Actions | ${where} · found in .github/workflows`), where);
   page.press('Connect');
-  assert.deepEqual(page.last(), { type: 'addFoundConnection', store: 'github-actions' });
+  assert.deepEqual(page.last(), { type: 'addFoundConnection', id: 'file:///acme/web' });
+  page.hear([], [offer('acme/api')]);
+  page.press('Connect');
+  assert.deepEqual(page.last(), { type: 'addFoundConnection', id: 'file:///acme/api' });
   page.press('Add connection');
   assert.deepEqual(page.last(), { type: 'addConnection' });
 });
