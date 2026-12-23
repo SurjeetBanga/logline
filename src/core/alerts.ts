@@ -13,6 +13,7 @@ import { alertSource, type AlertKind, type AlertRule } from './alert-rules';
 import { percentile } from './analysis-series';
 import { plural } from './counts';
 import { durationOf, isErrorEvent, statusOf } from './log-analysis';
+import { OTEL_SOURCE } from './otel/otlp';
 import { matchesQuery, parseQuery } from './query/query';
 import { queryTokens } from './query/query-tokens';
 import { accessLine } from './recent-requests';
@@ -224,6 +225,8 @@ class Track {
   heard(event: LogEvent, clock: number, wall: number): void {
     // Without a run, nothing would say when it ended, and a stopped process is not a silent one.
     if (event.sessionId === undefined) return;
+    // Nor does anything say it for an OpenTelemetry service: its run goes on until the receiver stops.
+    if (event.serverId?.startsWith(OTEL_SOURCE)) return;
     this.runs.add(event.sessionId);
     this.heardAt = clock;
     this.heardTime = event.timestampMs ?? wall;

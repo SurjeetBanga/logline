@@ -157,7 +157,7 @@ export class Alerts implements vscode.Disposable {
     return registry
       .serverSummaries(config.get<ServerConfig[]>('servers', []), store)
       .filter(({ kind }) => kind !== 'import' && kind !== 'remote' && kind !== 'agent')
-      .map(({ label, status }) => ({ name: label, running: status === 'running' }))
+      .map(({ label, status, kind }) => ({ name: label, running: status === 'running', ends: kind !== 'otel' }))
       .sort((a, b) => Number(b.running) - Number(a.running));
   }
 

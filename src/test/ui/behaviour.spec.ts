@@ -701,3 +701,14 @@ test.describe('markers and followed values', () => {
     await expect(page.locator('#highlightList .highlight-query')).toHaveText('level = error');
   });
 });
+
+test('a filter keeps the search box to one line in a bottom panel of ordinary width', async ({ openPanel }) => {
+  for (const width of [1200, 1280, 1400]) {
+    const { page, post } = await openPanel();
+    await page.setViewportSize({ width, height: 370 });
+    await post({ ...snapshot, applyQuery: 'level:error' });
+    await expect(page.getByRole('group', { name: 'Active filters' })).toContainText('level:error');
+    const box = await page.locator('#searchEditor').boundingBox();
+    expect(box!.height, `at ${width}px`).toBeLessThan(40);
+  }
+});

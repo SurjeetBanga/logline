@@ -114,6 +114,7 @@ test('a terminal command is left to the pipe only when its output surely comes h
   assert.equal(pipe.takes(line, undefined), false);
   assert.equal(pipe.takes(`${line} --folder ../other`, '/work/shop'), false);
   assert.equal(pipe.takes('npm start', '/work/shop'), false);
+  assert.equal(pipe.takes('npm start | logline', '/work/shop'), false, 'its errors reach only the terminal');
 });
 
 test('nothing listens until the command is installed, and removing it stops that', async (t) => {

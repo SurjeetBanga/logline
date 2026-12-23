@@ -47,13 +47,27 @@ export function pipeBinDirectory(home = homedir()): string {
   return join(loglineHome(home), 'bin');
 }
 
+const LOGLINE_COMMAND = /^\s*(?:[^\s|]*[\\/])?logline(?:\.cmd)?(?=\s|$)/i;
+/** Errors sent somewhere of their own, such as `2>&1`, `&>file`, or PowerShell's `*>&1`. */
+const ERRORS_SENT = /(?:^|\s)[2&*]>/;
+
 /**
- * Whether a command line is one pipeline that goes through the `logline` command. A line of several commands is not:
- * the others print what the pipe never sees.
+ * Whether all that a command line prints goes through the `logline` command. A line of several commands does not:
+ * the others print what the pipe never sees. Nor does a pipeline whose errors stay on the terminal, as they do
+ * unless each command before `logline` sends them on with `2>&1` or `|&`.
  */
 export function pipesToLogline(commandLine: string): boolean {
   if (/;|&&|\|\||[\r\n]/.test(commandLine)) return false;
-  return /\|&?\s*(?:[^\s|]*[\\/])?logline(?:\.cmd)?(?=\s|$)/i.test(commandLine);
+  const [first, ...rest] = commandLine.split('|');
+  let errorsSent = ERRORS_SENT.test(first);
+  for (const part of rest) {
+    const both = part.startsWith('&');
+    if (!errorsSent && !both) return false;
+    const command = both ? part.slice(1) : part;
+    if (LOGLINE_COMMAND.test(command)) return true;
+    errorsSent = ERRORS_SENT.test(command);
+  }
+  return false;
 }
 
 /** Frame types: output, how many lines were dropped at this point, and the end, whose number says why. */

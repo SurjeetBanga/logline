@@ -99,7 +99,7 @@ What to know about it:
 - **It never slows your command down.** If a window falls far behind, `logline` leaves out whole lines rather than wait, and says how many when it ends. The run says it too.
 - **The end of a run** says how the output ended, such as *output ended* or *interrupted*. A pipe does not carry the exit code of the command before it. **Stop** in the panel stops the capture, not your command.
 - **Ctrl+C** stops your command as before, and `logline` stays until its last lines are printed and sent.
-- **In a VS Code terminal** with terminal capture on, the command is captured once, as the source you name, not again as the terminal.
+- **In a VS Code terminal** with terminal capture on, the command is captured once, as the source you name, not again as the terminal, as long as `2>&1` (or `|&`) sends its errors along. Without it, `logline` never gets the errors, so Logline reads the terminal too: nothing is lost, and the output shows under both.
 - **Other windows** that were open when you set it up start taking output once you switch to them, or reload them.
 - **On a remote machine or in a container**, run the setup in the window connected to it, and use a terminal there.
 - **Windows PowerShell**, and PowerShell before 7.4, read and write text again as they pipe it, so special characters can change, with or without `logline`. Command Prompt, Git Bash, and PowerShell 7.4 or later pass output on as it is.
@@ -437,7 +437,7 @@ An alert watches for a line your app should not cross and shows you when it does
 
 - **Error rate** (`errorRate`) fires when more than `threshold` percent of requests fail. A request is a log with an HTTP status, and it failed with a status of 500 or more, or when it was logged as an error. When none of the logs has a status, as in a worker, it is the share of all logs that are errors.
 - **Slow requests** (`p95`) fires when the p95 of `durationMs` or `duration` is over `threshold` milliseconds, among the logs that have one.
-- **Silence** (`silence`) fires when a source logs nothing for `windowSeconds`. It starts once a run has logged something, and ends quietly when the run ends or you stop it.
+- **Silence** (`silence`) fires when a source logs nothing for `windowSeconds`. It starts once a run has logged something, and ends quietly when the run ends or you stop it. OpenTelemetry services are left out, since nothing tells Logline that their app was stopped.
 
 ```json
 "logline.alerts": [
@@ -640,7 +640,7 @@ Azure makes logs searchable some seconds to minutes after their time, so a tail 
 
 ### GitHub Actions
 
-Choose **GitHub Actions** in **Add Connection**, then the **Repository**, as `owner/name` or its github.com address, and optionally a **Branch**; left empty, it follows the branch checked out in the workspace. Logline signs in with the GitHub account VS Code is signed in to: VS Code asks the first time, with the `repo` scope so private repositories work, and Logline stores no token. **Connect** reads the repository and its latest run.
+Choose **GitHub Actions** in **Add Connection**, then the **Repository**, as `owner/name` or its github.com address, and optionally a **Branch**; left empty, it follows the branch checked out in the workspace. Logline signs in with the GitHub account VS Code is signed in to: VS Code asks the first time, with the `repo` scope so private repositories work, and Logline stores no token. If you sign out later, a running tail says so and does not ask by itself; your next search does. **Connect** reads the repository and its latest run.
 
 A search (**Run**) reads the completed runs of the branch created in its range, takes the newest 10 that failed, and fetches the log of each job that failed (failure, timed out, cancelled, or startup failure) in its latest attempt. Each line of a job log is an event with its time, its colours removed, its `step` from the log's groups, and the fields `run`, `workflow`, `job`, `branch`, `sha`, `conclusion`, and `url`. `service` is the job's name, so the **Service** list picks a job, and lists the jobs that failed. `##[error]` lines, npm errors, and the like are errors; `##[warning]` and Prettier's `[warn]` are warnings.
 
@@ -660,7 +660,7 @@ A search reads the finished pipelines of the branch updated in its range, takes 
 
 ### Azure Pipelines
 
-Choose **Azure Pipelines** in **Add Connection**, then the **Project**, as `organization/project` or the address of any page of it, such as `https://dev.azure.com/acme/Shop/_build`, and optionally a **Branch**; left empty, it follows the branch checked out in the workspace. Logline signs in with the Microsoft account VS Code is signed in to: VS Code asks the first time, and Logline stores no token. When that account is a guest in the organization, enter the organization's **Directory ID**. **Connect** reads the project and its latest run. Azure DevOps Server, which a company runs itself, is not supported.
+Choose **Azure Pipelines** in **Add Connection**, then the **Project**, as `organization/project` or the address of any page of it, such as `https://dev.azure.com/acme/Shop/_build`, and optionally a **Branch**; left empty, it follows the branch checked out in the workspace. Logline signs in with the Microsoft account VS Code is signed in to: VS Code asks the first time, and Logline stores no token. If you sign out later, a running tail says so and does not ask by itself; your next search does. When that account is a guest in the organization, enter the organization's **Directory ID**. **Connect** reads the project and its latest run. Azure DevOps Server, which a company runs itself, is not supported.
 
 A search reads the runs of the branch that finished in its range, takes the newest 10 that failed, were canceled, or partly succeeded, and fetches the log of each job in them that failed, was canceled, or had a step fail that was allowed to. Each line of a job log is an event like a GitHub Actions line: its `step` is the task it belongs to, such as `npm test`, and its fields are `run` (the run's id, the `buildId` in its address), `workflow` (the pipeline's name), `job`, `branch`, `sha`, `conclusion`, and `url`, which opens that job's log. A job no agent took has no log, so its event says why. `##[error]` lines are errors and `##[warning]` lines warnings. Failed tests become events, are marked in the editor, and are compared with local runs as for [GitHub Actions](#github-actions). **Tail** looks for new runs at most every 30 seconds, and waits as long as Azure DevOps asks when it limits requests.
 

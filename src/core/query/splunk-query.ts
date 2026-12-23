@@ -3,7 +3,7 @@
 // without case, as Logline does. A search matches at least every log Logline
 // would, since fetched logs are filtered again with the whole search.
 import { pushDown, termGroups, typedValue, LEVEL_CODES } from './pushdown';
-import { canonicalField, type Token } from './query';
+import { canonicalField, fieldNames, type Token } from './query';
 
 export interface SplunkQuery {
   /** The whole search, as Splunk's search bar takes it. */
@@ -12,15 +12,11 @@ export interface SplunkQuery {
   local: string[];
 }
 
-// The names a field goes by across logging libraries and Splunk's own source types, for fields a filter names.
-const NAMES: Record<string, string[]> = {
-  level: ['level', 'severity', 'log.level', 'log_level'],
-  message: ['message', 'msg'],
-  status: ['status', 'statusCode', 'status_code', 'http.response.status_code'],
-  service: ['service', 'service_name', 'service.name', 'sourcetype'],
-  path: ['path', 'uri_path', 'uri', 'url'],
-  traceId: ['traceId', 'trace_id', 'trace.id'],
-  durationMs: ['durationMs', 'duration', 'duration_ms', 'responseTime'],
+/** The names Splunk's own source types give a field, beside the ones Logline reads it by. */
+const SPLUNK_NAMES: Record<string, string[]> = {
+  level: ['log_level'],
+  service: ['sourcetype'],
+  path: ['uri_path'],
 };
 
 /**
@@ -41,12 +37,21 @@ const any = (terms: string[]) => (terms.length === 1 ? terms[0] : `(${terms.join
 const not = (term: string) => `NOT ${term}`;
 const NAME = /^[A-Za-z_]\w*(?:\.\w+)*$/;
 
-/** The fields a filter looks at, or undefined for a name Splunk would not read as one. */
+/** The fields a filter looks at, Logline's names first, or undefined for a name Splunk would not read as one. */
 function fields(token: Token): string[] | undefined {
   const name = token.field!.replace(/^@/, '');
   if (!NAME.test(name)) return undefined;
-  const known = NAMES[token.canonical ?? canonicalField(name)];
-  return known ? [...new Set([name, ...known])] : [name];
+  return [...new Set([...fieldNames(name), ...(SPLUNK_NAMES[canonicalField(name)] ?? [])])];
+}
+
+/**
+ * Leaves out the logs whose field matches. Logline reads the first of a field's names a log has, so a log that has
+ * another value under one of them may be one it shows, and is kept for it to decide.
+ */
+function without(names: string[], pattern: string): string {
+  const found = any(names.map((name) => `${name}="${pattern}"`));
+  if (names.length === 1) return not(found);
+  return not(`(${found} ${not(any(names.map((name) => `${name}!="${pattern}"`)))})`);
 }
 
 /**
@@ -78,14 +83,17 @@ function term(token: Token, text: string): string | undefined {
   if (token.canonical === 'exists') {
     // Every log Logline shows has these, whether or not Splunk extracts them.
     if (['level', 'message', 'service'].includes(canonicalField(token.value))) return undefined;
-    const names = fields({ ...token, field: token.value, canonical: canonicalField(token.value) });
+    const names = fields({ ...token, field: token.value });
     if (!names) return undefined;
-    const present = any(names.map((name) => `${name}=*`));
-    return token.negate ? not(present) : present;
+    // A log with only the name Splunk gives a field does not have it for Logline.
+    if (token.negate) return not(any(fieldNames(names[0]).map((name) => `${name}=*`)));
+    return any(names.map((name) => `${name}=*`));
   }
   const names = fields(token);
   if (!names) return undefined;
   if (token.canonical === 'level') return level(token, names);
+  // A log's message is often its text, which is no field in Splunk, so its words are looked for there.
+  if (token.canonical === 'message' && !token.negate) return token.compare ? undefined : words(token, text);
   let found: string[];
   if (token.numericComparison) {
     const { operator, target } = token.numericComparison;
@@ -107,8 +115,12 @@ function term(token: Token, text: string): string | undefined {
     if (token.negate && token.canonical === 'service') return undefined;
     // `*` stands for any text, as it does in Logline.
     const pattern = value.includes('*') ? value : `*${value}*`;
-    found = names.map((name) => `${name}="${pattern}"`);
-    return token.negate ? not(any(found)) : any(found);
+    if (token.negate) {
+      // Of a message's names, only these come before the others a log may be shown with.
+      const own = token.canonical === 'message' ? ['message', 'msg'] : [];
+      return without(own.includes(names[0]) ? own : fieldNames(names[0]), pattern);
+    }
+    return any(names.map((name) => `${name}="${pattern}"`));
   }
   // Numbers negated are left to Logline, which also matches logs without the field.
   return token.negate ? undefined : any(found);

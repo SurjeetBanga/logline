@@ -87,18 +87,23 @@ test('a command line is known to go through logline only when all of it does', (
   for (const line of [
     'npm run dev 2>&1 | logline --name api',
     'npm run dev |& logline',
-    'cat app.log|logline | grep error',
-    'npm start | ~/.logline/bin/logline',
-    'npm start | C:\\Users\\a\\.logline\\bin\\logline.cmd --name api',
+    'npm run dev 2>&1|logline | grep error',
+    'npm run dev 2>&1 | grep -v health 2>/dev/null | logline',
+    'npm start *>&1 | ~/.logline/bin/logline',
+    'npm start 2>&1 | C:\\Users\\a\\.logline\\bin\\logline.cmd --name api',
   ])
     assert.ok(pipesToLogline(line), line);
   for (const line of [
     'npm run dev',
+    // Its errors stay on the terminal.
+    'npm run dev | logline --name api',
+    'npm run dev | cat 2>&1 | logline',
+    'npm run dev 2>&1 | grep -v health | logline',
     'logline --help',
-    'npm run build && npm start | logline',
-    'npm run build; npm start | logline',
-    'npm start || echo failed | logline',
-    'npm start | logline-viewer',
+    'npm run build && npm start 2>&1 | logline',
+    'npm run build; npm start 2>&1 | logline',
+    'npm start || echo failed 2>&1 | logline',
+    'npm start 2>&1 | logline-viewer',
     'echo "logline"',
   ])
     assert.equal(pipesToLogline(line), false, line);

@@ -1237,6 +1237,12 @@ body:not([data-view='compare']):not([data-view='traces']):not([data-view='aiCall
   flex: 1 1 320px;
   margin: 5px 0;
 }
+/* Where the row is tight, the tabs go by their names alone, so that a filter leaves room to type on its line. */
+@media (min-width: 1100px) and (max-width: 1399.98px) {
+  .view-tab .tb-icon {
+    display: none;
+  }
+}
 /* A panel too narrow for tabs, search, and actions in one row gives the search a row of its own. */
 @media (max-width: 1099.98px) {
   .view-bar > .search-toolbar {

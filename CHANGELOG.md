@@ -31,6 +31,7 @@ All notable changes to Logline are documented in this file.
 - The offer of the tour that comes with your first logs shows on the **Logs** tab only. In a short panel it covered what other tabs are for, such as a request's row or a connection form's **Connect** button.
 - An agent now finds the window of a project opened through a symbolic link. It was told that no window contained its folder.
 - A regular expression in the search box with a bracket left open, such as `message:/[/`, is now reported as an invalid regular expression rather than an unclosed range, and one with a bracket inside brackets, such as `/[[]/`, can be searched for.
+- Tailing a GitHub Actions connection no longer opens a sign-in prompt by itself, again and again, after you sign out of GitHub in VS Code. The tail says what is wrong, and your next search asks you to sign in.
 - A connection that cannot be reached now says why, such as a refused connection or a certificate that is not trusted, instead of only "fetch failed".
 
 ## 1.29.1 — 2026-12-21

@@ -18,6 +18,8 @@ import { spanSeconds, spanText } from '../core/alerts';
 export interface AlertSource {
   name: string;
   running: boolean;
+  /** Whether Logline learns that its run ended, without which a stopped app would look silent. */
+  ends: boolean;
 }
 
 // `kind` is a quick pick item's own property, for separators.
@@ -40,7 +42,11 @@ export async function askAlert(
   const kinds = first(KINDS, ({ alert }) => alert === current?.kind);
   const kind = (await vscode.window.showQuickPick(kinds, { title, placeHolder: 'Alert me about…' }))?.alert;
   if (!kind) return undefined;
-  const source = await askSource(title, sources, current && (current.source ?? ''));
+  const source = await askSource(
+    title,
+    kind === 'silence' ? sources.filter(({ ends }) => ends) : sources,
+    current && (current.source ?? ''),
+  );
   if (source === undefined) return undefined;
 
   let threshold: number | undefined;

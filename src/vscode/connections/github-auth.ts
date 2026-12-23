@@ -20,13 +20,14 @@ export async function checkedOutBranch(): Promise<string | undefined> {
 /**
  * GitHub Actions connections sign in with the GitHub account VS Code knows, so
  * no token is typed or stored by Logline. Reading `repo` lets it see the runs
- * of private repositories; VS Code asks once, when a connection is tested or run.
+ * of private repositories; VS Code asks once, when a connection is tested or searched.
  */
 export const githubAuth: GitHubAuth = {
-  async token() {
+  async token(interactive) {
     try {
       // Asks to sign in only when VS Code has no GitHub session with this scope yet.
-      return (await vscode.authentication.getSession('github', ['repo'], { createIfNone: true }))?.accessToken;
+      const options = interactive ? { createIfNone: true } : { silent: true };
+      return (await vscode.authentication.getSession('github', ['repo'], options))?.accessToken;
     } catch {
       return undefined;
     }

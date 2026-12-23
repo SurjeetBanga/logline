@@ -182,6 +182,19 @@ test('a run that ended or was stopped is not silent, and the next run starts aga
   assert.deepEqual(h.pass(300), [], 'a line of no run starts nothing');
 });
 
+test('an OpenTelemetry service is never silent, since nothing says that its app was stopped', () => {
+  const h = monitor({ ...SILENCE, source: undefined }, { ...RATE, source: 'OTel*' });
+  const otel = { serverId: 'otel:api', server: 'OTel · api' };
+  h.log({}, otel);
+  assert.deepEqual(h.pass(300), []);
+  h.requests(40, 40, otel);
+  assert.deepEqual(
+    h.look().map(({ name }) => name),
+    ['errors'],
+    'its rates are measured',
+  );
+});
+
 test('a machine that slept does not wake to a silence', () => {
   const h = monitor(SILENCE);
   h.log({}, { serverId: 'worker', server: 'worker' });

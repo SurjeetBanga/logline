@@ -12,8 +12,8 @@ const FAILED_JOB = new Set(['failed', 'canceled', 'abandoned', 'succeededWithIss
 const LOGS_PER_RUN = 100_000;
 
 export interface AzureDevOpsAuth {
-  /** A token for the Microsoft account VS Code is signed in to, asking to sign in the first time. */
-  token(tenant?: string): Promise<string | undefined>;
+  /** A token for the Microsoft account VS Code is signed in to, asking to sign in only when `interactive`. */
+  token(request: { tenant?: string; interactive: boolean }): Promise<string | undefined>;
   /** The branch checked out in the workspace, for a connection that names none. */
   branch(): Promise<string | undefined>;
 }
@@ -55,14 +55,29 @@ export class AzurePipelinesConnector extends CiConnector {
     this.project = `${this.organization}/${encodeURIComponent(connection.project)}`;
   }
 
+  private async token(interactive: boolean): Promise<string> {
+    const { tenant } = this.connection;
+    const token = await this.auth.token({ ...(tenant ? { tenant } : {}), interactive });
+    if (!token)
+      throw new Error(
+        interactive
+          ? 'Sign in to Microsoft in VS Code to read the pipelines of this project.'
+          : 'VS Code is not signed in to Microsoft. Run a search on this connection to sign in again.',
+      );
+    return token;
+  }
+
+  protected override async signIn(interactive: boolean): Promise<void> {
+    await this.token(interactive);
+  }
+
   private async request(
     url: string,
     params: Record<string, string> = {},
     signal?: AbortSignal,
     accept = 'application/json',
   ): Promise<{ json?: Json; text: string }> {
-    const token = await this.auth.token(this.connection.tenant);
-    if (!token) throw new Error('Sign in to Microsoft in VS Code to read the pipelines of this project.');
+    const token = await this.token(false);
     const answer = await requestJson({
       service: 'Azure DevOps at dev.azure.com',
       url: `${url}?${new URLSearchParams({ ...params, 'api-version': API_VERSION }).toString()}`,
