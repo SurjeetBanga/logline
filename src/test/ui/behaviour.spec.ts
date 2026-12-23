@@ -154,6 +154,28 @@ test.describe('columns in a narrowing panel', () => {
 });
 
 test.describe('the Connections tab', () => {
+  test('a click that leaves a field lands, though the field shows its error', async ({ page, openPanel }) => {
+    const panel = await openPanel({ first: withConnections });
+    await page.getByRole('tab', { name: 'Connections' }).click();
+    await panel.openForm(1, 'add');
+    await page.getByRole('button', { name: 'Splunk', exact: true }).click();
+    const address = page.getByRole('textbox', { name: 'Address', exact: true });
+    const error = page.locator('#error-url');
+    const more = page.locator('.conn-more');
+
+    // Nothing typed yet: leaving the field is no mistake.
+    await address.focus();
+    await more.locator('summary').click();
+    await expect(more).toHaveJSProperty('open', true);
+    await expect(error).toBeHidden();
+
+    await address.fill('x');
+    await address.fill('');
+    await more.locator('summary').click();
+    await expect(more).toHaveJSProperty('open', false);
+    await expect(error).toBeVisible();
+  });
+
   test('a connection opens with the keyboard, its marker moves with the arrows, and Escape goes back', async ({
     openPanel,
   }) => {
