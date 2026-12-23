@@ -48,11 +48,12 @@ const AZURE_DEVOPS_SCOPE = '499b84ac-1321-427f-aa17-267ca6975798/.default';
 
 /** Azure Pipelines connections sign in the same way, with a token for Azure DevOps. */
 export const azureDevOpsAuth: AzureDevOpsAuth = {
-  async token(tenant) {
+  async token({ tenant, interactive }) {
     try {
       const scopes = [AZURE_DEVOPS_SCOPE, ...(tenant ? [`VSCODE_TENANT:${tenant}`] : [])];
       // Asks to sign in only when VS Code has no Microsoft session with this scope yet.
-      return (await vscode.authentication.getSession('microsoft', scopes, { createIfNone: true }))?.accessToken;
+      const options = interactive ? { createIfNone: true } : { silent: true };
+      return (await vscode.authentication.getSession('microsoft', scopes, options))?.accessToken;
     } catch {
       return undefined;
     }

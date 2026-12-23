@@ -73,6 +73,11 @@ export abstract class CiConnector implements Connector {
   /** The conclusions of a run, and of a job, that failed. */
   protected abstract readonly failed: ReadonlySet<string>;
 
+  /**
+   * Get the editor's sign-in for the reads that follow, or say that there is none; a system without one does nothing.
+   * Only this may open a sign-in prompt, and only when `interactive`: the reads take the session as it is.
+   */
+  protected async signIn(_interactive: boolean): Promise<void> {}
   /** The repository's or project's full name, which also checks that it can be read. */
   protected abstract fullName(): Promise<string | undefined>;
   /** The branch whose runs are read, if any. */
@@ -85,6 +90,7 @@ export abstract class CiConnector implements Connector {
   protected abstract readLog(job: CiJob, signal?: AbortSignal): Promise<string>;
 
   async test(): Promise<string> {
+    await this.signIn(true);
     const name = await this.fullName();
     const branch = await this.branch();
     const runs = await this.runs(Date.now() - 30 * 86400_000, Date.now(), undefined, 1);
@@ -139,6 +145,8 @@ export abstract class CiConnector implements Connector {
 
   async fetchLogs(request: FetchRequest, signal?: AbortSignal): Promise<FetchResult> {
     const started = Date.now();
+    // A tail reading on must not open a sign-in prompt by itself; its first read, and any search, may.
+    await this.signIn(request.order === 'desc');
     const toMs = request.toMs ?? started;
     const fromMs = request.fromMs ?? toMs - 7 * 86400_000;
     const runs = await this.failedRuns(fromMs, toMs, signal);
@@ -171,6 +179,8 @@ export abstract class CiConnector implements Connector {
 
   /** The jobs that failed in the range, most failing first, for the Service list. */
   async services(fromMs: number, toMs: number, signal?: AbortSignal): Promise<{ name: string; count?: number }[]> {
+    // The panel asks for the list by itself.
+    await this.signIn(false);
     const counts = new Map<string, number>();
     for (const run of await this.failedRuns(fromMs, toMs, signal))
       for (const job of await this.failedJobs(run, signal)) counts.set(job.job, (counts.get(job.job) ?? 0) + 1);

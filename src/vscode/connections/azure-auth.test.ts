@@ -79,15 +79,15 @@ test('a sign-in that fails says what to do, and repeats only Microsoft’s error
 test('an Azure Pipelines connection signs in the same way, for Azure DevOps only', async () => {
   asked.length = 0;
   session = async () => ({ accessToken: 'for-devops' });
-  assert.equal(await azureDevOpsAuth.token(), 'for-devops');
-  await azureDevOpsAuth.token('dir');
+  assert.equal(await azureDevOpsAuth.token({ interactive: true }), 'for-devops');
+  await azureDevOpsAuth.token({ tenant: 'dir', interactive: false });
   const scope = '499b84ac-1321-427f-aa17-267ca6975798/.default';
   assert.deepEqual(asked, [
     { provider: 'microsoft', scopes: [scope], options: { createIfNone: true } },
-    { provider: 'microsoft', scopes: [scope, 'VSCODE_TENANT:dir'], options: { createIfNone: true } },
+    { provider: 'microsoft', scopes: [scope, 'VSCODE_TENANT:dir'], options: { silent: true } },
   ]);
   session = async () => {
     throw new Error('User did not consent to login.');
   };
-  assert.equal(await azureDevOpsAuth.token(), undefined);
+  assert.equal(await azureDevOpsAuth.token({ interactive: true }), undefined);
 });

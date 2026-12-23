@@ -1659,7 +1659,7 @@
             "default": [],
             "maxItems": 20,
             "order": 9,
-            "markdownDescription": "Alerts on thresholds. Each has a `name` and a `kind`: `errorRate` (more than `threshold` percent of requests fail), `p95` (the p95 duration is over `threshold` milliseconds), or `silence` (a running source logs nothing for `windowSeconds`). An alert that fires shows in the status bar item and in **Needs attention** until it recovers, never in a notification. **Logline: Add Alert…** writes one for you. See [Alerts](https://github.com/SurjeetBanga/logline/blob/main/docs/usage.md#alerts).",
+            "markdownDescription": "Alerts on thresholds. Each has a `name` and a `kind`: `errorRate` (more than `threshold` percent of requests fail), `p95` (the p95 duration is over `threshold` milliseconds), or `silence` (a running source other than an OpenTelemetry service logs nothing for `windowSeconds`). An alert that fires shows in the status bar item and in **Needs attention** until it recovers, never in a notification. **Logline: Add Alert…** writes one for you. See [Alerts](https://github.com/SurjeetBanga/logline/blob/main/docs/usage.md#alerts).",
             "items": {
               "type": "object",
               "required": [

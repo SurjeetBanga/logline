@@ -5,6 +5,9 @@ import { displayText } from '../display-text';
 export type AttrValue = string | number | boolean | null | AttrValue[] | { [key: string]: AttrValue };
 export type Attributes = Record<string, AttrValue>;
 
+/** What the id of a source received over OpenTelemetry starts with; its service's name follows. */
+export const OTEL_SOURCE = 'otel:';
+
 export interface OtlpLog {
   timeMs: number;
   service: string;

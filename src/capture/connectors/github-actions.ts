@@ -8,8 +8,8 @@ export const GITHUB_API = 'https://api.github.com';
 const FAILED = new Set(['failure', 'timed_out', 'cancelled', 'startup_failure']);
 
 export interface GitHubAuth {
-  /** A token for the GitHub account VS Code is signed in to, asking to sign in the first time. */
-  token(): Promise<string | undefined>;
+  /** A token for the GitHub account VS Code is signed in to, asking to sign in only when `interactive`. */
+  token(interactive: boolean): Promise<string | undefined>;
   /** The branch checked out in the workspace, for a connection that names none. */
   branch(): Promise<string | undefined>;
 }
@@ -50,9 +50,23 @@ export class GitHubActionsConnector extends CiConnector {
     this.base = (connection.endpoint ?? GITHUB_API).replace(/\/+$/, '');
   }
 
+  private async token(interactive: boolean): Promise<string> {
+    const token = await this.auth.token(interactive);
+    if (!token)
+      throw new Error(
+        interactive
+          ? 'Sign in to GitHub in VS Code to read the runs of this repository.'
+          : 'VS Code is not signed in to GitHub. Run a search on this connection to sign in again.',
+      );
+    return token;
+  }
+
+  protected override async signIn(interactive: boolean): Promise<void> {
+    await this.token(interactive);
+  }
+
   private async request(path: string, signal?: AbortSignal): Promise<{ json?: Json; text: string }> {
-    const token = await this.auth.token();
-    if (!token) throw new Error('Sign in to GitHub in VS Code to read the runs of this repository.');
+    const token = await this.token(false);
     const answer = await requestJson({
       service: `GitHub at ${new URL(this.base).host}`,
       url: `${this.base}${path}`,

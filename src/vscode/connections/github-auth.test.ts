@@ -6,7 +6,7 @@ import { withVscode } from '../../test/vscode-mock';
 
 // What the GitHub sign-in and the git extension answer, per test.
 let session: (() => Promise<{ accessToken: string } | undefined>) | undefined;
-const asked: { provider: string; scopes: unknown; createIfNone?: boolean }[] = [];
+const asked: { provider: string; scopes: unknown; options: unknown }[] = [];
 let git: { isActive: boolean; activate?: () => Promise<unknown>; exports?: unknown } | undefined;
 
 const fake = fakeVscode({
@@ -16,7 +16,7 @@ const fake = fakeVscode({
       scopes: vscode.AuthenticationWwwAuthenticateRequest | readonly string[],
       options?: vscode.AuthenticationGetSessionOptions,
     ) => {
-      asked.push({ provider, scopes, createIfNone: options?.createIfNone === true });
+      asked.push({ provider, scopes, options });
       return (await session?.()) as never;
     },
   },
@@ -37,13 +37,17 @@ const gitApi = (branch?: string) => ({
 test('a GitHub Actions connection signs in with the account VS Code knows, asking for repo', async () => {
   asked.length = 0;
   session = async () => ({ accessToken: 'token-from-vscode' });
-  assert.equal(await githubAuth.token(), 'token-from-vscode');
-  assert.deepEqual(asked, [{ provider: 'github', scopes: ['repo'], createIfNone: true }]);
+  assert.equal(await githubAuth.token(true), 'token-from-vscode');
+  await githubAuth.token(false);
+  assert.deepEqual(asked, [
+    { provider: 'github', scopes: ['repo'], options: { createIfNone: true } },
+    { provider: 'github', scopes: ['repo'], options: { silent: true } },
+  ]);
 
   session = async () => {
     throw new Error('User did not consent to login.');
   };
-  assert.equal(await githubAuth.token(), undefined, 'a refused sign-in is no token, not a failure');
+  assert.equal(await githubAuth.token(true), undefined, 'a refused sign-in is no token, not a failure');
 });
 
 test('the branch followed is the one checked out in the first repository', async () => {

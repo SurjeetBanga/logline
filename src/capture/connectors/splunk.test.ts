@@ -59,6 +59,32 @@ const row = (raw: string, extra = {}) => ({
 const where = { host: 'web-1', source: '/var/log/app.log', sourcetype: 'app', index: 'web', 'splunk.cd': '7:64' };
 const read = (raw: string, extra = {}) => JSON.parse(splunkLine(row(raw, extra)).line) as Record<string, unknown>;
 
+test('a search finds every log Logline would, whichever name a field has and with or without a message field', async () => {
+  const raws = [
+    '2026-10-30 12:00:00 payment timeout',
+    '{"level":"error","msg":"timeout","req":{"method":"POST","url":"/pay"},"res":{"statusCode":500},"hostname":"pod-9"}',
+    '{"event":"timeout","http.request.method":"POST","url.path":"/pay","serviceName":"cart","request_id":"r-1"}',
+    '{"msg":"served","status":200,"res":{"statusCode":500},"uri_path":"/pay"}',
+    'level=warn msg="slow timeout" status=503 path=/pay method=GET',
+  ];
+  const events = raws.map((raw, index): FakeEvent => ({ timeMs: at + index, raw }));
+  await withSplunk({ events, password: TOKEN }, {}, async (connector) => {
+    const search = async (query: string) =>
+      (await connector.fetchLogs({ query, fromMs: at - 1000, toMs: at + 1000, limit: 50, order: 'asc' })).records;
+    const all = await search('');
+    assert.equal(all.length, raws.length);
+    for (const field of ['message:timeout', 'status:500', 'method:POST', 'path:/pay', 'service:cart', 'requestId:r-1'])
+      for (const query of [field, `-${field}`, `exists:${field.split(':')[0]}`, `-exists:${field.split(':')[0]}`]) {
+        const matches = parseQuery(query);
+        const wanted = all.filter(({ line }) => matchesQuery(parseLogLine(line, 'remote', 0, new Date(at)), matches));
+        const found = new Set((await search(query)).map(({ line }) => line));
+        for (const { line } of wanted) assert.ok(found.has(line), `${query} misses ${line}`);
+        if (!query.includes('-') && !query.startsWith('exists')) assert.ok(wanted.length, query);
+      }
+    assert.ok((await search('-status:500')).length < raws.length, 'a log that surely matches is still left out');
+  });
+});
+
 test('an event becomes a log: JSON and key=value events are the log, any other its text, with where Splunk had it', () => {
   assert.equal(splunkLine(row('x')).timeMs, at);
   assert.equal(splunkLine(row('x', { logline_time: undefined })).timeMs, at, 'a time written out');

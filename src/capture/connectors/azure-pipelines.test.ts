@@ -86,7 +86,7 @@ const make = (f: ReturnType<typeof fake>, conn = connection(), token: string | u
   new AzurePipelinesConnector(
     conn,
     {
-      token: async (tenant) => {
+      token: async ({ tenant }) => {
         tenants.push(tenant);
         return token || undefined;
       },

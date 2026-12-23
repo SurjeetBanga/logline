@@ -2,7 +2,16 @@ import { randomBytes } from 'node:crypto';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { gunzip, inflate } from 'node:zlib';
-import { isEntrySpan, logLine, readLogs, readSpans, spanLine, type OtlpLog, type Span } from '../core/otel/otlp';
+import {
+  isEntrySpan,
+  logLine,
+  OTEL_SOURCE,
+  readLogs,
+  readSpans,
+  spanLine,
+  type OtlpLog,
+  type Span,
+} from '../core/otel/otlp';
 import { MalformedRequest, OtlpDecoder, type OtlpSignal } from './otlp-decoder';
 import { OtlpGrpcServer } from './otlp-grpc';
 import type { Settings } from '../core/settings';
@@ -207,7 +216,7 @@ export class OtlpReceiver {
     if (record) return record;
     record = {
       id: randomBytes(8).toString('hex'),
-      serverId: `otel:${service}`,
+      serverId: `${OTEL_SOURCE}${service}`,
       server: `OTel · ${service}`,
       status: 'running',
       startedAt: Date.now(),

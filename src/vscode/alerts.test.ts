@@ -250,9 +250,11 @@ test('Add Alert asks one box at a time, offers the running sources first, and sa
 
 test('a silence asks for no threshold, a source can be typed, and without a folder it goes to the user’s settings', async (t) => {
   const h = setup(t);
+  h.run('OTel · shop', 'otel');
   fake.workspace.folders = undefined;
   answer(['Silence', 'Another source'], { 'name, with': 'work*', 'without a log': '90s' });
   await h.window.add();
+  assert.deepEqual(fake.prompts.labels, ['api', 'Every source', 'Another source…'], 'none whose end is never known');
   const typed = fake.prompts.inputs.find((options) => options!.prompt!.includes('name, with'));
   assert.equal(typed!.validateInput!(' '), 'Enter a name.', 'an empty one would be every source');
   assert.deepEqual(fake.settings.updates.at(-1), {
