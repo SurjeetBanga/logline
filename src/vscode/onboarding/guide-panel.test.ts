@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { GUIDE_SECTIONS } from './guide-content';
 import type * as vscode from 'vscode';
 import { fakeVscode, Uri } from '../../test/vscode-fake';
 import { withVscode } from '../../test/vscode-mock';
@@ -126,10 +127,12 @@ test('the guide sends progress, shows controls, and only runs what its cards nam
 
 test('the guide marks only unopened sections New, and tells the host when one is opened', () => {
   const seen: string[] = [];
+  // One this release marks new.
+  const fresh = GUIDE_SECTIONS.find((section) => section.isNew)!.id;
   const guide = new GuidePanel({ extensionUri: Uri.file(process.cwd()) }, async () => undefined, {
     progress: () => ({ captured: false, searched: false, shared: false }),
     reveal: () => undefined,
-    newSections: () => ['settings'],
+    newSections: () => [fresh],
     sectionSeen: (id) => seen.push(id),
   });
   guide.open();
@@ -138,11 +141,11 @@ test('the guide marks only unopened sections New, and tells the host when one is
   };
   assert.deepEqual(
     data.sections.filter((section) => section.isNew).map((section) => section.id),
-    ['settings'],
+    [fresh],
     'a new section already opened is not marked',
   );
-  lastPanel!.receive({ type: 'sectionSeen', section: 'settings' });
+  lastPanel!.receive({ type: 'sectionSeen', section: fresh });
   lastPanel!.receive({ type: 'sectionSeen', section: 42 });
-  assert.deepEqual(seen, ['settings']);
+  assert.deepEqual(seen, [fresh]);
   guide.dispose();
 });

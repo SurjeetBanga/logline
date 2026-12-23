@@ -43,18 +43,19 @@ export const GUIDE_SECTIONS: GuideSection[] = [
     title: 'Connections',
     summary:
       'Search production logs in Datadog, CloudWatch, Loki, Splunk, Elasticsearch, Cloud Logging, Azure Monitor, GitHub Actions, GitLab CI, Azure Pipelines, Postgres, MySQL and Aurora, MongoDB, or SQLite next to your local runs. Every connection is read-only.',
+    isNew: true,
   },
-  { id: 'search', title: 'Search', summary: 'Turn a noisy stream into the few events you need.' },
+  { id: 'search', title: 'Search', summary: 'Turn a noisy stream into the few events you need.', isNew: true },
   {
     id: 'inspect',
     title: 'Inspect and analyze',
     summary: 'Move from a row to the story around it, and see the patterns in what is retained.',
-    isNew: true,
   },
   {
     id: 'traces',
     title: 'Requests and AI calls',
     summary: 'See the requests your app served and follow one across services, and read what it asks the model.',
+    isNew: true,
   },
   {
     id: 'compare',
@@ -65,12 +66,12 @@ export const GUIDE_SECTIONS: GuideSection[] = [
     id: 'share',
     title: 'Ask agents',
     summary: 'Hand Copilot, Claude Code, or Codex a task, and let them read what you choose, redacted and read-only.',
+    isNew: true,
   },
   {
     id: 'settings',
     title: 'Settings and memory',
     summary: 'Keep memory bounded, redact what you export, and see what Logline is doing.',
-    isNew: true,
   },
 ];
 
@@ -144,6 +145,15 @@ export const GUIDE_CARDS: GuideCard[] = [
     text: 'Tail a log file like tail -F, or a Docker Compose project. Add logs also picks running Docker containers and Kubernetes pods. Compose and kubectl logs --prefix output becomes one source per service.',
     example: 'kubectl logs --prefix',
     command: 'logline.followFile',
+  },
+  {
+    section: 'capture',
+    title: 'Pipe from any terminal',
+    where: ['Command Palette', 'Logline: Set Up the Command-Line Pipe'],
+    text: 'Set it up once, then pipe a command into logline from any terminal, one outside the editor included. Its output is still printed, and shows as a source in the window that has the folder open.',
+    example: 'npm run dev 2>&1 | logline --name api',
+    command: 'logline.setUpPipe',
+    docs: 'command-line-pipe',
   },
   {
     section: 'capture',
@@ -340,6 +350,15 @@ export const GUIDE_CARDS: GuideCard[] = [
   },
   {
     section: 'search',
+    title: 'Summarize what matches',
+    where: ['Search box', '|'],
+    text: 'End a search in a summary to see a table in place of the rows: count, or sum, avg, min, max, p50, p95, or p99 of a numeric field, by up to three fields. Choose a group to see its logs.',
+    example: 'level:error | count by route',
+    target: 'search',
+    docs: 'summaries-in-a-search',
+  },
+  {
+    section: 'search',
     title: 'Filter by level',
     where: ['Top row', 'All levels'],
     text: 'Choose any combination of Trace, Debug, Info, Warn, Error, Fatal, and Unclassified.',
@@ -509,6 +528,22 @@ export const GUIDE_CARDS: GuideCard[] = [
     title: 'Follow a request',
     where: ['Requests tab'],
     text: 'Each operation your app served, such as GET /orders/*, with its count, errors, p50 and p95, from plain logs that name a method and path or share a request id. Choose one for its recent requests. A request opens beside the list: with spans, as a waterfall across services; without them, as a timeline of its logs. Click a span for its attributes, events, and logs.',
+    target: 'traces',
+    docs: 'opentelemetry-and-traces',
+  },
+  {
+    section: 'traces',
+    title: 'See how services call each other',
+    where: ['Requests tab', 'Service map'],
+    text: 'Services, databases, queues, and outside hosts from OpenTelemetry spans, with the calls, errors, and latency between them. Search to map only the matching requests, and choose a service or a line to list the requests behind it.',
+    target: 'traces',
+    docs: 'opentelemetry-and-traces',
+  },
+  {
+    section: 'traces',
+    title: 'Find what made a request slow',
+    where: ['Requests tab', 'A trace', 'Flame graph or Compare'],
+    text: 'Flame graph shows where the time went, with calls that ran at once on rows of their own. Compare sets the trace beside another, such as the median of its operation, and lists the biggest causes of the difference first.',
     target: 'traces',
     docs: 'opentelemetry-and-traces',
   },

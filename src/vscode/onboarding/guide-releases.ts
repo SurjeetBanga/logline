@@ -15,6 +15,42 @@ export interface GuideRelease {
 
 export const GUIDE_RELEASES: GuideRelease[] = [
   {
+    version: '1.30.0',
+    date: '2026-12-23',
+    highlights: [
+      {
+        title: 'Connections at a glance',
+        text: 'The new Connections tab draws each store’s last hour on one clock, with errors in red; choose a line to fill the page at its worst minute. Adding a connection is one page, and Splunk, Azure Monitor, and Azure Pipelines join the list.',
+        section: 'connections',
+      },
+      {
+        title: 'Searches that count',
+        text: 'End a search in a summary, such as level:error | count by route, and a table with each group’s value and trend takes the place of the rows. Agents can count and measure logs the same way.',
+        section: 'search',
+      },
+      {
+        title: 'Alerts without interruptions',
+        text: 'Add Alert… watches an error rate, a p95, or a silence. One that fires shows in the status bar item and in Needs attention, and goes away by itself when things recover.',
+        section: 'search',
+      },
+      {
+        title: 'See where the time went',
+        text: 'A service map of how your services call each other, a flame graph of any trace, and a comparison of two traces that puts the biggest causes first.',
+        section: 'traces',
+      },
+      {
+        title: 'Containers, pods, and any terminal',
+        text: 'Pick running Docker containers and Kubernetes pods from a list, or pipe a command from any terminal into logline to see its output here.',
+        section: 'capture',
+      },
+      {
+        title: 'Share a session',
+        text: 'Save what you see as one redacted file that opens in a teammate’s Logline with the same rows, runs, and traces. Nothing is uploaded.',
+        section: 'share',
+      },
+    ],
+  },
+  {
     version: '1.29.0',
     date: '2026-12-21',
     highlights: [
