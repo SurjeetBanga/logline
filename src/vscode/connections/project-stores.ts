@@ -1,0 +1,87 @@
+import * as vscode from 'vscode';
+import { emptyDraft, type FormDraft } from '../../core/connections/connection-form';
+import { GITLAB_URL, type ConnectionConfig, type ConnectionType } from '../../core/connections/connections';
+import type { FoundStore } from '../../protocol/connection-messages';
+
+interface GitApi {
+  readonly repositories: readonly {
+    readonly rootUri: vscode.Uri;
+    readonly state: { readonly remotes?: readonly { readonly name: string; readonly fetchUrl?: string }[] };
+  }[];
+}
+
+/** A store the open project uses, with what the project says about it filled in. */
+export interface ProjectStore extends FoundStore {
+  draft: FormDraft;
+}
+
+/** A git remote's host and path: `https://github.com/acme/shop.git` and `git@github.com:acme/shop.git` alike. */
+export function remoteParts(url: string): { host: string; path: string } | undefined {
+  const match =
+    /^(?:https?|ssh|git):\/\/(?:[^@/]*@)?([^/:]+)(?::\d+)?\/(.+)$/.exec(url) ??
+    /^(?:[^@/]+@)?([^/:]+):(?!\/)(.+)$/.exec(url);
+  const path = match?.[2].replace(/\/+$/, '').replace(/\.git$/, '');
+  return match && path ? { host: match[1].toLowerCase(), path } : undefined;
+}
+
+async function exists(uri: vscode.Uri): Promise<boolean> {
+  try {
+    await vscode.workspace.fs.stat(uri);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** The `origin` remote of each repository in the workspace, else its first, from the built-in git extension. */
+async function repositories(): Promise<{ root: vscode.Uri; host: string; path: string }[]> {
+  const extension = vscode.extensions?.getExtension<{ getAPI(version: 1): GitApi }>('vscode.git');
+  if (!extension) return [];
+  try {
+    const api = (extension.isActive ? extension.exports : await extension.activate()).getAPI(1);
+    return api.repositories.flatMap(({ rootUri, state }) => {
+      const remotes = state.remotes ?? [];
+      const url = (remotes.find((remote) => remote.name === 'origin') ?? remotes[0])?.fetchUrl;
+      const parts = url ? remoteParts(url) : undefined;
+      return parts ? [{ root: rootUri, ...parts }] : [];
+    });
+  } catch {
+    return [];
+  }
+}
+
+const found = (type: ConnectionType, file: string, fields: Partial<FormDraft>): ProjectStore => ({
+  type,
+  file,
+  draft: { ...emptyDraft(type), ...fields },
+});
+
+/** Whether a saved connection already reads what was found. */
+const known = (store: ProjectStore, connections: readonly ConnectionConfig[]) =>
+  connections.some(
+    (connection) =>
+      connection.type === store.type &&
+      (connection.type === 'github-actions'
+        ? connection.repository.toLowerCase() === store.draft.repository.toLowerCase()
+        : connection.type === 'gitlab-ci' && connection.project.toLowerCase() === store.draft.repository.toLowerCase()),
+  );
+
+/**
+ * The stores the open project uses that have no connection yet, from which files it has and where its
+ * repository is. Only whether a file exists is looked at, on this machine; none is read.
+ */
+export async function projectStores(connections: readonly ConnectionConfig[]): Promise<ProjectStore[]> {
+  const stores: ProjectStore[] = [];
+  for (const { root, host, path } of await repositories()) {
+    if (host === 'github.com' && (await exists(vscode.Uri.joinPath(root, '.github', 'workflows'))))
+      stores.push(found('github-actions', '.github/workflows', { repository: path }));
+    else if (host !== 'github.com' && (await exists(vscode.Uri.joinPath(root, '.gitlab-ci.yml'))))
+      stores.push(
+        found('gitlab-ci', '.gitlab-ci.yml', {
+          repository: path,
+          url: `https://${host}` === GITLAB_URL ? '' : `https://${host}`,
+        }),
+      );
+  }
+  return stores.filter((store) => !known(store, connections));
+}

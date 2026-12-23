@@ -6,24 +6,20 @@ import type { FormContext } from './context';
 /** How to sign in to a log service or CI system: each one's fields. */
 export function createServices(ctx: FormContext) {
   const { s, act: shared } = ctx;
-  const { field, secretField, profileField, choice, changed, renderDetails } = shared;
+  const { field, more, secretField, profileField, choice, changed, renderDetails } = shared;
 
   function cloudwatchDetails(): Child[] {
     return [
       h(
         'div',
         'grid',
-        profileField(
-          'AWS profile',
-          'Its keys, credential_process, or SSO session from aws sso login. Nothing is stored.',
-          (profile) => {
-            // A profile's region is where its logs usually are; one typed by hand stays.
-            if (profile?.region && !s.draft.region.trim()) {
-              s.draft.region = profile.region;
-              renderDetails();
-            }
-          },
-        ),
+        profileField('AWS profile', 'Its keys, credential_process, or SSO session from aws sso login.', (profile) => {
+          // A profile's region is where its logs usually are; one typed by hand stays.
+          if (profile?.region && !s.draft.region.trim()) {
+            s.draft.region = profile.region;
+            renderDetails();
+          }
+        }),
         field('region', 'Region', { placeholder: 'us-east-1' }),
         field('logGroups', 'Log groups', {
           rows: 3,
@@ -44,16 +40,19 @@ export function createServices(ctx: FormContext) {
           placeholder: 'shop-prod-1234',
           hint: 'The Google Cloud project id, as gcloud config get-value project prints it.',
         }),
+      ),
+      more(
+        ['filter'],
         field('filter', 'Narrow every search to', {
           wide: true,
           placeholder: 'resource.type="cloud_run_revision"',
-          hint: 'Optional: a query in the Logging query language that every search adds.',
+          hint: 'A query in the Logging query language that every search adds.',
         }),
       ),
       h(
         'div',
         'hint',
-        'Signs in with Application Default Credentials: run gcloud auth application-default login, or set GOOGLE_APPLICATION_CREDENTIALS to a service account key. Reading logs needs the Logs Viewer role. Nothing is stored.',
+        'Signs in with Application Default Credentials: run gcloud auth application-default login, or set GOOGLE_APPLICATION_CREDENTIALS to a service account key. Reading logs needs the Logs Viewer role.',
       ),
     ];
   }
@@ -62,31 +61,30 @@ export function createServices(ctx: FormContext) {
     const cloud = s.draft.cloud as AzureCloud;
     const { environment } = AZURE_CLOUDS[cloud];
     return [
-      choice(
-        'cloud',
-        'Cloud',
-        cloud,
-        [
-          { value: 'public', label: 'Azure' },
-          { value: 'usgov', label: 'US Government' },
-          { value: 'china', label: 'China' },
-        ],
-        (value) => {
-          s.draft.cloud = value;
-          renderDetails();
-          changed();
-        },
-      ),
-      h(
-        'div',
-        'grid',
-        field('workspace', 'Workspace ID', {
-          placeholder: '12345678-90ab-cdef-1234-567890abcdef',
-          hint: 'On the Overview page of the Log Analytics workspace. An Application Insights resource names its workspace on its own.',
-        }),
+      field('workspace', 'Workspace ID', {
+        placeholder: '12345678-90ab-cdef-1234-567890abcdef',
+        hint: 'On the Overview page of the Log Analytics workspace. An Application Insights resource names its workspace on its own.',
+      }),
+      more(
+        cloud === 'public' ? ['tenant', 'tables'] : ['cloud'],
+        choice(
+          'cloud',
+          'Cloud',
+          cloud,
+          [
+            { value: 'public', label: 'Azure' },
+            { value: 'usgov', label: 'US Government' },
+            { value: 'china', label: 'China' },
+          ],
+          (value) => {
+            s.draft.cloud = value;
+            renderDetails();
+            changed();
+          },
+        ),
         field('tenant', 'Directory ID', {
           placeholder: 'Your own directory',
-          hint: 'Optional: the directory (tenant) of the workspace, when your account is a guest in it.',
+          hint: 'The directory (tenant) of the workspace, when your account is a guest in it.',
         }),
         field('tables', 'Tables', {
           rows: 4,
@@ -98,7 +96,7 @@ export function createServices(ctx: FormContext) {
       h(
         'div',
         'hint',
-        `Signs in with the Microsoft account VS Code is signed in to; VS Code asks the first time.${environment ? ` Set microsoft-sovereign-cloud.environment to ${environment} in VS Code’s settings first.` : ''} Reading logs needs the Log Analytics Reader role. Nothing is stored.`,
+        `Uses the Microsoft account VS Code is signed in to; VS Code asks the first time.${environment ? ` Set microsoft-sovereign-cloud.environment to ${environment} in VS Code’s settings first.` : ''} Reading logs needs the Log Analytics Reader role.`,
       ),
     ];
   }
@@ -110,17 +108,20 @@ export function createServices(ctx: FormContext) {
         'grid',
         field('repository', 'Repository', {
           placeholder: 'octo-org/shop',
-          hint: 'The repository as owner/name, or its github.com address.',
+          hint: 'As owner/name, or its github.com address.',
         }),
+      ),
+      more(
+        ['branch'],
         field('branch', 'Branch', {
           placeholder: 'The checked-out branch',
-          hint: 'Optional: the branch whose runs are read. Left empty, it follows the branch checked out in this workspace.',
+          hint: 'The branch whose runs are read. Left empty, it follows the branch checked out in this workspace.',
         }),
       ),
       h(
         'div',
         'hint',
-        'Signs in with the GitHub account VS Code is signed in to; VS Code asks the first time. A search reads the jobs that failed in the newest failed runs of the branch in its range. Nothing is stored.',
+        'Uses the GitHub account VS Code is signed in to; VS Code asks the first time. Reads the jobs that failed in the newest failed runs of the branch.',
       ),
     ];
   }
@@ -132,26 +133,29 @@ export function createServices(ctx: FormContext) {
         'grid',
         field('repository', 'Project', {
           placeholder: 'my-group/shop',
-          hint: 'The project as group/name, with any subgroups, or its address.',
-        }),
-        field('branch', 'Branch', {
-          placeholder: 'The checked-out branch',
-          hint: 'Optional: the branch whose pipelines are read. Left empty, it follows the branch checked out in this workspace.',
-        }),
-        field('url', 'GitLab URL', {
-          placeholder: 'https://gitlab.com',
-          hint: 'Optional: your own GitLab, such as https://gitlab.example.com. Left empty, gitlab.com.',
+          hint: 'As group/name, with any subgroups, or its address.',
         }),
         secretField(
           'password',
           'Access token',
-          'A personal, group, or project access token with the read_api scope. Leave empty for a public project. Kept in VS Code secret storage, never in settings.',
+          'A personal, group, or project access token with the read_api scope. Leave empty for a public project.',
         ),
+      ),
+      more(
+        ['branch', 'url'],
+        field('branch', 'Branch', {
+          placeholder: 'The checked-out branch',
+          hint: 'The branch whose pipelines are read. Left empty, it follows the branch checked out in this workspace.',
+        }),
+        field('url', 'GitLab address', {
+          placeholder: 'https://gitlab.com',
+          hint: 'Your own GitLab, such as https://gitlab.example.com.',
+        }),
       ),
       h(
         'div',
         'hint',
-        'A search reads the jobs that failed in the newest failed pipelines of the branch in its range, leaving out jobs allowed to fail.',
+        'Reads the jobs that failed in the newest failed pipelines of the branch, leaving out jobs allowed to fail.',
       ),
     ];
   }
@@ -166,7 +170,7 @@ export function createServices(ctx: FormContext) {
       h(
         'div',
         'grid',
-        field('url', 'URL', {
+        field('url', 'Address', {
           wide: true,
           placeholder: 'http://localhost:9200',
           hint: 'The cluster’s URL: Elasticsearch, Elastic Cloud, OpenSearch, or Amazon OpenSearch Service.',
@@ -203,7 +207,7 @@ export function createServices(ctx: FormContext) {
             secretField(
               'password',
               'Password or API key',
-              'Without a user, the encoded API key from Kibana or the API. Kept in VS Code secret storage, never in settings.',
+              'Without a user, the encoded API key from Kibana or the API.',
             ),
           ),
     ];
@@ -214,7 +218,7 @@ export function createServices(ctx: FormContext) {
       h(
         'div',
         'grid',
-        field('url', 'URL', {
+        field('url', 'Address', {
           wide: true,
           placeholder: 'http://localhost:3100',
           hint: 'The Loki API, such as https://logs-prod-012.grafana.net for Grafana Cloud.',
@@ -222,11 +226,10 @@ export function createServices(ctx: FormContext) {
         field('user', 'User', {
           hint: 'For basic auth, such as a Grafana Cloud user id. Leave empty for a bearer token.',
         }),
-        secretField(
-          'password',
-          'Password or token',
-          'Leave empty if Loki needs none. Kept in VS Code secret storage, never in settings.',
-        ),
+        secretField('password', 'Password or token', 'Leave empty if Loki needs none.'),
+      ),
+      more(
+        ['tenant', 'selector'],
         field('tenant', 'Tenant', { hint: 'For a multi-tenant Loki: sent as X-Scope-OrgID.' }),
         field('selector', 'Streams', {
           placeholder: '{service_name=~".+"}',
@@ -292,11 +295,7 @@ export function createServices(ctx: FormContext) {
             secretField('apiKey', 'API key', 'Organization Settings › API Keys.'),
             secretField('appKey', 'Application key', 'Organization Settings › Application Keys.'),
           ),
-      h(
-        'div',
-        'hint',
-        'They need the logs_read_data permission, and are kept in VS Code secret storage, never in settings.',
-      ),
+      h('div', 'hint', 'They need the logs_read_data permission.'),
     ];
   }
 

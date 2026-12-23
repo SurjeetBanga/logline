@@ -10,7 +10,7 @@ export type TabName = ViewName;
 
 // Log views (production compared with local runs among them), then request-level telemetry (traces and
 // the AI calls inside them link to each other), then aggregate metrics, then the health of the logging itself.
-// The Connection form comes last, and only while one is open.
+// Connections comes last: where the logs outside this machine are.
 const TABS: readonly TabName[] = [
   'logs',
   'analysis',

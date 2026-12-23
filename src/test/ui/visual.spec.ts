@@ -1,4 +1,5 @@
 import type { Page } from '@playwright/test';
+import { connectionActivity, connectionLogs, withConnections } from './connections';
 import { aiTab, analysis, emptySnapshot, snapshot, spanDetail, traceDetail, traces } from './data';
 import { THEMES, expect, test, type Panel } from './panel';
 
@@ -77,10 +78,23 @@ test('the Analyze view', async ({ openPanel }) => {
   await compare(panel, 'analyze');
 });
 
+test('the Connections tab, and one connection opened', async ({ openPanel }) => {
+  const panel = await openPanel();
+  const { page } = panel;
+  await panel.post(withConnections);
+  await page.getByRole('tab', { name: 'Connections' }).click();
+  await panel.post(connectionActivity);
+  await compare(panel, 'connections');
+  await page.getByRole('button', { name: /^prod Datadog/ }).click();
+  await panel.post(connectionLogs);
+  await page.waitForTimeout(400);
+  await compare(panel, 'connection-opened');
+});
+
 test('the Connection form', async ({ openPanel }) => {
   const panel = await openPanel();
   await panel.openForm(1, 'add');
-  await expect(panel.page.getByRole('tabpanel', { name: 'Add connection' })).toBeVisible();
+  await panel.page.getByRole('button', { name: 'Postgres', exact: true }).click();
   await compare(panel, 'connection-form');
 });
 

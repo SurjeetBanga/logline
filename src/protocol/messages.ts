@@ -28,6 +28,7 @@ import type { ReceiverStatus } from '../capture/otlp-receiver';
 import type { RemoteRunInfo } from '../capture/remote-source';
 import { RANGE_CHOICES, type ConnectionType } from '../core/connections/connections';
 import type { CompareRequest, CompareView } from './compare-messages';
+import { parseConnectionTabRequest, type ConnectionTabMessage, type ConnectionTabRequest } from './connection-messages';
 import {
   parseMapPart,
   parseTraceViewRequest,
@@ -180,6 +181,7 @@ export type ViewRequest =
   | { type: 'connectionServices'; connectionId: string; range: string }
   | { type: 'connectionSql' | 'connectionLink'; connectionId: string }
   | { type: 'connectionAgents'; connectionId: string; enabled: boolean }
+  | ConnectionTabRequest
   | ({ type: 'compare' } & CompareRequest)
   | { type: 'config'; setting?: string }
   | { type: 'import' | 'clear' | 'manageServers' | 'openBrowser' | 'followFile' | 'followSystemLog' }
@@ -457,6 +459,7 @@ export type HostMessage =
       error?: string;
     }
   | { type: 'connectionForm'; session: number; update: FormUpdate }
+  | ConnectionTabMessage
   | {
       type: 'connectionPreview';
       connectionId: string;
@@ -765,6 +768,12 @@ export function parseViewRequest(value: unknown): ViewRequest | undefined {
         return { type: msg.type, connectionId, query, range: valid, fromMs, toMs, ...native };
       return { type: msg.type, connectionId, query, range: valid, ...native };
     }
+    case 'connectionActivity':
+    case 'connectionLogs':
+    case 'connectionRead':
+    case 'connectionSignIn':
+    case 'addFoundConnection':
+      return parseConnectionTabRequest(msg);
     case 'connectionServices': {
       const connectionId = string('connectionId')?.slice(0, 128);
       const range = string('range');

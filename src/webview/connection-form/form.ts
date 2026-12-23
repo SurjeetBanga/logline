@@ -1,5 +1,5 @@
 import { connectionKind } from '../../core/connections/connection-types';
-import { CONNECTION_TYPES, emptyDraft, suggestedLabel, type FormUpdate } from '../../core/connections/connection-form';
+import { draftUrl, suggestedLabel, type FormUpdate } from '../../core/connections/connection-form';
 import { MAPPED_FIELDS } from '../../core/connections/connections';
 import { createState, type FormActions, type FormApi, type FormContext } from './context';
 import { createDatabases } from './details-databases';
@@ -8,47 +8,45 @@ import { createFields } from './fields';
 import { buildLayout } from './layout';
 import { createLogsStep } from './logs-step';
 import { createPreview } from './preview';
-import { createSteps } from './steps';
-import { createTestPane } from './test-pane';
-import { createTypeStep } from './type-step';
+import { createPicker } from './picker';
+import { createSubmit } from './submit';
+import { createTest } from './test';
 import type { Child } from './dom';
 
 export type { FormApi } from './context';
 
+/** What the page around the form does with it. */
+export interface FormPage {
+  /** The form's store, or how far it is, changed. */
+  changed(): void;
+  /** Remove connection was pressed on a saved one. */
+  remove(): void;
+}
+
 /**
- * The Connection form: four steps shown one at a time. What to connect, a log
- * service or a database; how to sign in; which table holds logs if a database
- * has one, with a preview of its rows; and a name. A list of the steps says
- * where each stands, and a pane beside them shows what the test found.
- * A later step opens once the earlier ones are done, and nothing typed is lost
- * when a test fails or a step is left.
+ * The form that adds a connection or changes a saved one: which store, how to reach it, and for a
+ * database, which table holds its logs. One button connects and saves; nothing is saved before the
+ * store has answered, and nothing typed is lost when it does not.
  *
- * The state lives in one object and the steps in modules that reach each other
- * through `act`; this file builds the page, wires the modules, and answers the
- * extension's messages.
+ * The state lives in one object and the parts in modules that reach each other through `act`; this
+ * file wires the modules, and answers the extension's messages.
  */
-export function createConnectionForm(api: FormApi, root: HTMLElement) {
+export function createConnectionForm(api: FormApi, root: HTMLElement, page: FormPage) {
   const s = createState();
   const act = {} as FormActions;
-  const el = buildLayout(api, s, act, root);
-  const ctx: FormContext = { api, s, el, act };
-  const { details, connectHeading, title, labelInput } = el;
+  const el = buildLayout(api, s, act, root, () => page.remove());
+  const ctx: FormContext = { api, s, el, act, changed: () => page.changed() };
+  const { details, labelInput, form } = el;
 
   Object.assign(act, createFields(ctx), {
     /** What a test covers: everything but the name. */
     tested: () => JSON.stringify({ ...s.draft, label: '' }),
     renderDetails,
+    focus,
   });
   const services = createServices(ctx);
   const databases = createDatabases(ctx);
-  Object.assign(
-    act,
-    createSteps(ctx),
-    createTypeStep(ctx),
-    createTestPane(ctx),
-    createLogsStep(ctx),
-    createPreview(ctx),
-  );
+  Object.assign(act, createSubmit(ctx), createPicker(ctx), createTest(ctx), createLogsStep(ctx), createPreview(ctx));
 
   /** How to connect: the fields of the chosen type. */
   function renderDetails(): void {
@@ -90,8 +88,16 @@ export function createConnectionForm(api: FormApi, root: HTMLElement) {
         break;
     }
     details.replaceChildren(...children.filter((child): child is Node | string => !!child));
-    connectHeading.textContent = `Connect to ${connectionKind(s.draft.type).label}`;
     act.updateErrors();
+  }
+
+  /** To the first field to fill in, else the first there is, else the button. */
+  function focus(): void {
+    if (s.phase === 'pick') return act.focusPicker();
+    const fields = [...form.querySelectorAll<HTMLInputElement>('input, select, textarea')].filter(
+      (field) => !field.closest?.('[hidden], details:not([open])') && field.type !== 'radio',
+    );
+    (fields.find((field) => !field.value) ?? fields[0] ?? el.submitButton).focus({ preventScroll: true });
   }
 
   function receive(update: FormUpdate): void {
@@ -99,52 +105,44 @@ export function createConnectionForm(api: FormApi, root: HTMLElement) {
       case 'init':
         s.mode = update.mode;
         s.category = update.mode === 'add' ? update.category : undefined;
-        s.showAllTypes = false;
         s.draft = update.draft;
-        // From a group of the Add logs menu, start on that kind of store; a draft already moved elsewhere shows all.
-        const wanted = s.category;
-        if (wanted && CONNECTION_TYPES.find((entry) => entry.type === s.draft.type)?.kind !== wanted) {
-          const first = CONNECTION_TYPES.find((entry) => entry.kind === wanted);
-          if (first && s.draft.type === emptyDraft().type) s.draft = emptyDraft(first.type);
-          else s.showAllTypes = true;
-        }
         s.secretSaved = update.secret;
         s.secretFor = update.secretKey;
         s.profiles = update.profiles;
         s.sites = update.sites;
         s.savedMapping = update.mapping;
-        s.entry = s.mode === 'edit' ? 'fields' : 'url';
+        // An address without a user or a database cannot be shown as one.
+        s.entry = s.mode === 'edit' && !draftUrl(s.draft) ? 'fields' : 'url';
         // A name typed before the form came back in a new view is kept, not replaced by a suggestion.
         s.labelEdited = s.mode === 'edit' || (!!s.draft.label && s.draft.label !== suggestedLabel(s.draft));
         if (!s.labelEdited) s.draft.label = suggestedLabel(s.draft);
         labelInput.value = s.draft.label;
-        title.textContent =
-          s.mode === 'edit'
-            ? `Edit ${s.draft.label}`
-            : s.category === 'database'
-              ? 'Query a database'
-              : 'Add connection';
-        // The type of a saved connection cannot change, so editing starts at how it connects.
-        s.current = s.mode === 'edit' ? 1 : 0;
-        s.visited = s.current;
-        act.renderTypes();
+        // A store is chosen first, unless one is being edited, was found in the project, or was chosen before the
+        // panel was made anew.
+        s.phase = s.mode === 'add' && !update.found && !update.resumed ? 'pick' : 'connect';
+        el.picker.hidden = s.phase !== 'pick';
+        act.renderPicker();
         renderDetails();
-        act.updateTest();
         act.renderLogs();
-        act.updateFooter();
-        // A saved connection is tested straight away, so its tables are there to change.
-        if (s.mode === 'edit' && act.result().connection) act.runTest();
-        else act.focusStep();
+        act.update();
+        act.focus();
+        if (update.found) act.submit();
+        // A saved connection is opened straight away, so its tables are there to change.
+        else if (s.mode === 'edit' && act.result().connection) act.connect();
         return;
       case 'tested':
-        // A field changed while the test ran: its answer is about a connection the form no longer shows.
-        s.test =
-          act.tested() !== s.testing
-            ? { state: 'stale' }
-            : update.ok
-              ? { state: 'ok', detail: update.detail, tables: update.tables }
-              : { state: 'failed', error: update.error };
-        act.updateTest();
+        if (act.tested() !== s.testing) {
+          // A field changed meanwhile: the answer is about a connection the form no longer shows.
+          s.test = { state: 'idle' };
+          if (s.wantsSave) act.connect();
+          else act.update();
+          return;
+        }
+        s.test = update.ok
+          ? { state: 'ok', detail: update.detail, tables: update.tables }
+          : { state: 'failed', error: update.error };
+        // A new database is saved once its log table is chosen, or left out, on the page this opens.
+        if (s.mode === 'add' && !connectionKind(s.draft.type).service) s.wantsSave = false;
         if (s.test.state === 'ok') {
           const tables = s.test.tables ?? [];
           // The table chosen before, or the saved one when editing, is chosen again if it is still there.
@@ -165,7 +163,7 @@ export function createConnectionForm(api: FormApi, root: HTMLElement) {
             s.table = null;
         }
         act.renderLogs();
-        act.updateFooter();
+        act.proceed();
         return;
       case 'columns':
         if (update.table !== s.table) return;
@@ -187,7 +185,7 @@ export function createConnectionForm(api: FormApi, root: HTMLElement) {
           s.columnsState = 'ready';
         }
         act.renderLogs();
-        act.updateFooter();
+        act.proceed();
         return;
       case 'file':
         s.draft.path = update.path;
@@ -197,12 +195,22 @@ export function createConnectionForm(api: FormApi, root: HTMLElement) {
         return;
       case 'saveFailed':
         s.saving = false;
-        s.saveError = update.error;
-        act.updateFooter();
+        s.error = update.error;
+        act.update();
         return;
     }
   }
 
-  act.updateFooter();
-  return { receive };
+  return {
+    receive,
+    /** The store being connected, once chosen, and whether it is being opened or could not be. */
+    state: () => ({
+      picking: s.phase !== 'connect',
+      type: s.draft.type,
+      label: s.draft.label.trim(),
+      failed: s.test.state === 'failed',
+    }),
+    /** Whether anything was typed that leaving the form would lose. */
+    dirty: () => s.touched.size > 0 || s.typed,
+  };
 }

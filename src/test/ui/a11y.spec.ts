@@ -14,6 +14,7 @@ import {
   traces,
   withContrast,
 } from './data';
+import { connectionActivity, connectionLogs, withConnections } from './connections';
 import { expect, test } from './panel';
 import { answer, checkoutList, checkoutMap, SLOW } from './trace-data';
 
@@ -153,20 +154,30 @@ test('the AI tab: Fixes, Sharing, and Agent sessions', async ({ openPanel }) => 
   await audit(page, 'Agent sessions off');
 });
 
-test('the Connection form', async ({ openPanel }) => {
+test('the Connections tab and its form', async ({ openPanel }) => {
   const panel = await openPanel();
   const { page } = panel;
+  await panel.post(withConnections);
+  await page.getByRole('tab', { name: 'Connections' }).click();
+  await panel.post(connectionActivity);
+  const view = page.getByRole('tabpanel', { name: 'Connections' });
+  await audit(page, 'Connections');
+  await view.getByRole('button', { name: /^prod Datadog/ }).click();
+  await panel.post(connectionLogs);
+  await expect(view.getByRole('slider', { name: 'Minute to look at' })).toBeFocused();
+  await page.waitForTimeout(400);
+  await audit(page, 'a connection opened');
+  await view.getByRole('button', { name: 'shop-prod', exact: true }).click();
+  await audit(page, 'a connection that needs signing in');
   await panel.openForm(1, 'add');
-  // The footer has no role; the Test result box beside it has a Test connection button of its own.
-  const footer = page.getByRole('tabpanel', { name: 'Add connection' }).locator('footer');
-  await audit(page, 'Add connection');
-  await footer.getByRole('button', { name: 'Next', exact: true }).click();
-  await audit(page, 'the Connect step');
-  await footer.getByRole('button', { name: 'Test connection', exact: true }).click();
-  await audit(page, 'Test connection with fields missing');
+  await audit(page, 'choosing a store');
+  await view.getByRole('button', { name: 'Postgres', exact: true }).click();
+  await audit(page, 'a store chosen');
+  await view.getByRole('button', { name: 'Connect', exact: true }).click();
+  await audit(page, 'Connect with fields missing');
   await panel.post({ type: 'connectionForm', session: 1, update: { type: 'close' } });
   await panel.openForm(2, 'edit');
-  await audit(page, 'Edit connection');
+  await audit(page, 'a connection edited');
 });
 
 test('the menus and the search suggestions', async ({ openPanel }) => {

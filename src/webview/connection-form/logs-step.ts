@@ -3,30 +3,15 @@ import { MAPPED_FIELDS } from '../../core/connections/connections';
 import { connectionKind } from '../../core/connections/connection-types';
 import { h, type Child } from './dom';
 import type { FormContext } from './context';
-/** Step 3: the log table, and the columns that hold the time, level, and message. */
+/** The log table of a database, and the columns that hold the time, level, and message. */
 export function createLogsStep(ctx: FormContext) {
   const { api, s, act } = ctx;
-  const { logs, logsStep, nameStep, labelInput, logsHeading } = ctx.el;
+  const { logs } = ctx.el;
   function renderLogs(): void {
     const kind = connectionKind(s.draft.type);
-    const ready = s.test.state === 'ok';
-    logsStep.classList.toggle('locked', !ready);
-    nameStep.classList.toggle('locked', !ready);
-    labelInput.disabled = !ready;
     const word = kind.container ?? 'table';
-    logsHeading.textContent = kind.service ? 'Logs' : `Log ${word}`;
-    if (kind.service) {
-      logs.replaceChildren(
-        h(
-          'p',
-          'hint',
-          ready ? `${kind.label} logs need no table. ${kind.fields ?? ''}`.trim() : 'Test the connection first.',
-        ),
-      );
-      return;
-    }
-    if (!ready || s.test.state !== 'ok') {
-      logs.replaceChildren(h('p', 'hint', 'Test the connection to list its tables.'));
+    if (kind.service || s.test.state !== 'ok') {
+      logs.replaceChildren();
       return;
     }
     const query = s.draft.type === 'mongodb' ? 'queries' : 'SQL';
@@ -55,22 +40,17 @@ export function createLogsStep(ctx: FormContext) {
       h(
         'div',
         'field',
-        h(
-          'label',
-          { for: 'field-table' },
-          h('span', {}, `Log ${word}`),
-          required ? undefined : h('span', 'required', ' optional'),
-        ),
+        h('label', { for: 'field-table' }, `Which ${word} holds your logs?`),
         select,
         h(
           'div',
           'hint',
           required
             ? tables.length
-              ? `Choose the data stream, index pattern, or index whose documents are log events, then the fields that hold their time, level, and message.`
+              ? `A data stream, index pattern, or index whose documents are log events.`
               : `This cluster has no indices Logline can read.`
             : tables.length
-              ? `The connection runs the ${query} you type. If a ${word} holds one ${kind.noun} per log event, choose it to also search and tail it like logs.`
+              ? `One with a ${kind.noun} for each log event. Without one, the connection only runs the ${query} you type.`
               : `This database has no ${word}s Logline can read; it can still run the ${query} you type.`,
         ),
       ),
@@ -92,7 +72,7 @@ export function createLogsStep(ctx: FormContext) {
     s.columnsState = next ? 'loading' : 'idle';
     if (next) api.postMessage({ type: 'table', table: next });
     renderLogs();
-    act.updateFooter();
+    act.update();
   }
 
   function sampleOf(column: string | undefined): string {
@@ -115,7 +95,7 @@ export function createLogsStep(ctx: FormContext) {
               if (select.value) s.mapping[role] = select.value;
               else delete s.mapping[role];
               renderLogs();
-              act.updateFooter();
+              act.update();
               document.getElementById(id)?.focus();
             },
           },

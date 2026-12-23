@@ -29,6 +29,7 @@ import { openSource } from './editor/source-navigation';
 import type { AgentLogAccess } from './agent/agent-access';
 import type { AgentRequest, AgentSessionsMessage, PanelInvestigateFrom } from '../protocol/agent-messages';
 import type { ConnectionManager } from './connections/connections';
+import type { ConnectionOverview } from './connections/connection-overview';
 import type { EmptyAction } from '../protocol/empty-actions';
 import type { AboutInfo, CompareRequest, CompareView, Filter } from '../protocol/messages';
 import type { Usage } from './usage';
@@ -71,6 +72,9 @@ const PANEL_REQUESTS: Partial<Record<ViewRequest['type'], PanelAction>> = {
   // Through 1.24.0 these counted as `view_opened` with `connection`, which now means the Connection tab was shown.
   connectionPreview: 'connection_preview',
   connectionFetch: 'connection_fetch',
+  connectionRead: 'connection_read',
+  connectionSignIn: 'connection_sign_in',
+  addFoundConnection: 'connection_found',
 };
 
 // The panel says which tab it shows, and how; these open a trace or an AI call beside its list.
@@ -168,7 +172,10 @@ interface MessageServices {
     | 'remove'
     | 'edit'
     | 'formRequest'
+    | 'read'
+    | 'signIn'
   >;
+  connectionOverview?: Pick<ConnectionOverview, 'activity' | 'logs'>;
   compare?(request: CompareRequest): CompareView;
 }
 const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error));
@@ -565,6 +572,25 @@ async function route(services: MessageServices, send: (message: HostMessage) => 
         msg.fromMs !== undefined && msg.toMs !== undefined ? { fromMs: msg.fromMs, toMs: msg.toMs } : undefined,
         msg.native,
       );
+      return;
+    case 'connectionActivity': {
+      const activity = await services.connectionOverview?.activity();
+      if (activity) send(activity);
+      return;
+    }
+    case 'connectionLogs': {
+      const logs = services.connectionOverview?.logs(msg.connectionId, msg.atMs);
+      if (logs) send(logs);
+      return;
+    }
+    case 'connectionRead':
+      await services.connections?.read(msg.connectionId);
+      return;
+    case 'connectionSignIn':
+      await services.connections?.signIn(msg.connectionId);
+      return;
+    case 'addFoundConnection':
+      await services.connections?.add(undefined, msg.store);
       return;
     case 'connectionServices':
       send({

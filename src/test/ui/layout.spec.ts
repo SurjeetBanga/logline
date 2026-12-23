@@ -13,6 +13,7 @@ import {
   withOperations,
 } from './data';
 import type { Page } from '@playwright/test';
+import { connectionActivity, connectionLogs, withConnections } from './connections';
 import { expect, test } from './panel';
 
 // Layout at each panel size (the projects in playwright.config.ts): the page itself must never scroll; only
@@ -120,32 +121,44 @@ test('an opened rail fits, sliding over a narrow view rather than squeezing it',
   if (width < 520) expect(await view(), 'the opened filters squeeze the requests').toBeGreaterThanOrEqual(width - 40);
 });
 
-test('the Connection form fits, opened again and used, without scrolling the page', async ({ openPanel }) => {
+test('the Connections tab fits, with one opened and while one is added, without scrolling the page', async ({
+  openPanel,
+}) => {
   const panel = await openPanel();
   const { page } = panel;
+  await panel.post(withConnections);
+  await page.getByRole('tab', { name: 'Connections' }).click();
+  await panel.post(connectionActivity);
+  await panel.fits('Connections');
+  const view = page.getByRole('tabpanel', { name: 'Connections' });
+  await view.getByRole('button', { name: /^prod Datadog/ }).click();
+  await panel.post(connectionLogs);
+  await expect(view.getByRole('heading', { name: 'Logs at 13:41' })).toBeVisible();
+  // The opened line grows into place while the others fold away.
+  const settled = () => page.waitForTimeout(400);
+  await settled();
+  await panel.fits('a connection opened');
+  await view.getByRole('button', { name: '‹ All' }).click();
+
   await panel.openForm(1, 'add');
-  await panel.fits('Add connection');
+  await settled();
+  await panel.fits('choosing a store');
   await panel.post({ type: 'connectionForm', session: 1, update: { type: 'close' } });
   await panel.openForm(2, 'add');
-  await panel.fits('a second Add connection');
-  const form = page.getByRole('tabpanel', { name: 'Add connection' });
-  // The footer has no role; the Test result box beside it has a Test connection button of its own.
-  const footer = form.locator('footer');
-  await footer.getByRole('button', { name: 'Next', exact: true }).click();
-  await panel.fits('the Connect step');
-  // A segment's radio is see-through and lets clicks pass to its label, so the label is what is clicked.
-  await form.locator('.segment', { hasText: 'Fields' }).click();
-  await panel.fits('Fields');
-  await footer.getByRole('button', { name: 'Test connection', exact: true }).click();
-  await panel.fits('Test connection with fields missing');
-  await form
-    .getByRole('navigation', { name: 'Steps' })
-    .getByRole('button', { name: /^Type\b/ })
-    .click();
-  await panel.fits('back at the Type step');
+  await settled();
+  await panel.fits('choosing a store a second time');
+  await view.getByRole('button', { name: 'Postgres', exact: true }).click();
+  await settled();
+  await panel.fits('a store chosen');
+  await view.getByText('More options').click();
+  await view.locator('.segment', { hasText: 'Fields' }).click();
+  await panel.fits('every option');
+  await view.getByRole('button', { name: 'Connect', exact: true }).click();
+  await panel.fits('Connect with fields missing');
   await panel.post({ type: 'connectionForm', session: 2, update: { type: 'close' } });
   await panel.openForm(3, 'edit');
-  await panel.fits('Edit connection');
+  await settled();
+  await panel.fits('a connection edited');
 });
 
 test('what a Datadog search found is read in full', async ({ openPanel }) => {

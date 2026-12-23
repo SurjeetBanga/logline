@@ -21,6 +21,7 @@ import { TestRuns } from '../capture/test-runs';
 import { RemoteSource } from '../capture/remote-source';
 import { RemoteMetrics } from '../capture/remote-metrics';
 import { ConnectionManager } from './connections/connections';
+import { ConnectionOverview } from './connections/connection-overview';
 import { ProductionCompare } from './agent/production-compare';
 import { Ingestion } from '../capture/ingestion';
 import { ProcessRunner } from '../capture/process-runner';
@@ -121,6 +122,7 @@ export class LogsController {
   /** Runs fetched from saved connections, and tails that keep reading them. */
   readonly remote = new RemoteSource(this.config, this.registry, this.ingestion, this.state);
   readonly connections: ConnectionManager;
+  private readonly connectionOverview: ConnectionOverview;
   /** Metric queries watched on connections, polled into `metrics`. */
   readonly remoteMetrics: RemoteMetrics;
   /** Production errors compared with local runs, for the Compare tab. */
@@ -259,6 +261,7 @@ export class LogsController {
       context.globalState,
       (open, focus) => this.requests.showConnectionForm(open, focus),
     );
+    this.connectionOverview = new ConnectionOverview(this.store, this.connections);
     this.compare = new ProductionCompare(
       this.store,
       this.registry,
@@ -542,6 +545,7 @@ export class LogsController {
           await vscode.commands.executeCommand('logline.showAgentSessions');
         },
         connections: this.connections,
+        connectionOverview: this.connectionOverview,
         compare: (request) => this.compare.build(request),
       },
       send,

@@ -1,6 +1,8 @@
 import { randomBytes } from 'node:crypto';
+import type { ReadSpan } from '../core/connections/connection-activity';
 import { matchesQuery, type ParsedQuery } from '../core/query/query';
 import { rowFilter } from '../core/query/remote-query';
+import { filterText } from '../core/query/stage';
 import type { Settings } from '../core/settings';
 import type { LogEvent, SessionSummary } from '../core/types';
 import { errorText, type FetchResult, type RemoteConnector, type RemoteRecord } from './connectors/types';
@@ -102,6 +104,8 @@ interface Run {
 
 const CHUNK = 500;
 const TAIL_START_ROWS = 200;
+/** The reads of one connection whose times are remembered. */
+const MAX_READS = 20;
 // A store that indexes late is read back over twice the lateness of the last reads, at least LAG_FLOOR_MS,
 // once LAG_READS reads have shown it; until then, over all of the store's lag. Every LAG_FULL_EVERY reads go
 // back over all of it again: a row later than the shorter look-back is seen only then, and widens it.
@@ -120,6 +124,8 @@ const yieldTurn = () => new Promise<void>((resolve) => setImmediate(resolve));
 export class RemoteSource {
   private readonly runs = new Map<string, Run>();
   private readonly latest = new Map<string, RemoteRunInfo>();
+  /** What each connection's searches and tails read, oldest first. */
+  private readonly reads = new Map<string, { info: RemoteRunInfo; fromMs: number; toMs: number; filter?: string }[]>();
 
   constructor(
     private readonly config: Settings,
@@ -135,6 +141,49 @@ export class RemoteSource {
   /** The latest fetch or tail of a connection. */
   last(connectionId: string): RemoteRunInfo | undefined {
     return this.latest.get(connectionId);
+  }
+
+  /** The times read from a connection, and by which run, oldest first; a query typed as SQL reads no time. */
+  readSpans(connectionId: string): ReadSpan[] {
+    return (this.reads.get(connectionId) ?? []).map(({ info, fromMs, toMs, filter }) => ({
+      sessionId: info.sessionId,
+      fromMs,
+      toMs,
+      ...(filter ? { filter } : {}),
+      kept: info.kept,
+    }));
+  }
+
+  /** Remember what a run has read so far; a tail's time grows with each read. */
+  private noteRead(run: Run, fromMs: number, toMs: number, query: string): void {
+    const reads = this.reads.get(run.target.id) ?? [];
+    const known = reads.find((read) => read.info === run.info);
+    if (known) known.toMs = toMs;
+    else reads.push({ info: run.info, fromMs, toMs, filter: filterText(query).trim() });
+    this.reads.set(run.target.id, reads.slice(-MAX_READS));
+  }
+
+  /** A connection could not be opened, so its read had no run to report the failure. */
+  openFailed(connectionId: string, error: string): void {
+    this.latest.set(connectionId, {
+      sessionId: '',
+      kind: 'fetch',
+      running: false,
+      fetched: 0,
+      kept: 0,
+      local: [],
+      error,
+      at: Date.now(),
+    });
+    this.state.notify();
+  }
+
+  private forgetReads(keep: (info: RemoteRunInfo) => boolean): void {
+    for (const [id, reads] of this.reads)
+      this.reads.set(
+        id,
+        reads.filter((read) => keep(read.info)),
+      );
   }
 
   tailing(connectionId: string): boolean {
@@ -199,6 +248,7 @@ export class RemoteSource {
     if (options.signal?.aborted) cancel();
     else options.signal?.addEventListener('abort', cancel, { once: true });
     const started = Date.now();
+    const limit = Math.min(options.limit ?? Infinity, this.limit(target));
     const filter = options.sql === undefined && options.native === undefined ? rowFilter(options.query) : undefined;
     // The first rows of a store that reads in pages are shown while it reads the rest.
     let early: Promise<void> | undefined;
@@ -234,7 +284,7 @@ export class RemoteSource {
             ...(options.native !== undefined ? { native: options.native } : {}),
             fromMs: options.fromMs,
             toMs: options.toMs,
-            limit: Math.min(options.limit ?? Infinity, this.limit(target)),
+            limit,
             order: 'desc',
             countTotal: true,
             firstPage,
@@ -256,6 +306,17 @@ export class RemoteSource {
       const records = options.sql === undefined ? [...result.records].reverse() : result.records;
       await this.timed(run, () => this.ingest(run, records, filter));
       if (result.partial) run.info.partial = result.partial;
+      if (options.sql === undefined && !run.stopped) {
+        // A search the limit cut short read only as far back as its oldest row.
+        const cut = result.partial !== undefined || (result.total ?? 0) > records.length || records.length >= limit;
+        const oldest = cut ? records.find((record) => record.timeMs !== undefined)?.timeMs : undefined;
+        this.noteRead(
+          run,
+          oldest ?? options.fromMs ?? 0,
+          Math.min(options.toMs ?? started, started),
+          options.native ?? options.query,
+        );
+      }
       this.finish(run, run.stopped ? 'stopped' : `${run.info.kept.toLocaleString()} rows`);
       this.state.status = `Fetched ${run.info.kept.toLocaleString()} rows from ${target.label}`;
     } catch (error) {
@@ -328,6 +389,7 @@ export class RemoteSource {
 
   private async readTail(run: Run): Promise<void> {
     const first = run.watermark === undefined;
+    const readAt = Date.now();
     // A store that makes logs searchable late is read from further back.
     const lag = this.lagMs(run);
     const fromMs = run.catchUp ?? run.watermark! - lag;
@@ -371,6 +433,8 @@ export class RemoteSource {
     }
     // An empty table starts the tail now, so its first rows are not read as history.
     if (first && run.watermark === undefined) run.watermark = Date.now();
+    // A tail starts at its oldest row: how much older the rows before it are is not known.
+    this.noteRead(run, ordered[0]?.timeMs ?? readAt, run.catchUp ?? readAt, run.native ?? run.query!);
     // Lines are kept over the store's whole lag, not this read's: a later read can go back further, every
     // tenth read or once a row was late, and must not show again what an earlier read showed.
     const keepFrom = Math.min(run.watermark! - (run.target.connector.tailLagMs ?? 0), run.catchUp ?? Infinity);
@@ -459,6 +523,7 @@ export class RemoteSource {
   /** Forget the results of finished runs, whose rows Clear logs removed; running tails keep theirs. */
   clearResults(): void {
     for (const [id, info] of this.latest) if (!info.running) this.latest.delete(id);
+    this.forgetReads((info) => info.running);
   }
 
   /**
@@ -475,6 +540,7 @@ export class RemoteSource {
       }
     if (!replaced.size) return;
     this.ingestion.store.removeSessions(replaced);
+    this.forgetReads((info) => !replaced.has(info.sessionId));
     for (const id of replaced) this.registry.records.delete(id);
     this.state.invalidate();
   }
@@ -482,6 +548,7 @@ export class RemoteSource {
   /** A finished run was removed: its connection no longer reports it as the latest. */
   forgetRun(sessionId: string): void {
     for (const [id, info] of this.latest) if (info.sessionId === sessionId && !info.running) this.latest.delete(id);
+    this.forgetReads((info) => info.sessionId !== sessionId);
   }
 
   stopTails(connectionId: string): void {
@@ -496,6 +563,7 @@ export class RemoteSource {
     // Copy: halting a run may change this.runs.
     for (const run of Array.from(this.runs.values())) if (run.target.id === connectionId) this.halt(run);
     this.latest.delete(connectionId);
+    this.reads.delete(connectionId);
     this.state.notify();
   }
 

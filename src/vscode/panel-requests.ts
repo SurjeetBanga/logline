@@ -85,7 +85,7 @@ export class PanelRequests {
     if (query !== undefined) Object.assign(this.pending, { applyQuery: query, applyName: name });
     return this.focus();
   }
-  /** Show the Connection form as a tab of the Logs panel. */
+  /** Show the Connection form in the Logs panel's Connections tab. */
   async showConnectionForm(open: FormOpen, focus: boolean): Promise<void> {
     this.pending.openConnectionForm = open;
     if (focus) return this.focus();

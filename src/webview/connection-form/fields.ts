@@ -5,7 +5,7 @@ import {
   type DraftField,
   type FormProfile,
 } from '../../core/connections/connection-form';
-import { h } from './dom';
+import { h, type Child } from './dom';
 import type { FieldOptions, FormContext } from './context';
 /** The draft read as a connection, its errors, and the inputs the steps are made of. */
 export function createFields(ctx: FormContext) {
@@ -21,25 +21,27 @@ export function createFields(ctx: FormContext) {
   }
 
   function secretPlaceholder(): string {
-    return keepsSecret() ? 'Saved · leave empty to keep' : '';
+    return keepsSecret() ? 'Saved. Leave empty to keep it.' : '';
   }
 
   /** The s.draft changed: a good s.test no longer covers it, so the later steps wait for a new one. */
   function changed(field?: DraftField): void {
     if (field) s.touched.add(field);
-    if (s.test.state === 'ok' || s.test.state === 'failed') s.test = { state: 'stale' };
+    s.typed = true;
+    // A running test goes on: its answer is dropped, since the draft is no longer the one it was sent.
+    if (s.test.state !== 'running') s.test = { state: 'idle' };
+    s.wantsSave = false;
     if (!s.labelEdited) {
       s.draft.label = suggestedLabel(s.draft);
       labelInput.value = s.draft.label;
     }
-    s.saveError = '';
+    s.error = '';
     const placeholder = secretPlaceholder();
     for (const name of ['password', 'apiKey', 'appKey', 'token'])
       details.querySelector(`#field-${name}`)?.setAttribute('placeholder', placeholder);
     updateErrors();
-    act.updateTest();
     act.renderLogs();
-    act.updateFooter();
+    act.update();
   }
 
   function updateErrors(): void {
@@ -78,7 +80,7 @@ export function createFields(ctx: FormContext) {
       },
       onkeydown: (event: KeyboardEvent) => {
         // In a box of lines, Enter starts another.
-        if (event.key === 'Enter' && !options.rows) act.runTest();
+        if (event.key === 'Enter' && !options.rows) act.submit();
       },
     });
     return h(
@@ -88,6 +90,16 @@ export function createFields(ctx: FormContext) {
       input,
       options.hint ? h('div', 'hint', options.hint) : undefined,
       h('div', { class: 'error', id: `error-${name}`, 'data-error-for': name, hidden: true }),
+    );
+  }
+
+  function more(used: DraftField[] | boolean, ...fields: Child[]): HTMLElement {
+    const open = typeof used === 'boolean' ? used : used.some((name) => String(s.draft[name] ?? '').trim());
+    return h(
+      'details',
+      { class: 'conn-more', ...(open ? { open: true } : {}) },
+      h('summary', {}, 'More options'),
+      ...fields,
     );
   }
 
@@ -128,7 +140,7 @@ export function createFields(ctx: FormContext) {
     const element = field(name, label, {
       type: 'password',
       placeholder: secretPlaceholder() || undefined,
-      hint: hint ?? 'Kept in VS Code secret storage, never in settings.',
+      hint,
     });
     // A saved password can be dropped, such as for a server that no longer needs one; keys are always needed.
     if (name === 'password' && s.mode === 'edit' && s.secretSaved)
@@ -183,5 +195,16 @@ export function createFields(ctx: FormContext) {
     );
   }
 
-  return { result, keepsSecret, secretPlaceholder, changed, updateErrors, field, profileField, secretField, choice };
+  return {
+    result,
+    keepsSecret,
+    secretPlaceholder,
+    changed,
+    updateErrors,
+    field,
+    more,
+    profileField,
+    secretField,
+    choice,
+  };
 }

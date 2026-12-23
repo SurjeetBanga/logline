@@ -18,26 +18,15 @@ export type TestState =
   | { state: 'idle' }
   | { state: 'running' }
   | { state: 'ok'; detail: string; tables?: string[] }
-  | { state: 'failed'; error: string }
-  /** The fields changed since a good test. */
-  | { state: 'stale' };
-
-/** The test's state in a few words, for the Connect step's summary and the line beside the test. */
-export const TEST_SUMMARY: Record<TestState['state'], string> = {
-  idle: 'Not checked yet',
-  running: 'Connecting…',
-  ok: 'Connected',
-  failed: 'Could not connect',
-  stale: 'Changed since the last test',
-};
+  | { state: 'failed'; error: string };
 
 /** Everything the form remembers between events. */
 export interface FormState {
   mode: 'add' | 'edit';
-  /** The kind of store the type step shows first, from the Remote group of the Add logs menu. */
+  /** Choosing a store, or filling in how to reach it; none before the extension answers. */
+  phase: 'pick' | 'connect' | undefined;
+  /** The kind of store shown first, from the Remote group of the Add logs menu. */
   category: ConnectionCategory | undefined;
-  /** Show every type although a category was chosen. */
-  showAllTypes: boolean;
   draft: FormDraft;
   secretSaved: boolean;
   /** Where the saved secret is kept: it is used only while the draft would keep its own there too. */
@@ -67,20 +56,21 @@ export interface FormState {
   /** When editing, the saved mapping, chosen again once its table is listed. */
   savedMapping: LogTableMapping | undefined;
   saving: boolean;
-  saveError: string;
-  /** The step shown, by its place in `sections`; -1 before the extension fills the form in. */
-  current: number;
-  /** The furthest step shown so far: an earlier one that needs nothing more is marked done. */
-  visited: number;
+  /** The button was pressed: save as soon as the store has answered and nothing is missing. */
+  wantsSave: boolean;
+  /** Why it could not be saved, or what is still needed. */
+  error: string;
   /** The draft a running test was sent, to tell whether it changed before the answer came. */
   testing: string;
+  /** Something was typed or chosen. */
+  typed: boolean;
 }
 
 export function createState(): FormState {
   return {
     mode: 'add',
+    phase: undefined,
     category: undefined,
-    showAllTypes: false,
     draft: emptyDraft(),
     secretSaved: false,
     secretFor: undefined,
@@ -103,34 +93,25 @@ export function createState(): FormState {
     mapping: {},
     savedMapping: undefined,
     saving: false,
-    saveError: '',
-    current: -1,
-    visited: 0,
+    wantsSave: false,
+    error: '',
     testing: '',
+    typed: false,
   };
 }
 
 /** The elements the form is made of, made once and shared by the modules that fill them. */
 export interface FormElements {
-  title: HTMLElement;
-  types: HTMLElement;
+  picker: HTMLElement;
+  form: HTMLElement;
+  nameField: HTMLElement;
   details: HTMLElement;
-  testButton: HTMLButtonElement;
-  testStatus: HTMLElement;
-  found: HTMLElement;
   logs: HTMLElement;
   labelInput: HTMLInputElement;
-  saveButton: HTMLButtonElement;
+  submitButton: HTMLButtonElement;
   backButton: HTMLButtonElement;
-  nextButton: HTMLButtonElement;
-  footerNote: HTMLElement;
-  connectHeading: HTMLElement;
-  logsHeading: HTMLElement;
-  logsStep: HTMLElement;
-  nameStep: HTMLElement;
-  sections: HTMLElement[];
-  body: HTMLElement;
-  stepButtons: { button: HTMLButtonElement; marker: HTMLElement; name: HTMLElement; summary: HTMLElement }[];
+  removeButton: HTMLButtonElement;
+  status: HTMLElement;
 }
 
 export interface FieldOptions {
@@ -149,17 +130,14 @@ export interface FieldOptions {
  * so one calls another through here and none imports the rest.
  */
 export interface FormActions {
-  // steps
-  blockedAt(index: number): string | undefined;
-  reachable(index: number): boolean;
-  go(index: number): void;
-  next(): void;
-  focusStep(): void;
-  settle(): void;
-  renderSteps(): void;
-  missing(): string | undefined;
-  updateFooter(): void;
+  // submit
+  submit(): void;
   save(): void;
+  proceed(): void;
+  update(): void;
+  back(): void;
+  /** Focus goes to the first field that needs something. */
+  focus(): void;
   // fields
   result(): ReturnType<typeof import('../../core/connections/connection-form').readDraft>;
   keepsSecret(): boolean;
@@ -167,6 +145,8 @@ export interface FormActions {
   changed(field?: DraftField): void;
   updateErrors(): void;
   field(name: DraftField, label: string, options?: FieldOptions): HTMLElement;
+  /** Fields few connections need, folded away unless one is `used`: any of the named ones filled in. */
+  more(used: DraftField[] | boolean, ...fields: Child[]): HTMLElement;
   profileField(label: string, hint: string, onChange?: (profile: FormProfile | undefined) => void): HTMLElement;
   secretField(name: 'password' | 'apiKey' | 'appKey' | 'token', label: string, hint?: string): HTMLElement;
   choice<T extends string>(
@@ -176,15 +156,13 @@ export interface FormActions {
     options: { value: T; label: string; hint?: string }[],
     onChange: (value: T) => void,
   ): HTMLElement;
-  // type step
-  renderTypes(): void;
-  chooseType(type: ConnectionType): void;
+  // picker
+  renderPicker(): void;
+  focusPicker(): void;
   // details
   renderDetails(): void;
   // test
-  runTest(): void;
-  updateTest(): void;
-  renderFound(): void;
+  connect(): void;
   // logs
   renderLogs(): void;
   chooseTable(next: string | null | undefined): void;
@@ -198,8 +176,8 @@ export interface FormContext {
   s: FormState;
   el: FormElements;
   act: FormActions;
+  /** What the page around the form shows of it changed: its store, or how far it is. */
+  changed(): void;
 }
 
 export const SERVER_TYPES: ConnectionType[] = ['postgres', 'mysql'];
-/** How many of the tables a test found are listed beside the form. */
-export const FOUND_TABLES = 12;

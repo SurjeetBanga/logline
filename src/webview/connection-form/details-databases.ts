@@ -5,7 +5,7 @@ import type { FormContext } from './context';
 /** How to connect to a database: a server by URL or fields, MongoDB, or a SQLite file. */
 export function createDatabases(ctx: FormContext) {
   const { api, s, act } = ctx;
-  const { field, secretField, profileField, choice, changed, renderDetails } = act;
+  const { field, more, secretField, profileField, choice, changed, renderDetails } = act;
   const { details } = ctx.el;
   function serverDetails(): Child[] {
     const name = s.draft.type === 'mysql' ? 'MySQL' : 'Postgres';
@@ -35,7 +35,7 @@ export function createDatabases(ctx: FormContext) {
         const next = applyUrl(s.draft, urlInput.value);
         s.urlInvalid = !next;
         urlError.hidden = !!next || !urlInput.value.trim();
-        urlError.textContent = next ? '' : `Enter a URL such as ${example}`;
+        urlError.textContent = next ? '' : `Enter an address such as ${example}`;
         if (next) {
           const movedPassword = withoutPassword(urlInput.value) !== urlInput.value;
           s.draft = next;
@@ -50,19 +50,12 @@ export function createDatabases(ctx: FormContext) {
         changed();
       },
       onkeydown: (event: KeyboardEvent) => {
-        if (event.key === 'Enter') act.runTest();
+        if (event.key === 'Enter') act.submit();
       },
     });
     const connection =
       s.entry === 'url'
-        ? h(
-            'div',
-            'field wide',
-            h('label', { for: 'field-url-entry' }, `${name} URL`),
-            urlInput,
-            h('div', 'hint', 'A password in the URL moves to the password field below.'),
-            urlError,
-          )
+        ? h('div', 'field wide', h('label', { for: 'field-url-entry' }, `${name} address`), urlInput, urlError)
         : h(
             'div',
             'grid server',
@@ -97,44 +90,43 @@ export function createDatabases(ctx: FormContext) {
             'AWS profile that signs the token',
             'A 15-minute token is made for each connection, so no password is stored. TLS is required.',
           )
-        : secretField(
-            'password',
-            'Password',
-            'Leave empty if the server needs none. Kept in VS Code secret storage, never in settings.',
-          );
+        : secretField('password', 'Password', 'Leave empty if the server needs none.');
     return [
-      choice(
-        'entry',
-        'Enter the server as',
-        s.entry,
-        [
-          { value: 'url', label: 'URL' },
-          { value: 'fields', label: 'Fields' },
-        ],
-        (value) => {
-          s.entry = value;
-          s.urlText = '';
-          s.urlInvalid = false;
-          renderDetails();
-        },
-      ),
       connection,
       iamHint,
-      choice(
-        'auth',
-        'Sign in with',
-        s.draft.auth,
-        [
-          { value: 'password', label: 'Password' },
-          { value: 'iam', label: 'AWS IAM token', hint: 'For Amazon RDS and Aurora' },
-        ],
-        (value) => {
-          s.draft.auth = value;
-          renderDetails();
-          changed();
-        },
-      ),
       auth,
+      more(
+        s.entry === 'fields' || s.draft.auth === 'iam',
+        choice(
+          'entry',
+          'Enter the server as',
+          s.entry,
+          [
+            { value: 'url', label: 'Address' },
+            { value: 'fields', label: 'Fields' },
+          ],
+          (value) => {
+            s.entry = value;
+            s.urlText = '';
+            s.urlInvalid = false;
+            renderDetails();
+          },
+        ),
+        choice(
+          'auth',
+          'Sign in with',
+          s.draft.auth,
+          [
+            { value: 'password', label: 'Password' },
+            { value: 'iam', label: 'AWS IAM token', hint: 'For Amazon RDS and Aurora' },
+          ],
+          (value) => {
+            s.draft.auth = value;
+            renderDetails();
+            changed();
+          },
+        ),
+      ),
     ];
   }
 
@@ -150,10 +142,9 @@ export function createDatabases(ctx: FormContext) {
     };
     refresh();
     return [
-      field('url', 'MongoDB URL', {
+      field('url', 'MongoDB address', {
         placeholder: 'mongodb+srv://reader@cluster0.example.net/app',
         wide: true,
-        hint: 'A password in the URL moves to the password field, so the saved URL never holds one.',
         onInput: (value) => {
           const next = applyUrl(s.draft, value);
           if (next) {
@@ -195,12 +186,12 @@ export function createDatabases(ctx: FormContext) {
               changed('path');
             },
             onkeydown: (event: KeyboardEvent) => {
-              if (event.key === 'Enter') act.runTest();
+              if (event.key === 'Enter') act.submit();
             },
           }),
           h(
             'button',
-            { type: 'button', class: 'secondary', onclick: () => api.postMessage({ type: 'browse' }) },
+            { type: 'button', class: 'conn-button', onclick: () => api.postMessage({ type: 'browse' }) },
             'Browse…',
           ),
         ),
