@@ -1,11 +1,14 @@
 import type { FailedJob, MinuteActivity } from '../core/connections/connection-activity';
-import { CONNECTION_KINDS } from '../core/connections/connection-types';
 import type { ConnectionType } from '../core/connections/connections';
 
 /** A store the open project uses that has no connection yet, and the file that says so. */
 export interface FoundStore {
+  /** The file's address, which tells apart stores of one type in several repositories or folders. */
+  id: string;
   type: ConnectionType;
   file: string;
+  /** The repository or folder the file is in, by name. */
+  where: string;
 }
 
 /** A connection's last hour, as the Connections tab draws it. */
@@ -48,14 +51,12 @@ export type ConnectionTabRequest =
   /** Sign in again the way the last failure asks for, then read. */
   | { type: 'connectionSignIn'; connectionId: string }
   /** Connect a store found in the project. */
-  | { type: 'addFoundConnection'; store: ConnectionType };
+  | { type: 'addFoundConnection'; id: string };
 
 export function parseConnectionTabRequest(msg: Record<string, unknown>): ConnectionTabRequest | undefined {
   if (msg.type === 'connectionActivity') return { type: msg.type };
   if (msg.type === 'addFoundConnection')
-    return typeof msg.store === 'string' && Object.hasOwn(CONNECTION_KINDS, msg.store)
-      ? { type: msg.type, store: msg.store as ConnectionType }
-      : undefined;
+    return typeof msg.id === 'string' && msg.id ? { type: msg.type, id: msg.id } : undefined;
   if (typeof msg.connectionId !== 'string' || !msg.connectionId) return undefined;
   const connectionId = msg.connectionId.slice(0, 128);
   if (msg.type === 'connectionRead' || msg.type === 'connectionSignIn') return { type: msg.type, connectionId };

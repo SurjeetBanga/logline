@@ -20,6 +20,7 @@ export function buildLayout(
     oninput: () => {
       s.draft.label = labelInput.value;
       s.labelEdited = true;
+      s.typed = true;
     },
     onkeydown: (event: KeyboardEvent) => {
       if (event.key === 'Enter') act.submit();

@@ -125,7 +125,7 @@ const updates = () =>
 const commands: string[][] = [];
 let commandOk = true;
 /** The stores the open project uses. */
-const found: { type: string; file: string; draft: FormDraft }[] = [];
+const found: { id: string; type: string; draft: FormDraft }[] = [];
 const { ConnectionManager, parseMongoUrl, parsePostgresUrl, parseServerUrl } = withVscode(editor.vscode, () => {
   const signIn = require('./sign-in-task') as { runSignIn: (command: string, args: string[]) => Promise<boolean> };
   signIn.runSignIn = async (command, args) => (commands.push([command, ...args]), commandOk);
@@ -1369,12 +1369,9 @@ test('a store found in the project opens the form filled in, and starts it over 
   reset();
   const { manager } = setup();
   await openForm(manager);
-  found.push({
-    type: 'github-actions',
-    file: '.github/workflows',
-    draft: draft({ type: 'github-actions', repository: 'octo-org/shop' }),
-  });
-  await manager.add(undefined, 'github-actions');
+  for (const repository of ['octo-org/api', 'octo-org/shop'])
+    found.push({ id: repository, type: 'github-actions', draft: draft({ type: 'github-actions', repository }) });
+  await manager.add(undefined, 'octo-org/shop');
   const panel = panels.at(-1)!;
   assert.equal(panel.open.session, 2);
   const init = await panel.send({ type: 'ready' }, 'init');
@@ -1386,7 +1383,7 @@ test('a store found in the project opens the form filled in, and starts it over 
   assert.deepEqual([again.found, again.resumed], [undefined, true]);
   // One the project no longer uses is chosen by hand.
   found.length = 0;
-  await manager.add(undefined, 'github-actions');
+  await manager.add(undefined, 'octo-org/shop');
   assert.equal(panels.at(-1)!.open.session, 2, 'the form already adding a connection is shown again');
   manager.dispose();
 });

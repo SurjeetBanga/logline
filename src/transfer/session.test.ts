@@ -446,6 +446,24 @@ test('a file is read up to limits, whatever it claims', async () => {
   assert.equal((await read(lines(HEADER, { event: traced }, ...spans), { spanText: 600 })).reader.cut, 'limit');
 });
 
+test('the links from a span to its producers are kept, but not to a trace the file does not have', async () => {
+  const producer = 'd'.repeat(32);
+  const kept = { traceId: producer, spanId: 'e'.repeat(16) };
+  const consumer = span({ kind: 5, links: [kept, { traceId: 'f'.repeat(32), spanId: 'e'.repeat(16) }] });
+  const events = [TRACE, producer].map((traceId, id) => event(id + 1, JSON.stringify({ message: 'm', traceId })));
+  const { bytes } = await write(source(events, { spans: (traceId) => (traceId === TRACE ? [consumer] : []) }));
+  assert.deepEqual((await read(bytes)).spans, [{ ...consumer, links: [kept] }]);
+
+  const traced = { ...EVENT, fields: { traceId: TRACE } };
+  const link = { traceId: TRACE.toUpperCase(), spanId: 'C1' };
+  const crafted = [null, 'x', {}, { traceId: 'no', spanId: 'c1' }, { traceId: TRACE, spanId: 1 }];
+  const linksOf = async (links: unknown) =>
+    (await read(lines(HEADER, { event: traced }, { span: { ...span(), links } }, { end: {} }))).spans[0].links;
+  assert.deepEqual(await linksOf([...crafted, link]), [{ traceId: TRACE, spanId: 'c1' }]);
+  assert.equal((await linksOf(Array(500).fill(link)))!.length, 64);
+  for (const none of [crafted, 'x', undefined]) assert.equal(await linksOf(none), undefined);
+});
+
 test('every record is validated: wrong types are left out, and what is no record is counted', async () => {
   const { events, reader, spans } = await read(
     lines(

@@ -18,3 +18,5 @@ playwright-report/
 src/mcp/tools.snapshot.json
 # Written by npm run test:themes, exactly as VS Code gives them.
 src/test/ui/themes/
+# Other checkouts of this repository, formatted on their own branches.
+.claude/worktrees/

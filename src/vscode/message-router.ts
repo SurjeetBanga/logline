@@ -590,7 +590,7 @@ async function route(services: MessageServices, send: (message: HostMessage) => 
       await services.connections?.signIn(msg.connectionId);
       return;
     case 'addFoundConnection':
-      await services.connections?.add(undefined, msg.store);
+      await services.connections?.add(undefined, msg.id);
       return;
     case 'connectionServices':
       send({

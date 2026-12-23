@@ -305,6 +305,16 @@ test('closing any box saves nothing, and what cannot be used is refused as it is
   assert.deepEqual(fake.settings.updates, []);
 });
 
+test('an alert on every source keeps to that when only its limit is changed', async (t) => {
+  const everywhere = { name: 'slow', kind: 'p95', threshold: 1000, windowSeconds: 60 };
+  const h = setup(t, [everywhere]);
+  fake.prompts.pick = (items) => items[0];
+  fake.prompts.input = (options) => (options!.prompt!.includes('p95') ? '800' : options!.value);
+  await h.window.edit('slow');
+  assert.deepEqual(fake.prompts.labels, ['Every source', 'api', 'Another source…']);
+  assert.deepEqual(fake.settings.get('logline.alerts'), [{ ...everywhere, threshold: 800 }]);
+});
+
 test('an alert is changed where it is, starting from what it was, and removed once confirmed', async (t) => {
   const h = setup(t);
   const others = [{ name: 'wip' }, 'kept'];

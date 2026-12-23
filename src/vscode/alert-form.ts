@@ -40,7 +40,7 @@ export async function askAlert(
   const kinds = first(KINDS, ({ alert }) => alert === current?.kind);
   const kind = (await vscode.window.showQuickPick(kinds, { title, placeHolder: 'Alert me about…' }))?.alert;
   if (!kind) return undefined;
-  const source = await askSource(title, sources, current?.source);
+  const source = await askSource(title, sources, current && (current.source ?? ''));
   if (source === undefined) return undefined;
 
   let threshold: number | undefined;
@@ -93,7 +93,7 @@ export async function askAlert(
   };
 }
 
-/** The source to watch: '' for every one, undefined when closed. */
+/** The source to watch, `current` first: '' is every source. Undefined when closed. */
 async function askSource(
   title: string,
   sources: readonly AlertSource[],

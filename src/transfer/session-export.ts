@@ -190,6 +190,7 @@ export class SessionCleaner {
         name: this.text(event.name),
         attributes: attributes(event.attributes),
       })),
+      ...(span.links?.length ? { links: span.links.map(({ traceId, spanId }) => ({ traceId, spanId })) } : {}),
       status: {
         code: span.status.code,
         ...(span.status.message === undefined ? {} : { message: this.text(span.status.message) }),

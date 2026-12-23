@@ -44,7 +44,7 @@ const facts = [
 export const connectionActivity = {
   type: 'connectionActivity',
   at: AT,
-  found: [{ type: 'gitlab-ci', file: '.gitlab-ci.yml' }],
+  found: [{ id: 'file:///work/shop/.gitlab-ci.yml', type: 'gitlab-ci', file: '.gitlab-ci.yml', where: 'acme/shop' }],
   connections: [
     { id: 'db', fromMs: FROM, minutes: hour(20, 30, 56), readAt: AT - 240_000, facts },
     { id: 'prod', fromMs: FROM, minutes: hour(40, 90), readAt: AT, facts },

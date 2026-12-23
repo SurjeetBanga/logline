@@ -108,7 +108,7 @@ export class ConnectionOverview {
       type: 'connectionActivity',
       at: now,
       connections: connections.map((connection) => this.view(connection, now)),
-      found: (await projectStores(connections)).map(({ type, file }) => ({ type, file })),
+      found: (await projectStores(connections)).map(({ id, type, file, where }) => ({ id, type, file, where })),
     };
   }
 
