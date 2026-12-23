@@ -6422,8 +6422,6 @@ body:not([data-view='logs']) .match-count {
   font-weight: 600;
 }
 .conn {
-  max-width: 1400px;
-  margin: 0 auto;
   padding: 0 24px 24px;
   font-variant-numeric: tabular-nums;
 }
@@ -6466,6 +6464,22 @@ body:not([data-view='logs']) .match-count {
 }
 .conn-top:empty {
   min-height: 20px;
+}
+/* The way back and the name share one row. */
+.conn-heading.one-line {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.conn-heading.one-line .conn-head {
+  padding: 0;
+}
+.conn-heading.one-line h1 {
+  font-size: 18px;
+  line-height: 24px;
+}
+.conn-names:empty {
+  display: none;
 }
 .conn-names {
   display: flex;
@@ -6767,6 +6781,50 @@ body:not([data-view='logs']) .match-count {
   align-self: center;
 }
 
+/* A short panel, as at the bottom of the window: one row of heading and a lower line, so the logs show. */
+@media (max-height: 520px) {
+  .conn-top {
+    min-height: 44px;
+  }
+  .conn-top:empty {
+    min-height: 12px;
+  }
+  .conn-heading:not(:has(.conn-head[hidden])) {
+    display: flex;
+    align-items: center;
+    gap: 20px;
+  }
+  .conn-heading .conn-head {
+    flex: 1;
+    flex-wrap: nowrap;
+    align-items: center;
+    min-width: 0;
+    padding: 0;
+  }
+  .conn-heading .conn-head p {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  /* The name is marked among the others beside it. */
+  .conn-heading:not(.one-line) h1 {
+    position: absolute;
+    clip-path: inset(50%);
+  }
+  .conn-row.zoomed:not(.low) {
+    height: 84px;
+  }
+  .conn-row.zoomed.low {
+    height: 48px;
+  }
+  .conn-row:not(.zoomed, .away, .offer) {
+    height: 58px;
+  }
+  .conn-detail:not(:empty) {
+    padding-top: 10px;
+  }
+}
+
 /* Under an opened line: its logs and its settings. */
 .conn-detail:not(:empty) {
   padding-top: 18px;
@@ -6880,9 +6938,8 @@ body:not([data-view='logs']) .match-count {
 .conn-pick {
   display: flex;
   flex-direction: column;
-  gap: 22px;
-  max-width: 760px;
-  margin: 0 auto;
+  gap: 16px;
+  max-width: 860px;
 }
 .connection-view .conn-find {
   height: 42px;
@@ -6917,13 +6974,26 @@ body:not([data-view='logs']) .match-count {
   color: var(--link);
   font-size: 13px;
 }
+@media (max-height: 520px) {
+  .conn-pick {
+    gap: 10px;
+  }
+  .connection-view .conn-find {
+    height: 34px;
+  }
+  .connection-view .conn-stores button {
+    line-height: 27px;
+  }
+}
 .conn-fields {
   display: flex;
   flex-direction: column;
   gap: 14px;
-  max-width: 520px;
-  margin: 0 auto;
-  padding-top: 12px;
+  max-width: 860px;
+  padding-top: 4px;
+}
+.conn-fields .conn-bar > .conn-dim {
+  flex: 1 1 260px;
 }
 .conn-status:empty {
   display: none;
@@ -6945,16 +7015,32 @@ body:not([data-view='logs']) .match-count {
 .conn-more > :not(summary) {
   margin-top: 12px;
 }
-/* Fields. */
-.connection-view .details,
+/* Fields: two to a row where there is room, so a short panel shows the whole form. */
 .connection-view .logs {
   display: flex;
   flex-direction: column;
   gap: 14px;
 }
+.connection-view .details,
 .connection-view .grid {
   display: grid;
-  gap: 14px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+  align-items: start;
+  gap: 14px 24px;
+}
+.connection-view .details > .grid:not(.server) {
+  display: contents;
+}
+.connection-view .details > :not(.field, .choice, .grid),
+.connection-view .details > .grid.server {
+  grid-column: 1 / -1;
+}
+@media (max-height: 520px) {
+  .conn-fields,
+  .connection-view .details,
+  .connection-view .grid {
+    row-gap: 10px;
+  }
 }
 /* Host and port share a row, three to one; database and user split the next evenly. */
 .connection-view .grid.server {

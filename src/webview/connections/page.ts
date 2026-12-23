@@ -77,6 +77,7 @@ export function createConnectionsPage(
   const rows = new Map<string, ReturnType<typeof createRow>>();
   const top = h('div', 'conn-top');
   const head = h('header', 'conn-head');
+  const heading = h('div', 'conn-heading', top, head);
   const list = h('div', 'conn-rows');
   const ticks = TICKS.map(() => h('span'));
   const chip = h('span', { class: 'conn-chip', hidden: true });
@@ -84,7 +85,7 @@ export function createConnectionsPage(
   const offers = h('div', 'conn-found');
   const detail = h('div', 'conn-detail');
   const formRoot = h('div', 'conn-form');
-  elements.connectionView.replaceChildren(h('div', 'conn', top, head, list, axis, offers, detail, formRoot));
+  elements.connectionView.replaceChildren(h('div', 'conn', heading, list, axis, offers, detail, formRoot));
 
   /** Fill a part of the page again only when what it shows changed, so focus and scrolling in it stay. */
   const shown = new Map<HTMLElement, string>();
@@ -193,8 +194,9 @@ export function createConnectionsPage(
 
   // ---- The page.
 
+  let wasPicking = false;
   const picking = () => !!form && !editing && form.state().picking;
-  /** The row that fills the page: the one opened, edited, or being added. */
+  /** What fills the page: the connection opened, or the one the form edits or adds. */
   const current = () => (session ? (picking() ? undefined : (editing ?? NEW)) : zoomed);
 
   function render(): void {
@@ -202,6 +204,11 @@ export function createConnectionsPage(
     const pick = picking();
     const id = current();
     const home = id === undefined && !pick;
+    // A form needs the room more than a large heading does.
+    heading.classList.toggle('one-line', !!session);
+    // What was scrolled to in the list of stores is gone once one is picked.
+    if (wasPicking && !pick) elements.connectionView.scrollTop = 0;
+    wasPicking = pick;
     const connection = find(id);
     if (!home) hover = -1;
     renderTop(home, id);
@@ -216,7 +223,7 @@ export function createConnectionsPage(
   }
 
   function renderTop(home: boolean, id: string | undefined): void {
-    const names = home || (session && !editing) ? [] : connections;
+    const names = home || session ? [] : connections;
     fill(top, [home, connections.length > 0, id, names.map((one) => [one.id, one.label])], () =>
       home
         ? connections.length
@@ -264,13 +271,13 @@ export function createConnectionsPage(
 
   function renderRows(home: boolean, id: string | undefined): void {
     const ids = connections.map((connection) => connection.id);
-    if (id === NEW) ids.push(NEW);
     for (const [known, row] of rows)
       if (!ids.includes(known)) {
         row.root.remove();
         rows.delete(known);
       }
-    ids.forEach((one, index) => {
+    connections.forEach((connection, index) => {
+      const one = connection.id;
       let row = rows.get(one);
       if (!row) {
         row = createRow(() => open(one));
@@ -278,24 +285,10 @@ export function createConnectionsPage(
         listenTo(row, one);
       }
       if (list.children[index] !== row.root) list.insertBefore(row.root, list.children[index] ?? null);
-      const connection = find(one);
-      const type = form?.state();
-      row.update(
-        connection
-          ? rowView(connection)
-          : {
-              name: '',
-              kind: '',
-              minutes: UNREAD,
-              at,
-              live: false,
-              broken: type?.failed === true,
-              status: { text: '' },
-            },
-      );
-      const big = one === id;
-      const { minutes } = connection ? { minutes: minutesOf(connection) } : { minutes: [] };
-      const slides = big && !session && !activity.get(one)?.jobs && minutes.some(Boolean);
+      row.update(rowView(connection));
+      const big = one === id && !session;
+      const minutes = minutesOf(connection);
+      const slides = big && !activity.get(one)?.jobs && minutes.some(Boolean);
       row.root.className = `conn-row${big ? ' zoomed' : home ? '' : ' away'}${big && !slides ? ' low' : ''}${row.root.classList.contains('drawn') ? ' drawn' : ''}`;
       // What is folded away takes no focus and is not read out.
       row.root.inert = !home && !big;
@@ -468,7 +461,7 @@ export function createConnectionsPage(
     ]);
   }
 
-  const heading = (text: string, action: string, run: () => void) =>
+  const section = (text: string, action: string, run: () => void) =>
     h('div', 'conn-bar', h('h2', {}, text), button(action, run, 'push'));
 
   const logLine = (clock: string, level: string, message: string) =>
@@ -485,7 +478,7 @@ export function createConnectionsPage(
     return h(
       'section',
       {},
-      heading(`Logs at ${time(fromMs)}`, 'Open in Logs', () =>
+      section(`Logs at ${time(fromMs)}`, 'Open in Logs', () =>
         page.openLogs(connection.sourceId, minute?.sessionId, { from: fromMs, to: fromMs + MINUTE_MS - 1 }),
       ),
       h(
@@ -502,7 +495,7 @@ export function createConnectionsPage(
     h(
       'section',
       {},
-      heading('Failed jobs', 'Open in Logs', () => page.openLogs(connection.sourceId)),
+      section('Failed jobs', 'Open in Logs', () => page.openLogs(connection.sourceId)),
       jobs.length
         ? h('ul', 'conn-logs jobs', ...jobs.map((job) => logLine(time(job.atMs), job.name, job.message)))
         : h('p', 'conn-dim', 'No failed jobs in what was read.'),
@@ -513,7 +506,7 @@ export function createConnectionsPage(
     return h(
       'section',
       {},
-      heading('Settings', 'Edit', edit(id)),
+      section('Settings', 'Edit', edit(id)),
       h(
         'dl',
         'conn-facts',

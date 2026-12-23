@@ -201,7 +201,6 @@ export function createServices(ctx: FormContext) {
         'div',
         'grid',
         field('url', 'Address', {
-          wide: true,
           placeholder: 'http://localhost:9200',
           hint: 'The cluster’s URL: Elasticsearch, Elastic Cloud, OpenSearch, or Amazon OpenSearch Service.',
           onInput: (value) => {
