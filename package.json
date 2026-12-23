@@ -1840,7 +1840,8 @@
                     "gcp",
                     "azure",
                     "github-actions",
-                    "gitlab-ci"
+                    "gitlab-ci",
+                    "azure-pipelines"
                   ]
                 },
                 "path": {
@@ -1900,9 +1901,13 @@
                   "type": "string",
                   "description": "CloudWatch: a CloudWatch Logs API in place of the region's, such as LocalStack at http://localhost:4566. Plain http only on this machine. Cloud Logging: a Cloud Logging API on this machine, for tests."
                 },
+                "organization": {
+                  "type": "string",
+                  "description": "Azure Pipelines: the Azure DevOps organization, such as acme in https://dev.azure.com/acme."
+                },
                 "tenant": {
                   "type": "string",
-                  "description": "Loki: the tenant of a multi-tenant Loki, sent as X-Scope-OrgID. Azure Monitor: the id of the directory (tenant) to sign in to, when the account is a guest in the workspace's directory."
+                  "description": "Loki: the tenant of a multi-tenant Loki, sent as X-Scope-OrgID. Azure Monitor: the id of the directory (tenant) to sign in to, when the account is a guest in the workspace's directory; Azure Pipelines: the same, for the organization's."
                 },
                 "selector": {
                   "type": "string",
@@ -1910,7 +1915,7 @@
                 },
                 "project": {
                   "type": "string",
-                  "description": "Cloud Logging: the Google Cloud project id, such as shop-prod-1234. GitLab CI: the project's full path, such as my-group/shop. Without a token kept in secret storage, only a public project can be read."
+                  "description": "Cloud Logging: the Google Cloud project id, such as shop-prod-1234. GitLab CI: the project's full path, such as my-group/shop. Azure Pipelines: the project's name. Without a token kept in secret storage, only a public project can be read."
                 },
                 "filter": {
                   "type": "string",
@@ -1947,7 +1952,7 @@
                 },
                 "branch": {
                   "type": "string",
-                  "description": "GitHub Actions and GitLab CI: the branch whose runs or pipelines are read. The branch checked out in the workspace when left out."
+                  "description": "GitHub Actions, GitLab CI, and Azure Pipelines: the branch whose runs or pipelines are read. The branch checked out in the workspace when left out."
                 },
                 "logs": {
                   "type": "object",
@@ -2048,7 +2053,7 @@
             "default": 1000,
             "minimum": 100,
             "maximum": 50000,
-            "description": "Most logs one search fetches from a CloudWatch, Loki, Splunk, Elasticsearch, Cloud Logging, Azure Monitor, GitHub Actions, or GitLab CI connection, and one tail read. The newest matching logs are kept.",
+            "description": "Most logs one search fetches from a CloudWatch, Loki, Splunk, Elasticsearch, Cloud Logging, Azure Monitor, GitHub Actions, GitLab CI, or Azure Pipelines connection, and one tail read. The newest matching logs are kept.",
             "order": 4
           },
           "logline.connectionPollSeconds": {

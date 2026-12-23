@@ -3,6 +3,7 @@
 // them in secret storage under `secretKey`.
 import { isAzureCloud, isAzureTable, isGuid, MAX_AZURE_TABLES, type AzureCloud } from './azure';
 import { CONNECTION_KINDS } from './connection-types';
+import { isAzureOrganization, isAzureProject } from './azure-devops';
 import { isSplunkIndex, MAX_SPLUNK_INDEXES } from './splunk';
 
 export type ConnectionType =
@@ -18,7 +19,8 @@ export type ConnectionType =
   | 'gcp'
   | 'azure'
   | 'github-actions'
-  | 'gitlab-ci';
+  | 'gitlab-ci'
+  | 'azure-pipelines';
 /** How a timestamp column stores time; `native` is a database date/time type. */
 export type TimeEncoding = 'iso' | 'epoch_s' | 'epoch_ms' | 'native';
 
@@ -173,6 +175,17 @@ export interface GitLabCiConnection extends BaseConnection {
   /** The branch whose pipelines are read; the checked-out branch when left out. */
   branch?: string;
 }
+/** The pipelines of an Azure DevOps project, read with the Microsoft account VS Code is signed in to. */
+export interface AzurePipelinesConnection extends BaseConnection {
+  type: 'azure-pipelines';
+  /** The organization, as in `https://dev.azure.com/acme`. */
+  organization: string;
+  project: string;
+  /** The branch whose runs are read; the checked-out branch when left out. */
+  branch?: string;
+  /** The directory (tenant) to sign in to, a GUID, when the account is a guest in the organization's. */
+  tenant?: string;
+}
 export const GITLAB_URL = 'https://gitlab.com';
 /** A project's full path, `group/name` or with subgroups, as GitLab allows them. */
 export function isGitLabProject(value: string): boolean {
@@ -200,6 +213,7 @@ export function isGitBranch(value: string): boolean {
 export type ConnectionConfig =
   | GitHubActionsConnection
   | GitLabCiConnection
+  | AzurePipelinesConnection
   | GcpConnection
   | AzureConnection
   | ElasticConnection
@@ -333,7 +347,12 @@ export function connectionLabel(connection: Pick<ConnectionConfig, 'type' | 'lab
 export function secretKey(
   connection: Exclude<
     ConnectionConfig,
-    SqliteConnection | CloudWatchConnection | GcpConnection | AzureConnection | GitHubActionsConnection
+    | SqliteConnection
+    | CloudWatchConnection
+    | GcpConnection
+    | AzureConnection
+    | GitHubActionsConnection
+    | AzurePipelinesConnection
   >,
 ): string {
   if (connection.type === 'elasticsearch')
@@ -589,6 +608,21 @@ export function normalizeConnections(value: unknown): ConnectionConfig[] {
           url,
           project,
           ...(branch && isGitBranch(branch) ? { branch } : {}),
+        };
+    } else if (item.type === 'azure-pipelines') {
+      const organization = text(item.organization, 50);
+      const project = text(item.project, 64);
+      const branch = text(item.branch, 255);
+      const tenant = text(item.tenant, 64);
+      if (organization && project && isAzureOrganization(organization) && isAzureProject(project))
+        connection = {
+          id,
+          label,
+          type: 'azure-pipelines',
+          organization,
+          project,
+          ...(branch && isGitBranch(branch) ? { branch } : {}),
+          ...(tenant && isGuid(tenant) ? { tenant: tenant.toLowerCase() } : {}),
         };
     } else if (item.type === 'cloudwatch') {
       const region = text(item.region, 32);

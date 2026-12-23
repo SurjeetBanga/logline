@@ -3,6 +3,7 @@
 // kind of store is one entry here and one connector.
 import type {
   AzureConnection,
+  AzurePipelinesConnection,
   CloudWatchConnection,
   ConnectionConfig,
   ConnectionType,
@@ -172,6 +173,19 @@ export const CONNECTION_KINDS: Record<ConnectionType, ConnectionKind> = {
     maxRowsSetting: 'logServiceMaxRows',
     secret: 'password',
   },
+  'azure-pipelines': {
+    label: 'Azure Pipelines',
+    description: 'The logs of the CI jobs that failed in an Azure DevOps project',
+    service: true,
+    ci: true,
+    icon: 'cloud',
+    noun: 'log',
+    fields:
+      'Searches run on the fetched job logs: their fields are run, workflow, job, step, and, for a failed test, test, file, and line.',
+    services: true,
+    maxRowsSetting: 'logServiceMaxRows',
+    secret: 'none',
+  },
   postgres: {
     label: 'Postgres',
     description: 'Also Aurora PostgreSQL, RDS, Cloud SQL',
@@ -243,7 +257,12 @@ export function keepsSecret(
   connection: ConnectionConfig,
 ): connection is Exclude<
   ConnectionConfig,
-  SqliteConnection | CloudWatchConnection | GcpConnection | AzureConnection | GitHubActionsConnection
+  | SqliteConnection
+  | CloudWatchConnection
+  | GcpConnection
+  | AzureConnection
+  | GitHubActionsConnection
+  | AzurePipelinesConnection
 > {
   return CONNECTION_KINDS[connection.type].secret !== 'none';
 }

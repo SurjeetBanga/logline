@@ -42,7 +42,7 @@ export const GUIDE_SECTIONS: GuideSection[] = [
     id: 'connections',
     title: 'Connections',
     summary:
-      'Search production logs in Datadog, CloudWatch, Loki, Splunk, Elasticsearch, Cloud Logging, Azure Monitor, GitHub Actions, GitLab CI, Postgres, MySQL and Aurora, MongoDB, or SQLite next to your local runs. Every connection is read-only.',
+      'Search production logs in Datadog, CloudWatch, Loki, Splunk, Elasticsearch, Cloud Logging, Azure Monitor, GitHub Actions, GitLab CI, Azure Pipelines, Postgres, MySQL and Aurora, MongoDB, or SQLite next to your local runs. Every connection is read-only.',
   },
   { id: 'search', title: 'Search', summary: 'Turn a noisy stream into the few events you need.' },
   {
@@ -289,8 +289,8 @@ export const GUIDE_CARDS: GuideCard[] = [
   {
     section: 'connections',
     title: 'Search failed CI jobs',
-    where: ['Add Connection', 'GitHub Actions or GitLab CI'],
-    text: 'A GitHub Actions or GitLab CI connection reads the logs of the jobs that failed in the newest failed runs, with your VS Code GitHub sign-in or a GitLab access token. Each failed test is an event of its own, and is marked on its line in the editor.',
+    where: ['Add Connection', 'GitHub Actions, GitLab CI, or Azure Pipelines'],
+    text: 'A GitHub Actions, GitLab CI, or Azure Pipelines connection reads the logs of the jobs that failed in the newest failed runs, with your VS Code GitHub or Microsoft sign-in or a GitLab access token. Each failed test is an event of its own, and is marked on its line in the editor.',
     example: 'kind:test-failure',
     command: 'logline.addConnection',
     docs: 'github-actions',

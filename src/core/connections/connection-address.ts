@@ -3,6 +3,7 @@
 
 import { applyUrl, emptyDraft, type FormDraft } from './connection-form';
 import { DATADOG_SITES, GITLAB_URL, type ConnectionType } from './connections';
+import { azureProject } from './azure-devops';
 import { splunkAddress } from './splunk';
 
 const SCHEMES: [RegExp, ConnectionType][] = [
@@ -28,6 +29,9 @@ export function draftFromAddress(value: string): FormDraft | undefined {
   const [owner, name] = url.pathname.split('/').filter(Boolean);
   if (host === 'github.com' && owner && name)
     return { ...emptyDraft('github-actions'), repository: `${owner}/${name.replace(/\.git$/, '')}` };
+  const pipelines = /(?:^|\.)dev\.azure\.com$|\.visualstudio\.com$/.test(host) && azureProject(text);
+  if (pipelines)
+    return { ...emptyDraft('azure-pipelines'), repository: `${pipelines.organization}/${pipelines.project}` };
   if (host.startsWith('gitlab.') && owner && name)
     return {
       ...emptyDraft('gitlab-ci'),

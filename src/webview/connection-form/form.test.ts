@@ -206,7 +206,7 @@ test('every store is offered by name, a category first, and typing or pasting an
 
   const ci = setup();
   ci.init({ category: 'ci' });
-  assert.deepEqual(ci.stores(), ['GitHub Actions', 'GitLab CI', 'Show every store']);
+  assert.deepEqual(ci.stores(), ['GitHub Actions', 'GitLab CI', 'Azure Pipelines', 'Show every store']);
   ci.button(/Show every store/).fire('click');
   assert.equal(ci.stores().length, CONNECTION_TYPES.length);
 });
@@ -643,6 +643,18 @@ test('Splunk takes an address, a token or a user and password, and its indexes',
   assert.deepEqual([sent.draft.url, sent.draft.indexes], ['acme.splunkcloud.com', 'web']);
   form.receive({ type: 'tested', ok: true, detail: 'Splunk 9.4.1' });
   assert.equal(form.sent.at(-1)?.type, 'save', 'a log service needs no table');
+});
+
+test('Azure Pipelines takes a project, and signs in with VS Code’s own account', () => {
+  const form = setup();
+  form.pick('Azure Pipelines');
+  assert.equal(form.$('#field-password'), null);
+  form.type('#field-repository', 'https://dev.azure.com/acme/Shop/_build');
+  assert.equal(form.$('#field-label').value, 'Shop');
+  form.submit().fire('click');
+  assert.equal(form.tests(), 1);
+  form.receive({ type: 'tested', ok: true, detail: 'Azure Pipelines · acme/Shop' });
+  assert.equal(form.sent.at(-1)?.type, 'save');
 });
 
 test('a store found in the project that needs a token is filled in and left there', () => {

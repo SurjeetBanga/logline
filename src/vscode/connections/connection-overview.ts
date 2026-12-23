@@ -60,6 +60,13 @@ export function connectionFacts(connection: ConnectionConfig): [label: string, v
       return facts(['Address', connection.url], ['User', connection.user], ['Streams', connection.selector]);
     case 'github-actions':
       return facts(['Repository', connection.repository], ['Branch', connection.branch ?? 'The checked-out one']);
+    case 'azure-pipelines':
+      return facts(
+        ['Organization', connection.organization],
+        ['Project', connection.project],
+        ['Branch', connection.branch ?? 'The checked-out one'],
+        ['Directory', connection.tenant],
+      );
     case 'gitlab-ci':
       return facts(
         ['Address', connection.url],

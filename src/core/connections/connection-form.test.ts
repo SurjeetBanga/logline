@@ -461,6 +461,36 @@ test('a Splunk draft takes a host alone, and needs a token or a user’s passwor
   assert.equal(readDraft({ ...draft, indexes: many }).errors.indexes, 'At most 20 indexes');
 });
 
+test('an Azure Pipelines draft takes a project or its address', () => {
+  const draft = { ...emptyDraft('azure-pipelines'), repository: 'https://dev.azure.com/acme/Shop/_build' };
+  const { connection, errors } = readDraft({
+    ...draft,
+    branch: 'main',
+    tenant: '0A1B2C3D-0000-4000-8000-00000000ABCD',
+  });
+  assert.deepEqual(errors, {});
+  const saved = { branch: 'main', tenant: '0a1b2c3d-0000-4000-8000-00000000abcd' };
+  assert.deepEqual(connection, {
+    id: 'draft',
+    label: 'draft',
+    type: 'azure-pipelines',
+    organization: 'acme',
+    project: 'Shop',
+    ...saved,
+  });
+  assert.equal(suggestedLabel(draft), 'Shop');
+  assert.equal(suggestedLabel(emptyDraft('azure-pipelines')), '');
+  assert.deepEqual(draftFromConnection(connection!), {
+    ...emptyDraft('azure-pipelines'),
+    label: 'draft',
+    repository: 'acme/Shop',
+    ...saved,
+  });
+  assert.match(readDraft(emptyDraft('azure-pipelines')).errors.repository!, /^Enter the project/);
+  const wrong = readDraft({ ...draft, repository: 'Shop', branch: 'a b', tenant: 'acme' }).errors;
+  assert.deepEqual(Object.keys(wrong).sort(), ['branch', 'repository', 'tenant']);
+});
+
 test('a Loki draft needs a URL, keeps its token as the password, and checks its selector', () => {
   const draft = { ...emptyDraft('loki'), url: 'http://localhost:3100', password: ['glc', 'x'].join('_') };
   const result = readDraft(draft);

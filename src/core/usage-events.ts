@@ -58,6 +58,7 @@ export const CONNECTION_TYPES: readonly ConnectionType[] = [
   'splunk',
   'github-actions',
   'gitlab-ci',
+  'azure-pipelines',
   'elasticsearch',
   'gcp',
   'azure',

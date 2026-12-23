@@ -86,6 +86,9 @@ export function createConnectionForm(api: FormApi, root: HTMLElement, page: Form
       case 'github-actions':
         children.push(...services.githubDetails());
         break;
+      case 'azure-pipelines':
+        children.push(...services.azurePipelinesDetails());
+        break;
       case 'gitlab-ci':
         children.push(...services.gitlabDetails());
         break;

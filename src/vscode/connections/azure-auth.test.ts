@@ -22,7 +22,10 @@ const fake = fakeVscode({
 (fake.vscode.workspace as unknown as { getConfiguration: unknown }).getConfiguration = (section: string) => ({
   get: (name: string) => (section === 'microsoft-sovereign-cloud' && name === 'environment' ? environment : undefined),
 });
-const { azureAuth } = withVscode(fake.vscode, () => require('./azure-auth') as typeof import('./azure-auth'));
+const { azureAuth, azureDevOpsAuth } = withVscode(
+  fake.vscode,
+  () => require('./azure-auth') as typeof import('./azure-auth'),
+);
 
 test('an Azure Monitor connection signs in with the Microsoft account VS Code knows, for the Log Analytics API only', async () => {
   asked.length = 0;
@@ -71,4 +74,20 @@ test('a sign-in that fails says what to do, and repeats only Microsoft’s error
   });
   session = async () => undefined;
   await assert.rejects(azureAuth.token({ cloud: 'public', interactive: false }), /not signed in to Microsoft/);
+});
+
+test('an Azure Pipelines connection signs in the same way, for Azure DevOps only', async () => {
+  asked.length = 0;
+  session = async () => ({ accessToken: 'for-devops' });
+  assert.equal(await azureDevOpsAuth.token(), 'for-devops');
+  await azureDevOpsAuth.token('dir');
+  const scope = '499b84ac-1321-427f-aa17-267ca6975798/.default';
+  assert.deepEqual(asked, [
+    { provider: 'microsoft', scopes: [scope], options: { createIfNone: true } },
+    { provider: 'microsoft', scopes: [scope, 'VSCODE_TENANT:dir'], options: { createIfNone: true } },
+  ]);
+  session = async () => {
+    throw new Error('User did not consent to login.');
+  };
+  assert.equal(await azureDevOpsAuth.token(), undefined);
 });

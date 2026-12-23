@@ -20,7 +20,7 @@ const ITEMS: (readonly [string, string, string, string, string?])[] = [
   ],
   ['import', 'import', 'Import logs…', 'Open a saved log file or export'],
   ['railAddService', 'cloud', 'Log service…', 'Datadog, Splunk, CloudWatch, Loki, Azure'],
-  ['railAddCi', 'ci', 'CI system…', 'GitHub Actions, GitLab CI'],
+  ['railAddCi', 'ci', 'CI system…', 'GitHub Actions, GitLab CI, Azure Pipelines'],
   ['railAddDatabase', 'database', 'Query a database…', 'Postgres, MySQL, MongoDB, SQLite, Elasticsearch'],
 ];
 
