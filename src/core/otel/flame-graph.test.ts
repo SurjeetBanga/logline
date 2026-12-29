@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import test from 'node:test';
 import { fuzz } from '../../test/fuzz';
 import { testSpan as span } from '../../test/spans';
@@ -138,7 +138,7 @@ test('no spans make no frames, and spans that took no time are still drawn apart
   ]);
 });
 
-test('any trace is drawn without overlaps, with every span accounted for, the same whatever order spans came in', () => {
+test('any trace is drawn without overlaps, with every span accounted for, the same whatever order spans came in', async () => {
   const trace = fc
     .array(
       fc.record({
@@ -155,7 +155,7 @@ test('any trace is drawn without overlaps, with every span accounted for, the sa
         span(`s${i}`, service, 'op', [from, from + ms], { kind, ...(parent >= 0 ? { parent: `s${parent}` } : {}) }),
       ),
     );
-  fc.assert(
+  await fc.assert(
     fc.property(trace, fc.integer({ min: 1, max: 40 }), (spans, frames) => {
       const graph = flameGraph('t', spans, { frames, minWidth: 0.01 });
       assert.deepEqual(overlaps(graph.frames), []);
@@ -169,7 +169,7 @@ test('any trace is drawn without overlaps, with every span accounted for, the sa
     }),
     fuzz(500),
   );
-  fc.assert(
+  await fc.assert(
     fc.property(trace, (spans) => {
       assert.deepEqual(flameGraph('t', [...spans].reverse()), flameGraph('t', spans));
     }),

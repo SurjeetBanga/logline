@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { test } from 'node:test';
 import { benign, fuzz, nastyTerm, rawSearch, termShapes } from '../../test/fuzz';
 import { datadogQuery, parseDatadogLink } from './datadog-query';
@@ -115,8 +115,8 @@ function datadogStructure(query: string): string {
   return out;
 }
 
-test('Datadog: a quoted term with operator characters keeps the structure of a plain word', () => {
-  fc.assert(
+test('Datadog: a quoted term with operator characters keeps the structure of a plain word', async () => {
+  await fc.assert(
     fc.property(nastyTerm, fc.constantFrom(...termShapes), (term, shape) => {
       const actual = datadogStructure(datadogQuery(shape(JSON.stringify(term))).query);
       const expected = datadogStructure(datadogQuery(shape(JSON.stringify(benign(term)))).query);
@@ -130,8 +130,8 @@ test('Datadog: a quoted term with operator characters keeps the structure of a p
   );
 });
 
-test('Datadog: every special character of a typed value is escaped, so the value stays one term', () => {
-  fc.assert(
+test('Datadog: every special character of a typed value is escaped, so the value stays one term', async () => {
+  await fc.assert(
     fc.property(nastyTerm, (term) => {
       const { query } = datadogQuery(`@user:${JSON.stringify(term)}`);
       const value = query.slice(query.indexOf(':') + 1);
@@ -142,8 +142,8 @@ test('Datadog: every special character of a typed value is escaped, so the value
   );
 });
 
-test('Datadog: any search text gives a query whose phrases are all closed', () => {
-  fc.assert(
+test('Datadog: any search text gives a query whose phrases are all closed', async () => {
+  await fc.assert(
     fc.property(rawSearch, (input) => {
       assert.ok(!datadogStructure(datadogQuery(input).query).includes('<unclosed>'), input);
     }),

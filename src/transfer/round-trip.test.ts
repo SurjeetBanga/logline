@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import test from 'node:test';
 import { parseLogLine } from '../core/log-event';
 import type { LogEvent } from '../core/types';
@@ -89,8 +89,8 @@ test('CSV export read back gives each event its original line, however the file 
   );
 });
 
-test('a CSV cell with quotes, commas, and line breaks is read back as written', () => {
-  fc.assert(
+test('a CSV cell with quotes, commas, and line breaks is read back as written', async () => {
+  await fc.assert(
     fc.property(fc.array(fc.array(text, { minLength: 1, maxLength: 4 }), { minLength: 1, maxLength: 4 }), (rows) => {
       const cell = (value: string) => (/[",\n\r]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value);
       const written = rows.map((row) => row.map(cell).join(',')).join('\n') + '\n';

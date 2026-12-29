@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { test } from 'node:test';
 import { benign, fuzz, nastyTerm, rawSearch, termShapes, withoutStrings } from '../../test/fuzz';
 import { cloudwatchQuery } from './cloudwatch-query';
@@ -71,8 +71,8 @@ test('a service chooses log groups, and what CloudWatch cannot say is applied by
 
 // A term typed with quotes, backslashes, and operator characters stays one string literal: the pattern's
 // structure is that of a plain word in the same place. FUZZ_RUNS and FUZZ_SEED search further.
-test('CloudWatch: a quoted term with operator characters keeps the structure of a plain word', () => {
-  fc.assert(
+test('CloudWatch: a quoted term with operator characters keeps the structure of a plain word', async () => {
+  await fc.assert(
     fc.property(nastyTerm, fc.constantFrom(...termShapes), (term, shape) => {
       const actual = cloudwatchQuery(shape(JSON.stringify(term)));
       const expected = cloudwatchQuery(shape(JSON.stringify(benign(term))));
@@ -83,8 +83,8 @@ test('CloudWatch: a quoted term with operator characters keeps the structure of 
   );
 });
 
-test('CloudWatch: the typed text is the string in the pattern, whole', () => {
-  fc.assert(
+test('CloudWatch: the typed text is the string in the pattern, whole', async () => {
+  await fc.assert(
     fc.property(nastyTerm, (term) => {
       assert.equal(cloudwatchQuery(JSON.stringify(term)).pattern, JSON.stringify(term));
       assert.equal(cloudwatchQuery(`-${JSON.stringify(term)}`).pattern, '');
@@ -101,8 +101,8 @@ function escapeRegex(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
-test('CloudWatch: any search text gives a pattern whose strings are all closed', () => {
-  fc.assert(
+test('CloudWatch: any search text gives a pattern whose strings are all closed', async () => {
+  await fc.assert(
     fc.property(rawSearch, (input) => {
       assert.ok(!withoutStrings(cloudwatchQuery(input).pattern).replaceAll('""', '').includes('"'), input);
     }),

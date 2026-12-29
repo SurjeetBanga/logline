@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { test } from 'node:test';
 import { benign, fuzz, nastyTerm, rawSearch, shapeOf, termShapes } from '../../test/fuzz';
 import type { ColumnInfo, LogTableMapping } from '../connections/connections';
@@ -103,8 +103,8 @@ test('a filter reads like the shell, with dates as ISODate', () => {
 // search further.
 const filterFor = (query: string) => buildMongoLogQuery({ mapping, fields, query }).filter;
 
-test('Mongo: a quoted term with operator characters keeps the structure of a plain word', () => {
-  fc.assert(
+test('Mongo: a quoted term with operator characters keeps the structure of a plain word', async () => {
+  await fc.assert(
     fc.property(nastyTerm, fc.constantFrom(...termShapes), (term, shape) => {
       assert.deepEqual(
         shapeOf(filterFor(shape(JSON.stringify(term)))),
@@ -116,8 +116,8 @@ test('Mongo: a quoted term with operator characters keeps the structure of a pla
   );
 });
 
-test('Mongo: the regular expression made from a typed value matches the value and not a shorter text', () => {
-  fc.assert(
+test('Mongo: the regular expression made from a typed value matches the value and not a shorter text', async () => {
+  await fc.assert(
     fc.property(nastyTerm, (term) => {
       const found = [
         ...JSON.stringify(filterFor(`msg:${JSON.stringify(term)}`)).matchAll(/"\$?regex":("(?:\\.|[^"\\])*")/g),
@@ -133,8 +133,8 @@ test('Mongo: the regular expression made from a typed value matches the value an
   );
 });
 
-test('Mongo: any search text gives a filter that is plain JSON with no operator the person typed', () => {
-  fc.assert(
+test('Mongo: any search text gives a filter that is plain JSON with no operator the person typed', async () => {
+  await fc.assert(
     fc.property(rawSearch, (input) => {
       const filter = filterFor(input);
       assert.deepEqual(JSON.parse(JSON.stringify(filter)), filter);

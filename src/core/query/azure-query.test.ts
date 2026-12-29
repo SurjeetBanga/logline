@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { test } from 'node:test';
 import { azureLine } from '../../capture/connectors/azure';
 import { azureRow } from '../../test/fake-azure';
@@ -97,11 +97,11 @@ test('a typed query keeps the limit and the range: whole, as steps on the tables
   assert.equal(native(''), native('*'));
 });
 
-test('Azure Monitor: a quoted term with operator characters keeps the structure of a plain word', () => {
+test('Azure Monitor: a quoted term with operator characters keeps the structure of a plain word', async () => {
   // The number of conditions depends on the term, so each one is compared by its shape.
   const SHAPE =
     /^(?:logText|message|service|logTable|level|coalesce\((?:tostring\(logRow(?:\.\w+)?\[""\]\)(?:, )?)+\)|isempty\(message\)|contains|startswith|!startswith|==|!=|matches regex|in|and|or|not|false|\(|\)|,|""|\||where|\s)+$/;
-  fc.assert(
+  await fc.assert(
     fc.property(nastyTerm, fc.constantFrom(...termShapes), (term, shape) => {
       const { filter } = azureQuery(shape(JSON.stringify(term)));
       if (filter) assert.match(withoutStrings(filter), SHAPE, filter);
@@ -113,8 +113,8 @@ test('Azure Monitor: a quoted term with operator characters keeps the structure 
   );
 });
 
-test('Azure Monitor: every string in a query reads back as the text it was written from', () => {
-  fc.assert(
+test('Azure Monitor: every string in a query reads back as the text it was written from', async () => {
+  await fc.assert(
     fc.property(nastyTerm, (term) => {
       const { filter } = azureQuery(`service:${JSON.stringify(term)}`);
       const [literal] = filter.match(/"(?:\\.|[^"\\])*"/s) ?? [];
@@ -125,8 +125,8 @@ test('Azure Monitor: every string in a query reads back as the text it was writt
   );
 });
 
-test('Azure Monitor: any search text gives a query whose strings are closed and stay on their line', () => {
-  fc.assert(
+test('Azure Monitor: any search text gives a query whose strings are closed and stay on their line', async () => {
+  await fc.assert(
     fc.property(rawSearch, (input) => {
       const { filter } = azureQuery(input);
       assert.ok(!withoutStrings(filter).replaceAll('""', '').includes('"'), input);
@@ -316,10 +316,10 @@ const search = fc
   .array(term, { minLength: 1, maxLength: 3 })
   .chain((terms) => fc.constantFrom(terms.join(' '), terms.join(' OR ')));
 
-test('Azure Monitor: the query matches every row the search does, in every kind of table', () => {
+test('Azure Monitor: the query matches every row the search does, in every kind of table', async () => {
   let matched = 0;
   let narrowed = 0;
-  fc.assert(
+  await fc.assert(
     fc.property(stored, search, ({ table, row }, input) => {
       const query = (filter: string) =>
         runKql(azureStatement({ tables: TABLES, query: filter, ...RANGE, limit: 5, order: 'desc' }), {

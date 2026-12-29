@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { test } from 'node:test';
 import { benign, fuzz, nastyTerm, rawSearch, shapeOf, termShapes } from '../../test/fuzz';
 import type { ColumnInfo, LogTableMapping } from '../connections/connections';
@@ -102,8 +102,8 @@ test('what a query cannot say is left to Logline, and Lucene is sent as typed', 
 
 // A term typed with quotes, backslashes, and operator characters stays one value: the request's structure is
 // that of a plain word in the same place. FUZZ_RUNS and FUZZ_SEED search further.
-test('Elasticsearch: a quoted term with operator characters keeps the structure of a plain word', () => {
-  fc.assert(
+test('Elasticsearch: a quoted term with operator characters keeps the structure of a plain word', async () => {
+  await fc.assert(
     fc.property(nastyTerm, fc.constantFrom(...termShapes), (term, shape) => {
       const actual = build(shape(JSON.stringify(term)));
       const expected = build(shape(JSON.stringify(benign(term))));
@@ -128,8 +128,8 @@ function readWildcard(pattern: string): { literal: string; stars: number; unesca
   return { literal, stars, unescapedMark };
 }
 
-test('Elasticsearch: a typed value is a wildcard pattern whose only wildcards are its own `*`', () => {
-  fc.assert(
+test('Elasticsearch: a typed value is a wildcard pattern whose only wildcards are its own `*`', async () => {
+  await fc.assert(
     fc.property(nastyTerm, (term) => {
       const clauses = JSON.stringify(build(`service:${JSON.stringify(term)}`).query).match(
         /"wildcard":\{"[^"]+":\{"value":("(?:\\.|[^"\\])*")/g,
@@ -148,8 +148,8 @@ test('Elasticsearch: a typed value is a wildcard pattern whose only wildcards ar
   );
 });
 
-test('Elasticsearch: free text is sent as one quoted phrase', () => {
-  fc.assert(
+test('Elasticsearch: free text is sent as one quoted phrase', async () => {
+  await fc.assert(
     fc.property(nastyTerm, (term) => {
       const request = JSON.stringify(build(JSON.stringify(term)).query);
       const sent = /"simple_query_string":\{"query":("(?:\\.|[^"\\])*")/.exec(request);
@@ -161,8 +161,8 @@ test('Elasticsearch: free text is sent as one quoted phrase', () => {
   );
 });
 
-test('Elasticsearch: any search text gives a query that is plain JSON', () => {
-  fc.assert(
+test('Elasticsearch: any search text gives a query that is plain JSON', async () => {
+  await fc.assert(
     fc.property(rawSearch, (input) => {
       const { query } = build(input);
       assert.deepEqual(JSON.parse(JSON.stringify(query)), query);

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { test } from 'node:test';
 import { benign, fuzz, nastyTerm, rawSearch, termShapes } from '../../test/fuzz';
 import type { LogTableMapping } from '../connections/connections';
@@ -406,8 +406,8 @@ function readLike(pattern: string, dialect: SqlDialect): { literal: string; unde
   return { literal, underscores };
 }
 
-test('SQL: a quoted term with operator characters changes parameters, never the statement', () => {
-  fc.assert(
+test('SQL: a quoted term with operator characters changes parameters, never the statement', async () => {
+  await fc.assert(
     fc.property(nastyTerm, fc.constantFrom(...termShapes), fc.constantFrom(...dialects), (term, shape, dialect) => {
       const actual = build(shape(JSON.stringify(term)), { dialect });
       const expected = build(shape(JSON.stringify(benign(term))), { dialect });
@@ -419,8 +419,8 @@ test('SQL: a quoted term with operator characters changes parameters, never the 
   );
 });
 
-test('SQL: the LIKE pattern of a typed value matches the value, with only its own * as a wildcard', () => {
-  fc.assert(
+test('SQL: the LIKE pattern of a typed value matches the value, with only its own * as a wildcard', async () => {
+  await fc.assert(
     fc.property(nastyTerm, fc.constantFrom(...dialects), (term, dialect) => {
       const [pattern] = build(`msg:${JSON.stringify(term)}`, { dialect }).select.params;
       const { literal, underscores } = readLike(String(pattern), dialect);
@@ -446,8 +446,8 @@ function readMysqlString(sql: string): { value: string; end: number } {
   throw new Error('unterminated string');
 }
 
-test('MySQL: a parameter put into a statement is one string literal that reads back as the value', () => {
-  fc.assert(
+test('MySQL: a parameter put into a statement is one string literal that reads back as the value', async () => {
+  await fc.assert(
     fc.property(fc.string({ unit: 'binary', maxLength: 20 }), fc.string({ maxLength: 6 }), (value, other) => {
       const sql = inlineMysqlParams('SELECT ?, ?', [value, other]);
       const first = readMysqlString(sql.slice('SELECT '.length));
@@ -462,8 +462,8 @@ test('MySQL: a parameter put into a statement is one string literal that reads b
   );
 });
 
-test('a quoted table or column name is one name, whatever characters it has', () => {
-  fc.assert(
+test('a quoted table or column name is one name, whatever characters it has', async () => {
+  await fc.assert(
     fc.property(nastyTerm, fc.constantFrom(...dialects), (name, dialect) => {
       const quote = dialect === 'mysql' ? '`' : '"';
       const quoted = quoteIdentifier(name, dialect);
@@ -475,8 +475,8 @@ test('a quoted table or column name is one name, whatever characters it has', ()
   );
 });
 
-test('SQL: any search text gives a statement with none of the typed text in it', () => {
-  fc.assert(
+test('SQL: any search text gives a statement with none of the typed text in it', async () => {
+  await fc.assert(
     fc.property(rawSearch, fc.constantFrom(...dialects), (input, dialect) => {
       const { sql } = build(input, { dialect }).select;
       // The only strings are the statement's own (an ESCAPE character, and the T, Z, and space MySQL times replace).

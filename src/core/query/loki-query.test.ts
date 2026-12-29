@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { test } from 'node:test';
 import { benign, fuzz, nastyTerm, rawSearch, termShapes, withoutStrings } from '../../test/fuzz';
 import { lokiQuery, nativeLokiQuery } from './loki-query';
@@ -62,8 +62,8 @@ function stringsIn(query: string): string[] {
   return (query.match(/"(?:\\.|[^"\\])*"/gs) ?? []).map((literal) => JSON.parse(literal) as string);
 }
 
-test('LogQL: a quoted term with operator characters keeps the structure of a plain word', () => {
-  fc.assert(
+test('LogQL: a quoted term with operator characters keeps the structure of a plain word', async () => {
+  await fc.assert(
     fc.property(nastyTerm, fc.constantFrom(...termShapes), (term, shape) => {
       const actual = lokiQuery(shape(JSON.stringify(term)));
       const expected = lokiQuery(shape(JSON.stringify(benign(term))));
@@ -73,8 +73,8 @@ test('LogQL: a quoted term with operator characters keeps the structure of a pla
   );
 });
 
-test('LogQL: the expression made from a typed term matches the term, and not a text without it', () => {
-  fc.assert(
+test('LogQL: the expression made from a typed term matches the term, and not a text without it', async () => {
+  await fc.assert(
     fc.property(nastyTerm, fc.constantFrom('', 'user:'), (term, field) => {
       const patterns = stringsIn(lokiQuery(`${field}${JSON.stringify(term)}`).query).filter((text) =>
         text.startsWith('(?i)'),
@@ -90,8 +90,8 @@ test('LogQL: the expression made from a typed term matches the term, and not a t
   );
 });
 
-test('LogQL: any search text gives a query whose strings are all closed', () => {
-  fc.assert(
+test('LogQL: any search text gives a query whose strings are all closed', async () => {
+  await fc.assert(
     fc.property(rawSearch, (input) => {
       assert.ok(!withoutStrings(lokiQuery(input).query).replaceAll('""', '').includes('"'), input);
     }),

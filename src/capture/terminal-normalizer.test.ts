@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import test from 'node:test';
 import { cuts, fuzz, splitAt } from '../test/fuzz';
 import { TerminalNormalizer, terminalLevel } from './terminal-normalizer';
@@ -119,8 +119,8 @@ function normalize(chunks: readonly string[], limit?: number): { text: string; t
   return lines;
 }
 
-test('terminal normalizer: random streams never throw, and lines hold no control characters or trailing space', () => {
-  fc.assert(
+test('terminal normalizer: random streams never throw, and lines hold no control characters or trailing space', async () => {
+  await fc.assert(
     fc.property(terminalText, cuts, fc.integer({ min: 1, max: 30 }), (text, points, limit) => {
       for (const line of normalize(splitAt(text, points), limit)) {
         assert.ok(line.text.length <= limit, 'a line stays within the limit');
@@ -133,8 +133,8 @@ test('terminal normalizer: random streams never throw, and lines hold no control
   );
 });
 
-test('terminal normalizer: where a stream is split into chunks does not change its lines', () => {
-  fc.assert(
+test('terminal normalizer: where a stream is split into chunks does not change its lines', async () => {
+  await fc.assert(
     fc.property(terminalText, cuts, (text, points) => {
       assert.deepEqual(normalize(splitAt(text, points)), normalize([text]));
     }),
