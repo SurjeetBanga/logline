@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { test } from 'node:test';
 import { benign, fuzz, nastyTerm, rawSearch, termShapes, withoutStrings } from '../../test/fuzz';
 import { gcpFilter, gcpQuery } from './gcp-query';
@@ -66,8 +66,8 @@ function stringsIn(query: string): string[] {
   return (query.match(/"(?:\\.|[^"\\])*"/gs) ?? []).map((literal) => JSON.parse(literal) as string);
 }
 
-test('Cloud Logging: a quoted term with operator characters keeps the structure of a plain word', () => {
-  fc.assert(
+test('Cloud Logging: a quoted term with operator characters keeps the structure of a plain word', async () => {
+  await fc.assert(
     fc.property(nastyTerm, fc.constantFrom(...termShapes), (term, shape) => {
       const actual = gcpQuery(shape(JSON.stringify(term)));
       const expected = gcpQuery(shape(JSON.stringify(benign(term))));
@@ -77,8 +77,8 @@ test('Cloud Logging: a quoted term with operator characters keeps the structure 
   );
 });
 
-test('Cloud Logging: free text is the typed text as one string, and an expression matches the typed value', () => {
-  fc.assert(
+test('Cloud Logging: free text is the typed text as one string, and an expression matches the typed value', async () => {
+  await fc.assert(
     fc.property(nastyTerm, (term) => {
       assert.deepEqual(stringsIn(gcpQuery(JSON.stringify(term)).filter), [term]);
       const patterns = stringsIn(gcpQuery(`user:${JSON.stringify(term)}`).filter).filter((text) =>
@@ -95,8 +95,8 @@ test('Cloud Logging: free text is the typed text as one string, and an expressio
   );
 });
 
-test('Cloud Logging: any search text gives a filter whose strings are all closed', () => {
-  fc.assert(
+test('Cloud Logging: any search text gives a filter whose strings are all closed', async () => {
+  await fc.assert(
     fc.property(rawSearch, (input) => {
       assert.ok(!withoutStrings(gcpQuery(input).filter).replaceAll('""', '').includes('"'), input);
     }),

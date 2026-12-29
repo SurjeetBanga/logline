@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { test } from 'node:test';
 import { aggregateEvents } from '../../core/query/aggregate';
 import { matchesQuery, queryError } from '../../core/query/query';
@@ -120,7 +120,7 @@ test('a group that a search cannot name says so', () => {
   assert.equal(reason('s', 'x'), undefined);
 });
 
-test('choosing a group finds exactly the logs it counted, whatever its values hold', () => {
+test('choosing a group finds exactly the logs it counted, whatever its values hold', async () => {
   const value = fc.oneof(
     fc.constantFrom(
       '',
@@ -151,7 +151,7 @@ test('choosing a group finds exactly the logs it counted, whatever its values ho
     { s: value, m: value, ms: fc.oneof(fc.integer(), fc.constant('none')) },
     { requiredKeys: [] },
   );
-  fc.assert(
+  await fc.assert(
     fc.property(
       fc.array(fields, { minLength: 1, maxLength: 12 }),
       fc.constantFrom('count by s', 'count by s, m', 'p95(ms) by s', 'sum(ms) by m'),

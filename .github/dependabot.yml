@@ -13,6 +13,12 @@ updates:
       - dependency-name: '@types/node'
         update-types: ['version-update:semver-major']
       - dependency-name: '@types/vscode'
+      # The extension ships this driver, and version 8 needs Node 22.
+      - dependency-name: mongodb
+        update-types: ['version-update:semver-major']
+      # Version 4 needs Node 24; CI runs Node 22 (.nvmrc).
+      - dependency-name: '@vscode/test-electron'
+        update-types: ['version-update:semver-major']
   - package-ecosystem: github-actions
     directory: /
     schedule:

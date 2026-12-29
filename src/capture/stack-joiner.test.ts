@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import test from 'node:test';
 import { fuzz } from '../test/fuzz';
 import { StackJoiner } from './stack-joiner';
@@ -374,8 +374,8 @@ function isValidJson(line: string): boolean {
   }
 }
 
-test('stack joiner: random lines never throw, and every line comes out once, in order', () => {
-  fc.assert(
+test('stack joiner: random lines never throw, and every line comes out once, in order', async () => {
+  await fc.assert(
     fc.property(fc.array(joinerLine, { maxLength: 30 }), fc.integer({ min: 1, max: 200 }), (lines, limit) => {
       const out = joined(lines, limit);
       assert.deepEqual(out.join('\n').split('\n'), lines.length ? lines.join('\n').split('\n') : ['']);
@@ -386,8 +386,8 @@ test('stack joiner: random lines never throw, and every line comes out once, in 
   );
 });
 
-test('stack joiner: a JSON line is never joined to its neighbours', () => {
-  fc.assert(
+test('stack joiner: a JSON line is never joined to its neighbours', async () => {
+  await fc.assert(
     fc.property(fc.array(joinerLine, { maxLength: 30 }), (lines) => {
       const out = joined(lines);
       for (const line of lines) if (/^\s*[[{]/.test(line) && isValidJson(line)) assert.ok(out.includes(line), line);
@@ -396,8 +396,8 @@ test('stack joiner: a JSON line is never joined to its neighbours', () => {
   );
 });
 
-test('stack joiner: a truncated line, and the metadata of each line, reach the output', () => {
-  fc.assert(
+test('stack joiner: a truncated line, and the metadata of each line, reach the output', async () => {
+  await fc.assert(
     fc.property(fc.array(fc.tuple(joinerLine, fc.boolean()), { maxLength: 20 }), (lines) => {
       const out: { line: string; truncated: boolean; meta?: number }[] = [];
       const joiner = new StackJoiner<number>(

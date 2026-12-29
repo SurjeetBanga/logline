@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import test from 'node:test';
 import { fuzz } from '../../test/fuzz';
 import { decodeLogsRequest, decodeMetricsRequest, decodeTraceRequest, ProtoError } from './otlp-proto';
@@ -46,8 +46,8 @@ function decodesOrFails(decode: (bytes: Uint8Array) => unknown, bytes: Uint8Arra
   }
 }
 
-test('OTLP protobuf: random bytes decode or fail with ProtoError', () => {
-  fc.assert(
+test('OTLP protobuf: random bytes decode or fail with ProtoError', async () => {
+  await fc.assert(
     fc.property(fc.uint8Array({ maxLength: 200 }), (bytes) => {
       for (const decode of decoders) decodesOrFails(decode, bytes);
     }),
@@ -55,8 +55,8 @@ test('OTLP protobuf: random bytes decode or fail with ProtoError', () => {
   );
 });
 
-test('OTLP protobuf: nested messages, and truncations of them, decode or fail with ProtoError', () => {
-  fc.assert(
+test('OTLP protobuf: nested messages, and truncations of them, decode or fail with ProtoError', async () => {
+  await fc.assert(
     fc.property(message, fc.double({ min: 0, max: 1, noNaN: true }), (body, keep) => {
       const bytes = Uint8Array.from(body);
       for (const decode of decoders) {

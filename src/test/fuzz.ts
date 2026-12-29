@@ -1,4 +1,4 @@
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 
 /**
  * Settings for the property tests. The seed is fixed, so CI runs the same cases every time; FUZZ_SEED picks

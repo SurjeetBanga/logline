@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import test from 'node:test';
 import { posix } from 'node:path';
 import { parseSourceLocation } from '../core/errors/exceptions';
@@ -63,12 +63,12 @@ test('routes, addresses, and folders that name nobody stay as they are', () => {
   assert.equal(server('http://host/srv/app/x and /srv/app/x'), 'http://host/srv/app/x and ./x');
 });
 
-test('the home folder never survives, whatever is written around it', () => {
+test('the home folder never survives, whatever is written around it', async () => {
   const around = fc.oneof(
     fc.string({ maxLength: 12 }),
     fc.constantFrom('/', '\\', '%2F', ' ', '"', 'file://', ':', '/code/shop', '\u001b[31m', '-I', 'C:', '..'),
   );
-  fc.assert(
+  await fc.assert(
     fc.property(
       fc.array(fc.tuple(around, fc.constantFrom('/Users/alice/', '\\/Users\\/alice\\/', '%2FUsers%2Falice%2F')), {
         maxLength: 5,

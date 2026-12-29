@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import test from 'node:test';
 import { cuts, fuzz } from '../test/fuzz';
 import { LineReader } from './line-reader';
@@ -36,8 +36,8 @@ const text = fc
   .array(fc.oneof(fc.string({ maxLength: 12 }), fc.constantFrom('\n', '\r\n', '\r', 'é', '€', '😀')), { maxLength: 20 })
   .map((parts) => Buffer.from(parts.join(''), 'utf8'));
 
-test('line reader: lines are the text between newlines, wherever the bytes are split', () => {
-  fc.assert(
+test('line reader: lines are the text between newlines, wherever the bytes are split', async () => {
+  await fc.assert(
     fc.property(text, cuts, (bytes, points) => {
       const expected = bytes
         .toString('utf8')
@@ -53,8 +53,8 @@ test('line reader: lines are the text between newlines, wherever the bytes are s
   );
 });
 
-test('line reader: arbitrary bytes, even invalid UTF-8, read the same split or whole', () => {
-  fc.assert(
+test('line reader: arbitrary bytes, even invalid UTF-8, read the same split or whole', async () => {
+  await fc.assert(
     fc.property(fc.uint8Array({ maxLength: 60 }), cuts, (data, points) => {
       const bytes = Buffer.from(data);
       assert.deepEqual(read(splitBytes(bytes, points)), read([bytes]));
@@ -63,8 +63,8 @@ test('line reader: arbitrary bytes, even invalid UTF-8, read the same split or w
   );
 });
 
-test('line reader: a line is cut at the limit and says so', () => {
-  fc.assert(
+test('line reader: a line is cut at the limit and says so', async () => {
+  await fc.assert(
     fc.property(text, cuts, fc.integer({ min: 1, max: 20 }), (bytes, points, limit) => {
       const lines = read(splitBytes(bytes, points), limit);
       for (const { line, truncated } of lines) {
